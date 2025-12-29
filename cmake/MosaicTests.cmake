@@ -1,0 +1,6 @@
+function(mosaic_add_unit_tests target)
+    add_executable(${target} ${ARGN})
+    mosaic_target_warnings(${target})
+    target_link_libraries(${target} PRIVATE GTest::gtest_main)
+    gtest_discover_tests(${target} TEST_PREFIX "unit." DISCOVERY_MODE PRE_TEST)
+endfunction()

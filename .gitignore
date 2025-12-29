@@ -1,0 +1,7 @@
+local/
+/build/
+/Testing/
+.opencode/
+compile_commands.json
+__pycache__/
+.claude/

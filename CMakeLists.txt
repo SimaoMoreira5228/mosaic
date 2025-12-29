@@ -1,0 +1,35 @@
+cmake_minimum_required(VERSION 3.25)
+
+project(mosaic VERSION 0.1.0 LANGUAGES CXX)
+
+option(MOSAIC_WERROR "Treat warnings as errors" OFF)
+option(MOSAIC_LINK_COMPILE_COMMANDS "Link compile_commands.json into the source root" ON)
+option(MOSAIC_BUILD_TESTS "Build the test suites" ON)
+
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE RelWithDebInfo)
+endif()
+
+include(cmake/Warnings.cmake)
+
+if(MOSAIC_LINK_COMPILE_COMMANDS AND CMAKE_EXPORT_COMPILE_COMMANDS)
+    file(CREATE_LINK
+        "${CMAKE_BINARY_DIR}/compile_commands.json"
+        "${CMAKE_SOURCE_DIR}/compile_commands.json"
+        SYMBOLIC
+    )
+endif()
+
+if(MOSAIC_BUILD_TESTS)
+    include(cmake/GoogleTest.cmake)
+    include(cmake/MosaicTests.cmake)
+    enable_testing()
+endif()
+
+add_subdirectory(compiler/base)
+add_subdirectory(compiler/front)
+add_subdirectory(compiler/driver)
