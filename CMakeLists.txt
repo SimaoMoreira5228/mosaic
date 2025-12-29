@@ -32,4 +32,5 @@ endif()
 
 add_subdirectory(compiler/base)
 add_subdirectory(compiler/front)
+add_subdirectory(compiler/sema)
 add_subdirectory(compiler/driver)

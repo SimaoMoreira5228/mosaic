@@ -30,6 +30,8 @@ class Diagnostics {
 
     void warning(std::string_view code, FileId file, Span span, std::string message);
 
+    void note(std::string_view code, FileId file, Span span, std::string message);
+
     [[nodiscard]] const std::vector<Diagnostic>& all() const {
         return items_;
     }

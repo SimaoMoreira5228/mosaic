@@ -16,6 +16,16 @@ TEST(Diagnostics, CountsOnlyErrors) {
     EXPECT_EQ(diagnostics.all().size(), 2U);
 }
 
+TEST(Diagnostics, NotesAreNotErrors) {
+    Diagnostics diagnostics;
+
+    diagnostics.note("E-TEST", FileId{0}, Span{0, 1}, "first defined here");
+
+    EXPECT_FALSE(diagnostics.has_errors());
+    ASSERT_EQ(diagnostics.all().size(), 1U);
+    EXPECT_EQ(diagnostics.all().front().severity, Severity::Note);
+}
+
 TEST(Diagnostics, RendersSourceExcerpt) {
     SourceMap sources;
     const auto file = sources.add("demo.mos", "let x = $;\n");

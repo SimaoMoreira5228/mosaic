@@ -47,6 +47,18 @@ void Diagnostics::warning(std::string_view code, FileId file, Span span, std::st
     );
 }
 
+void Diagnostics::note(std::string_view code, FileId file, Span span, std::string message) {
+    items_.push_back(
+        Diagnostic{
+            .severity = Severity::Note,
+            .code = code,
+            .file = file,
+            .span = span,
+            .message = std::move(message),
+        }
+    );
+}
+
 std::string render(const Diagnostic& diagnostic, const SourceMap& sources) {
     const SourceFile& file = sources.file(diagnostic.file);
     const LineColumn where = file.line_column(diagnostic.span.start);

@@ -5,11 +5,13 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "ast/dump.hpp"
 #include "diagnostics.hpp"
 #include "interner.hpp"
 #include "lexer/lexer.hpp"
+#include "package/resolve.hpp"
 #include "parser/parser.hpp"
 #include "source_map.hpp"
 
@@ -20,7 +22,7 @@ constexpr int exit_failure = 1;
 constexpr int exit_usage = 2;
 
 int usage() {
-    std::cerr << "usage: mosaic <lex|parse> <file.mos>\n";
+    std::cerr << "usage: mosaic <lex|parse> <file.mos>\n       mosaic check <file.mos>...\n";
     return exit_usage;
 }
 
@@ -98,14 +100,56 @@ int parse_command(const std::string& path) {
     return exit_ok;
 }
 
+int check_command(const std::vector<std::string>& paths) {
+    mosaic::base::SourceMap sources;
+    mosaic::base::Diagnostics diagnostics;
+    mosaic::base::Interner interner;
+    std::vector<mosaic::front::Ast> asts;
+    std::vector<mosaic::base::FileId> files;
+
+    for (const std::string& path : paths) {
+        const auto added = load_source(path, sources);
+        if (!added) {
+            return exit_failure;
+        }
+
+        files.push_back(*added);
+        asts.push_back(
+            mosaic::front::parse(*added, sources.file(*added).text(), interner, diagnostics)
+        );
+    }
+
+    if (!diagnostics.has_errors()) {
+        std::vector<mosaic::sema::Unit> units;
+        units.reserve(asts.size());
+        for (std::size_t i = 0; i < asts.size(); ++i) {
+            units.push_back(mosaic::sema::Unit{.file = files[i], .ast = &asts[i]});
+        }
+
+        static_cast<void>(mosaic::sema::resolve_package(units, sources, interner, diagnostics));
+    }
+
+    for (const auto& diagnostic : diagnostics.all()) {
+        std::cerr << mosaic::base::render(diagnostic, sources);
+    }
+    return diagnostics.has_errors() ? exit_failure : exit_ok;
+}
+
 }
 
 int main(int argc, char** argv) {
-    if (argc != 3) {
+    if (argc < 3) {
         return usage();
     }
 
     const std::string_view command = argv[1];
+    if (command == "check") {
+        return check_command(std::vector<std::string>(argv + 2, argv + argc));
+    }
+
+    if (argc != 3) {
+        return usage();
+    }
     if (command == "lex") {
         return lex_command(argv[2]);
     }
