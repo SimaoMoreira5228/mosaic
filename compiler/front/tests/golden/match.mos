@@ -1,0 +1,25 @@
+module shapes;
+
+enum Shape { Circle(f32), Rect { w: f32, h: f32 } }
+
+fn area(s: &Shape) -> f32 {
+    return match s {
+        Shape.Circle(r) => 3.14159 * r * r,
+        Shape.Rect { w, h } => w * h,
+    };
+}
+
+fn describe(n: i32) -> i32 {
+    if let Some(v) = lookup(n) {
+        return v;
+    }
+    while let Some(x) = it.next() {
+        use(x);
+    }
+    return match n {
+        0 | 1 => 1,
+        -1 => 2,
+        k if k > 100 => 3,
+        _ => 0,
+    };
+}

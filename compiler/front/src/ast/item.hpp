@@ -1,0 +1,134 @@
+#pragma once
+
+#include <cstdint>
+#include <variant>
+
+#include "ast/ids.hpp"
+#include "interner.hpp"
+#include "span.hpp"
+
+namespace mosaic::front {
+
+struct Attr {
+    base::Span span;
+    base::Symbol name;
+    List<ExprId> args;
+};
+
+enum class Receiver : std::uint8_t {
+    None,
+    Value,
+    Ref,
+    RefMut,
+};
+
+struct Param {
+    base::Span span;
+    base::Symbol name;
+    TypeId type;
+};
+
+struct GenericParam {
+    base::Span span;
+    base::Symbol name;
+    List<TypeId> bounds;
+};
+
+struct FnItem {
+    base::Symbol name;
+    List<GenericParam> generics;
+    Receiver receiver = Receiver::None;
+    List<Param> params;
+    TypeId ret;
+    ExprId body;
+    bool is_static = false;
+    bool is_unsafe = false;
+    bool is_const = false;
+};
+
+struct Field {
+    base::Span span;
+    base::Symbol name;
+    TypeId type;
+    bool is_pub = false;
+};
+
+struct StructItem {
+    base::Symbol name;
+    List<GenericParam> generics;
+    List<TypeId> conforms;
+    List<Field> fields;
+    List<ItemId> methods;
+};
+
+enum class VariantKind : std::uint8_t {
+    Unit,
+    Tuple,
+    Struct,
+};
+
+struct Variant {
+    base::Span span;
+    base::Symbol name;
+    VariantKind kind = VariantKind::Unit;
+    List<TypeId> elements;
+    List<Field> fields;
+};
+
+struct EnumItem {
+    base::Symbol name;
+    List<GenericParam> generics;
+    List<Variant> variants;
+};
+
+struct InterfaceItem {
+    base::Symbol name;
+    List<GenericParam> generics;
+    List<TypeId> bounds;
+    List<ItemId> methods;
+};
+
+struct ExtendItem {
+    TypeId target;
+    List<TypeId> conforms;
+    List<ItemId> methods;
+};
+
+struct ConstItem {
+    base::Symbol name;
+    TypeId type;
+    ExprId value;
+};
+
+struct TypeAliasItem {
+    base::Symbol name;
+    TypeId aliased;
+    bool is_distinct = false;
+};
+
+struct TestItem {
+    base::Symbol name;
+    ExprId body;
+};
+
+struct ErrorItem {};
+
+using ItemData = std::variant<
+    FnItem,
+    StructItem,
+    EnumItem,
+    InterfaceItem,
+    ExtendItem,
+    ConstItem,
+    TypeAliasItem,
+    TestItem,
+    ErrorItem>;
+
+struct Item {
+    base::Span span;
+    List<Attr> attrs;
+    bool is_pub = false;
+    ItemData data;
+};
+
+}

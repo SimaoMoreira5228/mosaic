@@ -1,0 +1,13 @@
+module nested;
+
+fn outer(x: i32) -> i32 {
+    const OFFSET: i32 = 10;
+    fn helper(y: i32) -> i32 { return y + OFFSET; }
+    struct Pair { a: i32; b: i32; }
+    let p = Pair { a: helper(x), b: 2 };
+    return p.a + p.b;
+}
+
+fn apply(f: fn(i32) -> i32, v: i32) -> i32 {
+    return f(v);
+}

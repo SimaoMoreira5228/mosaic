@@ -1,0 +1,16 @@
+module shapes;
+
+interface Drawable {
+    fn draw(&self, canvas: &mut Canvas);
+}
+
+struct Circle : Drawable {
+    radius: f32;
+    fn draw(&self, canvas: &mut Canvas) { canvas.circle(radius); }
+}
+
+fn clamp<T: Ordered>(value: T, low: T, high: T) -> T {
+    if value < low { return low; }
+    if value > high { return high; }
+    return value;
+}

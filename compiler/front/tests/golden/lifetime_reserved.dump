@@ -1,0 +1,5 @@
+error[E-PARSE-LIFETIME-RESERVED] 3:16
+error[E-PARSE-LIFETIME-RESERVED] 3:28
+error[E-PARSE-LIFETIME-RESERVED] 3:40
+(module lifetimes)
+(fn longest (a:(& str) b:(& str)) -> (& str) (block (return a)))

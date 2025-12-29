@@ -1,0 +1,13 @@
+module results;
+
+enum ReadError { NotFound, AccessDenied, InvalidEncoding }
+fn read(path: string_view) -> Result<string, ReadError>;
+
+fn main() -> Result<void, ReadError> {
+    let content = try read("notes.txt");
+    return Ok();
+}
+
+extend AppError : From<IoError> {
+    static fn from(e: IoError) -> AppError { return AppError.Io(e); }
+}

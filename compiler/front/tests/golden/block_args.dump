@@ -1,0 +1,2 @@
+(module blocks)
+(fn main () (block (let positives - (mcall xs filter (closure () (block (> it 0))))) (let total - (call fold xs 0 (closure (acc x) (block (+ acc x))))) (call each_pair xs (closure (a b) (block (if (> (- b a) 1) (block (return a)))))) (for 'outer i (range 0 10) (block (loop (block (if (> i 3) (block (break 'outer))) (continue)))))))

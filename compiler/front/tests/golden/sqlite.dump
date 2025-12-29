@@ -1,0 +1,8 @@
+(module sqlite_safe)
+(import c "vendor/sqlite/sqlite3.h" as sqlite)
+(enum pub DbError (OpenFailed i32) Busy (Other i32))
+(struct pub Database
+  (field handle:(raw sqlite.sqlite3))
+  (fn pub static open (path:c_string_view) -> Result<Database,DbError> (block (var h (raw sqlite.sqlite3) null) (let rc - (unsafe (mcall sqlite sqlite3_open (mcall path as_ptr) (refrawmut h)))) (if (!= rc (. sqlite SQLITE_OK)) (block (if (!= h null) (block (unsafe (let _ - (mcall sqlite sqlite3_close h))))) (return (call Err (mcall DbError OpenFailed rc))))) (return (call Ok (lit Database (handle h))))))
+  (fn pub close (&mut self) -> Result<void,DbError> (block (if (== (. self handle) null) (block (return (call Ok)))) (let rc - (unsafe (mcall sqlite sqlite3_close (. self handle)))) (if (== rc (. sqlite SQLITE_BUSY)) (block (return (call Err (. DbError Busy))))) (if (!= rc (. sqlite SQLITE_OK)) (block (return (call Err (mcall DbError Other rc))))) (= (. self handle) null) (return (call Ok))))
+  (fn pub drop (&mut self) (block (if (!= (. self handle) null) (block (unsafe (let _ - (mcall sqlite sqlite3_close_v2 (. self handle)))) (= (. self handle) null))))))

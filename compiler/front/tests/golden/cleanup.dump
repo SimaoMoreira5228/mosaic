@@ -1,0 +1,2 @@
+(module cleanup)
+(fn work (path:string_view) -> Result<void,IoError> (block (var f - (call open path) @manual) (defer (mcall f close)) (let buf - (try (call alloc 64))) (errdefer (call free buf)) (defer (block (call log "done"))) (return (call Ok))))

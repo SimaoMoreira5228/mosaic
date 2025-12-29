@@ -1,0 +1,8 @@
+(module attrs)
+(struct @repr(C) pub Header
+  (field tag:u32)
+  (field len:u32))
+(fn @export("c_add") @inline pub add (a:i32 b:i32) -> i32 (block (return (+ a b))))
+(fn @checkfree const square (x:u32) -> u32 (block (return (* x x))))
+(distinct @derive(Copy,Eq) Id u32)
+(test "adds" (block (call assert (== (call add 1 2) 3))))

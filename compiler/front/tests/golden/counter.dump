@@ -1,0 +1,9 @@
+(module counter)
+(struct pub Counter
+  (field value:u64)
+  (fn pub get (&self) -> u64 (block (return value)))
+  (fn pub increment (&mut self) (block (+= value 1)))
+  (fn pub take (self) -> u64 (block (return value)))
+  (fn pub static new () -> Counter (block (return (lit Counter (value 0))))))
+(extend Counter
+  (fn doubled (&self) -> u64 (block (return (* value 2)))))

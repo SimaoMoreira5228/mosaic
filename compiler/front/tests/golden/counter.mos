@@ -1,0 +1,14 @@
+module counter;
+
+pub struct Counter {
+    value: u64;
+
+    pub fn get(&self) -> u64 { return value; }
+    pub fn increment(&mut self) { value += 1; }
+    pub fn take(self) -> u64 { return value; }
+    pub static fn new() -> Counter { return Counter { value: 0 }; }
+}
+
+extend Counter {
+    fn doubled(&self) -> u64 { return value * 2; }
+}

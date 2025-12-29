@@ -1,0 +1,34 @@
+module sqlite_safe;
+import c "vendor/sqlite/sqlite3.h" as sqlite;
+
+pub enum DbError { OpenFailed(i32), Busy, Other(i32) }
+
+pub struct Database {
+    handle: raw<sqlite.sqlite3>;
+
+    pub static fn open(path: c_string_view) -> Result<Database, DbError> {
+        var h: raw<sqlite.sqlite3> = null;
+        let rc = unsafe { sqlite.sqlite3_open(path.as_ptr(), &raw mut h) };
+        if rc != sqlite.SQLITE_OK {
+            if h != null { unsafe { let _ = sqlite.sqlite3_close(h); } }
+            return Err(DbError.OpenFailed(rc));
+        }
+        return Ok(Database { handle: h });
+    }
+
+    pub fn close(&mut self) -> Result<void, DbError> {
+        if self.handle == null { return Ok(); }
+        let rc = unsafe { sqlite.sqlite3_close(self.handle) };
+        if rc == sqlite.SQLITE_BUSY { return Err(DbError.Busy); }
+        if rc != sqlite.SQLITE_OK { return Err(DbError.Other(rc)); }
+        self.handle = null;
+        return Ok();
+    }
+
+    pub fn drop(&mut self) {
+        if self.handle != null {
+            unsafe { let _ = sqlite.sqlite3_close_v2(self.handle); }
+            self.handle = null;
+        }
+    }
+}

@@ -1,0 +1,16 @@
+module geometry;
+import std.math;
+
+pub struct Vec2 {
+    x: f32;
+    y: f32;
+
+    pub fn length(&self) -> f32 {
+        return math.sqrt(x * x + y * y);
+    }
+
+    pub fn scale(&mut self, factor: f32) {
+        x *= factor;
+        y *= factor;
+    }
+}

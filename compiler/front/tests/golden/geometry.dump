@@ -1,0 +1,7 @@
+(module geometry)
+(import std.math)
+(struct pub Vec2
+  (field x:f32)
+  (field y:f32)
+  (fn pub length (&self) -> f32 (block (return (mcall math sqrt (+ (* x x) (* y y))))))
+  (fn pub scale (&mut self factor:f32) (block (*= x factor) (*= y factor))))

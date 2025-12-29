@@ -1,0 +1,4 @@
+module overflow;
+
+const TOO_BIG: u64 = 18446744073709551616;
+const BIG_FLOAT: f64 = 1e999;

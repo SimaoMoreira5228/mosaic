@@ -1,0 +1,89 @@
+#include "parser/parser.hpp"
+
+namespace mosaic::front {
+
+void Parser::parse_module() {
+    ast_.module.span.start = 0;
+
+    if (at(TokenKind::Module)) {
+        parse_module_declaration();
+    }
+
+    Scratch<Import> imports(buffers_.imports);
+    Scratch<ItemId> items(buffers_.items);
+
+    while (!at(TokenKind::EndOfFile)) {
+        const std::size_t before = pos_;
+
+        if (at(TokenKind::Import)) {
+            imports.push(parse_import());
+        } else {
+            items.push(parse_item());
+        }
+
+        if (pos_ == before) {
+            advance();
+        }
+    }
+
+    ast_.module.imports = imports.finish(ast_.imports);
+    ast_.module.items = items.finish(ast_.item_lists);
+    ast_.module.span.end = static_cast<std::uint32_t>(text_.size());
+}
+
+void Parser::parse_module_declaration() {
+    advance();
+    ast_.module.has_declaration = true;
+    ast_.module.path = parse_path();
+
+    expect(TokenKind::Semicolon);
+}
+
+List<base::Symbol> Parser::parse_path() {
+    Scratch<base::Symbol> segments(buffers_.symbols);
+    segments.push(expect_identifier());
+
+    while (at(TokenKind::Dot) && kind_at(1) == TokenKind::Identifier) {
+        advance();
+        segments.push(symbol_of(advance()));
+    }
+
+    return segments.finish(ast_.symbol_lists);
+}
+
+Import Parser::parse_import() {
+    const std::uint32_t start = start_offset();
+    advance();
+
+    Import import;
+    const bool is_c = at_identifier("c") && kind_at(1) == TokenKind::String;
+    if (is_c) {
+        advance();
+        import.is_c = true;
+        import.header = symbol_of(advance());
+    } else {
+        import.path = parse_path();
+    }
+
+    if (eat(TokenKind::As)) {
+        import.alias = expect_identifier();
+    }
+
+    if (at_identifier("strip_prefix") && kind_at(1) == TokenKind::LeftParen) {
+        advance();
+        advance();
+        if (at(TokenKind::String)) {
+            import.strip_prefix = symbol_of(advance());
+        } else {
+            error_expected(parse_error::expected, "string literal");
+        }
+        expect(TokenKind::RightParen);
+    }
+
+    expect(TokenKind::Semicolon);
+
+    import.span = span_from(start);
+    return import;
+}
+
+}

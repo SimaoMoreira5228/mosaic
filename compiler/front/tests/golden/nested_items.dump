@@ -1,0 +1,5 @@
+(module nested)
+(fn outer (x:i32) -> i32 (block (const OFFSET i32 10) (fn helper (y:i32) -> i32 (block (return (+ y OFFSET)))) (struct Pair
+  (field a:i32)
+  (field b:i32)) (let p - (lit Pair (a (call helper x)) (b 2))) (return (+ (. p a) (. p b)))))
+(fn apply (f:(fnptr (i32) i32) v:i32) -> i32 (block (return (call f v))))

@@ -1,0 +1,5 @@
+module lifetimes;
+
+fn longest(a: &'a str, b: &'a str) -> &'a str {
+    return a;
+}

@@ -1,0 +1,4 @@
+(module shapes)
+(enum Shape (Circle f32) (Rect w:f32 h:f32))
+(fn area (s:(& Shape)) -> f32 (block (return (match s (arm (Shape.Circle r) (* (* 3.14159 r) r)) (arm (struct Shape.Rect w h) (* w h))))))
+(fn describe (n:i32) -> i32 (block (iflet (Some v) (call lookup n) (block (return v))) (whilelet (Some x) (mcall it next) (block (call use x))) (return (match n (arm (or 0 1) 1) (arm -1 2) (arm k when (> k 100) 3) (arm _ 0)))))

@@ -1,0 +1,7 @@
+(module shapes)
+(interface Drawable
+  (fn draw (&self canvas:(&mut Canvas))))
+(struct Circle : Drawable
+  (field radius:f32)
+  (fn draw (&self canvas:(&mut Canvas)) (block (mcall canvas circle radius))))
+(fn clamp<T:Ordered> (value:T low:T high:T) -> T (block (if (< value low) (block (return low))) (if (> value high) (block (return high))) (return value)))

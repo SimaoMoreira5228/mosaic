@@ -1,0 +1,12 @@
+module cleanup;
+
+fn work(path: string_view) -> Result<void, IoError> {
+    var f = open(path) @manual;
+    defer f.close();
+    let buf = try alloc(64);
+    errdefer free(buf);
+    defer {
+        log("done");
+    }
+    return Ok();
+}
