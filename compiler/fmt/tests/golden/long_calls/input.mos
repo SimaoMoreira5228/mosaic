@@ -1,0 +1,11 @@
+module long_calls;
+
+fn run() {
+    let total = compute_something_expensive(alpha, beta, gamma_value, delta_value, epsilon_val, zeta);
+    let nested = outer_function(inner_function_one(argument_number_one, argument_number_two), inner_function_two(argument_three));
+    let deeper = first_function(second_function(third_function(fourth_function(argument_number_one, argument_number_two))));
+    let record = Record { first_field: some_long_expression(alpha), second_field: another_long_expression(beta), third: 3 };
+    let list = [first_element_of_the_array, second_element_of_the_array, third_element_of_the_array, fourth];
+    emit(Event.Created(identifier_of_the_thing, timestamp_of_creation), Event.Deleted(other_identifier_value));
+    short_call(a, b);
+}

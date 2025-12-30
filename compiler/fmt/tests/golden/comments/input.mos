@@ -1,0 +1,54 @@
+// Copyright header
+// second line
+
+module comments;   // after module
+import std.io; // after import
+
+// leading comment for Point
+pub struct Point { // after open brace
+    // leading a
+    x: f32; // trailing x
+    y: f32;   // trailing y
+    // dangling in struct
+}
+
+/// doc style comment
+fn distance(a: Point, b: Point) -> f32 { // trailing on fn open
+    let dx = a.x - b.x; // dx
+    let dy = a.y - b.y;
+    // between statements
+
+    let sum = dx * dx + dy * dy;   // sum of squares
+    return math.sqrt(sum); // the end
+    // dangling before close
+}
+
+fn calls() {
+    run(first, // one
+        second, // two
+        third);
+    run(
+        // leading first
+        first,
+        second
+        // trailing list comment
+    );
+    let value = // after equals
+        compute();
+}
+
+fn empty() {
+    // only a comment
+}
+
+fn empty_trailing() { // opener comment
+}
+
+fn branches(a: bool) -> i32 {
+    if a { // yes
+        return 1; // one
+    } else { // no
+        return 2;
+    } // after if
+}
+// final comment

@@ -1,0 +1,19 @@
+module long_signatures;
+
+pub fn very_long_function_name_for_testing(first_parameter: FirstParameterType, second: SecondParameterType) -> Result<ReturnTypeWithGenerics<A, B>, ErrorTypeWithGenerics<C>> {
+    return Ok(ReturnTypeWithGenerics { a: first_parameter.value, b: second.value, c: third_value_here });
+}
+
+fn generic<TypeParameterOne: BoundNumberOne + BoundNumberTwo, TypeParameterTwo: BoundNumberThree>(a: TypeParameterOne) {}
+
+fn declaration_only(first_parameter: FirstParameterType, second_parameter: SecondParameterType, third: i32);
+
+struct Holder {
+    pub fn method_with_a_long_name(&mut self, first_parameter: FirstParameterType, second: SecondParameterType) -> i32 {
+        return 0;
+    }
+}
+
+enum Many { VariantNumberOne, VariantNumberTwo, VariantNumberThree, VariantNumberFour, VariantNumberFive }
+
+struct Wide { aaaaaaaaaaaaaaaaaaaa: i32; bbbbbbbbbbbbbbbbbbbbbbbb: i32; cccccccccccccccccccccc: i32; ddddddddddd: i32; }

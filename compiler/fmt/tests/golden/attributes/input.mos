@@ -1,0 +1,25 @@
+module attrs;
+
+@repr(C)
+pub struct Header {
+    @inline pub tag: u32;
+    @deprecated("old")   len: u32;
+}
+
+@export("c_add") @inline
+pub fn add(a: i32, b: i32) -> i32 { return a + b; }
+
+@checkfree
+const fn square(x: u32) -> u32 { return x * x; }
+
+@derive(Copy, Eq)
+distinct type Id = u32;
+
+struct S {
+    @must_use fn f(&self) -> i32 { return 1; }
+}
+
+fn work(path: string_view) {
+    var f = open(path) @manual;
+    let g = open(path)@manual @other(1, 2);
+}

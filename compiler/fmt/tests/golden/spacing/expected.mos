@@ -1,0 +1,32 @@
+module spacing;
+import std.math;
+import std.io as io;
+
+const LIMIT: usize = 256;
+
+const NAMES: u8[4] = 0;
+
+fn main() {
+    let count: i32 = 5;
+    var total: i32 = 0;
+    var inferred = 12;
+    let hex = 0xFF_u8;
+    let ratio = 2.5e-3f32;
+    total += count * 2 - 1;
+    total <<= 2;
+    let neg = -count + !flag * ~mask;
+    let borrowed = &total;
+    let m = &mut total;
+    let raw = &raw mut total;
+    let d = *ptr;
+    let cast = count as u8 as i64 + 1;
+    let range = 0..10;
+    let open = ..10;
+    let tail = 5..;
+    let slice = xs[1:2];
+    let item = xs[i];
+    let call = add(1, 2, 3);
+    let field = a.b.c;
+    let grouped = (a + b) * (c - d);
+    return total;
+}

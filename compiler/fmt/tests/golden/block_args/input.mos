@@ -1,0 +1,17 @@
+module blocks;
+
+fn main() {
+    let positives = xs.filter(){it>0};
+    let total = fold(xs,0){acc,x=>acc+x};
+    each_pair(xs){a,b=>if b-a>1{return a;}};
+    xs.each() { a, b =>
+        first(a);
+        second(b);
+    };
+    let sums = numbers.iter().map() { value => value * factor_of_the_computation + offset_for_the_whole_range }.collect();
+    run() {
+        step_one();
+    };
+    run() { };
+    run() { x => };
+}

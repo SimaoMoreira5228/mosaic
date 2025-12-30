@@ -1,0 +1,45 @@
+module items;
+
+pub struct Point<T: Num + Copy> : Shape, Debug<T> {
+    x: T;
+    y: T;
+    pub fn new(x: T, y: T) -> Point<T> { return Point { x, y }; }
+    pub fn len(&self) -> T { return x; }
+
+    pub fn scale(&mut self, k: T) {
+        x *= k;
+        y *= k;
+    }
+
+    pub fn take(self) -> T { return x; }
+    pub static fn origin() -> Point<T> { return Point { x: 0, y: 0 }; }
+}
+
+interface Drawable : Base { fn draw(&self, canvas: &mut Canvas); fn area(&self) -> f32; }
+
+extend Point<f32> : From<Vec2> {
+    static fn from(v: Vec2) -> Point<f32> { return Point { x: v.x, y: v.y }; }
+}
+
+enum Shape<T> { Unit, Tuple(T, i32), Record { w: T, h: T } }
+
+enum Empty {}
+
+distinct type Id = u32;
+
+type Callback = fn(i32, &Context) -> bool;
+
+const MAX: usize = 1 + 2 * 3;
+
+unsafe fn raw_read(p: raw<u8>) -> u8 { return *p; }
+
+const fn square(x: u32) -> u32 { return x * x; }
+
+test "points" { assert(Point { x: 1, y: 2 }.x == 1); }
+
+fn nested(x: i32) -> i32 {
+    const OFFSET: i32 = 10;
+    fn helper(y: i32) -> i32 { return y + OFFSET; }
+    struct Pair { a: i32; b: i32; }
+    return helper(x);
+}

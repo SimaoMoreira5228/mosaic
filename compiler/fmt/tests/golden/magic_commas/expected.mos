@@ -1,0 +1,34 @@
+module magic;
+
+fn f(
+    a: i32,
+    b: i32,
+) {
+    call(
+        a,
+        b,
+    );
+    call(a, b);
+    let arr = [
+        1,
+        2,
+        3,
+    ];
+    let rec = Rec {
+        a: 1,
+        b: 2,
+    };
+    let s = Short { a: 1, b: 2 };
+}
+
+enum E {
+    A,
+    B,
+}
+
+enum Short { A, B }
+
+fn g(
+    a: i32,
+    b: i32,
+) {}

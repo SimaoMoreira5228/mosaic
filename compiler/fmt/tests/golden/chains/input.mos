@@ -1,0 +1,11 @@
+module chains;
+
+fn run() {
+    result.first_call(argument_one).second_call(argument_two).third_call(argument_three).fourth_call();
+    let x = self.items.iter().map(is_thing).filter(is_valid).collect().into_iter().rev().take(10).collect();
+    let short = a.b().c().d();
+    let field = self.handle.inner.state.counter;
+    let mixed = first_call(argument).method_one(arg)[index].field.method_two(second_argument).third();
+    let blocks = items.iter().filter() { it > 0 }.map() { it * 2 }.collect();
+    let long_field_access = configuration.database.connection.pool.maximum_connections_allowed_value.limit;
+}

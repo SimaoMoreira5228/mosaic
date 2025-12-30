@@ -1,0 +1,28 @@
+module match_arms;
+
+fn area(s: &Shape) -> f32 {
+    return match s {
+        Shape.Circle(r) => 3.14159 * r * r,
+        Shape.Rect { w, h } => w * h,
+    };
+}
+
+fn arms(n: i32) -> i32 {
+    match n {
+        0 | 1 => 1,
+        -1 => { return 2; }
+        k if k > 100 => {
+            log(k);
+            3
+        }
+        VeryLongEnumName.VariantNumberOne(first_payload, second_payload) if first_payload
+            > second_payload => compute(first_payload, second_payload, third_payload),
+
+        // comment before arm
+        Some(x) => x
+        // trailing
+        ,
+        _ => 0,
+    }
+    match empty {}
+}

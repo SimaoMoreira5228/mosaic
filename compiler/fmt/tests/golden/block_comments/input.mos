@@ -1,0 +1,22 @@
+/* file banner
+   spanning lines */
+
+module   block_comments;
+
+/* before item */ fn /* name */ f /* params */ ( a : i32 /* first */ , /* second */ b : i32 ) -> /* ret */ i32 /* body */ {
+    let x = /* inline */ 1 + /* more */ 2;
+    return x /* end */ ;
+}
+
+/*
+ * star style
+ * comment
+ */
+struct S /* after name */ {
+    a: i32; /* trailing a */
+    /* leading b */ b: i32;
+}
+
+enum E { A /* a */, /* b */ B(i32 /* c */) }
+
+fn g() { /* only a block comment */ }

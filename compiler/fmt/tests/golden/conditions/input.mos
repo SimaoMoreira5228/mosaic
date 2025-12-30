@@ -1,0 +1,17 @@
+module conditions;
+
+fn check() {
+    if alpha > beta && beta > gamma_value_that_is_long && delta_value_also_long < epsilon_value_long_name {
+        return alpha;
+    }
+    while some_condition_with_a_long_name(alpha) && another_condition_with_a_long_name(beta) || third_condition() {
+        step();
+    }
+    if let Some(value) = lookup_something_in_a_table(first_key_name, second_key_name, third_key_name_long) {
+        use_value(value);
+    }
+    let value = condition_holds(alpha) && other_condition_holds(beta) || fallback_condition_holds_too(gamma);
+    let total = first_term_of_the_sum + second_term_of_the_sum * third_term_of_the_product - fourth_term_value;
+    if short > 1 { go(); } else if other { stop(); } else { wait(); }
+    let parenthesized = (first_term_of_the_sum + second_term_of_the_sum) * (third_term_of_the_product - fourth);
+}

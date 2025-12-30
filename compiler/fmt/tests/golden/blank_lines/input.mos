@@ -1,0 +1,48 @@
+
+
+
+module blank;
+
+
+
+import a.b;
+import c.d;
+
+
+import e.f;
+const A: i32 = 1;
+const B: i32 = 2;
+
+
+
+fn first() {
+
+
+    one();
+    two();
+
+
+
+    three();
+
+}
+fn second() {
+    let x = 1;
+
+    let y = 2;
+    // comment right after a blank
+
+    // and one more
+    z();
+}
+
+
+struct S {
+    a: i32;
+
+
+    b: i32;
+    fn m(&self) { one(); two(); }
+    fn n(&self) { x(); }
+    fn o(&self) { y(); }
+}
