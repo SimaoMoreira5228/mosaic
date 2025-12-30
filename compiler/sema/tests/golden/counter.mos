@@ -1,0 +1,16 @@
+module counter;
+
+pub struct Counter {
+    value: u64;
+
+    pub fn get(&self) -> u64 { return value; }
+    pub fn increment(&mut self) { value += 1; }
+    pub fn take(self) -> u64 { return value; }
+}
+
+fn main() {
+    var c = Counter { value: 0 };
+    c.increment();
+    let seen = c.get();
+    let total = c.take();
+}

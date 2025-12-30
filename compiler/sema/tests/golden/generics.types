@@ -1,0 +1,10 @@
+fn clamp: fn(T, T, T) -> T
+fn head: fn(slice<T>) -> Option<&T>
+fn main: fn() -> void
+21:9 a: i32
+22:9 b: u8
+23:9 c: f64
+24:9 items: u16[3]
+25:9 first: Option<&u16>
+26:9 boxed: Box<u8>
+27:9 inner: u8

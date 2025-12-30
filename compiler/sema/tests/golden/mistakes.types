@@ -1,0 +1,21 @@
+error[E-TYPE-NONEXHAUSTIVE] 13:12
+error[E-TYPE-BINARY-OP] 21:16
+error[E-TYPE-LITERAL-RANGE] 20:21
+error[E-TYPE-MUTABILITY] 26:5
+error[E-TYPE-MISSING-FIELD] 27:13
+warning[W-TYPE-UNUSED-RESULT] 31:5
+error[E-TYPE-INDEX-RANGE] 36:15
+error[E-TYPE-UNSAFE] 40:12
+fn read: fn(string_view) -> Result<u8, ReadError>
+fn name: fn(Color) -> u8
+fn overflow: fn() -> void
+fn assign: fn() -> void
+fn dropped: fn() -> void
+fn index: fn() -> void
+fn raw: fn(raw<u8>) -> u8
+20:9 small: u8
+21:9 wide: u8
+25:9 p: Point
+27:9 q: Point
+35:9 a: i32[3]
+36:9 b: i32

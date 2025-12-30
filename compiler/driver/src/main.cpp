@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "ast/dump.hpp"
+#include "check/check.hpp"
 #include "diagnostics.hpp"
 #include "interner.hpp"
 #include "lexer/lexer.hpp"
@@ -126,7 +127,12 @@ int check_command(const std::vector<std::string>& paths) {
             units.push_back(mosaic::sema::Unit{.file = files[i], .ast = &asts[i]});
         }
 
-        static_cast<void>(mosaic::sema::resolve_package(units, sources, interner, diagnostics));
+        const mosaic::sema::Resolved resolved =
+            mosaic::sema::resolve_package(units, sources, interner, diagnostics);
+
+        if (!diagnostics.has_errors()) {
+            static_cast<void>(mosaic::sema::check_package(resolved, interner, diagnostics));
+        }
     }
 
     for (const auto& diagnostic : diagnostics.all()) {

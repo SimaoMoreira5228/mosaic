@@ -1,0 +1,41 @@
+module mistakes;
+
+enum Color { Red, Green, Blue }
+enum ReadError { NotFound }
+fn read(path: string_view) -> Result<u8, ReadError>;
+
+struct Point {
+    x: i32;
+    y: i32;
+}
+
+fn name(c: Color) -> u8 {
+    return match c {
+        Color.Red => 1,
+        Color.Green => 2,
+    };
+}
+
+fn overflow() {
+    let small: u8 = 300;
+    let wide = 1u8 + 2u16;
+}
+
+fn assign() {
+    let p = Point { x: 1, y: 2 };
+    p.x = 3;
+    let q = Point { x: 1 };
+}
+
+fn dropped() {
+    read("a");
+}
+
+fn index() {
+    let a = [1, 2, 3];
+    let b = a[3];
+}
+
+fn raw(p: raw<u8>) -> u8 {
+    return *p;
+}

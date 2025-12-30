@@ -1,0 +1,4 @@
+fn main: fn() -> void
+12:9 c: Counter
+14:9 seen: u64
+15:9 total: u64

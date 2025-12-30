@@ -1,0 +1,357 @@
+#include "types/collect.hpp"
+
+#include <cstdint>
+#include <initializer_list>
+#include <limits>
+#include <span>
+#include <string_view>
+#include <variant>
+
+namespace mosaic::sema {
+
+namespace {
+
+constexpr TypeRef void_type = TypeTable::primitive(TypeKind::Void);
+
+class Collector {
+  public:
+    Collector(
+        const Resolved& resolved,
+        const base::Interner& interner,
+        base::Diagnostics& diagnostics,
+        Typed& typed
+    ) :
+        resolved_(resolved), interner_(interner), typed_(typed),
+        lowerer_(resolved, interner, diagnostics, typed) {
+    }
+
+    void run() {
+        const Package& package = resolved_.package;
+
+        typed_.prelude.build(package, interner_);
+        typed_.adts.prepare(package.defs.size());
+        typed_.sigs.prepare(package.defs.size());
+
+        typed_.units.resize(package.units.size());
+        for (std::uint32_t unit = 0; unit < package.units.size(); ++unit) {
+            typed_.units[unit].prepare(package.ast(unit), resolved_.units[unit].locals.size());
+        }
+
+        register_adts();
+        register_builtin_variants();
+        lowerer_.lower_all();
+
+        for (std::uint32_t i = 0; i < package.defs.size(); ++i) {
+            collect_def(DefId{i});
+        }
+        fill_builtin_adts();
+    }
+
+  private:
+    [[nodiscard]] const front::Item& item_of(const Def& def) const {
+        return resolved_.package.ast(def.unit).items[def.item];
+    }
+
+    [[nodiscard]] TypeRef lowered(const Def& def, front::TypeId type) const {
+        return typed_.units[def.unit].ast_types[type.value];
+    }
+
+    void register_adts() {
+        const Package& package = resolved_.package;
+
+        for (std::uint32_t i = 0; i < package.defs.size(); ++i) {
+            const DefId id{i};
+            const Def& def = package.defs[id];
+
+            if (def.kind == DefKind::Struct) {
+                const auto& decl = std::get<front::StructItem>(item_of(def).data);
+                typed_.adts.add(
+                    AdtInfo{
+                        .def = id,
+                        .is_enum = false,
+                        .unit = def.unit,
+                        .param_base = decl.generics.start,
+                        .param_count = decl.generics.count,
+                        .field_base = decl.fields.start,
+                    }
+                );
+            } else if (def.kind == DefKind::Enum) {
+                const auto& decl = std::get<front::EnumItem>(item_of(def).data);
+                typed_.adts.add(
+                    AdtInfo{
+                        .def = id,
+                        .is_enum = true,
+                        .unit = def.unit,
+                        .param_base = decl.generics.start,
+                        .param_count = decl.generics.count,
+                    }
+                );
+            }
+        }
+
+        const Prelude& prelude = typed_.prelude;
+        if (prelude.option.valid()) {
+            typed_.adts.add(
+                AdtInfo{
+                    .def = prelude.option,
+                    .is_enum = true,
+                    .unit = builtin_unit,
+                    .param_count = 1,
+                }
+            );
+        }
+        if (prelude.result.valid()) {
+            typed_.adts.add(
+                AdtInfo{
+                    .def = prelude.result,
+                    .is_enum = true,
+                    .unit = builtin_unit,
+                    .param_count = 2,
+                }
+            );
+        }
+    }
+
+    void register_builtin_variants() {
+        struct Entry {
+            std::string_view name;
+            DefId adt;
+            std::uint32_t index;
+        };
+
+        const Entry entries[] = {
+            {"Some", typed_.prelude.option, 0},
+            {"None", typed_.prelude.option, 1},
+            {"Ok", typed_.prelude.result, 0},
+            {"Err", typed_.prelude.result, 1},
+        };
+
+        for (const auto& [symbol, def] : resolved_.package.builtins.all()) {
+            const std::string_view name = interner_.resolve(symbol);
+
+            for (const Entry& entry : entries) {
+                if (entry.name == name) {
+                    typed_.adts.builtin_variants.push_back(
+                        BuiltinVariant{
+                            .def = def,
+                            .target = VariantRef{.adt = entry.adt, .index = entry.index},
+                        }
+                    );
+                }
+            }
+        }
+    }
+
+    void fill_builtin_adts() {
+        const TypeRef first = typed_.types.param(builtin_unit, 0);
+        const TypeRef second = typed_.types.param(builtin_unit, 1);
+
+        add_builtin_enum(typed_.prelude.option, {{"Some", first}, {"None", TypeRef{}}});
+        add_builtin_enum(typed_.prelude.result, {{"Ok", first}, {"Err", second}});
+    }
+
+    struct BuiltinVariantSpec {
+        std::string_view name;
+        TypeRef payload;
+    };
+
+    void add_builtin_enum(DefId def, std::initializer_list<BuiltinVariantSpec> variants) {
+        AdtInfo* info = typed_.adts.find(def);
+        if (info == nullptr) {
+            return;
+        }
+
+        info->first = static_cast<std::uint32_t>(typed_.adts.variants.size());
+        info->count = static_cast<std::uint32_t>(variants.size());
+
+        for (const BuiltinVariantSpec& spec : variants) {
+            const auto first = static_cast<std::uint32_t>(typed_.adts.payloads.size());
+            const bool has_payload = spec.payload.valid();
+            if (has_payload) {
+                typed_.adts.payloads.push_back(Payload{.name = {}, .type = spec.payload});
+            }
+
+            typed_.adts.variants.push_back(
+                VariantInfo{
+                    .name = name_of(spec.name),
+                    .kind = has_payload ? front::VariantKind::Tuple : front::VariantKind::Unit,
+                    .first = first,
+                    .count = has_payload ? 1U : 0U,
+                }
+            );
+        }
+    }
+
+    [[nodiscard]] base::Symbol name_of(std::string_view text) const {
+        for (const auto& [symbol, def] : resolved_.package.builtins.all()) {
+            if (interner_.resolve(symbol) == text) {
+                return symbol;
+            }
+        }
+        return base::Symbol{};
+    }
+
+    void collect_def(DefId id) {
+        const Def& def = resolved_.package.defs[id];
+
+        switch (def.kind) {
+        case DefKind::Struct:
+            collect_struct(id, def);
+            break;
+        case DefKind::Enum:
+            collect_enum(id, def);
+            break;
+        case DefKind::Fn:
+        case DefKind::Method:
+            collect_fn(id, def);
+            break;
+        case DefKind::Const:
+            collect_const(id, def);
+            break;
+        case DefKind::Extend:
+            collect_extend(def);
+            break;
+        default:
+            break;
+        }
+    }
+
+    void collect_struct(DefId id, const Def& def) {
+        const auto& decl = std::get<front::StructItem>(item_of(def).data);
+        const front::Ast& ast = resolved_.package.ast(def.unit);
+        AdtInfo* info = typed_.adts.find(id);
+
+        info->first = static_cast<std::uint32_t>(typed_.adts.payloads.size());
+        info->count = decl.fields.count;
+
+        for (const front::Field& field : ast.fields[decl.fields]) {
+            typed_.adts.payloads.push_back(
+                Payload{.name = field.name, .type = lowered(def, field.type)}
+            );
+        }
+
+        for (const front::TypeId conform : ast.type_lists[decl.conforms]) {
+            const DefId interface = lowerer_.bound_def(def.unit, conform);
+            if (interface.valid()) {
+                typed_.sigs.add_conformance(id, interface);
+            }
+        }
+    }
+
+    void collect_enum(DefId id, const Def& def) {
+        const auto& decl = std::get<front::EnumItem>(item_of(def).data);
+        const front::Ast& ast = resolved_.package.ast(def.unit);
+        AdtInfo* info = typed_.adts.find(id);
+
+        info->first = static_cast<std::uint32_t>(typed_.adts.variants.size());
+        info->count = decl.variants.count;
+
+        for (const front::Variant& variant : ast.variants[decl.variants]) {
+            const auto first = static_cast<std::uint32_t>(typed_.adts.payloads.size());
+
+            for (const front::TypeId element : ast.type_lists[variant.elements]) {
+                typed_.adts.payloads.push_back(Payload{.name = {}, .type = lowered(def, element)});
+            }
+            for (const front::Field& field : ast.fields[variant.fields]) {
+                typed_.adts.payloads.push_back(
+                    Payload{.name = field.name, .type = lowered(def, field.type)}
+                );
+            }
+
+            typed_.adts.variants.push_back(
+                VariantInfo{
+                    .name = variant.name,
+                    .kind = variant.kind,
+                    .first = first,
+                    .count = static_cast<std::uint32_t>(typed_.adts.payloads.size()) - first,
+                }
+            );
+        }
+    }
+
+    void collect_fn(DefId id, const Def& def) {
+        const auto* fn = std::get_if<front::FnItem>(&item_of(def).data);
+        if (fn == nullptr) {
+            return;
+        }
+
+        const front::Ast& ast = resolved_.package.ast(def.unit);
+        const std::size_t mark = scratch_.size();
+
+        for (const front::Param& param : ast.params[fn->params]) {
+            scratch_.push_back(lowered(def, param.type));
+        }
+
+        const TypeRef ret = fn->ret.valid() ? lowered(def, fn->ret) : void_type;
+        const TypeRef type = typed_.types.fn(std::span<const TypeRef>(scratch_).subspan(mark), ret);
+        scratch_.resize(mark);
+
+        const bool is_method = def.kind == DefKind::Method;
+        typed_.sigs.add_fn(
+            id,
+            FnSig{
+                .type = type,
+                .self_type = is_method ? lowerer_.self_type(def.parent) : TypeRef{},
+                .receiver = fn->receiver,
+                .is_static = fn->is_static,
+                .is_unsafe = fn->is_unsafe,
+                .has_body = fn->body.valid(),
+                .unit = def.unit,
+                .generics = fn->generics,
+                .owner = is_method ? def.parent : DefId{},
+                .item = def.item,
+            }
+        );
+    }
+
+    void collect_const(DefId id, const Def& def) {
+        const auto& decl = std::get<front::ConstItem>(item_of(def).data);
+        typed_.sigs.set_value(id, decl.type.valid() ? lowered(def, decl.type) : TypeRef{});
+    }
+
+    void collect_extend(const Def& def) {
+        const auto& decl = std::get<front::ExtendItem>(item_of(def).data);
+        if (!def.parent.valid()) {
+            return;
+        }
+
+        const front::Ast& ast = resolved_.package.ast(def.unit);
+        for (const front::TypeId conform : ast.type_lists[decl.conforms]) {
+            const DefId interface = lowerer_.bound_def(def.unit, conform);
+            if (interface.valid()) {
+                typed_.sigs.add_conformance(def.parent, interface);
+            }
+        }
+    }
+
+    const Resolved& resolved_;
+    const base::Interner& interner_;
+    Typed& typed_;
+    TypeLowerer lowerer_;
+    std::vector<TypeRef> scratch_;
+};
+
+}
+
+void UnitTypes::prepare(const front::Ast& ast, std::size_t local_count) {
+    constexpr TypeRef error = TypeTable::primitive(TypeKind::Error);
+
+    exprs.assign(ast.exprs.size(), error);
+    patterns.assign(ast.patterns.size(), error);
+    locals.assign(local_count, error);
+    ast_types.assign(ast.types.size(), TypeRef{});
+    members.assign(ast.exprs.size(), std::numeric_limits<std::uint32_t>::max());
+    methods.assign(ast.exprs.size(), DefId{});
+}
+
+void collect_types(
+    const Resolved& resolved,
+    const base::Interner& interner,
+    base::Diagnostics& diagnostics,
+    Typed& typed
+) {
+    Collector collector(resolved, interner, diagnostics, typed);
+    collector.run();
+}
+
+}

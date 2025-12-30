@@ -1,0 +1,225 @@
+#include <format>
+#include <span>
+#include <variant>
+
+#include "check/checker.hpp"
+#include "types/errors.hpp"
+#include "types/variant.hpp"
+
+namespace mosaic::sema {
+
+VariantRef BodyChecker::variant_of(DefId def) const {
+    return sema::variant_of(package_, ctx_.typed.adts, def);
+}
+
+DefId BodyChecker::owner_adt(DefId owner) const {
+    if (!owner.valid()) {
+        return DefId{};
+    }
+
+    const Def& def = package_.defs[owner];
+    const DefId candidate = def.kind == DefKind::Extend ? def.parent : owner;
+    return ctx_.typed.adts.find(candidate) != nullptr ? candidate : DefId{};
+}
+
+const FnSig* BodyChecker::sig_of(const Resolution& resolution) const {
+    const bool is_def = resolution.kind == ResKind::Item || resolution.kind == ResKind::Builtin;
+    return is_def ? ctx_.typed.sigs.fn(DefId{resolution.id}) : nullptr;
+}
+
+void BodyChecker::require_unsafe(base::Span span, std::string_view what) {
+    if (in_unsafe()) {
+        return;
+    }
+
+    error(
+        type_error::unsafe,
+        span,
+        std::format("{} requires an `unsafe` block or `unsafe fn`", what)
+    );
+}
+
+TypeRef BodyChecker::value_of(
+    const Resolution& resolution,
+    base::Span span,
+    front::List<front::TypeId> generics
+) {
+    switch (resolution.kind) {
+    case ResKind::Local:
+        return locals_[resolution.id].valid() ? locals_[resolution.id] : primitive(TypeKind::Error);
+    case ResKind::Field:
+        return self_field(resolution);
+    case ResKind::Item:
+    case ResKind::Builtin:
+        return value_of_def(DefId{resolution.id}, span, generics);
+    default:
+        return primitive(TypeKind::Error);
+    }
+}
+
+TypeRef BodyChecker::value_of_def(DefId def, base::Span span, front::List<front::TypeId> generics) {
+    const Def& data = package_.defs[def];
+
+    switch (data.kind) {
+    case DefKind::Fn:
+    case DefKind::Method: {
+        const FnSig* sig = ctx_.typed.sigs.fn(def);
+        return sig != nullptr ? instantiate(*sig, generics, span, TypeRef{})
+                              : primitive(TypeKind::Error);
+    }
+    case DefKind::Const: {
+        const TypeRef type = ctx_.typed.sigs.value(def);
+        return type.valid() ? type : primitive(TypeKind::Error);
+    }
+    case DefKind::Variant:
+    case DefKind::Builtin: {
+        const VariantRef variant = variant_of(def);
+        return variant.valid() ? variant_value(variant, span) : primitive(TypeKind::Error);
+    }
+    default:
+        return primitive(TypeKind::Error);
+    }
+}
+
+TypeRef BodyChecker::self_field(const Resolution& resolution) {
+    const AdtInfo* info = ctx_.typed.adts.find(DefId{resolution.aux});
+    if (info == nullptr) {
+        return primitive(TypeKind::Error);
+    }
+
+    const auto fields = ctx_.typed.adts.fields(*info);
+    const std::size_t index = resolution.id - info->field_base;
+    if (index >= fields.size()) {
+        return primitive(TypeKind::Error);
+    }
+
+    const TypeRef declared = fields[index].type;
+    const bool generic = info->param_count > 0 && self_.valid() && kind(self_) == TypeKind::Adt;
+    if (!generic) {
+        return declared;
+    }
+
+    Substitution subst(types_);
+    const std::size_t mark = scratch_.size();
+    for (const TypeRef arg : types_.args(self_)) {
+        scratch_.push_back(arg);
+    }
+
+    subst.add(info->unit, info->param_base, std::span<const TypeRef>(scratch_).subspan(mark));
+    scratch_.resize(mark);
+    return subst.apply(declared);
+}
+
+TypeRef BodyChecker::variant_value(VariantRef variant, base::Span span) {
+    const AdtInfo* info = ctx_.typed.adts.find(variant.adt);
+    if (info == nullptr || variant.index >= info->count) {
+        return primitive(TypeKind::Error);
+    }
+
+    const std::size_t mark = scratch_.size();
+    for (std::uint32_t i = 0; i < info->param_count; ++i) {
+        scratch_.push_back(fresh());
+    }
+
+    const auto args = std::span<const TypeRef>(scratch_).subspan(mark);
+    const TypeRef adt = types_.adt(variant.adt, args);
+
+    Substitution subst(types_);
+    subst.add(info->unit, info->param_base, args);
+
+    const VariantInfo& data = ctx_.typed.adts.variants_of(*info)[variant.index];
+    TypeRef result = adt;
+
+    if (data.kind == front::VariantKind::Struct) {
+        error(
+            type_error::mismatch,
+            span,
+            std::format("struct variant `{}` must be built with braces", text(data.name))
+        );
+        result = primitive(TypeKind::Error);
+    } else if (data.kind == front::VariantKind::Tuple) {
+        const std::size_t base = scratch_.size();
+        for (const Payload& payload : ctx_.typed.adts.payload(data)) {
+            scratch_.push_back(subst.apply(payload.type));
+        }
+
+        result = types_.fn(std::span<const TypeRef>(scratch_).subspan(base), adt);
+        scratch_.resize(base);
+    }
+
+    scratch_.resize(mark);
+    return result;
+}
+
+TypeRef BodyChecker::instantiate(
+    const FnSig& sig,
+    front::List<front::TypeId> explicit_args,
+    base::Span span,
+    TypeRef receiver
+) {
+    const front::Ast& owner_ast = package_.ast(sig.unit);
+    const auto generics = owner_ast.generic_params[sig.generics];
+    const auto given = ast().type_lists[explicit_args];
+
+    const bool use_given = !given.empty() && given.size() == generics.size();
+    if (!given.empty() && !use_given) {
+        error(
+            type_error::generic_arity,
+            span,
+            std::format("expected {} type argument(s), found {}", generics.size(), given.size())
+        );
+    }
+
+    Substitution subst(types_);
+    const std::size_t mark = scratch_.size();
+
+    for (std::size_t i = 0; i < generics.size(); ++i) {
+        scratch_.push_back(use_given ? out_.ast_types[given[i].value] : fresh());
+    }
+    subst.add(sig.unit, sig.generics.start, std::span<const TypeRef>(scratch_).subspan(mark));
+
+    for (std::size_t i = 0; i < generics.size(); ++i) {
+        for (const front::TypeId bound : owner_ast.type_lists[generics[i].bounds]) {
+            const DefId interface = ctx_.lowerer.bound_def(sig.unit, bound);
+            if (interface.valid()) {
+                bounds_.push_back(
+                    BoundCheck{.type = scratch_[mark + i], .interface = interface, .span = span}
+                );
+            }
+        }
+    }
+    scratch_.resize(mark);
+
+    const DefId adt = owner_adt(sig.owner);
+    const AdtInfo* info = adt.valid() ? ctx_.typed.adts.find(adt) : nullptr;
+
+    if (info != nullptr && info->param_count > 0) {
+        const TypeRef resolved = receiver.valid() ? infer_.resolve(receiver) : TypeRef{};
+        const bool matches = resolved.valid() && types_.kind(resolved) == TypeKind::Adt &&
+            types_.adt_def(resolved) == adt;
+
+        for (std::uint32_t i = 0; i < info->param_count; ++i) {
+            scratch_.push_back(matches ? types_.args(resolved)[i] : fresh());
+        }
+        subst.add(info->unit, info->param_base, std::span<const TypeRef>(scratch_).subspan(mark));
+        scratch_.resize(mark);
+    }
+
+    if (sig.owner.valid() && package_.defs[sig.owner].kind == DefKind::Interface) {
+        const Def& def = package_.defs[sig.owner];
+        const auto& decl =
+            std::get<front::InterfaceItem>(package_.ast(def.unit).items[def.item].data);
+
+        for (std::uint32_t i = 0; i < decl.generics.count; ++i) {
+            scratch_.push_back(primitive(TypeKind::Error));
+        }
+        subst.add(def.unit, decl.generics.start, std::span<const TypeRef>(scratch_).subspan(mark));
+        scratch_.resize(mark);
+
+        subst.bind_self(receiver.valid() ? receiver : fresh());
+    }
+
+    return subst.apply(sig.type);
+}
+
+}

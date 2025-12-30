@@ -1,0 +1,28 @@
+module generics;
+
+fn clamp<T: Ordered>(value: T, low: T, high: T) -> T {
+    if value < low { return low; }
+    if value > high { return high; }
+    return value;
+}
+
+fn head<T>(data: slice<T>) -> Option<&T> {
+    if data.length == 0 { return None; }
+    return Some(&data[0]);
+}
+
+struct Box<T> {
+    value: T;
+
+    fn get(&self) -> T { return value; }
+}
+
+fn main() {
+    let a = clamp(15, 0, 10);
+    let b = clamp<u8>(15, 0, 10);
+    let c = clamp(0.5, 0.0, 1.0);
+    let items = [1u16, 2, 3];
+    let first = head(items[:]);
+    let boxed = Box { value: 7u8 };
+    let inner = boxed.get();
+}

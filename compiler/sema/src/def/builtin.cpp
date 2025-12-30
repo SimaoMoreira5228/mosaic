@@ -27,6 +27,7 @@ constexpr std::array builtins = {
     BuiltinSpec{"f64", BuiltinKind::Primitive},
     BuiltinSpec{"bool", BuiltinKind::Primitive},
     BuiltinSpec{"char", BuiltinKind::Primitive},
+    BuiltinSpec{"byte", BuiltinKind::Primitive},
     BuiltinSpec{"void", BuiltinKind::Primitive},
     BuiltinSpec{"string_view", BuiltinKind::Primitive},
     BuiltinSpec{"c_char", BuiltinKind::Primitive},

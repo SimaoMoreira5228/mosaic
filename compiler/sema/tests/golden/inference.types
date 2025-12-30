@@ -1,0 +1,17 @@
+error[E-TYPE-INFER] 20:9
+fn take: fn(u16) -> void
+fn main: fn() -> void
+8:9 a: i32
+9:9 b: f64
+10:9 c: u8
+11:9 d: i64
+12:9 e: bool
+13:9 f: char
+14:9 g: string_view
+15:9 h: i32[3]
+16:9 i: u8[4]
+17:9 j: i32
+18:9 k: u16
+20:9 l: Option<{error}>
+21:9 m: Option<u8>
+22:9 n: slice<i32>

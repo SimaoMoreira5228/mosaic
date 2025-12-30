@@ -1,0 +1,4 @@
+fn read: fn(string_view) -> Result<string, ReadError>
+fn flush: fn() -> Result<void, ReadError>
+fn main: fn() -> Result<void, ReadError>
+8:9 content: string

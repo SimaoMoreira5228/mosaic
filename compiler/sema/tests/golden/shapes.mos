@@ -1,0 +1,18 @@
+module shapes;
+
+enum Shape { Circle(f32), Rect { w: f32, h: f32 }, Empty }
+
+fn area(s: &Shape) -> f32 {
+    return match s {
+        Shape.Circle(r) => 3.14159 * r * r,
+        Shape.Rect { w, h } => w * h,
+        Shape.Empty => 0.0,
+    };
+}
+
+fn main() {
+    let c = Shape.Circle(2.0);
+    let r = Shape.Rect { w: 2.0, h: 3.0 };
+    let total = area(&c) + area(&r);
+    let unit = area(&Shape.Empty);
+}

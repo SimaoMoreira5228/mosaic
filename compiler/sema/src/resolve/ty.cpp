@@ -151,6 +151,9 @@ void Resolver::resolve_type(front::TypeId id) {
     } else if (const auto* array = std::get_if<front::ArrayType>(&type.data)) {
         resolve_type(array->element);
         resolve_expr(array->length);
+    } else if (const auto* fn = std::get_if<front::FnPtrType>(&type.data)) {
+        resolve_types(fn->params);
+        resolve_type(fn->ret);
     }
 }
 

@@ -1,0 +1,7 @@
+fn area: fn(&Shape) -> f32
+fn main: fn() -> void
+7:22 r: f32
+14:9 c: Shape
+15:9 r: Shape
+16:9 total: f32
+17:9 unit: f32

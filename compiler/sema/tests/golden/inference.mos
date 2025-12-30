@@ -1,0 +1,23 @@
+module inference;
+
+const LIMIT: usize = 4;
+
+fn take(x: u16) {}
+
+fn main() {
+    let a = 5;
+    let b = 2.5;
+    let c = 7u8;
+    let d: i64 = 9;
+    let e = true;
+    let f = 'x';
+    let g = "text";
+    let h = [1, 2, 3];
+    let i: u8[LIMIT] = [1, 2, 3, 4];
+    let j = a;
+    var k = 0;
+    take(k);
+    let l = None;
+    let m: Option<u8> = None;
+    let n = h[1:];
+}
