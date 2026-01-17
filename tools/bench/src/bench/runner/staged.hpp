@@ -8,6 +8,7 @@
 #include "ast/ast.hpp"
 #include "bench/corpus/corpus.hpp"
 #include "interner.hpp"
+#include "ir/body.hpp"
 #include "package/package.hpp"
 #include "package/resolve.hpp"
 #include "source_map.hpp"
@@ -23,6 +24,7 @@ struct Staged {
     std::vector<sema::Unit> units;
     sema::Resolved resolved;
     sema::Typed typed;
+    mir::Mir mir;
 };
 
 [[nodiscard]] std::expected<std::unique_ptr<Staged>, std::string> stage(const Corpus& corpus);

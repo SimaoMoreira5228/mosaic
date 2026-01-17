@@ -181,6 +181,137 @@ TEST(Try, ErrorTypeMismatchIsReported) {
     );
 }
 
+namespace {
+
+const char* conversion_prelude = "enum IoError { NotFound }\n"
+                                 "enum ParseError { Bad }\n"
+                                 "enum AppError { Io(IoError), Parse(ParseError) }\n"
+                                 "fn read() -> Result<u8, IoError>;\n"
+                                 "fn parse() -> Result<u8, ParseError>;\n";
+
+const char* from_io = "extend AppError : From<IoError> {\n"
+                      "    static fn from(e: IoError) -> AppError { return AppError.Io(e); }\n"
+                      "}\n";
+
+}
+
+TEST(Try, ConvertsErrorsThroughFrom) {
+    const Checked checked(
+        std::string(conversion_prelude) + from_io +
+        "fn f() -> Result<u8, AppError> { let v = try read(); return Ok(v); }"
+    );
+
+    expect_ok(checked);
+    EXPECT_EQ(checked.binding_type("v"), "u8");
+}
+
+TEST(Try, ManyConversionsCoexistOnOneType) {
+    const Checked checked(
+        std::string(conversion_prelude) + from_io +
+        "extend AppError : From<ParseError> {\n"
+        "    static fn from(e: ParseError) -> AppError { return AppError.Parse(e); }\n"
+        "}\n"
+        "fn f() -> Result<u8, AppError> {\n"
+        "    let a = try read();\n"
+        "    let b = try parse();\n"
+        "    return Ok(a);\n"
+        "}"
+    );
+
+    expect_ok(checked);
+}
+
+TEST(Try, OrdinaryDuplicateMethodsStillCollide) {
+    expect_errors(
+        std::string(conversion_prelude) +
+            "extend AppError { static fn make() -> AppError { return "
+            "AppError.Io(IoError.NotFound); } }\n"
+            "extend AppError { static fn make() -> AppError { return "
+            "AppError.Io(IoError.NotFound); } }\n",
+        {"E-RESOLVE-DUPLICATE"}
+    );
+}
+
+TEST(Try, EachSourceNeedsItsOwnConversion) {
+    expect_errors(
+        std::string(conversion_prelude) + from_io +
+            "fn f() -> Result<u8, AppError> { let v = try parse(); return Ok(v); }",
+        {"E-TYPE-TRY-ERROR"}
+    );
+}
+
+TEST(Try, MissingConversionNamesTheExtension) {
+    const Checked checked(
+        std::string(conversion_prelude) +
+        "fn f() -> Result<u8, AppError> { let v = try read(); return Ok(v); }"
+    );
+
+    ASSERT_EQ(checked.codes(), errors({"E-TYPE-TRY-ERROR"}));
+    EXPECT_NE(checked.messages()[0].find("extend AppError : From<IoError>"), std::string::npos);
+}
+
+TEST(Try, ConversionAppliesToTheTargetTypeOnly) {
+    expect_errors(
+        std::string(conversion_prelude) +
+            "extend ParseError : From<IoError> {\n"
+            "    static fn from(e: IoError) -> ParseError { return ParseError.Bad; }\n"
+            "}\n"
+            "fn f() -> Result<u8, AppError> { let v = try read(); return Ok(v); }",
+        {"E-TYPE-TRY-ERROR"}
+    );
+}
+
+TEST(Try, StructsConformInline) {
+    expect_ok(
+        std::string(conversion_prelude) +
+        "struct Report : From<IoError> {\n"
+        "    code: i32;\n"
+        "    static fn from(e: IoError) -> Report { return Report { code: 1 }; }\n"
+        "}\n"
+        "fn f() -> Result<u8, Report> { let v = try read(); return Ok(v); }"
+    );
+}
+
+TEST(Try, FromNeedsItsMethod) {
+    expect_errors(
+        std::string(conversion_prelude) + "extend AppError : From<IoError> {}\n",
+        {"E-TYPE-INTERFACE-MISSING"}
+    );
+}
+
+TEST(Try, FromMethodMustMatchTheConversion) {
+    expect_errors(
+        std::string(conversion_prelude) +
+            "extend AppError : From<IoError> {\n"
+            "    static fn from(e: ParseError) -> AppError { return AppError.Parse(e); }\n"
+            "}\n",
+        {"E-TYPE-INTERFACE-MISMATCH"}
+    );
+    expect_errors(
+        std::string(conversion_prelude) +
+            "extend AppError : From<IoError> {\n"
+            "    static fn from(e: IoError) -> IoError { return e; }\n"
+            "}\n",
+        {"E-TYPE-INTERFACE-MISMATCH"}
+    );
+}
+
+TEST(Try, FromTakesOneTypeArgument) {
+    expect_errors(
+        std::string(conversion_prelude) + "extend AppError : From<IoError, ParseError> {}\n",
+        {"E-TYPE-GENERIC-ARITY"}
+    );
+}
+
+TEST(Try, OptionPropagationIgnoresConversions) {
+    expect_errors(
+        std::string(conversion_prelude) + from_io +
+            "fn find() -> Option<u8>;\nfn f() -> Result<u8, AppError> { let v = try find(); "
+            "return Ok(v); }",
+        {"E-TYPE-TRY-ERROR"}
+    );
+}
+
 TEST(Try, FunctionMustReturnResult) {
     expect_errors(
         "enum E { Bad }\nfn read() -> Result<u8, E>;\nfn f() -> u8 { let v = try read(); return v; "

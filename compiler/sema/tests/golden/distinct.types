@@ -1,0 +1,6 @@
+fn farther: fn(Meters, Meters) -> Meters
+fn main: fn(Trip) -> Meters
+17:9 extra: Meters
+18:9 total: Meters
+19:9 raw: f64
+20:9 next: UserId

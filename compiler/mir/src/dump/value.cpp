@@ -188,6 +188,9 @@ void Printer::aggregate(std::string& out, const Aggregate& value) {
     case AggregateKind::Array:
         out += "[";
         break;
+    case AggregateKind::Closure:
+        out += type_text(value.type) + " {";
+        break;
     }
 
     if (value.kind == AggregateKind::Array) {

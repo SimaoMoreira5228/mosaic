@@ -33,6 +33,7 @@ void FunctionLowerer::report_unsupported(base::Span span, std::string_view what)
 void FunctionLowerer::begin(front::ItemId item, sema::TypeRef ret, BodyKind kind) {
     range_ = res_.bodies[item.value];
     ret_type_ = ret;
+    owner_item_ = item;
 
     body_.kind = kind;
     body_.item = item;

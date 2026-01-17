@@ -1,0 +1,12 @@
+module unsupported_block;
+
+fn apply<F: Fn(i32) -> i32>(x: i32, f: F) -> i32;
+
+fn early(x: i32) -> i32 {
+    apply(x) { return 1; };
+    return x;
+}
+
+fn main() {
+    print(early(1));
+}

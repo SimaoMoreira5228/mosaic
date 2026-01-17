@@ -1,0 +1,359 @@
+#include <algorithm>
+#include <string>
+#include <variant>
+#include <vector>
+
+#include "validate/validator.hpp"
+
+namespace mosaic::own {
+
+void Validator::check_entry() {
+    if (facts_.reachable[0] == 0) {
+        fail("entry block is not marked reachable");
+        return;
+    }
+
+    for (std::uint32_t local = 0; local < body_.locals.size(); ++local) {
+        const bool given = body_.locals[local].kind == mir::LocalKind::Arg;
+        const std::uint8_t initial = given ? place_state::available : place_state::uninitialized;
+        const std::uint32_t root = facts_.root_of[local];
+
+        for (std::uint32_t i = root; i < facts_.paths[root].end; ++i) {
+            const bool claimed = (facts_.path_entry[i] & initial) == initial;
+            if (facts_.paths[i].tracked && !claimed) {
+                fail("entry state does not cover the initial state");
+                return;
+            }
+        }
+    }
+}
+
+void Validator::apply(const Touch& touch, std::uint32_t statement_id) {
+    const mir::Place& place = *touch.place;
+    bool indirect = false;
+    const std::uint32_t path = path_of(place, indirect);
+    const std::uint32_t slot = holder(place.local);
+
+    if (slot != none && (touch.operand || touch.borrow)) {
+        const bool reborrow = touch.borrow &&
+            std::ranges::any_of(body_.projections_of(place), [](const mir::Projection& projection) {
+                                  return projection.kind == mir::ProjectionKind::Deref;
+                              });
+
+        if (touch.operand || reborrow) {
+            for (std::size_t w = 0; w < words_; ++w) {
+                incoming_[w] |= loan_state_[slot * words_ + w];
+            }
+        }
+    }
+
+    if (touch.borrow) {
+        const std::uint32_t loan = facts_.loan_of_statement[statement_id];
+        if (loan == none) {
+            fail("borrow has no loan in the annotation");
+        } else {
+            incoming_[loan / 64] |= std::uint64_t{1} << (loan % 64);
+        }
+    }
+
+    const PathNode& node = facts_.paths[path];
+    if (node.tracked) {
+        const std::uint8_t seen = touch.deep ? union_of(path) : path_state_[path];
+        if (seen != place_state::available) {
+            fail("use of a place that is not available in the claimed state");
+        }
+    }
+
+    check_conflict(place, touch.use, false);
+
+    if (touch.use != Use::Move) {
+        return;
+    }
+
+    if (indirect) {
+        fail("move out of a borrowed place");
+        return;
+    }
+
+    for (std::uint32_t i = path; i < node.end; ++i) {
+        if (facts_.paths[i].tracked) {
+            path_state_[i] = place_state::moved;
+        }
+    }
+
+    if (slot != none && place.projections.empty()) {
+        for (std::size_t w = 0; w < words_; ++w) {
+            loan_state_[slot * words_ + w] = 0;
+        }
+    }
+}
+
+void Validator::write(const mir::Place& place, bool whole, bool wide) {
+    bool indirect = false;
+    const std::uint32_t path = path_of(place, indirect);
+
+    check_conflict(place, Use::Write, whole);
+
+    if (indirect) {
+        if (facts_.paths[path].tracked && path_state_[path] != place_state::available) {
+            fail("write through a place that is not available");
+        }
+    } else {
+        for (std::uint32_t up = facts_.paths[path].parent; up != none;
+             up = facts_.paths[up].parent) {
+            if (facts_.paths[up].tracked && path_state_[up] != place_state::available) {
+                fail("write into a parent that is not fully initialized");
+                break;
+            }
+        }
+
+        for (std::uint32_t i = path; i < facts_.paths[path].end; ++i) {
+            if (facts_.paths[i].tracked) {
+                path_state_[i] = place_state::available;
+            }
+        }
+    }
+
+    const std::uint32_t slot = holder(place.local);
+    if (slot == none) {
+        return;
+    }
+
+    for (std::size_t w = 0; w < words_; ++w) {
+        std::uint64_t& target = loan_state_[slot * words_ + w];
+        target = wide ? (target | incoming_[w]) : incoming_[w];
+    }
+}
+
+void Validator::drop(const mir::Place& place, std::uint32_t id) {
+    bool indirect = false;
+    const std::uint32_t path = path_of(place, indirect);
+    if (indirect) {
+        return;
+    }
+
+    const std::uint8_t seen = union_of(path);
+    const bool live = (seen & place_state::available) != 0;
+
+    DropMode expected = DropMode::Never;
+    if (seen == place_state::available) {
+        expected = DropMode::Always;
+    } else if (live) {
+        expected = DropMode::Dynamic;
+    }
+
+    if (facts_.drops[id] != expected) {
+        fail("drop resolution does not match the claimed state");
+    }
+    if (!live) {
+        return;
+    }
+
+    check_conflict(place, Use::Drop, false);
+    for (std::uint32_t i = path; i < facts_.paths[path].end; ++i) {
+        if (facts_.paths[i].tracked && (path_state_[i] & place_state::available) != 0) {
+            path_state_[i] = static_cast<std::uint8_t>(
+                (path_state_[i] & ~place_state::available) | place_state::consumed
+            );
+        }
+    }
+}
+
+void Validator::step(const mir::Statement& statement, std::uint32_t id) {
+    if (const auto* assign = std::get_if<mir::Assign>(&statement.data)) {
+        const bool whole = assign->dest.projections.empty();
+
+        std::ranges::fill(incoming_, 0);
+        exclude_ = whole ? assign->dest.local.value : none;
+
+        touches(assign->value, touched_);
+        const std::vector<Touch> pending = touched_;
+        for (const Touch& touch : pending) {
+            apply(touch, id);
+        }
+        write(assign->dest, whole, !whole);
+    } else if (const auto* event = std::get_if<mir::ObligationEvent>(&statement.data)) {
+        const bool registers = event->action == mir::ObligationAction::Register;
+        obligation_state_[event->id.value] =
+            registers ? obligation_state::pending : obligation_state::idle;
+    } else if (const auto* dropped = std::get_if<mir::DropIfAvailable>(&statement.data)) {
+        drop(dropped->place, id);
+    }
+}
+
+void Validator::check_return() {
+    const std::uint32_t slot = holder(mir::Body::return_local);
+    if (slot == none) {
+        return;
+    }
+
+    for (std::uint32_t id = 0; id < facts_.loan_statement.size(); ++id) {
+        if (((loan_state_[slot * words_ + id / 64] >> (id % 64)) & 1U) == 0) {
+            continue;
+        }
+
+        const mir::Place* borrowed = nullptr;
+        bool exclusive = false;
+        if (loan_of(id, borrowed, exclusive) && owns(*borrowed)) {
+            fail("returned reference points into the callee frame");
+        }
+    }
+}
+
+void Validator::check_edge(std::uint32_t target) {
+    if (facts_.reachable[target] == 0) {
+        fail("successor is not marked reachable");
+        return;
+    }
+
+    for (std::size_t i = 0; i < paths_; ++i) {
+        if ((path_state_[i] & ~facts_.path_entry[target * paths_ + i]) != 0) {
+            fail("edge is not covered by the successor path states");
+            return;
+        }
+    }
+
+    for (std::size_t i = 0; i < obligations_; ++i) {
+        if ((obligation_state_[i] & ~facts_.obligation_entry[target * obligations_ + i]) != 0) {
+            fail("edge is not covered by the successor obligation states");
+            return;
+        }
+    }
+
+    const std::size_t count = holders_ * words_;
+    for (std::size_t i = 0; i < count; ++i) {
+        if ((loan_state_[i] & ~facts_.loan_entry[target * count + i]) != 0) {
+            fail("edge is not covered by the successor loan sets");
+            return;
+        }
+    }
+}
+
+void Validator::step_terminator(const mir::Terminator& terminator) {
+    std::ranges::fill(incoming_, 0);
+    exclude_ = none;
+
+    const mir::Place* dest = nullptr;
+    if (const auto* call = std::get_if<mir::Call>(&terminator.data)) {
+        dest = &call->dest;
+    } else if (const auto* checked = std::get_if<mir::Checked>(&terminator.data)) {
+        dest = &checked->dest;
+    }
+    if (dest != nullptr && dest->projections.empty()) {
+        exclude_ = dest->local.value;
+    }
+
+    if (const auto* call = std::get_if<mir::Call>(&terminator.data)) {
+        check_activation(*call);
+    }
+
+    touches(terminator, touched_);
+    const std::vector<Touch> pending = touched_;
+    for (const Touch& touch : pending) {
+        apply(touch, 0);
+    }
+
+    if (dest != nullptr) {
+        write(*dest, dest->projections.empty(), !dest->projections.empty());
+    }
+    if (std::holds_alternative<mir::Return>(terminator.data)) {
+        check_return();
+    }
+}
+
+void Validator::replay(std::uint32_t id) {
+    const mir::BasicBlock& block = body_.blocks[id];
+    const auto statements = body_.statements_of(block);
+    const auto loans = static_cast<std::ptrdiff_t>(holders_ * words_);
+    const auto at = static_cast<std::ptrdiff_t>(id);
+
+    block_ = id;
+    index_ = 0;
+    path_state_.assign(
+        facts_.path_entry.begin() + at * static_cast<std::ptrdiff_t>(paths_),
+        facts_.path_entry.begin() + (at + 1) * static_cast<std::ptrdiff_t>(paths_)
+    );
+    obligation_state_.assign(
+        facts_.obligation_entry.begin() + at * static_cast<std::ptrdiff_t>(obligations_),
+        facts_.obligation_entry.begin() + (at + 1) * static_cast<std::ptrdiff_t>(obligations_)
+    );
+    loan_state_.assign(
+        facts_.loan_entry.begin() + at * loans,
+        facts_.loan_entry.begin() + (at + 1) * loans
+    );
+
+    constexpr std::uint8_t both = obligation_state::idle | obligation_state::pending;
+    for (const std::uint8_t state : obligation_state_) {
+        if (state == both) {
+            fail("obligation states disagree at a join");
+        }
+    }
+
+    block_liveness(id);
+    for (std::uint32_t i = 0; i < statements.size(); ++i) {
+        index_ = i;
+        after_ = live_after_.data() + static_cast<std::ptrdiff_t>(i * holder_words_);
+        step(statements[i], block.statements.start + i);
+    }
+
+    index_ = static_cast<std::uint32_t>(statements.size());
+    after_ = live_after_.data() + static_cast<std::ptrdiff_t>(statements.size() * holder_words_);
+    step_terminator(block.terminator);
+
+    successors(block.terminator);
+    const std::vector<std::uint32_t> targets = succ_;
+    for (const std::uint32_t target : targets) {
+        check_edge(target);
+    }
+}
+
+void Validator::check_activation(const mir::Call& call) {
+    if (facts_.loan_statement.empty()) {
+        return;
+    }
+
+    const auto args = body_.operands_of(call.args);
+    for (const mir::Operand& operand : args) {
+        const std::uint32_t reserved = operand.place.local.value;
+        if (operand.kind != mir::OperandKind::Move || reserved_[reserved] == 0) {
+            continue;
+        }
+
+        const std::uint32_t own_slot = holder(operand.place.local);
+        std::vector<std::uint64_t> others(words_, 0);
+        for (std::uint32_t slot = 0; slot < holders_; ++slot) {
+            const mir::LocalId local = facts_.holders[slot];
+            const bool passed = std::ranges::any_of(args, [&](const mir::Operand& arg) {
+                return arg.kind != mir::OperandKind::Constant && arg.place.local == local;
+            });
+            const bool alive = ((after_[slot / 64] >> (slot % 64)) & 1U) != 0 || passed;
+            if (slot == own_slot || !alive || local.value == exclude_ ||
+                captured_[local.value] != 0) {
+                continue;
+            }
+            for (std::size_t w = 0; w < words_; ++w) {
+                others[w] |= loan_state_[slot * words_ + w];
+            }
+        }
+
+        for (std::uint32_t id = 0; id < facts_.loan_statement.size(); ++id) {
+            const mir::Place* mine = nullptr;
+            bool exclusive = false;
+            const bool held = ((loan_state_[own_slot * words_ + id / 64] >> (id % 64)) & 1U) != 0;
+            if (!held || !loan_of(id, mine, exclusive)) {
+                continue;
+            }
+
+            for (std::uint32_t other = 0; other < facts_.loan_statement.size(); ++other) {
+                const mir::Place* theirs = nullptr;
+                bool their_exclusive = false;
+                const bool live = ((others[other / 64] >> (other % 64)) & 1U) != 0;
+                if (live && other != id && loan_of(other, theirs, their_exclusive) &&
+                    conflicts(*theirs, their_exclusive, *mine, Use::MutBorrow, false)) {
+                    fail("call activates a borrow that overlaps another live borrow");
+                }
+            }
+        }
+    }
+}
+}

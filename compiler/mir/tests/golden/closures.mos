@@ -1,0 +1,29 @@
+module closures;
+
+fn apply<F: Fn(i32) -> i32>(x: i32, f: F) -> i32 {
+    return f(x);
+}
+
+struct Counter {
+    total: i32;
+
+    pub fn bump(&mut self, by: i32) {
+        self.total = self.total + by;
+    }
+}
+
+fn captures(base: i32) -> i32 {
+    var count = 0;
+    let shifted = apply(base) { it + 1 };
+    let owned = apply(shifted) move { it + base };
+    apply(owned) { count = count + it; it };
+    return count;
+}
+
+fn nested(a: i32, b: i32) -> i32 {
+    return apply(a) { apply(it) { it + a + b } };
+}
+
+fn through_self(c: &mut Counter) {
+    apply(1) { c.bump(it); it };
+}

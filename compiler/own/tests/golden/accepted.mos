@@ -1,0 +1,117 @@
+module accepted;
+
+enum Shape { Circle(f32), Rect { w: f32, h: f32 }, Empty }
+
+enum Message { Text(string), Number(i64), Quit }
+
+enum IoError { Closed, Full }
+
+struct Buffer {
+    size: usize;
+
+    pub static fn allocate(n: usize) -> Buffer;
+    pub fn read(&self) -> usize;
+    pub fn write(&mut self, text: string_view);
+    pub fn grow(&mut self, by: usize);
+    pub fn deinit(&mut self);
+}
+
+struct Counter {
+    value: u64;
+
+    pub fn get(&self) -> u64 { return value; }
+    pub fn increment(&mut self) { value += 1; }
+    pub fn take(self) -> u64 { return value; }
+}
+
+fn consume(b: Buffer);
+fn open() -> Result<Buffer, IoError>;
+fn flush(b: &mut Buffer) -> Result<void, IoError>;
+fn log(text: string_view);
+fn flag() -> bool;
+
+fn area(s: &Shape) -> f32 {
+    return match s {
+        Shape.Circle(r) => 3.14159 * r * r,
+        Shape.Rect { w, h } => w * h,
+        Shape.Empty => 0.0,
+    };
+}
+
+fn describe(m: Message) -> i64 {
+    return match m {
+        Message.Text(t) if flag() => 1,
+        Message.Text(t) => 2,
+        Message.Number(n) => n,
+        Message.Quit => 0,
+    };
+}
+
+fn counting() -> u64 {
+    var c = Counter { value: 0 };
+    c.increment();
+    c.increment();
+    let seen = c.get();
+    return seen + c.take();
+}
+
+fn open_and_flush() -> Result<Buffer, IoError> {
+    var b = try open();
+    errdefer b.deinit();
+    try flush(&mut b);
+    return Ok(move(b));
+}
+
+fn sum(xs: &slice<i32>) -> i32 {
+    var total = 0;
+    for x in xs {
+        total += x;
+    }
+    return total;
+}
+
+fn find(xs: i32[4], key: i32) -> usize {
+    var i = 0;
+    while i < 4 {
+        if xs[i] == key {
+            return 0;
+        }
+        i += 1;
+    }
+    return 1;
+}
+
+fn window(xs: slice<i32>, lo: usize, hi: usize) -> slice<i32> {
+    return xs[lo:hi];
+}
+
+fn swap_buffers(a: Buffer, b: Buffer) -> Buffer {
+    var kept = a;
+    consume(b);
+    return kept;
+}
+
+fn loop_with_fresh_values() {
+    var n = 0;
+    while n < 3 {
+        var b = Buffer.allocate(8);
+        b.write("x");
+        consume(move(b));
+        n += 1;
+    }
+}
+
+fn branches_agree(flag: bool) {
+    var b = Buffer.allocate(8);
+    if flag {
+        consume(move(b));
+    } else {
+        b.read();
+        consume(move(b));
+    }
+}
+
+fn two_phase_receiver() {
+    var b = Buffer.allocate(8);
+    b.grow(b.read());
+}

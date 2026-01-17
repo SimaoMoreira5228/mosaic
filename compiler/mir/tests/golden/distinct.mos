@@ -1,0 +1,20 @@
+module units;
+
+distinct type Slot = u32;
+distinct type Meters = f64;
+
+fn bump(s: Slot) -> Slot {
+    return s + (1 as Slot);
+}
+
+fn scale(m: Meters) -> Meters {
+    return -m * m;
+}
+
+fn widen(s: Slot) -> u64 {
+    return s as u64;
+}
+
+fn raw(m: Meters) -> f64 {
+    return m as f64;
+}

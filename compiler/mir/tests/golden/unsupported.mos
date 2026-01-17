@@ -1,8 +1,8 @@
 module unsupported;
 
-fn each(n: i32);
+fn apply<F: Fn(i32) -> i32>(x: i32, f: F) -> i32;
 
-fn apply(x: i32) -> i32 {
-    each(x) { it + 1 };
+fn early(x: i32) -> i32 {
+    apply(x) { return 1; };
     return x;
 }

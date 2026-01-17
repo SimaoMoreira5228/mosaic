@@ -112,6 +112,15 @@ TEST(Calls, BuiltinFunctions) {
     expect_errors("fn f(a: i32) { assert(a); }", {"E-TYPE-MISMATCH"});
 }
 
+TEST(Calls, PrintShowsScalarsAndStrings) {
+    expect_ok(
+        "fn f(a: i32, b: f64, c: char, d: bool, e: string_view) { print(a, b, c, d, e); print(1); }"
+    );
+    expect_errors("struct S { x: i32; }\nfn f(s: S) { print(s); }", {"E-TYPE-MISMATCH"});
+    expect_errors("fn f(a: &i32) { print(a); }", {"E-TYPE-MISMATCH"});
+    expect_errors("fn f() { print(); }", {"E-TYPE-ARITY"});
+}
+
 TEST(Calls, ModuleFunctions) {
     const Checked checked({
         Source{.path = "math.mos", .text = "module std.math;\npub fn sqrt(x: f32) -> f32;\n"},

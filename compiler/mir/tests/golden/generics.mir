@@ -9,7 +9,7 @@ fn clamp(_1: T, _2: T, _3: T) -> T {
     let _8: !;
 
     bb0: {
-        _5 = Lt(move _1, move _2);
+        _5 = Lt(copy _1, copy _2);
         branch copy _5 -> [true: bb3, false: bb1];
     }
 

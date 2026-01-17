@@ -31,6 +31,7 @@ void BodyChecker::begin_body(front::ItemId item) {
     range_ = res_.bodies[item.value];
     locals_.assign(range_.count, TypeRef{});
     errors_before_ = ctx_.diagnostics.error_count();
+    closure_base_ = ctx_.typed.closures.size();
 }
 
 void BodyChecker::check_fn(front::ItemId item, const FnSig& sig) {
@@ -114,6 +115,7 @@ void BodyChecker::finish_body() {
     report_uninferred();
     report_literals(finalizer);
     report_bounds(finalizer);
+    finish_closures(finalizer);
 
     for (const front::ExprId id : touched_exprs_) {
         out_.exprs[id.value] = finalizer.finalize(out_.exprs[id.value]);

@@ -98,6 +98,10 @@ void Prelude::build(const Package& package, const base::Interner& interner) {
             slice = def;
         } else if (name == "slice_mut") {
             slice_mut = def;
+        } else if (name == "Fn") {
+            fn_interface = def;
+        } else if (name == "From") {
+            from_interface = def;
         }
     }
 }

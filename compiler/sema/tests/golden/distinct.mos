@@ -1,0 +1,22 @@
+module units;
+
+distinct type Meters = f64;
+distinct type UserId = u32;
+
+struct Trip {
+    distance: Meters;
+    rider: UserId;
+}
+
+fn farther(a: Meters, b: Meters) -> Meters {
+    if a < b { return b; }
+    return a;
+}
+
+fn main(trip: Trip) -> Meters {
+    let extra = 2.5 as Meters;
+    let total = trip.distance + extra;
+    let raw = total as f64;
+    let next = (trip.rider as u32 + 1) as UserId;
+    return farther(total, raw as Meters);
+}

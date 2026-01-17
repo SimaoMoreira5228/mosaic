@@ -45,6 +45,7 @@ bool FunctionLowerer::build_direct_call(
     sema::TypeRef callee_type,
     std::optional<front::ExprId> receiver,
     std::span<const front::ExprId> args,
+    front::ExprId block,
     PreparedCall& out
 ) {
     const base::Span span = span_of(id);
@@ -65,6 +66,11 @@ bool FunctionLowerer::build_direct_call(
         actual.push_back(type_of(arg));
         const Operand operand = lower_operand(arg);
         operands_.push_back(operand);
+    }
+
+    if (block.valid()) {
+        actual.push_back(type_of(block));
+        operands_.push_back(lower_block_operand(block));
     }
 
     const std::span<const sema::TypeRef> given =
@@ -143,10 +149,11 @@ void FunctionLowerer::lower_direct_call(
     const sema::FnSig& sig,
     sema::TypeRef callee_type,
     std::optional<front::ExprId> receiver,
-    std::span<const front::ExprId> args
+    std::span<const front::ExprId> args,
+    front::ExprId block
 ) {
     PreparedCall call;
-    if (!build_direct_call(id, def, sig, callee_type, receiver, args, call)) {
+    if (!build_direct_call(id, def, sig, callee_type, receiver, args, block, call)) {
         assign_unsupported(dest, dest_type, id, "this call");
         return;
     }
@@ -159,7 +166,7 @@ void FunctionLowerer::lower_call_into(
     front::ExprId id,
     const front::CallExpr& expr
 ) {
-    if (expr.block.valid()) {
+    if (expr.block.valid() && !block_lowerable(expr.block)) {
         assign_unsupported(dest, dest_type, expr.block, "a block argument");
         return;
     }
@@ -177,12 +184,12 @@ void FunctionLowerer::lower_call_into(
             return;
         }
 
-        lower_path_call(dest, dest_type, id, callee, args);
+        lower_path_call(dest, dest_type, id, callee, args, expr.block);
         return;
     }
 
     const sema::TypeRef callee_type = type_of(expr.callee);
-    if (kind(callee_type) != sema::TypeKind::Fn) {
+    if (kind(callee_type) != sema::TypeKind::Fn || expr.block.valid()) {
         assign_unsupported(dest, dest_type, id, "calling this value");
         return;
     }
@@ -214,7 +221,8 @@ void FunctionLowerer::lower_path_call(
     sema::TypeRef dest_type,
     front::ExprId id,
     const sema::Resolution& resolution,
-    std::span<const front::ExprId> args
+    std::span<const front::ExprId> args,
+    front::ExprId block
 ) {
     const CtorTarget ctor = ctor_of(resolution);
     if (ctor.is_ctor) {
@@ -235,7 +243,7 @@ void FunctionLowerer::lower_path_call(
     if (const auto* call = std::get_if<front::CallExpr>(&ast_.exprs[id].data)) {
         callee_type = type_of(call->callee);
     }
-    lower_direct_call(dest, dest_type, id, def, *sig, callee_type, std::nullopt, args);
+    lower_direct_call(dest, dest_type, id, def, *sig, callee_type, std::nullopt, args, block);
 }
 
 void FunctionLowerer::lower_method_call_into(
@@ -244,13 +252,13 @@ void FunctionLowerer::lower_method_call_into(
     front::ExprId id,
     const front::MethodCallExpr& expr
 ) {
-    if (expr.block.valid()) {
+    if (expr.block.valid() && !block_lowerable(expr.block)) {
         assign_unsupported(dest, dest_type, expr.block, "a block argument");
         return;
     }
 
     if (res_.of(id).resolved()) {
-        lower_path_call(dest, dest_type, id, res_.of(id), ast_.expr_lists[expr.args]);
+        lower_path_call(dest, dest_type, id, res_.of(id), ast_.expr_lists[expr.args], expr.block);
         return;
     }
     lower_instance_call(dest, dest_type, id, expr);
@@ -274,7 +282,8 @@ void FunctionLowerer::lower_instance_call(
             *sig,
             sema::TypeRef{},
             expr.receiver,
-            ast_.expr_lists[expr.args]
+            ast_.expr_lists[expr.args],
+            expr.block
         );
         return;
     }
@@ -310,6 +319,7 @@ bool FunctionLowerer::prepare_call(front::ExprId id, PreparedCall& out) {
                 type_of(call->callee),
                 std::nullopt,
                 ast_.expr_lists[call->args],
+                front::ExprId{},
                 out
             );
         }
@@ -327,6 +337,7 @@ bool FunctionLowerer::prepare_call(front::ExprId id, PreparedCall& out) {
                 sema::TypeRef{},
                 resolved ? std::nullopt : std::optional(method->receiver),
                 ast_.expr_lists[method->args],
+                front::ExprId{},
                 out
             );
         }
@@ -382,6 +393,24 @@ void FunctionLowerer::lower_intrinsic(
 
     if (name == "unreachable") {
         builder_.terminate(span, Trap{.kind = TrapKind::Unreachable});
+        return;
+    }
+
+    if (name == "print") {
+        const std::size_t mark = operands_.size();
+        for (const front::ExprId arg : args) {
+            operands_.push_back(lower_operand(arg));
+        }
+
+        const PreparedCall call{
+            .callee = Callee{.kind = CalleeKind::Direct, .def = def},
+            .args = builder_.add_operands(
+                std::span<const Operand>(operands_).subspan(mark, operands_.size() - mark)
+            ),
+            .ret = primitive(sema::TypeKind::Void),
+        };
+        operands_.resize(mark);
+        emit_call(call, dest, dest_type, span);
         return;
     }
 

@@ -10,6 +10,7 @@
 #include "interner.hpp"
 #include "package/package.hpp"
 #include "types/adt.hpp"
+#include "types/closure.hpp"
 #include "types/prelude.hpp"
 #include "types/sig.hpp"
 #include "types/table.hpp"
@@ -44,6 +45,7 @@ struct Typed {
     Prelude prelude;
     AdtTable adts;
     Signatures sigs;
+    ClosureTable closures;
     std::vector<UnitTypes> units;
 };
 

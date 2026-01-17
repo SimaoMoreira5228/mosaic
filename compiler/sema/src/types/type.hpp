@@ -51,6 +51,8 @@ enum class TypeKind : std::uint8_t {
     Array,
     Adt,
     Fn,
+    Closure,
+    Distinct,
     Param,
     SelfParam,
     Infer,

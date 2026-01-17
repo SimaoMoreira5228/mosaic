@@ -1,0 +1,18 @@
+module main_error;
+
+enum Failure { Broken }
+
+fn step(ok: bool) -> Result<void, Failure> {
+    if ok {
+        return Ok();
+    }
+    return Err(Failure.Broken);
+}
+
+fn main() -> Result<void, Failure> {
+    try step(true);
+    print("first ok");
+    try step(false);
+    print("unreachable");
+    return Ok();
+}

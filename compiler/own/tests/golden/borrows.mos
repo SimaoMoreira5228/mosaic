@@ -1,0 +1,112 @@
+module borrows;
+
+struct Buffer {
+    size: usize;
+
+    pub static fn allocate(n: usize) -> Buffer;
+    pub fn read(&self) -> usize;
+    pub fn write(&mut self, text: string_view);
+    pub fn first(&self) -> &usize;
+}
+
+fn consume(b: Buffer);
+fn touch(a: &mut Buffer, b: &Buffer);
+
+fn shared_borrows_coexist() {
+    var c = Buffer.allocate(8);
+    let one = &c;
+    let two = &c;
+    one.read();
+    two.read();
+}
+
+fn borrow_ends_at_last_use() {
+    var c = Buffer.allocate(8);
+    let view = &c;
+    view.read();
+    let write = &mut c;
+    write.write("ok");
+    c.read();
+}
+
+fn exclusive_then_shared() {
+    var c = Buffer.allocate(8);
+    let write = &mut c;
+    let view = &c;
+    write.write("late");
+}
+
+fn two_exclusive() {
+    var c = Buffer.allocate(8);
+    let first = &mut c;
+    let second = &mut c;
+    first.write("a");
+}
+
+fn aliasing_arguments() {
+    var c = Buffer.allocate(8);
+    touch(&mut c, &c);
+}
+
+fn assign_while_borrowed() {
+    var n = 1;
+    let view = &n;
+    n = 2;
+    let seen = *view;
+}
+
+fn move_while_borrowed() {
+    var c = Buffer.allocate(8);
+    let view = &c;
+    consume(move(c));
+    view.read();
+}
+
+fn read_while_mutably_borrowed() {
+    var c = Buffer.allocate(8);
+    let write = &mut c;
+    c.read();
+    write.write("x");
+}
+
+fn disjoint_fields() {
+    var pair = Pair { left: Buffer.allocate(1), right: Buffer.allocate(2) };
+    let a = &mut pair.left;
+    let b = &mut pair.right;
+    a.write("l");
+    b.write("r");
+}
+
+struct Pair {
+    left: Buffer;
+    right: Buffer;
+}
+
+fn returns_param_borrow(b: &Buffer) -> &Buffer {
+    return b;
+}
+
+fn returns_field_borrow(b: &Buffer) -> &usize {
+    return b.first();
+}
+
+fn returns_local_through_call() -> &usize {
+    var local = Buffer.allocate(8);
+    return local.first();
+}
+
+fn returns_local_field() -> &usize {
+    var local = Buffer.allocate(8);
+    return &local.size;
+}
+
+fn returns_param_field(b: &Buffer) -> &usize {
+    return &b.size;
+}
+
+fn head<T>(data: slice<T>) -> Option<&T> {
+    if data.length == 0 {
+        return None;
+    }
+    return Some(&data[0]);
+}

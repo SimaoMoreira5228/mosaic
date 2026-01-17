@@ -61,6 +61,7 @@ enum class AggregateKind : std::uint8_t {
     Struct,
     Variant,
     Array,
+    Closure,
 };
 
 struct Use {

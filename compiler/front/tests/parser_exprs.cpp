@@ -143,6 +143,18 @@ TEST(ParserExprs, TrailingBlockWithoutParameters) {
     );
 }
 
+TEST(ParserExprs, MoveBlockCapturesByValue) {
+    EXPECT_EQ(
+        expr_dump("xs.each() move { use(it); }"),
+        "(mcall xs each (move-closure () (block (call use it))))"
+    );
+    EXPECT_EQ(expr_dump("each(xs) move { x => x }"), "(call each xs (move-closure (x) (block x)))");
+}
+
+TEST(ParserExprs, MoveWithoutBlockIsNotAClosure) {
+    EXPECT_EQ(expr_dump("each(xs) + move"), "(+ (call each xs) move)");
+}
+
 TEST(ParserExprs, TrailingBlockWithParameters) {
     EXPECT_EQ(
         expr_dump("fold(xs, 0) { acc, x => acc + x }"),

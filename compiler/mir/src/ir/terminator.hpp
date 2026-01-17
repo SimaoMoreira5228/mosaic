@@ -18,9 +18,10 @@ enum class TrapKind : std::uint8_t {
     SliceRange,
     AssertFailed,
     Unreachable,
+    CastRange,
 };
 
-inline constexpr std::size_t trap_kind_count = 5;
+inline constexpr std::size_t trap_kind_count = 6;
 
 enum class CalleeKind : std::uint8_t {
     Direct,

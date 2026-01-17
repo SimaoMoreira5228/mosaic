@@ -81,6 +81,12 @@ TypeRef Finalizer::run(TypeRef type, std::size_t depth) {
         scratch_.resize(mark);
         break;
     }
+    case TypeKind::Closure:
+        result = global_.closure(node.a);
+        break;
+    case TypeKind::Distinct:
+        result = global_.distinct(DefId{node.a}, run(TypeRef{node.b}, depth + 1));
+        break;
     case TypeKind::Param:
         result = global_.param(node.b, node.a);
         break;

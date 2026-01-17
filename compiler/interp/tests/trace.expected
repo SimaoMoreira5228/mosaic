@@ -1,0 +1,3 @@
+exiting
+@exit 3
+@stderr trace: main bb0

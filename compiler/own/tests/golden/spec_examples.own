@@ -1,0 +1,10 @@
+error[E-MOVE-USE] 17:5 use of moved value `a`
+  note 16:13 value moved here
+error[E-BORROW-CONFLICT] 23:30 cannot borrow `c` as mutable because it is also borrowed as shared
+  note 22:25 shared borrow created here
+  note 24:5 the borrow is used again here
+error[E-BORROW-ESCAPE] 29:5 returns a reference to `n`, which does not outlive the function
+  note 29:12 borrowed here
+error[E-CLEANUP-PENDING-MOVE] 35:13 cannot move `d` while a pending defer releases it
+  note 34:5 defer registered here
+  note 35:13 use `errdefer` so that moving the value discharges the cleanup

@@ -143,14 +143,18 @@ TypeRef TypeLowerer::lower_path(std::uint32_t unit, front::TypeId id) {
     if (data.kind == DefKind::Struct || data.kind == DefKind::Enum) {
         return lower_adt(unit, id, def);
     }
-    // TODO: distinct aliases are lowered as transparent aliases.
     if (data.kind != DefKind::TypeAlias) {
         return error_type;
     }
 
     const front::Ast& owner = resolved_.package.ast(data.unit);
     const auto& alias = std::get<front::TypeAliasItem>(owner.items[data.item].data);
-    return lower(data.unit, alias.aliased);
+    const TypeRef aliased = lower(data.unit, alias.aliased);
+
+    if (!alias.is_distinct || aliased == error_type) {
+        return aliased;
+    }
+    return typed_.types.distinct(def, aliased);
 }
 
 TypeRef TypeLowerer::lower_builtin(std::uint32_t unit, front::TypeId id, DefId def) {

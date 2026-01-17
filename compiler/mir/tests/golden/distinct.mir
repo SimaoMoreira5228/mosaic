@@ -1,0 +1,50 @@
+fn bump(_1: Slot) -> Slot {
+    debug s => _1;
+    let _2: !;
+    let _3: Slot;
+
+    bb0: {
+        _3 = const 1_i32 as Slot (int_to_int);
+        _0 = checked Add(copy _1, copy _3) -> [success: bb1, trap: bb2];
+    }
+
+    bb1: {
+        return;
+    }
+
+    bb2: {
+        trap(overflow);
+    }
+}
+
+fn scale(_1: Meters) -> Meters {
+    debug m => _1;
+    let _2: !;
+    let _3: Meters;
+
+    bb0: {
+        _3 = Neg(copy _1);
+        _0 = Mul(copy _3, copy _1);
+        return;
+    }
+}
+
+fn widen(_1: Slot) -> u64 {
+    debug s => _1;
+    let _2: !;
+
+    bb0: {
+        _0 = copy _1 as u64 (int_to_int);
+        return;
+    }
+}
+
+fn raw(_1: Meters) -> f64 {
+    debug m => _1;
+    let _2: !;
+
+    bb0: {
+        _0 = copy _1 as f64 (coerce);
+        return;
+    }
+}

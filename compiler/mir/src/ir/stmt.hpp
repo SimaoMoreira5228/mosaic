@@ -7,6 +7,7 @@
 #include "ir/mir_ids.hpp"
 #include "ir/place.hpp"
 #include "ir/rvalue.hpp"
+#include "ir/terminator.hpp"
 #include "span.hpp"
 
 namespace mosaic::mir {
@@ -27,6 +28,9 @@ struct Obligation {
     ObligationKind kind = ObligationKind::Defer;
     LocalId local = {};
     front::ExprId body = {};
+    bool has_call = false;
+    Callee callee = {};
+    List<Operand> args = {};
     base::Span span = {};
 };
 

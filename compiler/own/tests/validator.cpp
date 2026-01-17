@@ -1,0 +1,170 @@
+#include <gtest/gtest.h>
+
+#include <string>
+#include <vector>
+
+#include "own_fixture.hpp"
+
+namespace mosaic::own {
+
+namespace {
+
+struct Analyzed {
+    Analyzed(const Program& program, std::string_view function) :
+        body(program.find(function)), analyzer(program.env(), diagnostics) {
+        clean = body != nullptr && analyzer.run(*body);
+    }
+
+    const mir::Body* body = nullptr;
+    base::Diagnostics diagnostics;
+    Analyzer analyzer;
+    bool clean = false;
+};
+
+constexpr std::string_view accepted =
+    "fn moves(flag: bool) { var a = Buffer.allocate(1);"
+    " if flag { consume(move(a)); } else { a.read(); } }"
+    "fn borrows() { var c = Buffer.allocate(1); let v = &c; if pick() { v.read(); }"
+    " let w = &mut c; w.write(\"x\"); }"
+    "fn drops(flag: bool) { var g = Guarded { left: Buffer.allocate(1),"
+    " right: Buffer.allocate(2) }; if flag { let other = move(g); } }"
+    "fn looped() { var n = 0; while n < 3 { var b = Buffer.allocate(8); b.read();"
+    " consume(move(b)); n += 1; } }"
+    "fn deferred() -> Result<Buffer, Failure> { var d = Buffer.allocate(1);"
+    " errdefer d.deinit(); try setup(&mut d); return Ok(move(d)); }";
+
+}
+
+TEST(Validator, AcceptsEveryAnalysisTheCheckerAccepts) {
+    const Program program{std::string{accepted}};
+    ASSERT_TRUE(program.ready);
+
+    for (const std::string_view name : {"moves", "borrows", "drops", "looped", "deferred"}) {
+        const Analyzed result(program, name);
+        ASSERT_TRUE(result.clean) << name;
+
+        const std::vector<ValidationError> errors = validate(*result.body, result.analyzer.facts());
+        for (const ValidationError& error : errors) {
+            ADD_FAILURE() << name << ": " << error.message;
+        }
+    }
+}
+
+TEST(Validator, RejectsAClaimThatForgetsAMovedState) {
+    const Program program{std::string{accepted}};
+    ASSERT_TRUE(program.ready);
+
+    const Analyzed result(program, "moves");
+    ASSERT_TRUE(result.clean);
+
+    Facts facts = result.analyzer.facts();
+    bool changed = false;
+    for (std::uint8_t& state : facts.path_entry) {
+        if ((state & place_state::moved) != 0) {
+            state = static_cast<std::uint8_t>(state & ~place_state::moved);
+            changed = true;
+        }
+    }
+
+    ASSERT_TRUE(changed);
+    EXPECT_FALSE(validate(*result.body, facts).empty());
+}
+
+TEST(Validator, RejectsAClaimThatForgetsALoan) {
+    const Program program{std::string{accepted}};
+    ASSERT_TRUE(program.ready);
+
+    const Analyzed result(program, "borrows");
+    ASSERT_TRUE(result.clean);
+
+    Facts facts = result.analyzer.facts();
+    bool changed = false;
+    for (std::uint64_t& word : facts.loan_entry) {
+        changed = changed || word != 0;
+        word = 0;
+    }
+
+    ASSERT_TRUE(changed);
+    EXPECT_FALSE(validate(*result.body, facts).empty());
+}
+
+TEST(Validator, RejectsAWrongDropResolution) {
+    const Program program{std::string{accepted}};
+    ASSERT_TRUE(program.ready);
+
+    const Analyzed result(program, "drops");
+    ASSERT_TRUE(result.clean);
+
+    Facts facts = result.analyzer.facts();
+    bool changed = false;
+    for (DropMode& mode : facts.drops) {
+        if (mode != DropMode::Unreached) {
+            mode = mode == DropMode::Always ? DropMode::Never : DropMode::Always;
+            changed = true;
+        }
+    }
+
+    ASSERT_TRUE(changed);
+    EXPECT_FALSE(validate(*result.body, facts).empty());
+}
+
+TEST(Validator, RejectsAnObligationClaimThatForgetsPending) {
+    const Program program{std::string{accepted}};
+    ASSERT_TRUE(program.ready);
+
+    const Analyzed result(program, "deferred");
+    ASSERT_TRUE(result.clean);
+
+    Facts facts = result.analyzer.facts();
+    bool changed = false;
+    for (std::uint8_t& state : facts.obligation_entry) {
+        if ((state & obligation_state::pending) != 0) {
+            state = obligation_state::idle;
+            changed = true;
+        }
+    }
+
+    ASSERT_TRUE(changed);
+    EXPECT_FALSE(validate(*result.body, facts).empty());
+}
+
+TEST(Validator, RejectsAnUnreachableSuccessor) {
+    const Program program{std::string{accepted}};
+    ASSERT_TRUE(program.ready);
+
+    const Analyzed result(program, "looped");
+    ASSERT_TRUE(result.clean);
+
+    Facts facts = result.analyzer.facts();
+    ASSERT_GT(facts.reachable.size(), 2U);
+    facts.reachable[1] = 0;
+    EXPECT_FALSE(validate(*result.body, facts).empty());
+}
+
+TEST(Validator, RejectsAMissingHolder) {
+    const Program program{std::string{accepted}};
+    ASSERT_TRUE(program.ready);
+
+    const Analyzed result(program, "borrows");
+    ASSERT_TRUE(result.clean);
+
+    Facts facts = result.analyzer.facts();
+    for (std::uint32_t& slot : facts.holder_of) {
+        slot = none;
+    }
+    EXPECT_FALSE(validate(*result.body, facts).empty());
+}
+
+TEST(Validator, ChecksEveryBodyOfAPackageWhenAsked) {
+    const Program program{std::string{accepted}};
+    ASSERT_TRUE(program.ready);
+
+    base::Diagnostics diagnostics;
+    const Outcome outcome =
+        check(program.mir, program.env(), diagnostics, Options{.validate = true});
+    EXPECT_EQ(outcome.rejected, 0U);
+    EXPECT_EQ(outcome.invalid, 0U);
+    EXPECT_FALSE(diagnostics.has_errors());
+}
+
+}

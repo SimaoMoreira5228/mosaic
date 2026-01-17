@@ -5,7 +5,6 @@
 
 namespace mosaic::mir {
 
-// TODO: apply From<E> error conversion once sema records it.
 void FunctionLowerer::lower_try_into(
     const Place& dest,
     sema::TypeRef dest_type,
@@ -15,6 +14,12 @@ void FunctionLowerer::lower_try_into(
     const base::Span span = span_of(id);
     if (in_defer_ > 0) {
         report(lower_error::defer_control, span, "`try` is not allowed inside a `defer` block");
+        return;
+    }
+
+    if (closure_ != nullptr) {
+        // TODO: `try` inside a block argument must leave the enclosing function (D22).
+        report_unsupported(span, "`try` inside a block argument");
         return;
     }
 
@@ -64,7 +69,14 @@ void FunctionLowerer::lower_try_into(
                 0,
                 payload_type
             );
-            operands_.push_back(operand_of(payload, payload_type));
+            Operand carried = operand_of(payload, payload_type);
+
+            const sema::DefId conversion = facts_.methods[id.value];
+            if (conversion.valid()) {
+                const sema::TypeRef target = body_.types.args(return_adt)[1];
+                carried = convert_error(conversion, carried, target, span);
+            }
+            operands_.push_back(carried);
         }
 
         const List<Operand> list = builder_.add_operands(
@@ -97,6 +109,24 @@ void FunctionLowerer::lower_try_into(
     if (kind(value_type) != sema::TypeKind::Void) {
         assign(dest, dest_type, Use{.operand = operand_of(value, value_type)}, value_type, span);
     }
+}
+
+Operand FunctionLowerer::convert_error(
+    sema::DefId from,
+    const Operand& payload,
+    sema::TypeRef target,
+    base::Span span
+) {
+    const std::array<Operand, 1> args{payload};
+    const PreparedCall call{
+        .callee = Callee{.kind = CalleeKind::Direct, .def = from},
+        .args = builder_.add_operands(args),
+        .ret = target,
+    };
+
+    const LocalId converted = new_temp(target);
+    emit_call(call, builder_.place(converted), target, span);
+    return operand_of(builder_.place(converted), target);
 }
 
 }

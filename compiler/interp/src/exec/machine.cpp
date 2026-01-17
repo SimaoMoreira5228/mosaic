@@ -1,0 +1,237 @@
+#include "exec/machine.hpp"
+
+#include <type_traits>
+#include <variant>
+
+namespace mosaic::interp {
+
+Machine::Machine(
+    const mir::Mir& mir,
+    const mir::Env& env,
+    const base::SourceMap& sources,
+    const Options& options,
+    const Streams& streams
+) :
+    memory_(options.stack_limit), program_(mir, env, sources, memory_), layouts_(types_, env.typed),
+    plans_(program_, types_, layouts_), options_(options), streams_(streams) {
+    const_values_.assign(program_.body_count(), 0);
+    const_done_.assign(program_.body_count(), 0);
+
+    for (std::uint32_t i = 0; i < program_.body_count(); ++i) {
+        if (program_.body(i).kind != mir::BodyKind::Const) {
+            continue;
+        }
+
+        std::string error;
+        const std::optional<std::uint32_t> id = plans_.find_or_create(i, {}, error);
+        if (!id) {
+            continue;
+        }
+
+        const LocalSlot& result = plans_.local(plans_.plan(*id), 0);
+        const std::vector<std::byte> storage(layouts_.size_of(result.type));
+        const std::uint64_t address = memory_.add_static(storage);
+        const_values_[i] = address;
+    }
+}
+
+Outcome Machine::run() {
+    const std::optional<std::uint32_t> main = program_.find_main();
+    if (!main) {
+        fault("E-INTERP-NO-MAIN", "the package has no `main` function to run");
+        return Outcome{.halt = Halt::Faulted, .exit_code = exit_code_, .steps = steps_};
+    }
+
+    if (program_.body(*main).arg_count != 0) {
+        fault("E-INTERP-MAIN-SIGNATURE", "`main` must not take parameters");
+        return Outcome{.halt = Halt::Faulted, .exit_code = exit_code_, .steps = steps_};
+    }
+
+    if (push_frame(*main, {}, 0, mir::BlockId::none)) {
+        sync();
+    }
+
+    while (running()) {
+        step();
+    }
+
+    Halt halt = Halt::Exited;
+    if (status_ == Status::Trapped) {
+        halt = Halt::Trapped;
+    } else if (status_ == Status::Faulted) {
+        halt = Halt::Faulted;
+    }
+    return Outcome{.halt = halt, .exit_code = exit_code_, .steps = steps_};
+}
+
+void Machine::sync() {
+    const Frame& current = frames_.back();
+    body_index_ = current.body;
+    body_ = &program_.body(current.body);
+    plan_id_ = current.plan;
+    base_ = current.base;
+    states_base_ = current.states;
+}
+
+void Machine::step() {
+    if (options_.step_limit != 0 && steps_ >= options_.step_limit) {
+        fault("E-INTERP-STEP-LIMIT", "the program exceeded the step limit");
+        return;
+    }
+    ++steps_;
+
+    const std::size_t index = frames_.size() - 1;
+    const mir::BasicBlock& block = body_->block(mir::BlockId{frames_[index].block});
+    const std::span<const mir::Statement> statements = body_->statements_of(block);
+
+    if (frames_[index].stmt < statements.size()) {
+        exec_statement(statements[frames_[index].stmt]);
+        ++frames_[index].stmt;
+    } else {
+        exec_terminator(block.terminator);
+    }
+
+    if (memory_.faulted()) {
+        fault("E-INTERP-MEMORY", "the program touched memory outside its allocations");
+    }
+}
+
+void Machine::exec_statement(const mir::Statement& statement) {
+    note_span(statement.span);
+
+    if (const auto* assign = std::get_if<mir::Assign>(&statement.data)) {
+        trace_line("assign");
+        exec_assign(*assign);
+        return;
+    }
+
+    if (const auto* drop = std::get_if<mir::DropIfAvailable>(&statement.data)) {
+        trace_line("drop");
+        exec_drop(*drop);
+        return;
+    }
+
+    trace_line("obligation");
+}
+
+void Machine::exec_terminator(const mir::Terminator& terminator) {
+    note_span(terminator.span);
+
+    std::visit(
+        [&](const auto& data) {
+            using T = std::decay_t<decltype(data)>;
+
+            if constexpr (std::is_same_v<T, mir::Goto>) {
+                trace_line("goto");
+                exec_goto(data.target);
+            } else if constexpr (std::is_same_v<T, mir::Branch>) {
+                trace_line("branch");
+                exec_branch(data);
+            } else if constexpr (std::is_same_v<T, mir::Switch>) {
+                trace_line("switch");
+                exec_switch(data);
+            } else if constexpr (std::is_same_v<T, mir::Return>) {
+                trace_line("return");
+                exec_return();
+            } else if constexpr (std::is_same_v<T, mir::Call>) {
+                trace_line("call");
+                exec_call(data);
+            } else if constexpr (std::is_same_v<T, mir::Checked>) {
+                trace_line("checked");
+                exec_checked(data);
+            } else if constexpr (std::is_same_v<T, mir::Trap>) {
+                trace_line("trap");
+                exec_trap(data.kind);
+            } else if constexpr (std::is_same_v<T, mir::Unreachable>) {
+                trace_line("unreachable");
+                raise(mir::TrapKind::Unreachable);
+            } else {
+                fault("E-INTERP-UNTERMINATED", "control reached a block without a terminator");
+            }
+        },
+        terminator.data
+    );
+}
+
+void Machine::exec_goto(mir::BlockId target) {
+    if (!target.valid()) {
+        fault("E-INTERP-CONTROL", "control flow reached a missing block");
+        return;
+    }
+
+    Frame& current = frame();
+    current.block = target.value;
+    current.stmt = 0;
+}
+
+void Machine::exec_branch(const mir::Branch& branch) {
+    const Loc condition = operand_loc(branch.condition, 0);
+    if (!condition.ok) {
+        return;
+    }
+
+    const bool taken = load_scalar(condition) != 0;
+    exec_goto(taken ? branch.then_block : branch.else_block);
+}
+
+void Machine::exec_switch(const mir::Switch& select) {
+    const Loc value = operand_loc(select.discriminant, 0);
+    if (!value.ok) {
+        return;
+    }
+
+    const std::uint64_t key = load_signed(value);
+    for (const mir::SwitchCase& arm : body_->cases[select.cases]) {
+        if (arm.value == key) {
+            exec_goto(arm.target);
+            return;
+        }
+    }
+    exec_goto(select.otherwise);
+}
+
+void Machine::exec_trap(mir::TrapKind kind) {
+    raise(kind);
+}
+
+void Machine::exec_checked(const mir::Checked& checked) {
+    const Loc dest = place_loc(checked.dest);
+    if (!dest.ok) {
+        return;
+    }
+
+    if (apply_checked(checked, dest)) {
+        mark_assigned(checked.dest);
+        exec_goto(checked.target);
+        return;
+    }
+
+    if (running()) {
+        exec_goto(checked.trap);
+    }
+}
+
+void Machine::exec_assign(const mir::Assign& assign) {
+    const Loc dest = place_loc(assign.dest);
+    if (!dest.ok) {
+        return;
+    }
+
+    eval_rvalue(assign.value, dest);
+    if (running()) {
+        mark_assigned(assign.dest);
+    }
+}
+
+Outcome run_main(
+    const mir::Mir& mir,
+    const mir::Env& env,
+    const base::SourceMap& sources,
+    const Options& options,
+    const Streams& streams
+) {
+    Machine machine(mir, env, sources, options, streams);
+    return machine.run();
+}
+
+}

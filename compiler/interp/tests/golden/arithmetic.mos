@@ -1,0 +1,46 @@
+module arithmetic;
+
+fn main() {
+    let a: i32 = 7;
+    let b: i32 = -3;
+    print(a + b);
+    print(a - b);
+    print(a * b);
+    print(a / b);
+    print(a % b);
+    print(a & 3);
+    print(a | 8);
+    print(a ^ 5);
+    print(a << 2);
+    print(b >> 1);
+    print(-a);
+    print(~a);
+    let x: u8 = 250;
+    let y: u8 = 5;
+    print(x + y);
+    let f: f64 = 1.5;
+    let g: f64 = 2.25;
+    print(f + g);
+    print(f * g);
+    print(g / f);
+    print(-f);
+    let h: f32 = 0.5;
+    print(h + h);
+    print(a < 8);
+    print(a == 7 && b < 0);
+    print(!(a > b) || false);
+    let c: char = 'q';
+    print(c);
+    print(c == 'q');
+    let big: u64 = 18446744073709551615;
+    print(big);
+    let small: i64 = -9223372036854775807;
+    print(small - 1);
+    print(a as i64 * 1000000000000);
+    print(300 as u16);
+    print(a as f64);
+    print(f as i32);
+    print(65 as char);
+    print('a' as u32);
+    print(true as i32);
+}

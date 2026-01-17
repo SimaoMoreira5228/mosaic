@@ -268,7 +268,7 @@ void Dumper::emit(const BlockExpr& node) {
 }
 
 void Dumper::emit(const ClosureExpr& node) {
-    open("closure");
+    open(node.is_move ? "move-closure" : "closure");
     out_ += " (";
 
     bool first = true;

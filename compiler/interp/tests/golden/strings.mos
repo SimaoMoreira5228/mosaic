@@ -1,0 +1,58 @@
+module strings;
+
+const LIMIT: i32 = 40 + 2;
+const GREETING: string_view = "hello";
+
+interface Named {
+    fn name(&self) -> string_view;
+}
+
+struct Dog { age: i32; }
+
+extend Dog : Named {
+    fn name(&self) -> string_view {
+        return "dog";
+    }
+}
+
+struct Box<T: Copy> {
+    value: T;
+
+    fn get(&self) -> T {
+        return self.value;
+    }
+}
+
+fn show<N: Named>(n: &N) {
+    print(n.name());
+}
+
+fn count_a(s: string_view) -> usize {
+    var i: usize = 0;
+    while i < s.len() {
+        i += 1;
+    }
+    return i;
+}
+
+fn main() {
+    print(LIMIT);
+    print(GREETING);
+    let s = "héllo world";
+    print(s.len());
+    print(count_a(s));
+    print(s == "héllo world");
+    print(s != "other");
+    print("abc" < "abd");
+    let part = s[0:1];
+    print(part);
+    let d = Dog { age: 3 };
+    show(&d);
+    let b = Box { value: 41 };
+    print(b.get() + 1);
+    let c = Box { value: "boxed" };
+    print(c.get());
+    assert(LIMIT == 42);
+    print('é');
+    print(1.0 / 3.0);
+}

@@ -1,0 +1,29 @@
+module drop_order;
+
+struct Guard {
+    id: i32;
+
+    pub fn drop(&mut self) {
+        print(self.id);
+    }
+}
+
+fn make(id: i32) -> Guard {
+    return Guard { id: id };
+}
+
+fn pass(g: Guard) {
+    print(100 + g.id);
+}
+
+fn main() {
+    let a = make(1);
+    {
+        let b = make(2);
+        let c = make(3);
+        print(0);
+    }
+    let d = make(4);
+    pass(d);
+    print(9);
+}

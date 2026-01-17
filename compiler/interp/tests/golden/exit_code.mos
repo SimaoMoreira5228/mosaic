@@ -1,0 +1,6 @@
+module exit_code;
+
+fn main() -> i32 {
+    print("exiting");
+    return 3;
+}

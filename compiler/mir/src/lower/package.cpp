@@ -1,6 +1,7 @@
 #include "lower/lower.hpp"
 
 #include <variant>
+#include <vector>
 
 #include "lower/lowerer.hpp"
 
@@ -30,6 +31,26 @@ class PackageLowering {
         return out_.bodies.back();
     }
 
+    template <typename Lower> void lower_body(std::uint32_t unit, Lower&& lower) {
+        std::vector<PendingClosure> pending;
+
+        {
+            FunctionLowerer lowerer(context_, unit, add_body());
+            lower(lowerer);
+            pending = lowerer.take_pending();
+        }
+
+        for (std::size_t i = 0; i < pending.size(); ++i) {
+            const PendingClosure entry = pending[i];
+            FunctionLowerer lowerer(context_, unit, add_body());
+            lowerer.lower_closure(entry);
+
+            for (const PendingClosure& nested : lowerer.take_pending()) {
+                pending.push_back(nested);
+            }
+        }
+    }
+
     void lower_function(std::uint32_t unit, front::ItemId item) {
         const sema::Package& package = context_.resolved.package;
         const sema::DefId def = package.item_def(unit, item);
@@ -38,8 +59,9 @@ class PackageLowering {
             return;
         }
 
-        Body& body = add_body();
-        FunctionLowerer(context_, unit, body).lower_fn(item, *sig);
+        lower_body(unit, [&](FunctionLowerer& lowerer) {
+            lowerer.lower_fn(item, *sig);
+        });
     }
 
     void lower_methods(std::uint32_t unit, front::List<front::ItemId> methods) {
@@ -62,13 +84,15 @@ class PackageLowering {
         } else if (const auto* constant = std::get_if<front::ConstItem>(&data)) {
             const sema::DefId def = context_.resolved.package.item_def(unit, item);
             if (def.valid() && constant->value.valid()) {
-                Body& body = add_body();
-                FunctionLowerer(context_, unit, body).lower_const(item, def);
+                lower_body(unit, [&](FunctionLowerer& lowerer) {
+                    lowerer.lower_const(item, def);
+                });
             }
         } else if (const auto* test = std::get_if<front::TestItem>(&data)) {
             if (test->body.valid()) {
-                Body& body = add_body();
-                FunctionLowerer(context_, unit, body).lower_test(item);
+                lower_body(unit, [&](FunctionLowerer& lowerer) {
+                    lowerer.lower_test(item);
+                });
             }
         }
     }

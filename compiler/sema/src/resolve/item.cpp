@@ -88,6 +88,8 @@ void Resolver::resolve_all() {
     for (const front::ItemId id : ast().item_lists[ast().module.items]) {
         resolve_item(id);
     }
+
+    out_.sort_closures();
 }
 
 void Resolver::resolve_item(front::ItemId id) {

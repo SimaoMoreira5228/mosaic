@@ -1,0 +1,330 @@
+#include <format>
+
+#include "def/builtin.hpp"
+#include "exec/machine.hpp"
+
+namespace mosaic::interp {
+
+namespace {
+
+constexpr std::size_t max_depth = 200000;
+constexpr std::size_t callee_slot = 4;
+constexpr std::size_t argument_slot = 2;
+
+}
+
+bool Machine::push_frame(
+    std::uint32_t body,
+    std::span<const SubstEntry> subst,
+    std::uint64_t dest,
+    std::uint32_t resume
+) {
+    if (frames_.size() >= max_depth) {
+        raise_named("stack_overflow", "the interpreter call stack is exhausted");
+        return false;
+    }
+
+    std::string error;
+    const std::optional<std::uint32_t> id = plans_.find_or_create(body, subst, error);
+    if (!id) {
+        fault("E-INTERP-TYPE", error);
+        return false;
+    }
+
+    const Plan& callee = plans_.plan(*id);
+    const std::uint64_t mark = memory_.top();
+    const std::uint64_t base = memory_.allocate(callee.size, frame_align);
+    if (base == 0) {
+        raise_named("stack_overflow", "the interpreter stack is exhausted");
+        return false;
+    }
+
+    const auto states = static_cast<std::uint32_t>(states_.size());
+    states_.resize(states + program_.body(body).locals.size(), LocalState::Uninit);
+
+    frames_.push_back(
+        Frame{
+            .body = body,
+            .plan = *id,
+            .block = mir::Body::entry.value,
+            .stmt = 0,
+            .states = states,
+            .base = base,
+            .mark = mark,
+            .dest = dest,
+            .resume = resume,
+        }
+    );
+    return true;
+}
+
+void Machine::exec_call(const mir::Call& call) {
+    const bool direct = call.callee.kind == mir::CalleeKind::Direct;
+    if (direct && program_.env().package.defs[call.callee.def].kind == sema::DefKind::Builtin) {
+        exec_print(call);
+        if (running()) {
+            exec_goto(call.target);
+        }
+        return;
+    }
+
+    CallTarget target;
+    const bool resolved = direct ? resolve_direct(call, target) : resolve_indirect(call, target);
+    if (!resolved) {
+        return;
+    }
+
+    const Loc dest = place_loc(call.dest);
+    if (!dest.ok) {
+        return;
+    }
+
+    if (!push_frame(target.body, call_subst_, dest.address, call.target.value)) {
+        return;
+    }
+
+    if (!copy_arguments(call, target)) {
+        return;
+    }
+
+    mark_assigned(call.dest);
+    sync();
+}
+
+bool Machine::resolve_direct(const mir::Call& call, CallTarget& target) {
+    if (!build_subst(call.callee.type_args)) {
+        return false;
+    }
+
+    target.def = call.callee.def;
+    target.body = program_.body_of(call.callee.def);
+    if (target.body != no_body) {
+        return true;
+    }
+    return resolve_method(call, target);
+}
+
+bool Machine::resolve_method(const mir::Call& call, CallTarget& target) {
+    const sema::Package& package = program_.env().package;
+    const std::span<const mir::Operand> args = body_->operands_of(call.args);
+
+    if (!args.empty() && args[0].kind != mir::OperandKind::Constant) {
+        const Loc receiver = place_loc(args[0].place);
+        RType type = receiver.type;
+
+        while (receiver.ok &&
+               (types_.kind(type) == sema::TypeKind::Ref ||
+                types_.kind(type) == sema::TypeKind::RefMut)) {
+            type = types_.inner(type);
+        }
+
+        if (receiver.ok && types_.kind(type) == sema::TypeKind::Adt) {
+            const sema::Def& method = package.defs[target.def];
+            const sema::DefId found =
+                package.members.find(sema::DefId{types_.node(type).a}, method.name);
+            target.body = program_.body_of(found);
+        }
+    }
+
+    if (target.body != no_body) {
+        return true;
+    }
+
+    const std::string_view name = program_.env().interner.resolve(package.defs[target.def].name);
+    fault(
+        "E-INTERP-NO-BODY",
+        std::format("`{}` has no body to run (extern or interface method)", name)
+    );
+    return false;
+}
+
+bool Machine::resolve_indirect(const mir::Call& call, CallTarget& target) {
+    const Loc callee = operand_loc(call.callee.value, callee_slot);
+    if (!callee.ok) {
+        return false;
+    }
+
+    RType type = callee.type;
+    std::uint64_t address = callee.address;
+    if (types_.kind(type) == sema::TypeKind::Ref || types_.kind(type) == sema::TypeKind::RefMut) {
+        address = memory_.load<std::uint64_t>(address);
+        type = types_.inner(type);
+    }
+
+    if (types_.kind(type) == sema::TypeKind::Closure) {
+        target.body = program_.body_of_closure(types_.node(type).a);
+        target.closure_env = address;
+        target.has_env = true;
+        call_subst_ = types_.closure_subst(type);
+
+        if (target.body == no_body) {
+            fault("E-INTERP-NO-BODY", "this closure has no lowered body");
+            return false;
+        }
+        return true;
+    }
+
+    if (types_.kind(type) != sema::TypeKind::Fn) {
+        fault("E-INTERP-CALL", "an indirect call through a value that is not callable");
+        return false;
+    }
+
+    const auto id = memory_.load<std::uint64_t>(address);
+    if (id == 0 || id > fn_refs_.size()) {
+        fault("E-INTERP-CALL", "call through a null function pointer");
+        return false;
+    }
+
+    const FnRef ref = fn_refs_[id - 1];
+    const auto entries = std::span<const SubstEntry>(fn_substs_).subspan(ref.first, ref.count);
+    call_subst_.assign(entries.begin(), entries.end());
+
+    target.def = ref.def;
+    target.body = program_.body_of(ref.def);
+    if (target.body != no_body) {
+        return true;
+    }
+    return resolve_method(call, target);
+}
+
+bool Machine::copy_arguments(const mir::Call& call, const CallTarget& target) {
+    const Frame callee = frames_.back();
+    const Plan& callee_plan = plans_.plan(callee.plan);
+    const std::span<const mir::Operand> args = body_->operands_of(call.args);
+    const mir::Body& callee_body = program_.body(callee.body);
+
+    const std::size_t extra = target.has_env ? 1 : 0;
+    if (callee_body.arg_count != args.size() + extra) {
+        fault("E-INTERP-ARITY", "a call passes the wrong number of arguments");
+        return false;
+    }
+
+    if (target.has_env) {
+        const LocalSlot& slot = plans_.local(callee_plan, 1);
+        memory_.store<std::uint64_t>(callee.base + slot.offset, target.closure_env);
+        states_[callee.states + 1] = LocalState::Init;
+    }
+
+    for (std::size_t i = 0; i < args.size(); ++i) {
+        const Loc source = operand_loc(args[i], argument_slot);
+        if (!source.ok) {
+            return false;
+        }
+
+        const auto index = static_cast<std::uint32_t>(1 + extra + i);
+        const LocalSlot& slot = plans_.local(callee_plan, index);
+        memory_.copy(callee.base + slot.offset, source.address, layouts_.size_of(slot.type));
+        states_[callee.states + index] = LocalState::Init;
+    }
+    return true;
+}
+
+void Machine::exec_return() {
+    const Frame done = frames_.back();
+    if (frames_.size() == 1) {
+        finish_main(done);
+        return;
+    }
+
+    const LocalSlot& result = plans_.local(plans_.plan(done.plan), 0);
+    memory_.copy(done.dest, done.base + result.offset, layouts_.size_of(result.type));
+
+    memory_.release(done.mark);
+    states_.resize(done.states);
+    frames_.pop_back();
+
+    if (done.resume != mir::BlockId::none) {
+        Frame& caller = frames_.back();
+        caller.block = done.resume;
+        caller.stmt = 0;
+    }
+    sync();
+}
+
+void Machine::finish_main(const Frame& done) {
+    const LocalSlot& result = plans_.local(plans_.plan(done.plan), 0);
+    const Loc value{.address = done.base + result.offset, .type = result.type, .ok = true};
+    const sema::TypeKind kind = types_.kind(result.type);
+
+    exit_code_ = 0;
+    if (sema::is_integer(kind)) {
+        constexpr std::uint64_t byte_mask = 0xFF;
+        exit_code_ = static_cast<int>(load_scalar(value) & byte_mask);
+    } else if (kind == sema::TypeKind::Adt && is_error_variant(value)) {
+        streams_.err << "error: `main` returned an error\n";
+        exit_code_ = exit_main_error;
+    }
+
+    status_ = Status::Exited;
+    streams_.out.flush();
+}
+
+bool Machine::is_error_variant(const Loc& value) {
+    const sema::Typed& typed = program_.env().typed;
+    const sema::DefId def{types_.node(value.type).a};
+    if (def != typed.prelude.result) {
+        return false;
+    }
+
+    const sema::AdtInfo* info = typed.adts.find(def);
+    const auto err = program_.env().interner.find("Err");
+    if (info == nullptr || !err) {
+        return false;
+    }
+
+    const auto tag = memory_.load<std::uint32_t>(value.address);
+    const auto variants = typed.adts.variants_of(*info);
+    return tag < variants.size() && variants[tag].name == *err;
+}
+
+void Machine::exec_drop(const mir::DropIfAvailable& drop) {
+    const std::size_t index = states_base_ + drop.place.local.value;
+    if (!drop.place.projections.empty() || states_[index] != LocalState::Init) {
+        return;
+    }
+    states_[index] = LocalState::Moved;
+
+    const Loc value = place_loc(drop.place);
+    if (!value.ok || types_.kind(value.type) != sema::TypeKind::Adt) {
+        return;
+    }
+
+    const auto drop_name = program_.env().interner.find("drop");
+    const sema::DefId adt{types_.node(value.type).a};
+    if (!drop_name) {
+        return;
+    }
+
+    const sema::DefId method = program_.env().package.members.find(adt, *drop_name);
+    const std::uint32_t body = program_.body_of(method);
+    if (body == no_body) {
+        return;
+    }
+
+    call_subst_.clear();
+    const sema::AdtInfo* info = program_.env().typed.adts.find(adt);
+    const std::span<const std::uint32_t> args = types_.words(value.type);
+    for (std::uint32_t i = 0; info != nullptr && i < info->param_count && i < args.size(); ++i) {
+        call_subst_.push_back(
+            SubstEntry{.unit = info->unit, .index = info->param_base + i, .type = RType{args[i]}}
+        );
+    }
+
+    if (!push_frame(body, call_subst_, 0, mir::BlockId::none)) {
+        return;
+    }
+
+    const Frame callee = frames_.back();
+    const LocalSlot& slot = plans_.local(plans_.plan(callee.plan), 1);
+    const sema::TypeKind receiver = types_.kind(slot.type);
+
+    if (receiver == sema::TypeKind::Ref || receiver == sema::TypeKind::RefMut) {
+        memory_.store<std::uint64_t>(callee.base + slot.offset, value.address);
+    } else {
+        memory_.copy(callee.base + slot.offset, value.address, layouts_.size_of(slot.type));
+    }
+    states_[callee.states + 1] = LocalState::Init;
+    sync();
+}
+
+}

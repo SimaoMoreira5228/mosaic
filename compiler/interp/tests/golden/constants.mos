@@ -1,0 +1,27 @@
+module constants;
+
+struct Pair { a: i32; b: i32; }
+
+const LIMIT: i32 = 10 * 2;
+const ORIGIN: Pair = Pair { a: LIMIT, b: 3 };
+const TABLE: i32[3] = [LIMIT, 2, 3];
+
+fn bump(p: Pair) -> Pair {
+    return Pair { a: p.a + LIMIT, b: p.b + 1 };
+}
+
+fn main() {
+    let p = bump(ORIGIN);
+    print(p.a);
+    print(p.b);
+    print(TABLE[0] + TABLE[2]);
+    var i = 0;
+    var t = 0;
+    while i < 3 {
+        t += TABLE[i];
+        i += 1;
+    }
+    print(t);
+    let q = Pair { a: LIMIT, b: ORIGIN.b };
+    print(q.a + q.b);
+}

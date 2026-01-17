@@ -1,0 +1,4 @@
+2147483648
+@exit 134
+@stderr trap[overflow]: attempt to shift left with overflow
+@stderr trap_shift.mos:4:12

@@ -1,0 +1,69 @@
+module closures;
+
+fn apply<F: Fn(i32) -> i32>(x: i32, f: F) -> i32 {
+    return f(x);
+}
+
+struct Counter {
+    total: i32;
+
+    pub fn bump(&mut self, by: i32) {
+        self.total = self.total + by;
+    }
+}
+
+fn captures(base: i32) -> i32 {
+    var count = 0;
+    let shifted = apply(base) { it + 1 };
+    let owned = apply(shifted) move { it + base };
+    apply(owned) { count = count + it; it };
+    apply(owned) { count = count + it; it };
+    return count;
+}
+
+fn nested(a: i32, b: i32) -> i32 {
+    return apply(a) { apply(it) { it + a + b } };
+}
+
+fn through_self(c: &mut Counter) {
+    apply(1) { c.bump(it); it };
+    apply(5) { c.bump(it); it };
+}
+
+fn twice(x: i32) -> i32 {
+    return x * 2;
+}
+
+fn call_ptr(f: fn(i32) -> i32, v: i32) -> i32 {
+    return f(v);
+}
+
+fn clamp<T: Ordered>(value: T, low: T, high: T) -> T {
+    if value < low {
+        return low;
+    }
+    if value > high {
+        return high;
+    }
+    return value;
+}
+
+fn fib(n: i32) -> i32 {
+    if n < 2 {
+        return n;
+    }
+    return fib(n - 1) + fib(n - 2);
+}
+
+fn main() {
+    print(captures(10));
+    print(nested(1, 2));
+    var c = Counter { total: 0 };
+    through_self(&mut c);
+    print(c.total);
+    print(call_ptr(twice, 21));
+    print(clamp(15, 0, 10));
+    print(clamp(-5, 0, 10));
+    print(clamp(2.5, 0.5, 1.5));
+    print(fib(15));
+}

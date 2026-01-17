@@ -17,6 +17,12 @@ bool is_len_receiver(TypeKind kind) {
         kind == TypeKind::Array;
 }
 
+bool is_printable(TypeKind kind) {
+    return is_numeric(kind) || kind == TypeKind::Bool || kind == TypeKind::Char ||
+        kind == TypeKind::String || kind == TypeKind::StringView || kind == TypeKind::Error ||
+        kind == TypeKind::Param || kind == TypeKind::Infer;
+}
+
 }
 
 void BodyChecker::check_args_only(std::span<const front::ExprId> args) {
@@ -34,12 +40,19 @@ TypeRef BodyChecker::check_call(front::ExprId id, const front::CallExpr& expr) {
         if (builtin_kind(package_.defs[def]) == BuiltinKind::Function) {
             record(expr.callee, primitive(TypeKind::Error));
             const TypeRef result = check_intrinsic(def, span_of(id), args);
-            check_block_arg(expr.block);
+            check_block_unhinted(expr.block);
             return result;
         }
     }
 
-    const TypeRef callee_type = check_expr(expr.callee);
+    TypeRef callee_type = check_expr(expr.callee);
+    if (kind(callee_type) == TypeKind::Param) {
+        const TypeRef bound = fn_bound_of_param(infer_.resolve(callee_type));
+        if (bound.valid()) {
+            record(expr.callee, bound);
+            callee_type = bound;
+        }
+    }
 
     const FnSig* sig = sig_of(callee);
     if (sig != nullptr && sig->is_unsafe) {
@@ -49,15 +62,14 @@ TypeRef BodyChecker::check_call(front::ExprId id, const front::CallExpr& expr) {
     const bool is_def = callee.kind == ResKind::Item || callee.kind == ResKind::Builtin;
     const bool constructor = is_def && variant_of(DefId{callee.id}).valid();
 
-    const TypeRef result = apply_fn(callee_type, span_of(id), args, constructor);
-    check_block_arg(expr.block);
-    return result;
+    return apply_fn(callee_type, span_of(id), args, expr.block, constructor);
 }
 
 TypeRef BodyChecker::apply_fn(
     TypeRef callee,
     base::Span span,
     std::span<const front::ExprId> args,
+    front::ExprId block,
     bool variant_ctor
 ) {
     const TypeRef resolved = infer_.resolve(callee);
@@ -67,6 +79,7 @@ TypeRef BodyChecker::apply_fn(
         (node.kind == TypeKind::Infer && infer_.kind_of(node.a) == VarKind::General);
     if (unknown) {
         check_args_only(args);
+        check_block_unhinted(block);
         return primitive(TypeKind::Error);
     }
 
@@ -77,6 +90,7 @@ TypeRef BodyChecker::apply_fn(
             std::format("cannot call a value of type `{}`", show(resolved))
         );
         check_args_only(args);
+        check_block_unhinted(block);
         return primitive(TypeKind::Error);
     }
 
@@ -88,7 +102,15 @@ TypeRef BodyChecker::apply_fn(
     const std::size_t count = scratch_.size() - mark;
     const TypeRef ret{node.a};
 
-    if (args.size() != count) {
+    if (block.valid() && count == 0) {
+        error(type_error::arity, span, "this function does not take a block argument");
+        check_args_only(args);
+        check_block_unhinted(block);
+        return ret;
+    }
+
+    const std::size_t explicit_count = block.valid() ? count - 1 : count;
+    if (args.size() != explicit_count) {
         if (variant_ctor && args.empty() && count == 1) {
             static_cast<void>(infer_.unify(scratch_[mark], primitive(TypeKind::Void)));
             scratch_.resize(mark);
@@ -98,16 +120,21 @@ TypeRef BodyChecker::apply_fn(
         error(
             type_error::arity,
             span,
-            std::format("expected {} argument(s), found {}", count, args.size())
+            std::format("expected {} argument(s), found {}", explicit_count, args.size())
         );
         check_args_only(args);
+        check_block_unhinted(block);
         scratch_.resize(mark);
         return ret;
     }
 
-    for (std::size_t i = 0; i < count; ++i) {
+    for (std::size_t i = 0; i < explicit_count; ++i) {
         const TypeRef actual = check_expr(args[i]);
         static_cast<void>(coerce(actual, scratch_[mark + i], span_of(args[i])));
+    }
+
+    if (block.valid()) {
+        check_block_against(block, scratch_[mark + explicit_count]);
     }
 
     scratch_.resize(mark);
@@ -126,6 +153,20 @@ BodyChecker::check_intrinsic(DefId def, base::Span span, std::span<const front::
         const TypeRef condition = check_expr(args[0]);
         static_cast<void>(coerce(condition, primitive(TypeKind::Bool), span_of(args[0])));
         check_args_only(args.subspan(1));
+        return primitive(TypeKind::Void);
+    }
+
+    if (name == "print" && !args.empty()) {
+        for (const front::ExprId arg : args) {
+            const TypeRef type = check_expr(arg);
+            if (!is_printable(types_.kind(types_.underlying(infer_.resolve(type))))) {
+                error(
+                    type_error::mismatch,
+                    span_of(arg),
+                    std::format("`print` cannot show a value of type `{}`", show(type))
+                );
+            }
+        }
         return primitive(TypeKind::Void);
     }
 
@@ -167,9 +208,7 @@ TypeRef BodyChecker::check_path_call(front::ExprId id, const front::MethodCallEx
     const bool is_def = resolution.kind == ResKind::Item || resolution.kind == ResKind::Builtin;
     const bool constructor = is_def && variant_of(DefId{resolution.id}).valid();
 
-    const TypeRef result = apply_fn(callee, span_of(id), args, constructor);
-    check_block_arg(expr.block);
-    return result;
+    return apply_fn(callee, span_of(id), args, expr.block, constructor);
 }
 
 TypeRef BodyChecker::check_instance_call(front::ExprId id, const front::MethodCallExpr& expr) {
@@ -181,7 +220,7 @@ TypeRef BodyChecker::check_instance_call(front::ExprId id, const front::MethodCa
 
     if (hit.intrinsic) {
         check_args_only(args);
-        check_block_arg(expr.block);
+        check_block_unhinted(expr.block);
         if (!args.empty()) {
             error(type_error::arity, span, "`len` takes no arguments");
         }
@@ -190,7 +229,7 @@ TypeRef BodyChecker::check_instance_call(front::ExprId id, const front::MethodCa
 
     if (hit.opaque || hit.sig == nullptr) {
         check_args_only(args);
-        check_block_arg(expr.block);
+        check_block_unhinted(expr.block);
         return primitive(TypeKind::Error);
     }
 
@@ -238,12 +277,14 @@ TypeRef BodyChecker::check_instance_call(front::ExprId id, const front::MethodCa
         }
     }
 
+    if (sig.receiver == front::Receiver::RefMut) {
+        note_mutation(expr.receiver);
+    }
+
     out_.methods[id.value] = hit.def;
 
     const TypeRef fn_type = instantiate(sig, expr.generics, span, hit.receiver);
-    const TypeRef result = apply_fn(fn_type, span, args, false);
-    check_block_arg(expr.block);
-    return result;
+    return apply_fn(fn_type, span, args, expr.block, false);
 }
 
 MethodHit BodyChecker::find_method(TypeRef receiver, base::Symbol name, base::Span span) {

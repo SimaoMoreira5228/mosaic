@@ -7,6 +7,7 @@
 
 #include "check/check.hpp"
 #include "diagnostics.hpp"
+#include "lower/lower.hpp"
 #include "parser/parser.hpp"
 
 namespace mosaic::bench {
@@ -66,6 +67,19 @@ std::expected<std::unique_ptr<Staged>, std::string> stage(const Corpus& corpus) 
     if (diagnostics.has_errors()) {
         return std::unexpected(
             "corpus does not type check: " + first_error(diagnostics, staged->sources)
+        );
+    }
+
+    staged->mir = mir::lower_package(
+        staged->resolved,
+        staged->typed,
+        staged->interner,
+        diagnostics,
+        staged->sources
+    );
+    if (diagnostics.has_errors()) {
+        return std::unexpected(
+            "corpus does not lower to MIR: " + first_error(diagnostics, staged->sources)
         );
     }
 

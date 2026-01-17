@@ -100,6 +100,12 @@ TEST(ParserTypes, FunctionPointerTypes) {
     EXPECT_EQ(type_dump("fn(i32,) -> i32"), "(fnptr (i32) i32)");
 }
 
+TEST(ParserTypes, CallableBoundTypes) {
+    EXPECT_EQ(type_dump("Fn(i32) -> bool"), "(fnbound (i32) bool)");
+    EXPECT_EQ(type_dump("Fn()"), "(fnbound () -)");
+    EXPECT_EQ(type_dump("Fn"), "Fn");
+}
+
 TEST(ParserTypes, FunctionPointerArrays) {
     EXPECT_EQ(type_dump("fn(i32) -> i32[4]"), "(fnptr (i32) (array i32 4))");
 }

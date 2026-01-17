@@ -79,7 +79,7 @@ struct FunctionLowerer::ExprVisitor {
     }
 
     void operator()(const front::ClosureExpr&) const {
-        self.assign_unsupported(dest, dest_type, id, "a closure");
+        self.assign_unsupported(dest, dest_type, id, "a block argument outside a call");
     }
 
     void operator()(const front::IfExpr& expr) const {
@@ -277,7 +277,7 @@ void FunctionLowerer::lower_let(const front::LetStmt& let, base::Span span) {
     const sema::Resolution& resolution = res_.patterns[let.pattern.value];
 
     if (binding != nullptr && resolution.kind == sema::ResKind::Local) {
-        const LocalId local{resolution.id + 1};
+        const LocalId local = local_of(resolution.id);
         const sema::TypeRef type = body_.locals[local.value].type;
         lower_into(builder_.place(local), type, let.init);
 

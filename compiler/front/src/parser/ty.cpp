@@ -48,7 +48,7 @@ TypeId Parser::parse_type_atom() {
         return add_type(start, RawType{.inner = inner});
     }
 
-    if (at(TokenKind::Fn)) {
+    if (at(TokenKind::Fn) || (kind_at(1) == TokenKind::LeftParen && at_identifier("Fn"))) {
         return parse_fn_pointer_type();
     }
 
@@ -62,6 +62,7 @@ TypeId Parser::parse_type_atom() {
 
 TypeId Parser::parse_fn_pointer_type() {
     const std::uint32_t start = start_offset();
+    const bool is_bound = at(TokenKind::Identifier);
     advance();
 
     expect(TokenKind::LeftParen);
@@ -81,7 +82,7 @@ TypeId Parser::parse_fn_pointer_type() {
         ret = parse_type();
     }
 
-    return add_type(start, FnPtrType{.params = list, .ret = ret});
+    return add_type(start, FnPtrType{.params = list, .ret = ret, .is_bound = is_bound});
 }
 
 bool Parser::reject_lifetime() {

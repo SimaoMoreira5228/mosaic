@@ -1,0 +1,9 @@
+module app;
+
+import app.shapes;
+
+fn main() {
+    let r = shapes.Rect { w: 3, h: 4 };
+    print(shapes.area(&r));
+    print(shapes.double(21));
+}

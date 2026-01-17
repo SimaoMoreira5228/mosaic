@@ -91,6 +91,14 @@ TypeRef TypeTable::fn(std::span<const TypeRef> params, TypeRef ret) {
     return intern(TypeKind::Fn, ret.value, 0, 0, params);
 }
 
+TypeRef TypeTable::closure(std::uint32_t id) {
+    return intern(TypeKind::Closure, id, 0, 0, {});
+}
+
+TypeRef TypeTable::distinct(DefId def, TypeRef underlying) {
+    return intern(TypeKind::Distinct, def.value, underlying.value, 0, {});
+}
+
 TypeRef TypeTable::param(std::uint32_t unit, std::uint32_t index) {
     return intern(TypeKind::Param, index, unit, 0, {});
 }

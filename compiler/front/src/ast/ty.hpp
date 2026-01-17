@@ -30,6 +30,7 @@ struct ArrayType {
 struct FnPtrType {
     List<TypeId> params;
     TypeId ret;
+    bool is_bound = false;
 };
 
 struct ErrorType {};

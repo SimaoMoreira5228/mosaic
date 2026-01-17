@@ -88,7 +88,7 @@ struct Resolver::ExprVisitor {
     }
 
     void operator()(const front::ClosureExpr& expr) const {
-        resolver.resolve_closure(expr, span);
+        resolver.resolve_closure(id, expr, span);
     }
 
     void operator()(const front::IfExpr& expr) const {

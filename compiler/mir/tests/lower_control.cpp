@@ -10,6 +10,33 @@ const char* shapes = "enum Shape { Circle(f32), Rect { w: f32, h: f32 }, Empty }
 
 }
 
+TEST(LowerControl, TryConvertsErrorsThroughFrom) {
+    const Lowered lowered(
+        "enum IoError { NotFound }\n"
+        "enum AppError { Io(IoError), Other }\n"
+        "extend AppError : From<IoError> {\n"
+        "    static fn from(e: IoError) -> AppError { return AppError.Io(e); }\n"
+        "}\n"
+        "fn read() -> Result<u8, IoError>;\n"
+        "fn run() -> Result<u8, AppError> { let v = try read(); return Ok(v); }"
+    );
+    expect_valid(lowered);
+
+    const std::string text = lowered.text("run");
+    EXPECT_TRUE(Lowered::has(text, ".from(move "));
+    EXPECT_EQ(Lowered::count(text, "call "), 2U);
+}
+
+TEST(LowerControl, TryWithoutConversionCallsNothingExtra) {
+    const Lowered lowered(
+        "enum IoError { NotFound }\n"
+        "fn read() -> Result<u8, IoError>;\n"
+        "fn run() -> Result<u8, IoError> { let v = try read(); return Ok(v); }"
+    );
+    expect_valid(lowered);
+    EXPECT_EQ(Lowered::count(lowered.text("run"), "call "), 1U);
+}
+
 TEST(LowerControl, IfElseBranchesOnABool) {
     const Lowered lowered("fn f(a: bool) -> i32 { return if a { 1 } else { 2 }; }");
     expect_valid(lowered);

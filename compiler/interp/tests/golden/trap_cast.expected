@@ -1,0 +1,5 @@
+100
+-32768
+@exit 134
+@stderr trap[cast_range]: cast out of range for the target type
+@stderr trap_cast.mos:4:12

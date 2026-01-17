@@ -20,6 +20,10 @@ class ConformanceChecker {
     }
 
     void run() {
+        for (const FromImpl& impl : ctx_.typed.sigs.froms()) {
+            check_from(impl);
+        }
+
         for (std::uint32_t i = 0; i < package_.defs.size(); ++i) {
             const DefId id{i};
             const Def& def = package_.defs[id];
@@ -48,12 +52,68 @@ class ConformanceChecker {
 
         for (const front::TypeId conform : ast.type_lists[conforms]) {
             const DefId interface = ctx_.lowerer.bound_def(site.unit, conform);
+            if (interface.valid() && interface == ctx_.typed.prelude.from_interface) {
+                check_from_arity(site, conform);
+                continue;
+            }
+
             if (!interface.valid() || package_.defs[interface].kind != DefKind::Interface) {
                 continue;
             }
 
             check_interface(impl, site, interface, ast.types[conform].span, 0);
         }
+    }
+
+    void check_from_arity(const Def& site, front::TypeId conform) {
+        const front::Ast& ast = package_.ast(site.unit);
+        const auto* path = std::get_if<front::PathType>(&ast.types[conform].data);
+        const std::size_t count = path != nullptr ? ast.type_lists[path->generics].size() : 0;
+
+        if (count != 1) {
+            error(
+                site,
+                ast.types[conform].span,
+                type_error::generic_arity,
+                "`From` takes exactly one type argument, the type it converts from"
+            );
+        }
+    }
+
+    void check_from(const FromImpl& impl) {
+        const Def& site = package_.defs[impl.target];
+        const std::string_view target_name = ctx_.interner.resolve(site.name);
+
+        const FnSig* sig = impl.method.valid() ? ctx_.typed.sigs.fn(impl.method) : nullptr;
+        if (sig == nullptr) {
+            error(
+                site,
+                impl.span,
+                type_error::interface_missing,
+                std::format("`{}` does not implement `from` required by `From`", target_name)
+            );
+            return;
+        }
+
+        const TypeTable& types = ctx_.typed.types;
+        const auto params = types.args(sig->type);
+        const bool shape = sig->is_static && params.size() == 1 && params[0] == impl.source &&
+            sig->self_type.valid() && types.ret(sig->type) == sig->self_type;
+        if (shape) {
+            return;
+        }
+
+        error(
+            site,
+            impl.span,
+            type_error::interface_mismatch,
+            std::format(
+                "`from` of `{}` must be `static fn from(e: {}) -> {}`",
+                target_name,
+                type_name(ctx_.typed, package_, ctx_.interner, impl.source),
+                target_name
+            )
+        );
     }
 
     void check_interface(

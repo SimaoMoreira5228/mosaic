@@ -26,6 +26,7 @@ enum class BodyKind : std::uint8_t {
     Function,
     Test,
     Const,
+    Closure,
 };
 
 enum class LocalKind : std::uint8_t {
@@ -58,6 +59,7 @@ struct Body {
     std::uint32_t unit = 0;
     base::Symbol name;
     std::uint32_t arg_count = 0;
+    std::uint32_t closure = 0;
     bool has_errors = false;
 
     sema::TypeTable types;

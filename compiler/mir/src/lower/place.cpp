@@ -106,7 +106,7 @@ LocalId FunctionLowerer::build_place(front::ExprId id, std::size_t mark) {
         if (resolution.kind == sema::ResKind::Field) {
             return build_self_field(resolution, mark);
         }
-        return LocalId{resolution.id + 1};
+        return root_of_local(resolution.id);
     }
 
     if (std::holds_alternative<front::FieldExpr>(data)) {
@@ -119,7 +119,7 @@ LocalId FunctionLowerer::build_place(front::ExprId id, std::size_t mark) {
 }
 
 LocalId FunctionLowerer::build_self_field(const sema::Resolution& resolution, std::size_t mark) {
-    const LocalId root{1};
+    const LocalId root = root_of_local(0);
     const sema::TypeRef self = peel_references(root, mark);
 
     const sema::AdtInfo* info = typed_.adts.find(sema::DefId{resolution.aux});

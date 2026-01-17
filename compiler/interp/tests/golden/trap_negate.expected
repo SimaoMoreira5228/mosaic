@@ -1,0 +1,5 @@
+-127
+127
+@exit 134
+@stderr trap[overflow]: attempt to subtract with overflow
+@stderr trap_negate.mos:4:12

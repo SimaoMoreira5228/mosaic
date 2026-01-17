@@ -1,0 +1,15 @@
+module conversions;
+
+enum IoError { NotFound }
+enum AppError { Io(IoError), Other }
+
+extend AppError : From<IoError> {
+    static fn from(e: IoError) -> AppError { return AppError.Io(e); }
+}
+
+fn read() -> Result<u8, IoError>;
+
+fn run() -> Result<u8, AppError> {
+    let v = try read();
+    return Ok(v);
+}

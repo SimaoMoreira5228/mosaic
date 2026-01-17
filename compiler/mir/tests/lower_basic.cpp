@@ -170,9 +170,108 @@ TEST(LowerBasic, StringAndCharLiterals) {
     EXPECT_TRUE(Lowered::has(lowered.text("f"), "char(120)"));
 }
 
-TEST(LowerBasic, ClosuresReportUnsupported) {
-    const Lowered lowered("fn each(n: i32);\nfn f(x: i32) { each(x) { it + 1 }; }");
-    EXPECT_EQ(lowered.codes(), std::vector<std::string>{"E-MIR-UNSUPPORTED"});
+TEST(LowerBasic, DistinctIntegersKeepCheckedArithmetic) {
+    const Lowered lowered(
+        "distinct type Slot = u32;\nfn f(a: Slot, b: Slot) -> Slot { return a + b; }"
+    );
+    expect_valid(lowered);
+    EXPECT_TRUE(Lowered::has(lowered.text("f"), "checked Add(copy _1, copy _2)"));
+}
+
+TEST(LowerBasic, DistinctFloatsUsePlainArithmetic) {
+    const Lowered lowered(
+        "distinct type Meters = f64;\nfn f(a: Meters, b: Meters) -> Meters { return a * b; }"
+    );
+    expect_valid(lowered);
+    EXPECT_TRUE(Lowered::has(lowered.text("f"), "Mul(copy _1, copy _2)"));
+}
+
+TEST(LowerBasic, DistinctCastsToTheUnderlyingTypeAreRepresentationChanges) {
+    const Lowered lowered(
+        "distinct type Meters = f64;\n"
+        "fn f(m: Meters) -> f64 { return m as f64; }\n"
+        "fn g(x: f64) -> Meters { return x as Meters; }"
+    );
+    expect_valid(lowered);
+    EXPECT_TRUE(Lowered::has(lowered.text("f"), "(coerce)"));
+    EXPECT_TRUE(Lowered::has(lowered.text("g"), "(coerce)"));
+}
+
+TEST(LowerBasic, DistinctNumericCastsUseTheUnderlyingKinds) {
+    const Lowered lowered("distinct type Slot = u32;\nfn f(s: Slot) -> f64 { return s as f64; }");
+    expect_valid(lowered);
+    EXPECT_TRUE(Lowered::has(lowered.text("f"), "(int_to_float)"));
+}
+
+TEST(LowerBasic, NarrowingCastsTrapWhenTheValueDoesNotFit) {
+    const Lowered lowered("fn f(x: i32) -> u8 { return x as u8; }");
+    expect_valid(lowered);
+
+    const std::string text = lowered.text("f");
+    EXPECT_TRUE(Lowered::has(text, "trap(cast_range)"));
+    EXPECT_TRUE(Lowered::has(text, "Eq(copy _"));
+    EXPECT_TRUE(Lowered::has(text, "Ge(copy _1, const 0_i32)"));
+    EXPECT_EQ(Lowered::terminators<Branch>(*lowered.find("f")), 2U);
+}
+
+TEST(LowerBasic, SameSignNarrowingNeedsOnlyTheRoundTrip) {
+    const Lowered lowered("fn f(x: u64) -> u16 { return x as u16; }");
+    expect_valid(lowered);
+    EXPECT_EQ(Lowered::terminators<Branch>(*lowered.find("f")), 1U);
+}
+
+TEST(LowerBasic, SignChangesAtEqualWidthAreChecked) {
+    const Lowered unsigned_to_signed("fn f(x: u32) -> i32 { return x as i32; }");
+    expect_valid(unsigned_to_signed);
+    EXPECT_TRUE(Lowered::has(unsigned_to_signed.text("f"), "Ge(copy _"));
+    EXPECT_EQ(Lowered::terminators<Branch>(*unsigned_to_signed.find("f")), 1U);
+
+    const Lowered signed_to_unsigned("fn f(x: i64) -> u64 { return x as u64; }");
+    expect_valid(signed_to_unsigned);
+    EXPECT_TRUE(Lowered::has(signed_to_unsigned.text("f"), "Ge(copy _1, const 0_i64)"));
+}
+
+TEST(LowerBasic, WideningCastsStayUnchecked) {
+    const Lowered lowered(
+        "fn f(a: u8, b: i16) -> i64 { let x = a as u32; let y = a as i16; return b as i64; }"
+    );
+    expect_valid(lowered);
+    EXPECT_EQ(Lowered::terminators<Branch>(*lowered.find("f")), 0U);
+    EXPECT_FALSE(Lowered::has(lowered.text("f"), "cast_range"));
+}
+
+TEST(LowerBasic, ConstantsThatFitAreNotChecked) {
+    const Lowered lowered("fn f() -> u8 { return 200 as u8; }");
+    expect_valid(lowered);
+    EXPECT_EQ(Lowered::terminators<Branch>(*lowered.find("f")), 0U);
+}
+
+TEST(LowerBasic, ConstantsThatDoNotFitStillTrap) {
+    const Lowered lowered("fn f() -> u8 { return 300 as u8; }");
+    expect_valid(lowered);
+    EXPECT_GE(Lowered::terminators<Branch>(*lowered.find("f")), 1U);
+
+    const Lowered negative("fn f() -> u32 { return -1 as u32; }");
+    expect_valid(negative);
+    EXPECT_GE(Lowered::terminators<Branch>(*negative.find("f")), 1U);
+}
+
+TEST(LowerBasic, NegativeConstantsFitSignedTargets) {
+    const Lowered lowered("fn f() -> i8 { return -128 as i8; }");
+    expect_valid(lowered);
+    EXPECT_EQ(Lowered::terminators<Branch>(*lowered.find("f")), 0U);
+}
+
+TEST(LowerBasic, DistinctIntegersAreCheckedLikeTheirUnderlyingType) {
+    const Lowered lowered("distinct type Slot = u32;\nfn f(s: Slot) -> u8 { return s as u8; }");
+    expect_valid(lowered);
+    EXPECT_TRUE(Lowered::has(lowered.text("f"), "trap(cast_range)"));
+}
+
+TEST(LowerBasic, FloatAndPointerCastsAreNotRangeChecked) {
+    const Lowered lowered("fn f(x: f64) -> f32 { return x as f32; }");
+    expect_valid(lowered);
+    EXPECT_FALSE(Lowered::has(lowered.text("f"), "cast_range"));
 }
 
 TEST(LowerBasic, AssertAndUnreachableTrap) {
@@ -182,6 +281,15 @@ TEST(LowerBasic, AssertAndUnreachableTrap) {
     const std::string text = lowered.text("f");
     EXPECT_TRUE(Lowered::has(text, "trap(assert_failed)"));
     EXPECT_TRUE(Lowered::has(text, "trap(unreachable)"));
+}
+
+TEST(LowerBasic, PrintLowersToABuiltinCallThatVerifies) {
+    const Lowered lowered("fn f(x: i32, s: string_view) { print(x, s); print(2); }");
+    expect_valid(lowered);
+
+    const std::string text = lowered.text("f");
+    EXPECT_TRUE(Lowered::has(text, "call print(copy _1, copy _2)"));
+    EXPECT_TRUE(Lowered::has(text, "call print(const 2_i32)"));
 }
 
 TEST(LowerBasic, EveryBodyIsTerminated) {

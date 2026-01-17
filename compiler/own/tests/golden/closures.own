@@ -1,0 +1,8 @@
+error[E-MOVE-USE] 24:5 use of moved value `b`
+  note 23:14 value moved here
+error[E-BORROW-CONFLICT] 30:14 cannot borrow `b` as mutable because it is also borrowed as shared
+  note 29:16 shared borrow created here
+  note 31:5 the borrow is used again here
+error[E-BORROW-CONFLICT] 36:5 cannot borrow `b` as mutable because it is also borrowed as shared
+  note 36:18 shared borrow created here
+error[E-MOVE-OUT-BORROW] 41:16 cannot move out of `b` because it is behind a reference

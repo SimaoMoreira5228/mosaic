@@ -43,8 +43,9 @@ void Resolver::resolve_match(const front::MatchExpr& expr) {
     }
 }
 
-void Resolver::resolve_closure(const front::ClosureExpr& expr, base::Span span) {
+void Resolver::resolve_closure(front::ExprId id, const front::ClosureExpr& expr, base::Span span) {
     scope_.push();
+    const auto first = static_cast<std::uint32_t>(scope_.locals().size());
 
     const auto params = ast().symbol_lists[expr.params];
     for (const base::Symbol param : params) {
@@ -56,6 +57,14 @@ void Resolver::resolve_closure(const front::ClosureExpr& expr, base::Span span) 
 
     resolve_expr(expr.body);
     scope_.pop();
+
+    out_.closures.push_back(
+        ClosureScope{
+            .expr = id,
+            .first = first,
+            .end = static_cast<std::uint32_t>(scope_.locals().size()),
+        }
+    );
 }
 
 }

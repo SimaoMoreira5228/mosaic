@@ -1,0 +1,5 @@
+fn read: fn() -> Result<u8, IoError>
+fn parse: fn() -> Result<u8, ParseError>
+fn run: fn() -> Result<u8, AppError>
+19:9 first: u8
+20:9 second: u8

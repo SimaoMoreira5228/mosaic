@@ -1,0 +1,5 @@
+4
+-4
+@exit 134
+@stderr trap[overflow]: attempt to divide by zero
+@stderr trap_divide.mos:4:12

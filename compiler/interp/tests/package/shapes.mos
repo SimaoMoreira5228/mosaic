@@ -1,0 +1,11 @@
+module app.shapes;
+
+pub struct Rect { pub w: i32; pub h: i32; }
+
+pub fn area(r: &Rect) -> i32 {
+    return r.w * r.h;
+}
+
+pub fn double(x: i32) -> i32 {
+    return x * 2;
+}

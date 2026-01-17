@@ -13,6 +13,9 @@ void FunctionLowerer::push_entry(CleanupEntry entry) {
             .kind = entry.kind,
             .local = entry.local,
             .body = entry.body,
+            .has_call = entry.has_call,
+            .callee = entry.call.callee,
+            .args = entry.call.args,
             .span = entry.span,
         }
     );
@@ -23,7 +26,6 @@ void FunctionLowerer::push_entry(CleanupEntry entry) {
     cleanup_.push_back(entry);
 }
 
-// TODO: DropIfAvailable is resolved against moved-ness by the ownership pass.
 void FunctionLowerer::register_drop(LocalId local, base::Span span) {
     CleanupEntry entry;
     entry.kind = ObligationKind::Drop;

@@ -1,0 +1,12 @@
+module trap_bounds;
+
+fn pick(xs: slice<i32>, i: usize) -> i32 {
+    return xs[i];
+}
+
+fn main() {
+    var arr: i32[3] = [10, 20, 30];
+    print(pick(arr[0:3], 2));
+    print(pick(arr[0:3], 3));
+    print(99);
+}

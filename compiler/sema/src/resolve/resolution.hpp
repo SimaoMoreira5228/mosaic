@@ -60,6 +60,12 @@ struct LocalRange {
     std::uint32_t count = 0;
 };
 
+struct ClosureScope {
+    front::ExprId expr;
+    std::uint32_t first = 0;
+    std::uint32_t end = 0;
+};
+
 struct UnitResolution {
     std::vector<Resolution> exprs;
     std::vector<Resolution> types;
@@ -68,6 +74,7 @@ struct UnitResolution {
     std::vector<Resolution> field_patterns;
     std::vector<LocalDef> locals;
     std::vector<LocalRange> bodies;
+    std::vector<ClosureScope> closures;
 
     void prepare(const front::Ast& ast);
 
@@ -82,6 +89,10 @@ struct UnitResolution {
     [[nodiscard]] const Resolution& of(front::PatternId id) const {
         return patterns[id.value];
     }
+
+    [[nodiscard]] const ClosureScope* closure_scope(front::ExprId expr) const;
+
+    void sort_closures();
 
     [[nodiscard]] std::span<const LocalDef> locals_of(front::ItemId owner) const {
         const LocalRange range = bodies[owner.value];

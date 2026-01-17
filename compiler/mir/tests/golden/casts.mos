@@ -1,0 +1,17 @@
+module casts;
+
+fn narrow(wide: i64) -> i16 {
+    return wide as i16;
+}
+
+fn flip(small: u32) -> i32 {
+    return small as i32;
+}
+
+fn grow(byte: u8) -> u64 {
+    return byte as u64;
+}
+
+fn literal() -> u8 {
+    return 200 as u8;
+}

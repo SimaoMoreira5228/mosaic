@@ -1,0 +1,106 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "facts.hpp"
+#include "ir/body.hpp"
+#include "validate/validate.hpp"
+
+namespace mosaic::own {
+
+enum class Use : std::uint8_t {
+    Read,
+    SharedBorrow,
+    MutBorrow,
+    Write,
+    Move,
+    Drop,
+};
+
+struct Touch {
+    const mir::Place* place = nullptr;
+    Use use = Use::Read;
+    bool deep = true;
+    bool operand = false;
+    bool borrow = false;
+};
+
+class Validator {
+  public:
+    Validator(const mir::Body& body, const Facts& facts) : body_(body), facts_(facts) {
+    }
+
+    std::vector<ValidationError> run();
+
+  private:
+    void fail(std::string message);
+    [[nodiscard]] bool well_formed();
+    [[nodiscard]] bool holds(sema::TypeRef type, int depth) const;
+    [[nodiscard]] std::uint32_t path_of(const mir::Place& place, bool& indirect);
+    [[nodiscard]] std::uint8_t union_of(std::uint32_t path) const;
+    [[nodiscard]] std::uint32_t holder(mir::LocalId local) const;
+
+    void touches(const mir::Rvalue& value, std::vector<Touch>& out) const;
+    void touches(const mir::Terminator& terminator, std::vector<Touch>& out) const;
+    void live_before(const mir::Statement& statement, std::vector<std::uint64_t>& live);
+    void live_before(const mir::Terminator& terminator, std::vector<std::uint64_t>& live);
+    void mark_live(const mir::Place& place, std::vector<std::uint64_t>& live) const;
+    void successors(const mir::Terminator& terminator);
+    void kill(const mir::Place& place, std::vector<std::uint64_t>& live) const;
+    void liveness();
+    void block_liveness(std::uint32_t block);
+
+    void check_entry();
+    void replay(std::uint32_t block);
+    void step(const mir::Statement& statement, std::uint32_t id);
+    void step_terminator(const mir::Terminator& terminator);
+    void apply(const Touch& touch, std::uint32_t statement_id);
+    void write(const mir::Place& place, bool whole, bool wide);
+    void drop(const mir::Place& place, std::uint32_t id);
+    void check_return();
+    void check_conflict(const mir::Place& place, Use use, bool whole);
+    void check_edge(std::uint32_t target);
+    [[nodiscard]] bool conflicts(
+        const mir::Place& borrowed,
+        bool exclusive,
+        const mir::Place& place,
+        Use use,
+        bool whole
+    ) const;
+    [[nodiscard]] bool owns(const mir::Place& place) const;
+    [[nodiscard]] bool views(const mir::Place& place) const;
+    [[nodiscard]] bool loan_of(std::uint32_t id, const mir::Place*& place, bool& exclusive) const;
+    void find_weak();
+    void check_activation(const mir::Call& call);
+
+    const mir::Body& body_;
+    const Facts& facts_;
+    std::vector<ValidationError> errors_;
+    std::size_t paths_ = 0;
+    std::size_t obligations_ = 0;
+    std::size_t holders_ = 0;
+    std::size_t words_ = 0;
+    std::size_t holder_words_ = 0;
+
+    std::vector<std::uint8_t> path_state_;
+    std::vector<std::uint8_t> obligation_state_;
+    std::vector<std::uint64_t> loan_state_;
+    std::vector<std::uint64_t> incoming_;
+    std::vector<std::uint64_t> live_in_;
+    std::vector<std::uint64_t> live_after_;
+    std::vector<std::uint64_t> live_scratch_;
+    std::vector<Touch> touched_;
+    std::vector<Touch> live_touched_;
+    std::vector<std::uint8_t> weak_;
+    std::vector<std::uint8_t> captured_;
+    std::vector<std::uint8_t> reserved_;
+    std::vector<std::uint32_t> succ_;
+    const std::uint64_t* after_ = nullptr;
+    std::uint32_t block_ = 0;
+    std::uint32_t index_ = 0;
+    std::uint32_t exclude_ = none;
+};
+
+}

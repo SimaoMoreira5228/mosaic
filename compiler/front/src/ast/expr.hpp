@@ -143,6 +143,7 @@ struct BlockExpr {
 struct ClosureExpr {
     List<base::Symbol> params;
     ExprId body;
+    bool is_move = false;
 };
 
 struct IfExpr {

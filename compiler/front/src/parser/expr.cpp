@@ -327,11 +327,15 @@ ExprId Parser::parse_struct_literal(ExprId path, std::uint32_t start) {
 }
 
 ExprId Parser::parse_trailing_block() {
-    if (!at(TokenKind::LeftBrace) || !allow_struct_literal_) {
+    const bool is_move = kind_at(1) == TokenKind::LeftBrace && at_identifier("move");
+    if ((!at(TokenKind::LeftBrace) && !is_move) || !allow_struct_literal_) {
         return ExprId{};
     }
 
     const std::uint32_t start = start_offset();
+    if (is_move) {
+        advance();
+    }
     advance();
 
     Scratch<base::Symbol> params(buffers_.symbols);
@@ -345,7 +349,7 @@ ExprId Parser::parse_trailing_block() {
 
     const StructLiteralScope scope(*this, true);
     const ExprId body = parse_block_body(start, false);
-    return add_expr(start, ClosureExpr{.params = list, .body = body});
+    return add_expr(start, ClosureExpr{.params = list, .body = body, .is_move = is_move});
 }
 
 ExprId Parser::parse_primary() {

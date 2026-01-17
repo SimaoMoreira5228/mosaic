@@ -1,0 +1,4 @@
+4
+@exit 134
+@stderr trap[unreachable]: entered unreachable code
+@stderr trap_unreachable.mos:7:5

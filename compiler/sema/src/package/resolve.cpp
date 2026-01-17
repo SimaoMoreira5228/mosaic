@@ -37,6 +37,7 @@ Resolved resolve_package(
         .it = interner.intern("it"),
         .self_type = interner.intern("Self"),
         .self_value = interner.intern("self"),
+        .fn_bound = interner.intern("Fn"),
     };
 
     package.defs.reserve(count_defs(units) + 128);

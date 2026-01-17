@@ -1,0 +1,108 @@
+module cleanup;
+
+enum SetupError { Failed, Busy }
+
+struct Buffer {
+    size: usize;
+
+    pub static fn allocate(n: usize) -> Buffer;
+    pub fn read(&self) -> usize;
+    pub fn deinit(&mut self);
+}
+
+struct Handle {
+    fd: i32;
+
+    pub static fn open() -> Handle;
+    pub fn deinit(&mut self);
+    pub fn drop(&mut self) {}
+}
+
+fn consume(b: Buffer);
+fn setup(b: &mut Buffer) -> Result<void, SetupError>;
+fn more() -> Result<void, SetupError>;
+fn pick() -> bool;
+
+fn build() -> Result<Buffer, SetupError> {
+    var d = Buffer.allocate(64);
+    errdefer d.deinit();
+    try setup(&mut d);
+    return Ok(move(d));
+}
+
+fn move_before_fallible_step() -> Result<void, SetupError> {
+    var d = Buffer.allocate(64);
+    errdefer d.deinit();
+    consume(move(d));
+    try more();
+    return Ok();
+}
+
+fn move_after_last_fallible_step() -> Result<void, SetupError> {
+    var d = Buffer.allocate(64);
+    errdefer d.deinit();
+    try more();
+    consume(move(d));
+    return Ok();
+}
+
+fn late_defer() -> Result<void, SetupError> {
+    var d = Buffer.allocate(64);
+    try setup(&mut d);
+    defer d.deinit();
+    d.read();
+    return Ok();
+}
+
+fn defer_in_loop() {
+    var n = 0;
+    while n < 3 {
+        var b = Buffer.allocate(8);
+        defer b.deinit();
+        if pick() {
+            continue;
+        }
+        b.read();
+        n += 1;
+    }
+}
+
+fn defer_after_move() {
+    var d = Buffer.allocate(64);
+    consume(move(d));
+    d = Buffer.allocate(32);
+    defer d.deinit();
+    d.read();
+}
+
+fn scoped_cleanup_runs() {
+    var h = Handle.open();
+    h.fd = 3;
+}
+
+fn scoped_cleanup_after_move() {
+    var h = Handle.open();
+    let other = move(h);
+}
+
+fn scoped_cleanup_maybe_moved(flag: bool) {
+    var h = Handle.open();
+    if flag {
+        let other = move(h);
+    }
+}
+
+fn explicit_deferred_deinit_doubles() {
+    var h = Handle.open();
+    defer h.deinit();
+}
+
+fn explicit_deinit_doubles() {
+    var h = Handle.open();
+    h.deinit();
+}
+
+fn manual_opt_out() {
+    var h = Handle.open() @manual;
+    defer h.deinit();
+}

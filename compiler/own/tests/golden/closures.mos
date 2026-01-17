@@ -1,0 +1,42 @@
+module closures;
+
+struct Buffer {
+    size: usize;
+
+    pub static fn allocate(n: usize) -> Buffer;
+    pub fn read(&self) -> usize;
+    pub fn grow(&mut self, by: usize);
+}
+
+fn consume(b: Buffer);
+fn apply<F: Fn(i32) -> i32>(x: i32, f: F) -> i32;
+fn both<F: Fn(i32) -> i32>(b: &mut Buffer, f: F);
+
+fn borrows_end_with_the_call() {
+    var b = Buffer.allocate(8);
+    apply(1) { b.grow(1); it };
+    b.read();
+}
+
+fn move_capture_takes_the_value() {
+    var b = Buffer.allocate(8);
+    apply(1) move { b.read() as i32 };
+    b.read();
+}
+
+fn capture_conflicts_with_live_borrow() {
+    var b = Buffer.allocate(8);
+    let view = &b;
+    apply(1) { b.grow(1); it };
+    view.read();
+}
+
+fn capture_conflicts_with_argument() {
+    var b = Buffer.allocate(8);
+    both(&mut b) { b.read() as i32 };
+}
+
+fn borrowed_capture_cannot_be_consumed() {
+    var b = Buffer.allocate(8);
+    apply(1) { consume(b); it };
+}

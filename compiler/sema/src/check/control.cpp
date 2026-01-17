@@ -113,7 +113,7 @@ TypeRef BodyChecker::check_loop(const front::LoopExpr& expr) {
 }
 
 LoopFrame* BodyChecker::find_loop(std::optional<base::Symbol> label, base::Span span) {
-    for (std::size_t i = loops_.size(); i > 0; --i) {
+    for (std::size_t i = loops_.size(); i > loop_floor_; --i) {
         LoopFrame& frame = loops_[i - 1];
         if (!label || frame.label == label) {
             return &frame;
@@ -185,7 +185,7 @@ TypeRef BodyChecker::check_return(const front::ReturnExpr& expr, base::Span span
     return primitive(TypeKind::Never);
 }
 
-TypeRef BodyChecker::check_try(const front::TryExpr& expr, base::Span span) {
+TypeRef BodyChecker::check_try(front::ExprId id, const front::TryExpr& expr, base::Span span) {
     if (!expr.operand.valid()) {
         return primitive(TypeKind::Error);
     }
@@ -239,18 +239,24 @@ TypeRef BodyChecker::check_try(const front::TryExpr& expr, base::Span span) {
         const TypeRef error_type = types_.args(operand)[1];
         const TypeRef ret_error = types_.args(ret)[1];
 
-        // TODO: apply From<E> conversion once std interfaces exist.
         if (!infer_.unify(error_type, ret_error)) {
-            error(
-                type_error::try_error,
-                span,
-                std::format(
-                    "the error type `{}` does not match the function's error type `{}`; "
-                    "automatic conversion is not implemented",
-                    show(error_type),
-                    show(ret_error)
-                )
-            );
+            const FromImpl* conversion = find_conversion(ret_error, error_type);
+            if (conversion != nullptr && conversion->method.valid()) {
+                out_.methods[id.value] = conversion->method;
+            } else {
+                error(
+                    type_error::try_error,
+                    span,
+                    std::format(
+                        "the error type `{}` does not match the function's error type `{}`; "
+                        "declare `extend {} : From<{}>` to convert it",
+                        show(error_type),
+                        show(ret_error),
+                        show(ret_error),
+                        show(error_type)
+                    )
+                );
+            }
         }
     }
 
@@ -275,6 +281,22 @@ TypeRef BodyChecker::check_match(front::ExprId id, const front::MatchExpr& expr)
 
     check_coverage(expr, scrutinee, span_of(id));
     return result.valid() ? result : primitive(TypeKind::Never);
+}
+
+const FromImpl* BodyChecker::find_conversion(TypeRef target, TypeRef source) {
+    const TypeRef resolved = infer_.resolve(target);
+    if (types_.kind(resolved) != TypeKind::Adt) {
+        return nullptr;
+    }
+
+    const DefId def = types_.adt_def(resolved);
+    for (const FromImpl& impl : ctx_.typed.sigs.froms()) {
+        if (impl.target == def && infer_.unify(impl.source, source)) {
+            return &impl;
+        }
+    }
+
+    return nullptr;
 }
 
 }

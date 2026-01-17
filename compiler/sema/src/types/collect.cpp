@@ -236,6 +236,8 @@ class Collector {
                 typed_.sigs.add_conformance(id, interface);
             }
         }
+
+        record_from(def, id, decl.conforms, decl.methods);
     }
 
     void collect_enum(DefId id, const Def& def) {
@@ -321,6 +323,48 @@ class Collector {
             if (interface.valid()) {
                 typed_.sigs.add_conformance(def.parent, interface);
             }
+        }
+
+        record_from(def, def.parent, decl.conforms, decl.methods);
+    }
+
+    void record_from(
+        const Def& site,
+        DefId target,
+        front::List<front::TypeId> conforms,
+        front::List<front::ItemId> methods
+    ) {
+        const front::Ast& ast = resolved_.package.ast(site.unit);
+
+        for (const front::TypeId conform : ast.type_lists[conforms]) {
+            if (lowerer_.bound_def(site.unit, conform) != typed_.prelude.from_interface) {
+                continue;
+            }
+
+            const auto* path = std::get_if<front::PathType>(&ast.types[conform].data);
+            const auto args =
+                path != nullptr ? ast.type_lists[path->generics] : std::span<const front::TypeId>();
+            if (args.size() != 1) {
+                continue;
+            }
+
+            DefId method;
+            for (const front::ItemId item : ast.item_lists[methods]) {
+                const auto* fn = std::get_if<front::FnItem>(&ast.items[item].data);
+                if (fn != nullptr && interner_.resolve(fn->name) == "from") {
+                    method = resolved_.package.item_def(site.unit, item);
+                }
+            }
+
+            typed_.sigs.add_from(
+                FromImpl{
+                    .target = target,
+                    .source = lowered(site, args[0]),
+                    .method = method,
+                    .unit = site.unit,
+                    .span = ast.types[conform].span,
+                }
+            );
         }
     }
 

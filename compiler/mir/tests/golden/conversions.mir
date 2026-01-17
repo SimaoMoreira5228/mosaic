@@ -1,0 +1,41 @@
+fn <error>.from(_1: IoError) -> AppError {
+    debug e => _1;
+    let _2: !;
+
+    bb0: {
+        _0 = AppError::Io { move _1 };
+        return;
+    }
+}
+
+fn run() -> Result<u8, AppError> {
+    let _1: u8; // v
+    let _2: Result<u8, IoError>;
+    let _3: isize;
+    let _4: AppError;
+    let _5: !;
+
+    bb0: {
+        _2 = call read() -> bb1;
+    }
+
+    bb1: {
+        _3 = discriminant(_2);
+        switch copy _3 -> [1: bb2, otherwise: bb3];
+    }
+
+    bb2: {
+        _4 = call <error>.from(move (_2 as 1).0) -> bb4;
+    }
+
+    bb3: {
+        _1 = copy (_2 as 0).0;
+        _0 = Result<u8, AppError>::Ok { copy _1 };
+        return;
+    }
+
+    bb4: {
+        _0 = Result<u8, AppError>::Err { move _4 };
+        return;
+    }
+}

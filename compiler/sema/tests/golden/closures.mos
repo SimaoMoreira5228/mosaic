@@ -1,0 +1,18 @@
+module closures;
+
+fn apply<F: Fn(i32) -> i32>(x: i32, f: F) -> i32;
+fn map<T, R, F: Fn(T) -> R>(x: T, f: F) -> R;
+
+fn twice<F: Fn(i32) -> i32>(f: F, x: i32) -> i32 {
+    let once = f(x);
+    return f(once);
+}
+
+fn main(base: i32) -> bool {
+    var count = 0;
+    let shifted = apply(base) { it + 1 };
+    let owned = apply(shifted) move { it + base };
+    let flag = map(owned) { n => n > count };
+    apply(owned) { count = count + it; it };
+    return flag;
+}

@@ -68,6 +68,18 @@ struct BoundCheck {
     TypeRef type;
     DefId interface;
     base::Span span;
+    TypeRef fn_sig;
+};
+
+struct ClosureFrame {
+    std::uint32_t id = 0;
+    std::uint32_t first = 0;
+};
+
+struct PendingCapture {
+    std::uint32_t closure = 0;
+    std::uint32_t local = 0;
+    bool mutated = false;
 };
 
 struct FieldHit {
@@ -183,8 +195,20 @@ class BodyChecker {
     void check_stmt(front::StmtId id, bool& diverges);
     void check_let(const front::LetStmt& let);
     [[nodiscard]] TypeRef check_array(const front::ArrayExpr& expr);
-    [[nodiscard]] TypeRef check_closure(const front::ClosureExpr& expr);
-    void check_block_arg(front::ExprId block);
+    [[nodiscard]] TypeRef check_closure(front::ExprId id, const front::ClosureExpr& expr);
+    void check_block_unhinted(front::ExprId block);
+    void check_block_against(front::ExprId block, TypeRef param);
+    [[nodiscard]] TypeRef fn_hint_of(TypeRef param);
+    [[nodiscard]] TypeRef fn_bound_of_param(TypeRef param) const;
+    void note_capture(std::uint32_t local, bool mutated) {
+        if (!closure_frames_.empty()) {
+            record_capture(local, mutated);
+        }
+    }
+
+    void record_capture(std::uint32_t local, bool mutated);
+    void note_mutation(front::ExprId place);
+    void finish_closures(Finalizer& finalizer);
 
     [[nodiscard]] TypeRef
     value_of(const Resolution& resolution, base::Span span, front::List<front::TypeId> generics);
@@ -213,6 +237,7 @@ class BodyChecker {
         TypeRef callee,
         base::Span span,
         std::span<const front::ExprId> args,
+        front::ExprId block,
         bool variant_ctor
     );
     [[nodiscard]] TypeRef
@@ -257,7 +282,8 @@ class BodyChecker {
     [[nodiscard]] TypeRef check_return(const front::ReturnExpr& expr, base::Span span);
     [[nodiscard]] TypeRef check_break(const front::BreakExpr& expr, base::Span span);
     [[nodiscard]] TypeRef check_continue(const front::ContinueExpr& expr, base::Span span);
-    [[nodiscard]] TypeRef check_try(const front::TryExpr& expr, base::Span span);
+    [[nodiscard]] TypeRef check_try(front::ExprId id, const front::TryExpr& expr, base::Span span);
+    [[nodiscard]] const FromImpl* find_conversion(TypeRef target, TypeRef source);
     [[nodiscard]] LoopFrame* find_loop(std::optional<base::Symbol> label, base::Span span);
     void check_condition(front::ExprId condition);
     void check_coverage(const front::MatchExpr& expr, TypeRef scrutinee, base::Span span);
@@ -309,6 +335,12 @@ class BodyChecker {
     std::vector<LoopFrame> loops_;
     std::vector<LiteralCheck> literals_;
     std::vector<BoundCheck> bounds_;
+    std::vector<ClosureFrame> closure_frames_;
+    std::vector<PendingCapture> pending_captures_;
+    std::vector<Capture> capture_scratch_;
+    std::size_t closure_base_ = 0;
+    std::size_t loop_floor_ = 0;
+    TypeRef block_hint_;
     std::vector<TypeRef> scratch_;
     TypeRef ret_;
     TypeRef self_;

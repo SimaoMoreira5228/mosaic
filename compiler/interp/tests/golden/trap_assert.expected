@@ -1,0 +1,4 @@
+1
+@exit 134
+@stderr trap[assert_failed]: assertion failed
+@stderr trap_assert.mos:6:12

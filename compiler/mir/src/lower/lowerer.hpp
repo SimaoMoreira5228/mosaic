@@ -68,6 +68,12 @@ struct OrChoice {
     LocalId local;
 };
 
+struct PendingClosure {
+    std::uint32_t id = 0;
+    front::ItemId item;
+    base::Symbol name;
+};
+
 struct CtorTarget {
     sema::VariantRef variant;
     bool is_ctor = false;
@@ -80,8 +86,13 @@ class FunctionLowerer {
     void lower_fn(front::ItemId item, const sema::FnSig& sig);
     void lower_test(front::ItemId item);
     void lower_const(front::ItemId item, sema::DefId def);
+    void lower_closure(const PendingClosure& pending);
+    [[nodiscard]] std::vector<PendingClosure> take_pending();
 
   private:
+    static constexpr std::uint32_t env_local = 1;
+    static constexpr std::uint32_t env_arity = 2;
+
     struct ExprVisitor;
     class DepthGuard;
 
@@ -172,6 +183,23 @@ class FunctionLowerer {
         front::ExprId id,
         const front::BlockExpr& block
     );
+    [[nodiscard]] bool block_lowerable(front::ExprId block) const;
+    [[nodiscard]] LocalId local_of(std::uint32_t id) const {
+        if (closure_ == nullptr) {
+            return LocalId{id + 1};
+        }
+        return LocalId{id - closure_->first_local + env_arity};
+    }
+
+    [[nodiscard]] LocalId root_of_local(std::uint32_t id) {
+        if (closure_ == nullptr || id >= closure_->first_local) {
+            return local_of(id);
+        }
+        return captured_root(id);
+    }
+
+    [[nodiscard]] LocalId captured_root(std::uint32_t id);
+    [[nodiscard]] Operand lower_block_operand(front::ExprId block);
     void lower_stmt(front::StmtId id);
     void lower_let(const front::LetStmt& let, base::Span span);
 
@@ -244,6 +272,17 @@ class FunctionLowerer {
         base::Span span
     );
     [[nodiscard]] bool is_checked_type(sema::TypeRef type) const;
+    [[nodiscard]] bool
+    fits_statically(const Operand& operand, sema::TypeKind from, sema::TypeKind to) const;
+    void emit_guard(const Operand& condition, base::Span span);
+    void lower_checked_int_cast(
+        const Place& dest,
+        sema::TypeRef dest_type,
+        const Operand& operand,
+        sema::TypeRef from,
+        sema::TypeRef to,
+        base::Span span
+    );
 
     void lower_if_into(
         const Place& dest,
@@ -360,7 +399,8 @@ class FunctionLowerer {
         sema::TypeRef dest_type,
         front::ExprId id,
         const sema::Resolution& resolution,
-        std::span<const front::ExprId> args
+        std::span<const front::ExprId> args,
+        front::ExprId block
     );
     void lower_instance_call(
         const Place& dest,
@@ -390,7 +430,8 @@ class FunctionLowerer {
         const sema::FnSig& sig,
         sema::TypeRef callee_type,
         std::optional<front::ExprId> receiver,
-        std::span<const front::ExprId> args
+        std::span<const front::ExprId> args,
+        front::ExprId block
     );
     [[nodiscard]] bool build_direct_call(
         front::ExprId id,
@@ -399,6 +440,7 @@ class FunctionLowerer {
         sema::TypeRef callee_type,
         std::optional<front::ExprId> receiver,
         std::span<const front::ExprId> args,
+        front::ExprId block,
         PreparedCall& out
     );
     [[nodiscard]] Operand receiver_operand(front::ExprId receiver, front::Receiver mode);
@@ -445,6 +487,9 @@ class FunctionLowerer {
         const front::TryExpr& expr
     );
 
+    [[nodiscard]] Operand
+    convert_error(sema::DefId from, const Operand& payload, sema::TypeRef target, base::Span span);
+
     void register_defer(const front::DeferStmt& defer, base::Span span);
     void register_drop(LocalId local, base::Span span);
     void push_entry(CleanupEntry entry);
@@ -470,6 +515,10 @@ class FunctionLowerer {
     CopyOracle copy_;
     sema::LocalRange range_;
     sema::TypeRef ret_type_;
+    const sema::ClosureInfo* closure_ = nullptr;
+    std::uint32_t closure_id_ = 0;
+    front::ItemId owner_item_;
+    std::vector<PendingClosure> pending_;
     front::Receiver receiver_ = front::Receiver::None;
     std::vector<Projection> proj_;
     std::vector<CleanupEntry> cleanup_;
@@ -480,6 +529,8 @@ class FunctionLowerer {
     std::vector<std::uint64_t> reported_;
     std::size_t depth_ = 0;
     std::size_t in_defer_ = 0;
+    bool guard_peek_ = false;
+    bool guard_peeked_move_ = false;
     std::size_t defer_loop_floor_ = 0;
 };
 

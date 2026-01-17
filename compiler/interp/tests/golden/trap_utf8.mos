@@ -1,0 +1,8 @@
+module trap_utf8;
+
+fn main() {
+    let s = "h\u{e9}llo";
+    print(s[0:1]);
+    print(s[3:5]);
+    print(s[0:2]);
+}

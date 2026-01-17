@@ -26,6 +26,8 @@ class TypeTable {
     [[nodiscard]] TypeRef array(TypeRef element, std::uint64_t length);
     [[nodiscard]] TypeRef adt(DefId def, std::span<const TypeRef> args);
     [[nodiscard]] TypeRef fn(std::span<const TypeRef> params, TypeRef ret);
+    [[nodiscard]] TypeRef closure(std::uint32_t id);
+    [[nodiscard]] TypeRef distinct(DefId def, TypeRef underlying);
     [[nodiscard]] TypeRef param(std::uint32_t unit, std::uint32_t index);
     [[nodiscard]] TypeRef self_param(DefId owner);
     [[nodiscard]] TypeRef infer(std::uint32_t var);
@@ -47,6 +49,15 @@ class TypeTable {
             return std::span<const TypeRef>(base_->args_).subspan(node.b, node.c);
         }
         return std::span<const TypeRef>(args_).subspan(node.b - base_args_size_, node.c);
+    }
+
+    [[nodiscard]] TypeRef underlying(TypeRef type) const {
+        constexpr std::size_t max_chain = 64;
+
+        for (std::size_t i = 0; i < max_chain && kind(type) == TypeKind::Distinct; ++i) {
+            type = TypeRef{node(type).b};
+        }
+        return type;
     }
 
     [[nodiscard]] TypeRef inner(TypeRef type) const {

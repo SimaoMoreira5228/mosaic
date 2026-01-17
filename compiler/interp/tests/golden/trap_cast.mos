@@ -1,0 +1,12 @@
+module trap_cast;
+
+fn narrow(wide: i64) -> i16 {
+    return wide as i16;
+}
+
+fn main() {
+    print(narrow(100));
+    print(narrow(-32768));
+    print(narrow(70000));
+    print(99);
+}

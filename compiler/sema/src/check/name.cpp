@@ -46,8 +46,10 @@ TypeRef BodyChecker::value_of(
 ) {
     switch (resolution.kind) {
     case ResKind::Local:
+        note_capture(resolution.id, false);
         return locals_[resolution.id].valid() ? locals_[resolution.id] : primitive(TypeKind::Error);
     case ResKind::Field:
+        note_capture(0, false);
         return self_field(resolution);
     case ResKind::Item:
     case ResKind::Builtin:
@@ -158,6 +160,7 @@ TypeRef BodyChecker::instantiate(
     TypeRef receiver
 ) {
     const front::Ast& owner_ast = package_.ast(sig.unit);
+    const std::size_t bound_mark = bounds_.size();
     const auto generics = owner_ast.generic_params[sig.generics];
     const auto given = ast().type_lists[explicit_args];
 
@@ -181,11 +184,23 @@ TypeRef BodyChecker::instantiate(
     for (std::size_t i = 0; i < generics.size(); ++i) {
         for (const front::TypeId bound : owner_ast.type_lists[generics[i].bounds]) {
             const DefId interface = ctx_.lowerer.bound_def(sig.unit, bound);
-            if (interface.valid()) {
-                bounds_.push_back(
-                    BoundCheck{.type = scratch_[mark + i], .interface = interface, .span = span}
-                );
+            if (!interface.valid()) {
+                continue;
             }
+
+            TypeRef fn_sig;
+            if (interface == ctx_.typed.prelude.fn_interface) {
+                fn_sig = ctx_.typed.units[sig.unit].ast_types[bound.value];
+            }
+
+            bounds_.push_back(
+                BoundCheck{
+                    .type = scratch_[mark + i],
+                    .interface = interface,
+                    .span = span,
+                    .fn_sig = fn_sig,
+                }
+            );
         }
     }
     scratch_.resize(mark);
@@ -217,6 +232,12 @@ TypeRef BodyChecker::instantiate(
         scratch_.resize(mark);
 
         subst.bind_self(receiver.valid() ? receiver : fresh());
+    }
+
+    for (std::size_t i = bound_mark; i < bounds_.size(); ++i) {
+        if (bounds_[i].fn_sig.valid()) {
+            bounds_[i].fn_sig = subst.apply(bounds_[i].fn_sig);
+        }
     }
 
     return subst.apply(sig.type);

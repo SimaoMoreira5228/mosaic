@@ -261,7 +261,7 @@ fn clamp$k<T: Ordered>(value: T, low: T, high: T) -> T {
     return value;
 }
 
-struct Holder$k<T> {
+struct Holder$k<T: Copy> {
     value: T;
     second: T;
 

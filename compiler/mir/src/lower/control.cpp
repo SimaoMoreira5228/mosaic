@@ -184,6 +184,12 @@ void FunctionLowerer::lower_return(front::ExprId value, base::Span span) {
         return;
     }
 
+    if (closure_ != nullptr) {
+        // TODO: `return` inside a block argument must leave the enclosing function (D22).
+        report_unsupported(span, "`return` inside a block argument");
+        return;
+    }
+
     ReturnClass cls = ReturnClass::Normal;
     if (value.valid()) {
         cls = classify_return(value);

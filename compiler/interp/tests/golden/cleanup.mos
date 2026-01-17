@@ -1,0 +1,103 @@
+module cleanup;
+
+enum IoError { NotFound, Full }
+enum AppError { Io(IoError), Other }
+
+extend AppError : From<IoError> {
+    static fn from(e: IoError) -> AppError { return AppError.Io(e); }
+}
+
+struct Guard {
+    id: i32;
+
+    pub fn drop(&mut self) {
+        print(self.id);
+    }
+}
+
+fn log(message: string_view) {
+    print(message);
+}
+
+fn open(ok: bool) -> Result<i32, IoError> {
+    if ok {
+        return Ok(7);
+    }
+    return Err(IoError.NotFound);
+}
+
+fn step(n: i32) -> Result<void, IoError> {
+    if n > 2 {
+        return Err(IoError.Full);
+    }
+    return Ok();
+}
+
+fn work(flag: bool, fail: bool) -> Result<i32, IoError> {
+    defer log("outer");
+    let a = try open(true);
+    defer log("first");
+    errdefer log("undo-first");
+    defer {
+        log("block");
+    }
+    let b = try open(!fail);
+    errdefer log("undo-second");
+    if flag {
+        return Err(IoError.Full);
+    }
+    return Ok(a + b);
+}
+
+fn convert(ok: bool) -> Result<i32, AppError> {
+    let v = try open(ok);
+    return Ok(v + 1);
+}
+
+fn loops() {
+    var n = 0;
+    while n < 4 {
+        defer log("tick");
+        n += 1;
+        if n == 2 {
+            continue;
+        }
+        if n == 3 {
+            break;
+        }
+        log("body");
+    }
+    log("after");
+}
+
+fn scoped() {
+    let a = Guard { id: 1 };
+    let b = Guard { id: 2 };
+    log("in scope");
+}
+
+fn describe(r: Result<i32, IoError>) {
+    match r {
+        Ok(v) => print(v),
+        Err(e) => log("err"),
+    }
+}
+
+fn main() {
+    describe(work(false, false));
+    log("--");
+    describe(work(true, false));
+    log("--");
+    describe(work(false, true));
+    log("--");
+    match convert(false) {
+        Ok(v) => print(v),
+        Err(e) => log("converted"),
+    }
+    print(match convert(true) {
+        Ok(v) => v,
+        Err(e) => -1,
+    });
+    loops();
+    scoped();
+}

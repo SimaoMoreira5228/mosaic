@@ -105,6 +105,12 @@ void TypePrinter::write(std::string& out, TypeRef type, std::size_t depth) {
         out += ") -> ";
         write(out, TypeRef{node.a}, depth + 1);
         break;
+    case TypeKind::Distinct:
+        out += interner_.resolve(package_.defs[DefId{node.a}].name);
+        break;
+    case TypeKind::Closure:
+        out += "closure#" + std::to_string(node.a);
+        break;
     case TypeKind::Param:
         write_param(out, node);
         break;

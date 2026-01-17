@@ -1,0 +1,21 @@
+error[E-BORROW-CONFLICT] 35:16 cannot borrow `c` as shared because it is also borrowed as mutable
+  note 34:17 mutable borrow created here
+  note 36:5 the borrow is used again here
+error[E-BORROW-CONFLICT] 42:18 cannot borrow `c` as mutable because it is also borrowed as mutable
+  note 41:17 mutable borrow created here
+  note 43:5 the borrow is used again here
+error[E-BORROW-CONFLICT] 48:5 cannot borrow `c` as mutable because it is also borrowed as shared
+  note 48:19 shared borrow created here
+error[E-BORROW-CONFLICT] 54:5 cannot assign to `n` because it is borrowed
+  note 53:16 shared borrow created here
+  note 55:16 the borrow is used again here
+error[E-BORROW-CONFLICT] 61:13 cannot move out of `c` because it is borrowed
+  note 60:16 shared borrow created here
+  note 62:5 the borrow is used again here
+error[E-BORROW-CONFLICT] 68:5 cannot borrow `c` as shared because it is also borrowed as mutable
+  note 67:17 mutable borrow created here
+  note 69:5 the borrow is used again here
+error[E-BORROW-ESCAPE] 95:5 returns a reference to `local`, which does not outlive the function
+  note 95:12 borrowed here
+error[E-BORROW-ESCAPE] 100:5 returns a reference to `local`, which does not outlive the function
+  note 100:12 borrowed here

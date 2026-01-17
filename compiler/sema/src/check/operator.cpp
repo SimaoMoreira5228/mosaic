@@ -146,7 +146,7 @@ bool is_unit_enum(const Typed& typed, DefId def) {
 }
 
 bool BodyChecker::supports_operator(front::BinaryOp op, TypeRef type) {
-    const TypeRef resolved = infer_.resolve(type);
+    const TypeRef resolved = types_.underlying(infer_.resolve(type));
     const TypeNode node = types_.node(resolved);
     const OpGroup group = group_of(op);
 
@@ -282,6 +282,8 @@ TypeRef BodyChecker::check_assign(const front::BinaryExpr& expr) {
     const TypeRef rhs = check_expr(expr.rhs);
     const base::Span span = span_of(expr.lhs);
 
+    note_mutation(expr.lhs);
+
     const PlaceInfo place = place_of(expr.lhs);
     if (place.kind == PlaceKind::NotPlace) {
         error(type_error::assign_target, span, "invalid left-hand side of an assignment");
@@ -332,14 +334,15 @@ TypeRef BodyChecker::check_unary(front::ExprId id, const front::UnaryExpr& expr)
     const TypeRef operand = check_expr(expr.operand);
     const TypeRef resolved = infer_.resolve(operand);
     const TypeNode node = types_.node(resolved);
+    const TypeNode value = types_.node(types_.underlying(resolved));
     const bool unknown = node.kind == TypeKind::Error || node.kind == TypeKind::Never;
 
     switch (expr.op) {
     case front::UnaryOp::Negate: {
         const bool var = node.kind == TypeKind::Infer;
-        const bool ok = unknown || var || is_float(node.kind) ||
-            (is_integer(node.kind) && is_signed(node.kind)) ||
-            (node.kind == TypeKind::Param && has_class(resolved, InterfaceClass::Arithmetic));
+        const bool ok = unknown || var || is_float(value.kind) ||
+            (is_integer(value.kind) && is_signed(value.kind)) ||
+            (value.kind == TypeKind::Param && has_class(resolved, InterfaceClass::Arithmetic));
         if (!ok) {
             error(
                 type_error::unary_op,
@@ -350,7 +353,7 @@ TypeRef BodyChecker::check_unary(front::ExprId id, const front::UnaryExpr& expr)
         return operand;
     }
     case front::UnaryOp::Not:
-        if (!unknown && node.kind != TypeKind::Bool && node.kind != TypeKind::Infer) {
+        if (!unknown && value.kind != TypeKind::Bool && node.kind != TypeKind::Infer) {
             error(
                 type_error::unary_op,
                 span,
@@ -359,7 +362,7 @@ TypeRef BodyChecker::check_unary(front::ExprId id, const front::UnaryExpr& expr)
         }
         return primitive(TypeKind::Bool);
     case front::UnaryOp::BitNot:
-        if (!unknown && !is_integer(node.kind) && node.kind != TypeKind::Infer) {
+        if (!unknown && !is_integer(value.kind) && node.kind != TypeKind::Infer) {
             error(
                 type_error::unary_op,
                 span,
@@ -387,6 +390,7 @@ TypeRef BodyChecker::check_unary(front::ExprId id, const front::UnaryExpr& expr)
         return types_.ref(operand, false);
     case front::UnaryOp::AddrOfMut:
         require_mutable_place(expr.operand, span, "borrow");
+        note_mutation(expr.operand);
         return types_.ref(operand, true);
     case front::UnaryOp::AddrOfRawMut:
         return types_.raw(operand);
@@ -422,8 +426,8 @@ TypeRef BodyChecker::check_cast(const front::CastExpr& expr) {
 }
 
 bool BodyChecker::castable(TypeRef from, TypeRef to) {
-    const TypeRef source = infer_.resolve(from);
-    const TypeRef target = infer_.resolve(to);
+    const TypeRef source = types_.underlying(infer_.resolve(from));
+    const TypeRef target = types_.underlying(infer_.resolve(to));
     if (source == target) {
         return true;
     }

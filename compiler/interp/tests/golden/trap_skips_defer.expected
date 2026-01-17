@@ -1,0 +1,5 @@
+cleanup ran
+2
+@exit 134
+@stderr trap[overflow]: attempt to divide by zero
+@stderr trap_skips_defer.mos:9:12

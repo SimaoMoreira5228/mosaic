@@ -1,0 +1,8 @@
+error[E-CLEANUP-PENDING-MOVE] 36:13 cannot move `d` because an error path still runs its errdefer
+  note 35:5 errdefer registered here, it runs again if a later step fails
+error[E-CLEANUP-DOUBLE] 97:5 `h` already has scoped cleanup, so this explicit `deinit` releases it twice
+  note 96:5 scoped cleanup is registered here
+  note 97:5 declare the binding with `@manual` to opt out of scoped cleanup
+error[E-CLEANUP-DOUBLE] 102:5 `h` already has scoped cleanup, so this explicit `deinit` releases it twice
+  note 101:5 scoped cleanup is registered here
+  note 102:5 declare the binding with `@manual` to opt out of scoped cleanup

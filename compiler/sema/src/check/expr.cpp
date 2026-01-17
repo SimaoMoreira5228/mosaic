@@ -95,7 +95,7 @@ struct BodyChecker::ExprVisitor {
     }
 
     TypeRef operator()(const front::TryExpr& expr) const {
-        return checker.check_try(expr, span);
+        return checker.check_try(id, expr, span);
     }
 
     TypeRef operator()(const front::RangeExpr& expr) const {
@@ -111,7 +111,7 @@ struct BodyChecker::ExprVisitor {
     }
 
     TypeRef operator()(const front::ClosureExpr& expr) const {
-        return checker.check_closure(expr);
+        return checker.check_closure(id, expr);
     }
 
     TypeRef operator()(const front::IfExpr& expr) const {
@@ -221,6 +221,7 @@ TypeRef BodyChecker::check_self(front::ExprId id) {
         return primitive(TypeKind::Error);
     }
 
+    note_capture(resolution.id, false);
     return locals_[resolution.id];
 }
 
@@ -317,21 +318,6 @@ TypeRef BodyChecker::check_array(const front::ArrayExpr& expr) {
     }
 
     return types_.array(element, elements.size());
-}
-
-// TODO: closures and block arguments are checked for diagnostics only; their type is opaque.
-TypeRef BodyChecker::check_closure(const front::ClosureExpr& expr) {
-    if (expr.body.valid()) {
-        static_cast<void>(check_expr(expr.body));
-    }
-
-    return primitive(TypeKind::Error);
-}
-
-void BodyChecker::check_block_arg(front::ExprId block) {
-    if (block.valid()) {
-        static_cast<void>(check_expr(block));
-    }
 }
 
 }

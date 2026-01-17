@@ -1,0 +1,22 @@
+module conversions;
+
+enum IoError { NotFound }
+enum ParseError { Bad }
+enum AppError { Io(IoError), Parse(ParseError) }
+
+extend AppError : From<IoError> {
+    static fn from(e: IoError) -> AppError { return AppError.Io(e); }
+}
+
+extend AppError : From<ParseError> {
+    static fn from(e: ParseError) -> AppError { return AppError.Parse(e); }
+}
+
+fn read() -> Result<u8, IoError>;
+fn parse() -> Result<u8, ParseError>;
+
+fn run() -> Result<u8, AppError> {
+    let first = try read();
+    let second = try parse();
+    return Ok(first);
+}

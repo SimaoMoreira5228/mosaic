@@ -46,6 +46,8 @@ class Prelude {
     DefId result;
     DefId slice;
     DefId slice_mut;
+    DefId fn_interface;
+    DefId from_interface;
 
   private:
     std::vector<TypeKind> kinds_;

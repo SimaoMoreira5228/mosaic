@@ -1,0 +1,91 @@
+module mixed;
+
+distinct type Meters = i32;
+
+enum Color { Red, Green, Blue }
+
+struct Pt { x: i32; y: i32; }
+
+struct Grid { cells: i32[2][3]; tag: char; }
+
+enum Tree { Leaf(i32), Node { left: i32, right: i32 } }
+
+fn swap(a: &mut i32, b: &mut i32) {
+    let t = *a;
+    *a = *b;
+    *b = t;
+}
+
+fn sum_pts(ps: slice<Pt>) -> i32 {
+    var t = 0;
+    var i: usize = 0;
+    while i < ps.length {
+        t += ps[i].x * ps[i].y;
+        i += 1;
+    }
+    return t;
+}
+
+fn describe(c: Color) -> i32 {
+    return match c {
+        Color.Red => 1,
+        Color.Green => 2,
+        Color.Blue => 3,
+    };
+}
+
+fn vowel(c: char) -> bool {
+    return match c {
+        'a' | 'e' | 'i' | 'o' | 'u' => true,
+        _ => false,
+    };
+}
+
+fn truthy(b: bool) -> i32 {
+    return match b {
+        true => 1,
+        false => 0,
+    };
+}
+
+fn make_pt(x: i32) -> Pt {
+    return Pt { x: x, y: x * 2 };
+}
+
+fn main() {
+    let m = 5 as Meters;
+    let m2 = m + (1 as Meters);
+    print(m2 as i32);
+    var a = 1;
+    var b = 2;
+    swap(&mut a, &mut b);
+    print(a);
+    print(b);
+    let pts: Pt[3] = [Pt { x: 1, y: 2 }, Pt { x: 3, y: 4 }, make_pt(5)];
+    print(sum_pts(pts[0:3]));
+    print(Color.Blue as i32);
+    print(describe(Color.Green));
+    print(vowel('e'));
+    print(vowel('z'));
+    print(truthy(true));
+    var g: Grid = Grid { cells: [[1, 2], [3, 4], [5, 6]], tag: 'g' };
+    g.cells[2][1] = 60;
+    print(g.cells[0][1] + g.cells[2][1]);
+    print(g.tag);
+    let t = Tree.Node { left: 4, right: 5 };
+    if let Tree.Node { left, right } = t {
+        print(left * right);
+    }
+    var n = 0;
+    'outer: while n < 5 {
+        var k = 0;
+        while k < 5 {
+            if k == 2 {
+                n += 1;
+                continue 'outer;
+            }
+            k += 1;
+        }
+    }
+    print(n);
+}

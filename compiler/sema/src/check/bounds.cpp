@@ -91,6 +91,13 @@ bool BodyChecker::satisfies(
     const TypeNode node = table.node(type);
     const InterfaceClass wanted = ctx_.typed.prelude.interface_of(interface);
 
+    if (interface == ctx_.typed.prelude.fn_interface && node.kind != TypeKind::Param) {
+        const bool callable = node.kind == TypeKind::Closure || node.kind == TypeKind::Fn;
+        const bool unknown = node.kind == TypeKind::Error || node.kind == TypeKind::Infer ||
+            node.kind == TypeKind::SelfParam;
+        return callable || unknown;
+    }
+
     switch (node.kind) {
     case TypeKind::Error:
     case TypeKind::Infer:
@@ -117,6 +124,10 @@ bool BodyChecker::satisfies(
             return satisfies(table, TypeRef{node.a}, interface, depth + 1);
         }
         return wanted == InterfaceClass::Opaque;
+    case TypeKind::Closure:
+        return wanted == InterfaceClass::Opaque;
+    case TypeKind::Distinct:
+        return satisfies(table, TypeRef{node.b}, interface, depth + 1);
     case TypeKind::Raw:
     case TypeKind::Fn:
     case TypeKind::Slice:

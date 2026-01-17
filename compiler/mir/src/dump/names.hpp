@@ -100,6 +100,8 @@ namespace mosaic::mir {
         return "slice_range";
     case TrapKind::AssertFailed:
         return "assert_failed";
+    case TrapKind::CastRange:
+        return "cast_range";
     case TrapKind::Unreachable:
         return "unreachable";
     }

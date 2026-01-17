@@ -77,6 +77,7 @@ constexpr std::array builtins = {
     BuiltinSpec{"src_file", BuiltinKind::Function},
     BuiltinSpec{"src_line", BuiltinKind::Function},
     BuiltinSpec{"src_func", BuiltinKind::Function},
+    BuiltinSpec{"print", BuiltinKind::Function},
 };
 
 }

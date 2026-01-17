@@ -73,8 +73,13 @@ DocId Printer::print_closure(front::ExprId id) {
     const auto& block = std::get<front::BlockExpr>(body.data);
     const auto params = ast_.symbol_lists[node.params];
 
-    const std::uint32_t open_start = cursor_.peek().start;
     const std::size_t mark = arena_.mark();
+    if (node.is_move) {
+        arena_.push(cursor_.take(TokenKind::Identifier));
+        arena_.push(space());
+    }
+
+    const std::uint32_t open_start = cursor_.peek().start;
     arena_.push(cursor_.take(TokenKind::LeftBrace));
 
     if (!params.empty()) {

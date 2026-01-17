@@ -384,11 +384,17 @@ void FunctionLowerer::bind_local(
     sema::TypeRef type,
     base::Span span
 ) {
-    const LocalId target{local + 1};
+    const LocalId target = local_of(local);
+    Operand value = operand_of(place, type);
+    if (guard_peek_ && value.kind == OperandKind::Move) {
+        value.kind = OperandKind::Copy;
+        guard_peeked_move_ = true;
+    }
+
     assign(
         builder_.place(target),
         body_.locals[target.value].type,
-        Use{.operand = operand_of(place, type)},
+        Use{.operand = value},
         type,
         span
     );
@@ -532,7 +538,7 @@ void FunctionLowerer::register_pattern_drops(front::PatternId id, std::size_t de
     const sema::Resolution& resolution = res_.patterns[id.value];
 
     if (std::holds_alternative<front::BindingPattern>(pattern.data)) {
-        const LocalId local{resolution.id + 1};
+        const LocalId local = local_of(resolution.id);
         if (resolution.kind == sema::ResKind::Local &&
             copy_.has_drop(body_.locals[local.value].type)) {
             register_drop(local, pattern.span);
@@ -545,7 +551,7 @@ void FunctionLowerer::register_pattern_drops(front::PatternId id, std::size_t de
         const auto fields = ast_.field_patterns[record->fields];
         for (std::uint32_t i = 0; i < fields.size(); ++i) {
             const sema::Resolution& shorthand = res_.field_patterns[record->fields.start + i];
-            const LocalId local{shorthand.id + 1};
+            const LocalId local = local_of(shorthand.id);
             if (fields[i].pattern.valid()) {
                 register_pattern_drops(fields[i].pattern, depth + 1);
             } else if (

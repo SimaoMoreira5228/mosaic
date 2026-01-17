@@ -1,0 +1,11 @@
+module trap_negate;
+
+fn flip(x: i8) -> i8 {
+    return -x;
+}
+
+fn main() {
+    print(flip(127));
+    print(flip(-127));
+    print(flip(-128));
+}

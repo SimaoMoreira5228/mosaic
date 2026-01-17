@@ -2,6 +2,7 @@ add_library(mosaic_sema
     src/check/body.cpp
     src/check/bounds.cpp
     src/check/call.cpp
+    src/check/closure.cpp
     src/check/coerce.cpp
     src/check/conform.cpp
     src/check/control.cpp
@@ -49,7 +50,9 @@ mosaic_target_warnings(mosaic_sema)
 
 if(MOSAIC_BUILD_TESTS)
     mosaic_add_unit_tests(mosaic_sema_tests
+        tests/check_closures.cpp
         tests/check_control.cpp
+        tests/check_distinct.cpp
         tests/check_generics.cpp
         tests/check_index.cpp
         tests/check_infer.cpp

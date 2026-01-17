@@ -1,0 +1,9 @@
+fn apply: fn(i32, F) -> i32
+fn map: fn(T, F) -> R
+fn twice: fn(F, i32) -> i32
+fn main: fn(i32) -> bool
+7:9 once: i32
+12:9 count: i32
+13:9 shifted: i32
+14:9 owned: i32
+15:9 flag: bool

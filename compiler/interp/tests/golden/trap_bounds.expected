@@ -1,0 +1,4 @@
+30
+@exit 134
+@stderr trap[bounds_check]: index out of bounds
+@stderr trap_bounds.mos:4:12

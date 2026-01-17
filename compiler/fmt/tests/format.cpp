@@ -191,6 +191,20 @@ TEST(Format, BlockArgumentsAreCompact) {
     );
 }
 
+TEST(Format, MoveBlockArgumentsKeepTheModifier) {
+    EXPECT_EQ(
+        format_text("fn f(){xs.each()move{it+k};fold(xs,0)  move{acc,x=>acc+x};}"),
+        "fn f() {\n    xs.each() move { it + k };\n    fold(xs, 0) move { acc, x => acc + x };\n}\n"
+    );
+}
+
+TEST(Format, CallableBoundsKeepTheirName) {
+    EXPECT_EQ(
+        format_text("fn each<F:Fn(i32,i32)->bool>(f:F){}"),
+        "fn each<F: Fn(i32, i32) -> bool>(f: F) {}\n"
+    );
+}
+
 TEST(Format, BlockArgumentsExpandWhenLong) {
     EXPECT_EQ(
         format_text("fn f(){xs.each(){a,b=>\n foo(a);\n bar(b);\n};}"),

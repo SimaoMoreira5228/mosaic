@@ -1,0 +1,5 @@
+1
+2147483647
+@exit 134
+@stderr trap[overflow]: attempt to add with overflow
+@stderr trap_overflow.mos:4:12

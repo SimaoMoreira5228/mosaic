@@ -99,10 +99,12 @@ void FunctionLowerer::lower_struct_literal_into(
             operand = lower_operand_as(inits[i].value, expected);
         } else {
             const sema::Resolution& shorthand = res_.field_inits[expr.fields.start + i];
-            const LocalId local{shorthand.id + 1};
-            operand = operand_of(builder_.place(local), body_.locals[local.value].type);
-            operand =
-                coerce_operand(operand, body_.locals[local.value].type, expected, inits[i].span);
+            const std::size_t chain = proj_.size();
+            const LocalId root = root_of_local(shorthand.id);
+            const Place source = finish_place(root, chain);
+            const sema::TypeRef held = place_type(source);
+            operand = operand_of(source, held);
+            operand = coerce_operand(operand, held, expected, inits[i].span);
         }
         operands_[mark + index] = operand;
     }

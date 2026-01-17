@@ -2,7 +2,6 @@
 
 namespace mosaic::mir {
 
-// TODO: guarded arms bind before the guard; the ownership pass must not treat that as a move.
 void FunctionLowerer::lower_match_into(
     const Place& dest,
     sema::TypeRef dest_type,
@@ -24,12 +23,21 @@ void FunctionLowerer::lower_match_into(
 
         choices_.clear();
         test_pattern(arm.pattern, scrutinee, type, next);
-        bind_pattern(arm.pattern, scrutinee, type);
 
         if (arm.guard.valid()) {
+            guard_peek_ = true;
+            guard_peeked_move_ = false;
+            bind_pattern(arm.pattern, scrutinee, type);
+            guard_peek_ = false;
+            const bool peeked = guard_peeked_move_;
+
             const BlockId body = builder_.new_block();
             lower_branch(arm.guard, body, next);
-            static_cast<void>(builder_.enter(body));
+            if (builder_.enter(body) && peeked) {
+                bind_pattern(arm.pattern, scrutinee, type);
+            }
+        } else {
+            bind_pattern(arm.pattern, scrutinee, type);
         }
 
         register_pattern_drops(arm.pattern, 0);

@@ -1,0 +1,4 @@
+h
+ll
+@exit 134
+@stderr trap[slice_range]: slice range out of bounds

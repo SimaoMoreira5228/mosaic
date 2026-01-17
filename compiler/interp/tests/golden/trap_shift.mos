@@ -1,0 +1,10 @@
+module trap_shift;
+
+fn shift(x: u32, by: u32) -> u32 {
+    return x << by;
+}
+
+fn main() {
+    print(shift(1, 31));
+    print(shift(1, 32));
+}

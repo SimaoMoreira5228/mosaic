@@ -1,0 +1,347 @@
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <array>
+#include <string>
+#include <vector>
+
+#include "own_fixture.hpp"
+
+namespace mosaic::own {
+
+namespace {
+
+std::vector<DropMode> drop_modes(const Program& program, std::string_view function) {
+    std::vector<DropMode> modes;
+    const mir::Body* body = program.find(function);
+    if (body == nullptr) {
+        return modes;
+    }
+
+    base::Diagnostics diagnostics;
+    Analyzer analyzer(program.env(), diagnostics);
+    static_cast<void>(analyzer.run(*body));
+
+    for (const DropMode mode : analyzer.facts().drops) {
+        if (mode != DropMode::Unreached) {
+            modes.push_back(mode);
+        }
+    }
+    return modes;
+}
+
+}
+
+TEST(Ownership, UseAfterMoveIsRejected) {
+    const Program program("fn f() { var a = Buffer.allocate(1); var b = move(a); a.read(); }");
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(has_code(program.codes("f"), "E-MOVE-USE"));
+}
+
+TEST(Ownership, ReinitializationRestoresUse) {
+    const Program program(
+        "fn f() { var a = Buffer.allocate(1); consume(move(a)); a = Buffer.allocate(2); a.read(); }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(program.codes("f").empty());
+}
+
+TEST(Ownership, MaybeMovedAfterJoinIsRejected) {
+    const Program program(
+        "fn f(flag: bool) { var a = Buffer.allocate(1); if flag { consume(move(a)); } a.read(); }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(has_code(program.codes("f"), "E-MOVE-USE"));
+}
+
+TEST(Ownership, MoveInsideLoopReachesTheNextIteration) {
+    const Program program(
+        "fn f() { var a = Buffer.allocate(1); while pick() { consume(move(a)); } }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(has_code(program.codes("f"), "E-MOVE-USE"));
+}
+
+TEST(Ownership, FreshValuePerIterationIsAccepted) {
+    const Program program(
+        "fn f() { while pick() { var a = Buffer.allocate(1); consume(move(a)); } }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(program.codes("f").empty());
+}
+
+TEST(Ownership, PartialMovesAreFieldSensitive) {
+    const Program program(
+        "fn ok() { var p = Pair { left: Buffer.allocate(1), right: Buffer.allocate(2) };"
+        " consume(move(p.left)); p.right.read(); }"
+        "fn bad() { var p = Pair { left: Buffer.allocate(1), right: Buffer.allocate(2) };"
+        " consume(move(p.left)); let whole = move(p); }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(program.codes("ok").empty());
+    EXPECT_TRUE(has_code(program.codes("bad"), "E-MOVE-USE"));
+}
+
+TEST(Ownership, PartialMoveOutOfWholeCleanupValueIsRejected) {
+    const Program program(
+        "fn f() { var g = Guarded { left: Buffer.allocate(1), right: Buffer.allocate(2) };"
+        " consume(move(g.left)); }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(has_code(program.codes("f"), "E-MOVE-PARTIAL-DROP"));
+}
+
+TEST(Ownership, SharedAndExclusiveBorrowsConflict) {
+    const Program program(
+        "fn bad() { var c = Buffer.allocate(1); let view = &c; let w = &mut c; view.read(); }"
+        "fn ok() { var c = Buffer.allocate(1); let view = &c; view.read();"
+        " let w = &mut c; w.write(\"x\"); }"
+        "fn shared() { var c = Buffer.allocate(1); let a = &c; let b = &c; a.read(); b.read(); }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(has_code(program.codes("bad"), "E-BORROW-CONFLICT"));
+    EXPECT_TRUE(program.codes("ok").empty());
+    EXPECT_TRUE(program.codes("shared").empty());
+}
+
+TEST(Ownership, ReceiverBorrowIsReservedUntilTheCall) {
+    const Program program(
+        "fn ok() { var b = Buffer.allocate(1); b.grow(b.read()); }"
+        "fn bad() { var b = Buffer.allocate(1); let v = &b; b.grow(v.read()); v.read(); }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(program.codes("ok").empty());
+    EXPECT_TRUE(has_code(program.codes("bad"), "E-BORROW-CONFLICT"));
+}
+
+TEST(Ownership, MovingOrAssigningABorrowedPlaceConflicts) {
+    const Program program(
+        "fn moved() { var c = Buffer.allocate(1); let v = &c; consume(move(c)); v.read(); }"
+        "fn assigned() { var n = 1; let v = &n; n = 2; let s = *v; }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(has_code(program.codes("moved"), "E-BORROW-CONFLICT"));
+    EXPECT_TRUE(has_code(program.codes("assigned"), "E-BORROW-CONFLICT"));
+}
+
+TEST(Ownership, DisjointFieldBorrowsAreAccepted) {
+    const Program program(
+        "fn f() { var p = Pair { left: Buffer.allocate(1), right: Buffer.allocate(2) };"
+        " let a = &mut p.left; let b = &mut p.right; a.write(\"l\"); b.write(\"r\"); }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(program.codes("f").empty());
+}
+
+TEST(Ownership, ReturningALocalBorrowEscapes) {
+    const Program program(
+        "fn bad() -> &i32 { var n = 3; return &n; }"
+        "fn through_call() -> &usize { var b = Buffer.allocate(1); return &b.size; }"
+        "fn ok(b: &Buffer) -> &usize { return &b.size; }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(has_code(program.codes("bad"), "E-BORROW-ESCAPE"));
+    EXPECT_TRUE(has_code(program.codes("through_call"), "E-BORROW-ESCAPE"));
+    EXPECT_TRUE(program.codes("ok").empty());
+}
+
+TEST(Ownership, PlainDeferPinsItsPlace) {
+    const Program program(
+        "fn bad() { var d = Buffer.allocate(1); defer d.deinit(); consume(move(d)); }"
+        "fn ok() { var d = Buffer.allocate(1); defer d.deinit(); d.read(); }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(has_code(program.codes("bad"), "E-CLEANUP-PENDING-MOVE"));
+    EXPECT_TRUE(program.codes("ok").empty());
+}
+
+TEST(Ownership, ErrdeferIsDischargedByTheSuccessPathMove) {
+    const Program program(
+        "fn build() -> Result<Buffer, Failure> {"
+        " var d = Buffer.allocate(1); errdefer d.deinit(); try setup(&mut d); return Ok(move(d)); }"
+        "fn early() -> Result<void, Failure> {"
+        " var d = Buffer.allocate(1); errdefer d.deinit(); consume(move(d)); try setup(&mut d);"
+        " return Ok(); }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(program.codes("build").empty());
+    EXPECT_FALSE(program.codes("early").empty());
+}
+
+TEST(Ownership, ExplicitCleanupOnScopedValueIsADoubleRelease) {
+    const Program program(
+        "struct Handle { fd: i32; pub static fn open() -> Handle; pub fn deinit(&mut self);"
+        " pub fn drop(&mut self) {} }"
+        "fn deferred() { var h = Handle.open(); defer h.deinit(); }"
+        "fn manual() { var h = Handle.open(); h.deinit(); }"
+        "fn opted_out() { var h = Handle.open() @manual; defer h.deinit(); }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(has_code(program.codes("deferred"), "E-CLEANUP-DOUBLE"));
+    EXPECT_TRUE(has_code(program.codes("manual"), "E-CLEANUP-DOUBLE"));
+    EXPECT_TRUE(program.codes("opted_out").empty());
+}
+
+TEST(Ownership, GuardedArmsDoNotMoveBeforeTheGuardPasses) {
+    const Program program(
+        "enum Message { Text(string), Quit }"
+        "fn f(m: Message) -> i64 { return match m {"
+        " Message.Text(t) if pick() => 1, Message.Text(t) => 2, Message.Quit => 0 }; }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(program.codes("f").empty());
+}
+
+TEST(Ownership, DropIfAvailableIsResolvedAgainstMovedness) {
+    const Program program(
+        "fn kept() { var g = Guarded { left: Buffer.allocate(1), right: Buffer.allocate(2) }; }"
+        "fn gone() { var g = Guarded { left: Buffer.allocate(1), right: Buffer.allocate(2) };"
+        " let other = move(g); }"
+        "fn maybe(flag: bool) { var g = Guarded { left: Buffer.allocate(1),"
+        " right: Buffer.allocate(2) }; if flag { let other = move(g); } }"
+    );
+    ASSERT_TRUE(program.ready);
+
+    const std::vector<DropMode> kept = drop_modes(program, "kept");
+    ASSERT_EQ(kept.size(), 1U);
+    EXPECT_EQ(kept[0], DropMode::Always);
+
+    const std::vector<DropMode> moved = drop_modes(program, "gone");
+    EXPECT_NE(std::ranges::find(moved, DropMode::Never), moved.end());
+    EXPECT_NE(std::ranges::find(moved, DropMode::Always), moved.end());
+
+    const std::vector<DropMode> maybe = drop_modes(program, "maybe");
+    ASSERT_FALSE(maybe.empty());
+    EXPECT_NE(std::ranges::find(maybe, DropMode::Dynamic), maybe.end());
+}
+
+TEST(Ownership, PackageCheckReportsRejectedBodies) {
+    const Program program(
+        "fn good() { var a = Buffer.allocate(1); a.read(); }"
+        "fn bad() { var a = Buffer.allocate(1); var b = move(a); a.read(); }"
+    );
+    ASSERT_TRUE(program.ready);
+
+    base::Diagnostics diagnostics;
+    const Outcome outcome =
+        check(program.mir, program.env(), diagnostics, Options{.validate = true});
+    EXPECT_EQ(outcome.rejected, 1U);
+    EXPECT_EQ(outcome.invalid, 0U);
+    EXPECT_TRUE(diagnostics.has_errors());
+}
+
+TEST(Ownership, ObligationsMustAgreeAtJoins) {
+    const Program program("fn f() {}");
+    ASSERT_TRUE(program.ready);
+
+    mir::Body body(sema::TypeTable::overlay(program.typed.types));
+    body.locals.push_back(
+        mir::LocalDecl{
+            .type = sema::TypeTable::primitive(sema::TypeKind::Void),
+            .kind = mir::LocalKind::Return,
+        }
+    );
+    body.obligations.push_back(mir::Obligation{.kind = mir::ObligationKind::Defer});
+    body.constants.push_back(
+        mir::Constant{
+            .kind = mir::ConstKind::Bool,
+            .type = sema::TypeTable::primitive(sema::TypeKind::Bool)
+        }
+    );
+
+    const std::array<mir::Statement, 1> registration{
+        mir::Statement{
+            .span = {},
+            .data = mir::ObligationEvent{
+                .action = mir::ObligationAction::Register,
+                .id = mir::ObligationId{0},
+            },
+        },
+    };
+    const auto at = [](std::uint32_t id) {
+        return mir::BlockId{id};
+    };
+
+    body.blocks.push_back(
+        mir::BasicBlock{
+            .statements = {},
+            .terminator = mir::Terminator{
+                .span = {},
+                .data = mir::Branch{
+                    .condition =
+                        mir::Operand{
+                            .kind = mir::OperandKind::Constant,
+                            .place = {},
+                            .constant = mir::ConstId{0}
+                        },
+                    .then_block = at(1),
+                    .else_block = at(2),
+                },
+            },
+        }
+    );
+    body.blocks.push_back(
+        mir::BasicBlock{
+            .statements = body.statements.add(registration),
+            .terminator = mir::Terminator{.span = {}, .data = mir::Goto{.target = at(3)}},
+        }
+    );
+    body.blocks.push_back(
+        mir::BasicBlock{
+            .statements = {},
+            .terminator = mir::Terminator{.span = {}, .data = mir::Goto{.target = at(3)}},
+        }
+    );
+    body.blocks.push_back(
+        mir::BasicBlock{
+            .statements = {},
+            .terminator = mir::Terminator{.span = {}, .data = mir::Return{}},
+        }
+    );
+
+    base::Diagnostics diagnostics;
+    Analyzer analyzer(program.env(), diagnostics);
+    EXPECT_FALSE(analyzer.run(body));
+    ASSERT_FALSE(diagnostics.all().empty());
+    EXPECT_EQ(diagnostics.all()[0].code, code::cleanup_join);
+}
+
+TEST(Ownership, TryConversionMovesTheErrorPayload) {
+    const Program program(
+        "enum Low { Bad }\n"
+        "enum High { Wrapped(Low) }\n"
+        "extend High : From<Low> { static fn from(e: Low) -> High { return High.Wrapped(e); } }\n"
+        "fn read() -> Result<u8, Low>;\n"
+        "fn run() -> Result<u8, High> { let v = try read(); return Ok(v); }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(program.codes("run").empty());
+
+    base::Diagnostics diagnostics;
+    const Outcome outcome =
+        check(program.mir, program.env(), diagnostics, Options{.validate = true});
+    EXPECT_EQ(outcome.rejected, 0U);
+    EXPECT_EQ(outcome.invalid, 0U);
+}
+
+TEST(Ownership, DistinctTypesInheritMoveSemantics) {
+    const Program program(
+        "distinct type Owned = Buffer;\n"
+        "fn take(o: Owned);\n"
+        "fn twice(o: Owned) { take(o); take(o); }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(has_code(program.codes("twice"), "E-MOVE-USE"));
+}
+
+TEST(Ownership, DistinctScalarsStayCopy) {
+    const Program program(
+        "distinct type Slot = u32;\n"
+        "fn take(s: Slot);\n"
+        "fn twice(s: Slot) { take(s); take(s); }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(program.codes("twice").empty());
+}
+
+}

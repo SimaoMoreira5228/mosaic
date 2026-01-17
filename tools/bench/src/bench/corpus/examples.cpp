@@ -8,6 +8,7 @@
 #include <system_error>
 #include <vector>
 
+#include "check.hpp"
 #include "check/check.hpp"
 #include "diagnostics.hpp"
 #include "interner.hpp"
@@ -79,7 +80,12 @@ bool compiles_cleanly(const SourceText& source) {
 
     const mir::Mir lowered = mir::lower_package(resolved, typed, interner, diagnostics, sources);
     const mir::Env env{.package = resolved.package, .typed = typed, .interner = interner};
-    return !diagnostics.has_errors() && mir::verify(lowered, env).empty();
+    if (diagnostics.has_errors() || !mir::verify(lowered, env).empty()) {
+        return false;
+    }
+
+    static_cast<void>(own::check(lowered, env, diagnostics, own::Options{}));
+    return !diagnostics.has_errors();
 }
 
 std::string with_module_suffix(std::string_view text, std::string_view suffix) {

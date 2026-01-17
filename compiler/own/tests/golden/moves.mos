@@ -1,0 +1,91 @@
+module moves;
+
+struct Buffer {
+    size: usize;
+
+    pub static fn allocate(n: usize) -> Buffer;
+    pub fn read(&self) -> usize;
+    pub fn write(&mut self, text: string_view);
+}
+
+struct Plain {
+    left: Buffer;
+    right: Buffer;
+}
+
+struct Guarded {
+    left: Buffer;
+    right: Buffer;
+
+    pub fn drop(&mut self) {}
+}
+
+fn consume(b: Buffer);
+fn pick() -> bool;
+
+fn maybe_moved(flag: bool) {
+    var a = Buffer.allocate(8);
+    if flag {
+        consume(move(a));
+    }
+    a.read();
+}
+
+fn moved_in_loop() {
+    var a = Buffer.allocate(8);
+    while pick() {
+        consume(move(a));
+    }
+}
+
+fn reinitialized() {
+    var a = Buffer.allocate(8);
+    consume(move(a));
+    a = Buffer.allocate(16);
+    a.read();
+}
+
+fn moved_in_both_arms(flag: bool) {
+    var a = Buffer.allocate(8);
+    if flag {
+        consume(move(a));
+    } else {
+        consume(move(a));
+    }
+    a = Buffer.allocate(4);
+    a.read();
+}
+
+fn partial_move_is_field_sensitive() {
+    var p = Plain { left: Buffer.allocate(1), right: Buffer.allocate(2) };
+    consume(move(p.left));
+    p.right.read();
+}
+
+fn partial_move_blocks_whole_use() {
+    var p = Plain { left: Buffer.allocate(1), right: Buffer.allocate(2) };
+    consume(move(p.left));
+    let again = move(p);
+}
+
+fn partial_move_then_restore() {
+    var p = Plain { left: Buffer.allocate(1), right: Buffer.allocate(2) };
+    consume(move(p.left));
+    p.left = Buffer.allocate(3);
+    let whole = move(p);
+}
+
+fn partial_move_out_of_guarded() {
+    var g = Guarded { left: Buffer.allocate(1), right: Buffer.allocate(2) };
+    consume(move(g.left));
+}
+
+fn whole_move_of_guarded() {
+    var g = Guarded { left: Buffer.allocate(1), right: Buffer.allocate(2) };
+    let other = move(g);
+}
+
+fn uninitialized_use() {
+    var a: Buffer;
+    a.read();
+}

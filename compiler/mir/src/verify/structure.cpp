@@ -204,6 +204,15 @@ void Verifier::check_place(const Place& place) {
             break;
         }
         case ProjectionKind::Field: {
+            if (current_kind == sema::TypeKind::Closure) {
+                const sema::ClosureInfo& closure =
+                    env_.typed.closures.info(body_.types.node(current).a);
+                if (projection.value >= closure.capture_count) {
+                    fail("closure field index is out of range");
+                }
+                break;
+            }
+
             const sema::AdtInfo* info = current_kind == sema::TypeKind::Adt
                 ? env_.typed.adts.find(body_.types.adt_def(current))
                 : nullptr;

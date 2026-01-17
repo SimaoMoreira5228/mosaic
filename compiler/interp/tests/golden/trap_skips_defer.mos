@@ -1,0 +1,15 @@
+module trap_skips_defer;
+
+fn log(message: string_view) {
+    print(message);
+}
+
+fn guarded(n: i32) -> i32 {
+    defer log("cleanup ran");
+    return 10 / n;
+}
+
+fn main() {
+    print(guarded(5));
+    print(guarded(0));
+}

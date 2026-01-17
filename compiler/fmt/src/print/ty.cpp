@@ -76,7 +76,7 @@ DocId Printer::print_array_type(front::TypeId id) {
 
 DocId Printer::print_fn_pointer(const front::FnPtrType& node) {
     const std::size_t mark = arena_.mark();
-    arena_.push(cursor_.take(TokenKind::Fn));
+    arena_.push(cursor_.take(node.is_bound ? TokenKind::Identifier : TokenKind::Fn));
     arena_.push(print_paren_types(node.params));
 
     if (node.ret.valid()) {

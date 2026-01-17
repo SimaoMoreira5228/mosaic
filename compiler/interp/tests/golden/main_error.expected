@@ -1,0 +1,3 @@
+first ok
+@exit 1
+@stderr error: `main` returned an error

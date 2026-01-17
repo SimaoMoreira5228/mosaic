@@ -10,6 +10,7 @@
 
 #include "ast/ast.hpp"
 #include "bench/runner/digest.hpp"
+#include "check.hpp"
 #include "check/check.hpp"
 #include "diagnostics.hpp"
 #include "format.hpp"
@@ -260,6 +261,48 @@ class MirPhase final : public Phase {
     std::size_t verify_errors_ = 0;
 };
 
+class OwnPhase final : public Phase {
+  public:
+    explicit OwnPhase(Staged& staged) : staged_(staged) {
+    }
+
+    [[nodiscard]] std::string_view name() const override {
+        return "own";
+    }
+
+    void run() override {
+        diagnostics_ = base::Diagnostics();
+
+        const mir::Env env{
+            .package = staged_.resolved.package,
+            .typed = staged_.typed,
+            .interner = staged_.interner,
+        };
+        outcome_ = own::check(staged_.mir, env, diagnostics_, own::Options{});
+    }
+
+    void release() override {
+        outcome_ = own::Outcome{};
+    }
+
+    [[nodiscard]] std::uint64_t digest() const override {
+        Digest digest;
+        digest.mix(outcome_.bodies);
+        digest.mix(outcome_.rejected);
+        digest.mix_diagnostics(diagnostics_);
+        return digest.value();
+    }
+
+    [[nodiscard]] std::size_t errors() const override {
+        return diagnostics_.error_count();
+    }
+
+  private:
+    Staged& staged_;
+    base::Diagnostics diagnostics_;
+    own::Outcome outcome_;
+};
+
 class FormatPhase final : public Phase {
   public:
     explicit FormatPhase(Staged& staged) : staged_(staged) {
@@ -320,6 +363,7 @@ std::vector<std::unique_ptr<Phase>> make_phases(Staged& staged) {
     phases.push_back(std::make_unique<ResolvePhase>(staged));
     phases.push_back(std::make_unique<CheckPhase>(staged));
     phases.push_back(std::make_unique<MirPhase>(staged));
+    phases.push_back(std::make_unique<OwnPhase>(staged));
     phases.push_back(std::make_unique<FormatPhase>(staged));
     return phases;
 }

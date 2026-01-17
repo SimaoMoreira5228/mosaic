@@ -1,0 +1,218 @@
+#include <algorithm>
+#include <type_traits>
+#include <variant>
+
+#include "exec/machine.hpp"
+
+namespace mosaic::interp {
+
+void Machine::eval_rvalue(const mir::Rvalue& value, Loc dest) {
+    std::visit(
+        [&](const auto& data) {
+            using T = std::decay_t<decltype(data)>;
+
+            if constexpr (std::is_same_v<T, mir::Use>) {
+                eval_use(data, dest);
+            } else if constexpr (std::is_same_v<T, mir::Binary>) {
+                eval_binary(data, dest);
+            } else if constexpr (std::is_same_v<T, mir::Unary>) {
+                eval_unary(data, dest);
+            } else if constexpr (std::is_same_v<T, mir::Cast>) {
+                eval_cast(data, dest);
+            } else if constexpr (std::is_same_v<T, mir::Aggregate>) {
+                eval_aggregate(data, dest);
+            } else if constexpr (std::is_same_v<T, mir::Borrow>) {
+                eval_borrow(data, dest);
+            } else if constexpr (std::is_same_v<T, mir::Discriminant>) {
+                eval_discriminant(data, dest);
+            } else if constexpr (std::is_same_v<T, mir::Len>) {
+                eval_len(data, dest);
+            } else if constexpr (std::is_same_v<T, mir::Subslice>) {
+                eval_subslice(data, dest);
+            } else {
+                fault(
+                    "E-INTERP-UNSUPPORTED",
+                    "the program uses a construct that MIR cannot express yet"
+                );
+            }
+        },
+        value
+    );
+}
+
+void Machine::eval_use(const mir::Use& use, Loc dest) {
+    const Loc source = operand_loc(use.operand, 0);
+    if (!source.ok) {
+        return;
+    }
+    copy_value(dest, source);
+}
+
+void Machine::eval_aggregate(const mir::Aggregate& aggregate, Loc dest) {
+    const Layout layout = layouts_.of(dest.type);
+    if (!layout.ok()) {
+        fault("E-INTERP-TYPE", "an aggregate has no concrete runtime layout");
+        return;
+    }
+
+    const std::uint64_t mark = memory_.top();
+    const std::uint64_t scratch = memory_.allocate(layout.size, frame_align);
+    if (scratch == 0 && layout.size != 0) {
+        raise_named("stack_overflow", "the interpreter stack is exhausted");
+        return;
+    }
+
+    const std::span<const mir::Operand> operands = body_->operands_of(aggregate.operands);
+
+    if (aggregate.kind == mir::AggregateKind::Array) {
+        const RType element = types_.inner(dest.type);
+        const std::uint32_t stride = layouts_.size_of(element);
+
+        for (std::size_t i = 0; i < operands.size(); ++i) {
+            const Loc source = operand_loc(operands[i], 0);
+            if (!source.ok) {
+                memory_.release(mark);
+                return;
+            }
+            memory_.copy(scratch + (i * stride), source.address, stride);
+        }
+    } else {
+        const std::uint32_t variant =
+            aggregate.kind == mir::AggregateKind::Variant ? aggregate.variant : 0;
+        if (variant >= layout.variants) {
+            fault("E-INTERP-TYPE", "an aggregate names a variant the type does not have");
+            memory_.release(mark);
+            return;
+        }
+
+        if (layout.is_enum) {
+            memory_.store<std::uint32_t>(scratch, variant);
+        }
+
+        const std::size_t count =
+            std::min<std::size_t>(operands.size(), layouts_.field_count(layout, variant));
+        for (std::size_t i = 0; i < count; ++i) {
+            const Field field = layouts_.field(layout, variant, static_cast<std::uint32_t>(i));
+            const Loc source = operand_loc(operands[i], 0);
+            if (!source.ok) {
+                memory_.release(mark);
+                return;
+            }
+            memory_.copy(scratch + field.offset, source.address, layouts_.size_of(field.type));
+        }
+    }
+
+    memory_.copy(dest.address, scratch, layout.size);
+    memory_.release(mark);
+}
+
+void Machine::eval_borrow(const mir::Borrow& borrow, Loc dest) {
+    const Loc target = place_loc(borrow.place);
+    if (!target.ok) {
+        return;
+    }
+    memory_.store<std::uint64_t>(dest.address, target.address);
+}
+
+void Machine::eval_discriminant(const mir::Discriminant& discriminant, Loc dest) {
+    const Loc target = place_loc(discriminant.place);
+    if (!target.ok) {
+        return;
+    }
+
+    const Layout layout = layouts_.of(target.type);
+    std::uint64_t tag = 0;
+    if (layout.is_enum) {
+        tag = memory_.load<std::uint32_t>(target.address);
+    }
+    memory_.store_sized(dest.address, layouts_.size_of(dest.type), tag);
+}
+
+void Machine::eval_len(const mir::Len& len, Loc dest) {
+    Loc target = place_loc(len.place);
+    if (!target.ok) {
+        return;
+    }
+
+    sema::TypeKind kind = types_.kind(target.type);
+    while (kind == sema::TypeKind::Ref || kind == sema::TypeKind::RefMut) {
+        target = Loc{
+            .address = memory_.load<std::uint64_t>(target.address),
+            .type = types_.inner(target.type),
+            .ok = true,
+        };
+        kind = types_.kind(target.type);
+    }
+
+    std::uint64_t length = 0;
+    if (kind == sema::TypeKind::Array) {
+        length = types_.array_length(target.type);
+    } else if (is_sequence(kind)) {
+        length = memory_.load<std::uint64_t>(target.address + 8);
+    } else {
+        fault("E-INTERP-PROJECTION", "length of a value that is not an array, slice or string");
+        return;
+    }
+
+    memory_.store_sized(dest.address, layouts_.size_of(dest.type), length);
+}
+
+void Machine::eval_subslice(const mir::Subslice& subslice, Loc dest) {
+    const Loc target = place_loc(subslice.place);
+    if (!target.ok) {
+        return;
+    }
+
+    const Loc lower = operand_loc(subslice.lower, 0);
+    if (!lower.ok) {
+        return;
+    }
+    const std::uint64_t low = load_scalar(lower);
+
+    const Loc upper = operand_loc(subslice.upper, 1);
+    if (!upper.ok) {
+        return;
+    }
+    const std::uint64_t high = load_scalar(upper);
+
+    const sema::TypeKind kind = types_.kind(target.type);
+    std::uint64_t start = target.address;
+    std::uint64_t length = 0;
+    RType element;
+
+    if (kind == sema::TypeKind::Array) {
+        length = types_.array_length(target.type);
+        element = types_.inner(target.type);
+    } else if (is_sequence(kind)) {
+        start = memory_.load<std::uint64_t>(target.address);
+        length = memory_.load<std::uint64_t>(target.address + 8);
+        const bool slice = kind == sema::TypeKind::Slice || kind == sema::TypeKind::SliceMut;
+        element = slice ? types_.inner(target.type) : types_.primitive(sema::TypeKind::U8);
+    } else {
+        fault("E-INTERP-PROJECTION", "slicing a value that is not an array, slice or string");
+        return;
+    }
+
+    if (low > high || high > length) {
+        raise(mir::TrapKind::SliceRange);
+        return;
+    }
+
+    const bool text = kind == sema::TypeKind::String || kind == sema::TypeKind::StringView;
+    const auto splits = [&](std::uint64_t at) {
+        constexpr std::uint8_t continuation_mask = 0xC0;
+        constexpr std::uint8_t continuation = 0x80;
+        return text && at < length &&
+            (memory_.load<std::uint8_t>(start + at) & continuation_mask) == continuation;
+    };
+    if (splits(low) || splits(high)) {
+        raise(mir::TrapKind::SliceRange);
+        return;
+    }
+
+    const std::uint64_t stride = layouts_.size_of(element);
+    memory_.store<std::uint64_t>(dest.address, start + (low * stride));
+    memory_.store<std::uint64_t>(dest.address + 8, high - low);
+}
+
+}

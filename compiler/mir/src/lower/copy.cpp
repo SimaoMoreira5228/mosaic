@@ -66,6 +66,10 @@ bool CopyOracle::compute(sema::TypeRef type, std::size_t depth) {
         return adt_is_copy(type, depth);
     case sema::TypeKind::Param:
         return param_is_copy(node);
+    case sema::TypeKind::Closure:
+        return closure_is_copy(node.a, depth);
+    case sema::TypeKind::Distinct:
+        return compute(sema::TypeRef{node.b}, depth + 1);
     default:
         return true;
     }
@@ -119,6 +123,18 @@ bool CopyOracle::payloads_are_copy(sema::TypeRef type, std::size_t depth) {
 
     for (const sema::VariantInfo& variant : context_.typed.adts.variants_of(*info)) {
         if (!check(context_.typed.adts.payload(variant))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool CopyOracle::closure_is_copy(std::uint32_t id, std::size_t depth) {
+    const sema::ClosureInfo& info = context_.typed.closures.info(id);
+
+    for (const sema::Capture& capture : context_.typed.closures.captures_of(info)) {
+        const bool copyable = info.is_move ? compute(capture.type, depth + 1) : !capture.mutated;
+        if (!copyable) {
             return false;
         }
     }

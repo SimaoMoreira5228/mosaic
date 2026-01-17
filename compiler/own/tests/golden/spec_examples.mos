@@ -1,0 +1,42 @@
+module spec_examples;
+
+struct Buffer {
+    size: usize;
+
+    pub static fn allocate(n: usize) -> Buffer;
+    pub fn read(&self) -> usize;
+    pub fn write(&mut self, text: string_view);
+    pub fn deinit(&mut self);
+}
+
+fn consume(b: Buffer);
+
+fn use_after_move() {
+    var a = Buffer.allocate(64);
+    var b = move(a);
+    a.read();
+}
+
+fn overlapping_borrows() {
+    var c = Buffer.allocate(64);
+    let view: &Buffer = &c;
+    let write: &mut Buffer = &mut c;
+    view.read();
+}
+
+fn dangling() -> &i32 {
+    var n = 3;
+    return &n;
+}
+
+fn pending_defer_pins() {
+    var d = Buffer.allocate(64);
+    defer d.deinit();
+    consume(move(d));
+}
+
+fn defer_then_read() {
+    var e = Buffer.allocate(64);
+    defer e.deinit();
+    e.read();
+}

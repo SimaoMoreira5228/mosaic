@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -19,6 +20,14 @@ struct Symbol {
 class Interner {
   public:
     [[nodiscard]] Symbol intern(std::string_view text);
+
+    [[nodiscard]] std::optional<Symbol> find(std::string_view text) const {
+        const auto found = lookup_.find(text);
+        if (found == lookup_.end()) {
+            return std::nullopt;
+        }
+        return found->second;
+    }
 
     [[nodiscard]] std::string_view resolve(Symbol symbol) const {
         return strings_[symbol.value];

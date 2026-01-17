@@ -1,0 +1,331 @@
+#include <variant>
+
+#include "analyze/analyzer.hpp"
+#include "analyze/bits.hpp"
+#include "analyze/walk.hpp"
+
+namespace mosaic::own {
+
+void Analyzer::transfer(const mir::Statement& statement, std::uint32_t statement_id) {
+    live_ready_ = false;
+
+    if (const auto* assign = std::get_if<mir::Assign>(&statement.data)) {
+        transfer_assign(*assign, statement_id);
+    } else if (const auto* event = std::get_if<mir::ObligationEvent>(&statement.data)) {
+        transfer_event(*event);
+    } else if (const auto* drop = std::get_if<mir::DropIfAvailable>(&statement.data)) {
+        transfer_drop(drop->place, statement_id);
+    }
+}
+
+void Analyzer::transfer(const mir::Terminator& terminator) {
+    live_ready_ = false;
+    exclude_ = none;
+    bit_zero(incoming_.data(), facts_.loan_words);
+
+    if (const auto* branch = std::get_if<mir::Branch>(&terminator.data)) {
+        use_operand(branch->condition);
+    } else if (const auto* select = std::get_if<mir::Switch>(&terminator.data)) {
+        use_operand(select->discriminant);
+    } else if (const auto* call = std::get_if<mir::Call>(&terminator.data)) {
+        transfer_call(*call);
+    } else if (const auto* checked = std::get_if<mir::Checked>(&terminator.data)) {
+        if (checked->dest.projections.empty()) {
+            exclude_ = checked->dest.local.value;
+        }
+        use_operand(checked->lhs);
+        use_operand(checked->rhs);
+        assign_dest(checked->dest, !checked->dest.projections.empty());
+    } else if (std::holds_alternative<mir::Return>(terminator.data)) {
+        transfer_return();
+    }
+}
+
+void Analyzer::transfer_assign(const mir::Assign& assign, std::uint32_t statement_id) {
+    bit_zero(incoming_.data(), facts_.loan_words);
+    exclude_ = assign.dest.projections.empty() ? assign.dest.local.value : none;
+
+    transfer_rvalue(assign.value, statement_id);
+    assign_dest(assign.dest, !assign.dest.projections.empty());
+}
+
+void Analyzer::transfer_rvalue(const mir::Rvalue& value, std::uint32_t statement_id) {
+    if (const auto* borrow = std::get_if<mir::Borrow>(&value)) {
+        if (borrow->kind == mir::BorrowKind::Raw) {
+            read_place(borrow->place, Access::Read, true);
+            return;
+        }
+        borrow_place(borrow->place, borrow->kind == mir::BorrowKind::Mut, statement_id);
+        return;
+    }
+
+    if (const auto* discriminant = std::get_if<mir::Discriminant>(&value)) {
+        read_place(discriminant->place, Access::Read, false);
+        return;
+    }
+
+    if (const auto* len = std::get_if<mir::Len>(&value)) {
+        read_place(len->place, Access::Read, false);
+        return;
+    }
+
+    if (const auto* slice = std::get_if<mir::Subslice>(&value)) {
+        use_operand(slice->lower);
+        use_operand(slice->upper);
+        if (views_pointee(slice->place)) {
+            gather_loans(slice->place);
+            read_place(slice->place, Access::Read, true);
+            return;
+        }
+        borrow_place(slice->place, slice->is_mut, statement_id);
+        return;
+    }
+
+    each_rvalue_operand(*body_, value, [&](const mir::Operand& operand) {
+        use_operand(operand);
+    });
+}
+
+void Analyzer::use_operand(const mir::Operand& operand) {
+    if (operand.kind == mir::OperandKind::Constant) {
+        return;
+    }
+
+    gather_loans(operand.place);
+    if (operand.kind == mir::OperandKind::Copy) {
+        read_place(operand.place, Access::Read, true);
+        return;
+    }
+    move_place(operand.place);
+}
+
+void Analyzer::gather_loans(const mir::Place& place) {
+    const std::uint32_t holder = facts_.holder_of[place.local.value];
+    if (holder == none) {
+        return;
+    }
+
+    const std::size_t words = facts_.loan_words;
+    static_cast<void>(bit_merge(incoming_.data(), state_.loans.data() + (holder * words), words));
+}
+
+void Analyzer::borrow_place(const mir::Place& place, bool exclusive, std::uint32_t statement_id) {
+    read_place(place, exclusive ? Access::MutBorrow : Access::SharedBorrow, true);
+
+    const std::uint32_t loan = facts_.loan_of_statement[statement_id];
+    if (loan != none) {
+        bit_set(incoming_.data(), loan);
+    }
+
+    for (const mir::Projection& projection : body_->projections_of(place)) {
+        if (projection.kind == mir::ProjectionKind::Deref) {
+            gather_loans(place);
+            return;
+        }
+    }
+}
+
+void Analyzer::assign_dest(const mir::Place& dest, bool wide) {
+    write_place(dest, !wide);
+
+    const std::uint32_t holder = facts_.holder_of[dest.local.value];
+    if (holder == none) {
+        return;
+    }
+
+    const std::size_t words = facts_.loan_words;
+    std::uint64_t* target = state_.loans.data() + (holder * words);
+    if (wide) {
+        static_cast<void>(bit_merge(target, incoming_.data(), words));
+    } else {
+        bit_copy(target, incoming_.data(), words);
+    }
+}
+
+std::uint8_t Analyzer::subtree_states(std::uint32_t path) const {
+    std::uint8_t states = 0;
+    for (std::uint32_t i = path; i < facts_.paths[path].end; ++i) {
+        if (facts_.paths[i].tracked) {
+            states |= state_.paths[i];
+        }
+    }
+    return states == 0 ? place_state::available : states;
+}
+
+void Analyzer::set_subtree(std::uint32_t path, std::uint8_t value) {
+    for (std::uint32_t i = path; i < facts_.paths[path].end; ++i) {
+        if (facts_.paths[i].tracked) {
+            state_.paths[i] = value;
+        }
+    }
+}
+
+void Analyzer::read_place(const mir::Place& place, Access access, bool deep) {
+    const Resolved resolved = resolve(place);
+
+    if (report_) {
+        check_available(resolved, place, deep);
+        check_conflict(place, access, false);
+    }
+}
+
+void Analyzer::move_place(const mir::Place& place) {
+    const Resolved resolved = resolve(place);
+
+    if (resolved.indirect) {
+        if (report_) {
+            error(
+                code::move_out,
+                span_,
+                "cannot move out of " + describe(place) + " because it is behind a reference"
+            );
+        }
+        return;
+    }
+
+    if (report_) {
+        check_available(resolved, place, true);
+        check_partial_move(resolved.path, place);
+        check_conflict(place, Access::Move, false);
+    }
+
+    set_subtree(resolved.path, place_state::moved);
+
+    const std::uint32_t holder = facts_.holder_of[place.local.value];
+    if (holder != none && place.projections.empty()) {
+        bit_zero(
+            state_.loans.data() + (std::size_t{holder} * facts_.loan_words),
+            facts_.loan_words
+        );
+    }
+}
+
+void Analyzer::write_place(const mir::Place& place, bool whole) {
+    const Resolved resolved = resolve(place);
+
+    if (report_) {
+        check_conflict(place, Access::Write, whole);
+        if (resolved.indirect) {
+            check_available(resolved, place, false);
+        } else {
+            check_parents(resolved.path, place);
+        }
+    }
+
+    if (!resolved.indirect) {
+        set_subtree(resolved.path, place_state::available);
+    }
+}
+
+void Analyzer::transfer_event(const mir::ObligationEvent& event) {
+    std::uint8_t& state = state_.obligations[event.id.value];
+
+    if (event.action != mir::ObligationAction::Register) {
+        state = obligation_state::idle;
+        return;
+    }
+
+    state = obligation_state::pending;
+    if (!report_) {
+        return;
+    }
+
+    const mir::Obligation& obligation = body_->obligations[event.id.value];
+    if (obligation.kind != mir::ObligationKind::Drop && obligation.has_call) {
+        check_deinit(obligation.callee, obligation.args);
+    }
+}
+
+void Analyzer::transfer_drop(const mir::Place& place, std::uint32_t statement_id) {
+    const Resolved resolved = resolve(place);
+    if (resolved.indirect) {
+        return;
+    }
+
+    const std::uint8_t states = subtree_states(resolved.path);
+    const bool live = (states & place_state::available) != 0;
+
+    if (report_) {
+        const bool all = states == place_state::available;
+        const bool dynamic = !all && live;
+        facts_.drops[statement_id] =
+            all ? DropMode::Always : (dynamic ? DropMode::Dynamic : DropMode::Never);
+
+        if (live) {
+            check_conflict(place, Access::Drop, false);
+        }
+    }
+
+    if (!live) {
+        return;
+    }
+
+    for (std::uint32_t i = resolved.path; i < facts_.paths[resolved.path].end; ++i) {
+        std::uint8_t& state = state_.paths[i];
+        if ((state & place_state::available) != 0 && facts_.paths[i].tracked) {
+            state = static_cast<std::uint8_t>(
+                (state & ~place_state::available) | place_state::consumed
+            );
+        }
+    }
+}
+
+// TODO: references stored through `&mut` arguments are not tracked.
+void Analyzer::transfer_call(const mir::Call& call) {
+    if (call.dest.projections.empty()) {
+        exclude_ = call.dest.local.value;
+    }
+
+    if (report_) {
+        check_deinit(call.callee, call.args);
+        check_activation(call);
+    }
+
+    if (call.callee.kind == mir::CalleeKind::Indirect) {
+        use_operand(call.callee.value);
+    }
+    for (const mir::Operand& operand : body_->operands_of(call.args)) {
+        use_operand(operand);
+    }
+    assign_dest(call.dest, !call.dest.projections.empty());
+}
+
+// TODO: borrows of block-scoped locals that outlive their block need storage-dead markers in MIR.
+void Analyzer::transfer_return() {
+    const std::uint32_t holder = facts_.holder_of[mir::Body::return_local.value];
+    if (!report_ || holder == none) {
+        return;
+    }
+
+    const std::size_t words = facts_.loan_words;
+    bit_each(state_.loans.data() + (holder * words), words, [&](std::uint32_t id) {
+        const Loan& loan = loans_[id];
+        if (owns_storage(loan.place)) {
+            report_escape(id);
+        }
+    });
+}
+
+bool Analyzer::views_pointee(const mir::Place& place) const {
+    const auto projections = body_->projections_of(place);
+    const sema::TypeRef type =
+        projections.empty() ? body_->locals[place.local.value].type : projections.back().type;
+    const sema::TypeKind type_kind = body_->types.kind(type);
+    return sema::is_slice(type_kind) || sema::is_reference(type_kind);
+}
+
+bool Analyzer::owns_storage(const mir::Place& place) const {
+    sema::TypeRef current = body_->locals[place.local.value].type;
+
+    for (const mir::Projection& projection : body_->projections_of(place)) {
+        const bool through_view = projection.kind == mir::ProjectionKind::Index &&
+            sema::is_slice(body_->types.kind(current));
+        if (projection.kind == mir::ProjectionKind::Deref || through_view) {
+            return false;
+        }
+        current = projection.type;
+    }
+    return true;
+}
+
+}

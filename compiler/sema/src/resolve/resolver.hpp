@@ -118,7 +118,7 @@ class Resolver {
     void resolve_while(const front::WhileExpr& expr);
     void resolve_for(const front::ForExpr& expr);
     void resolve_match(const front::MatchExpr& expr);
-    void resolve_closure(const front::ClosureExpr& expr, base::Span span);
+    void resolve_closure(front::ExprId id, const front::ClosureExpr& expr, base::Span span);
 
     void resolve_pattern(front::PatternId id);
     void resolve_binding_pattern(front::PatternId id, const front::BindingPattern& pattern);

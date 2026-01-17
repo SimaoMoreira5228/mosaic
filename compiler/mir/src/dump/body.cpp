@@ -124,6 +124,8 @@ void Printer::header(std::string& out) {
         out += "test \"" + std::string(name) + "\"";
     } else if (body_.kind == BodyKind::Const) {
         out += "const " + std::string(name);
+    } else if (body_.kind == BodyKind::Closure) {
+        out += std::format("closure#{} in {}", body_.closure, name);
     } else {
         out += "fn ";
         std::string qualified;

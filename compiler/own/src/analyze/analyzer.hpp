@@ -1,0 +1,211 @@
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "diagnostics.hpp"
+#include "facts.hpp"
+#include "interner.hpp"
+#include "ir/body.hpp"
+#include "ir/env.hpp"
+#include "span.hpp"
+
+namespace mosaic::own {
+
+namespace code {
+
+inline constexpr std::string_view move_use = "E-MOVE-USE";
+inline constexpr std::string_view uninit_use = "E-UNINIT-USE";
+inline constexpr std::string_view move_out = "E-MOVE-OUT-BORROW";
+inline constexpr std::string_view move_partial = "E-MOVE-PARTIAL-DROP";
+inline constexpr std::string_view borrow_conflict = "E-BORROW-CONFLICT";
+inline constexpr std::string_view borrow_escape = "E-BORROW-ESCAPE";
+inline constexpr std::string_view pending_move = "E-CLEANUP-PENDING-MOVE";
+inline constexpr std::string_view cleanup_join = "E-CLEANUP-JOIN";
+inline constexpr std::string_view cleanup_double = "E-CLEANUP-DOUBLE";
+inline constexpr std::string_view internal = "E-OWN-INTERNAL";
+
+}
+
+enum class Access : std::uint8_t {
+    Read,
+    SharedBorrow,
+    MutBorrow,
+    Write,
+    Move,
+    Drop,
+};
+
+struct Loan {
+    std::uint32_t statement = 0;
+    std::uint32_t block = 0;
+    bool exclusive = false;
+    mir::Place place;
+};
+
+struct Resolved {
+    std::uint32_t path = none;
+    bool indirect = false;
+};
+
+struct Reported {
+    std::string_view code;
+    base::Span span;
+};
+
+struct State {
+    std::vector<std::uint8_t> paths;
+    std::vector<std::uint8_t> obligations;
+    std::vector<std::uint64_t> loans;
+};
+
+class Analyzer {
+  public:
+    Analyzer(const mir::Env& env, base::Diagnostics& diagnostics);
+
+    [[nodiscard]] bool run(const mir::Body& body);
+
+    [[nodiscard]] const Facts& facts() const {
+        return facts_;
+    }
+
+    [[nodiscard]] std::size_t error_count() const {
+        return errors_;
+    }
+
+  private:
+    void build_paths();
+    void build_holders();
+    void build_loans();
+    void build_captures();
+    [[nodiscard]] std::uint32_t
+    find_child(std::uint32_t parent, mir::ProjectionKind kind, std::uint32_t value) const;
+    [[nodiscard]] Resolved resolve(const mir::Place& place) const;
+    [[nodiscard]] bool holds_refs(sema::TypeRef type, std::size_t depth) const;
+    [[nodiscard]] bool has_drop(sema::TypeRef type) const;
+    [[nodiscard]] bool is_holder(mir::LocalId local) const {
+        return facts_.holder_of[local.value] != none;
+    }
+
+    void compute_liveness();
+    void prepare_liveness(std::uint32_t block);
+    void live_through(const mir::Statement& statement, std::uint64_t* live) const;
+    void live_through(const mir::Terminator& terminator, std::uint64_t* live) const;
+    void use_local(mir::LocalId local, std::uint64_t* live) const;
+    void use_place(const mir::Place& place, std::uint64_t* live) const;
+    void kill_dest(const mir::Place& place, std::uint64_t* live) const;
+
+    void solve();
+    void init_entry();
+    void load_entry(std::uint32_t block);
+    void merge_into(std::uint32_t target);
+    void run_block(std::uint32_t block);
+    void report_pass();
+    void check_joins();
+
+    void transfer(const mir::Statement& statement, std::uint32_t statement_id);
+    void transfer(const mir::Terminator& terminator);
+    void transfer_assign(const mir::Assign& assign, std::uint32_t statement_id);
+    void transfer_rvalue(const mir::Rvalue& value, std::uint32_t statement_id);
+    void transfer_event(const mir::ObligationEvent& event);
+    void transfer_drop(const mir::Place& place, std::uint32_t statement_id);
+    void transfer_call(const mir::Call& call);
+    void transfer_return();
+    void use_operand(const mir::Operand& operand);
+    void borrow_place(const mir::Place& place, bool exclusive, std::uint32_t statement_id);
+    void assign_dest(const mir::Place& dest, bool wide);
+    void gather_loans(const mir::Place& place);
+    void read_place(const mir::Place& place, Access access, bool deep);
+    void move_place(const mir::Place& place);
+    void write_place(const mir::Place& place, bool whole);
+    void set_subtree(std::uint32_t path, std::uint8_t value);
+    [[nodiscard]] std::uint8_t subtree_states(std::uint32_t path) const;
+    [[nodiscard]] bool owns_storage(const mir::Place& place) const;
+    [[nodiscard]] bool views_pointee(const mir::Place& place) const;
+
+    void check_available(const Resolved& resolved, const mir::Place& place, bool deep);
+    void check_parents(std::uint32_t path, const mir::Place& place);
+    void check_partial_move(std::uint32_t path, const mir::Place& place);
+    void check_deinit(const mir::Callee& callee, mir::List<mir::Operand> args);
+    void check_conflict(const mir::Place& place, Access access, bool whole_assign);
+    void check_activation(const mir::Call& call);
+    void collect_live_loans();
+    [[nodiscard]] std::uint32_t pinning_obligation(std::uint32_t loan) const;
+    [[nodiscard]] bool overlaps(const Loan& loan, const mir::Place& place) const;
+
+    void report_conflict(std::uint32_t loan, const mir::Place& place, Access access);
+    void report_pinned_move(std::uint32_t obligation, const mir::Place& place);
+    void report_escape(std::uint32_t loan);
+    void error(std::string_view code, base::Span span, std::string message);
+    void note(base::Span span, std::string message);
+    [[nodiscard]] std::string describe(const mir::Place& place) const;
+    [[nodiscard]] std::string describe_local(mir::LocalId local) const;
+    [[nodiscard]] std::string field_label(
+        sema::TypeRef owner,
+        bool in_variant,
+        std::uint32_t variant,
+        std::uint32_t index
+    ) const;
+    [[nodiscard]] std::string describe_path(std::uint32_t path) const;
+
+    void explain_moved(std::uint32_t path);
+    void explain_loan(std::uint32_t loan);
+    void build_predecessors();
+    [[nodiscard]] std::optional<base::Span> find_move_origin(std::uint32_t path);
+    [[nodiscard]] std::optional<base::Span> find_next_use(mir::LocalId local);
+    [[nodiscard]] bool statement_moves(const mir::Statement& statement, std::uint32_t path) const;
+    [[nodiscard]] bool
+    terminator_moves(const mir::Terminator& terminator, std::uint32_t path) const;
+    [[nodiscard]] bool statement_reinits(const mir::Statement& statement, std::uint32_t path) const;
+    [[nodiscard]] bool statement_uses(const mir::Statement& statement, mir::LocalId local) const;
+    [[nodiscard]] bool terminator_uses(const mir::Terminator& terminator, mir::LocalId local) const;
+    [[nodiscard]] bool paths_overlap(std::uint32_t lhs, std::uint32_t rhs) const;
+
+    mir::Env env_;
+    base::Diagnostics& diagnostics_;
+    std::optional<base::Symbol> drop_symbol_;
+    std::optional<base::Symbol> deinit_symbol_;
+
+    const mir::Body* body_ = nullptr;
+    base::FileId file_;
+    Facts facts_;
+    std::vector<Loan> loans_;
+    std::vector<std::uint32_t> captured_by_;
+    std::vector<std::uint8_t> weak_;
+    std::vector<std::uint8_t> reserved_;
+    std::vector<std::uint32_t> mentions_;
+    std::vector<std::uint32_t> call_moves_;
+    std::vector<std::uint32_t> order_;
+    std::vector<std::uint32_t> remap_;
+    std::vector<PathNode> raw_;
+
+    State state_;
+    std::vector<std::uint64_t> incoming_;
+    std::vector<std::uint64_t> live_loans_;
+    std::vector<std::uint64_t> live_weak_;
+    std::vector<std::uint64_t> live_in_;
+    std::vector<std::uint64_t> live_after_;
+    std::vector<std::uint64_t> live_scratch_;
+    std::vector<std::uint32_t> worklist_;
+    std::vector<std::uint8_t> queued_;
+    std::vector<std::uint32_t> pred_start_;
+    std::vector<std::uint32_t> pred_list_;
+
+    std::uint32_t holder_words_ = 0;
+    std::uint32_t block_ = 0;
+    std::uint32_t exclude_ = none;
+    std::string_view current_code_;
+    bool muted_ = false;
+    std::vector<Reported> reported_;
+    std::uint32_t index_ = 0;
+    base::Span span_;
+    bool report_ = false;
+    bool live_ready_ = false;
+    const std::uint64_t* after_ = nullptr;
+    std::size_t errors_ = 0;
+};
+
+}

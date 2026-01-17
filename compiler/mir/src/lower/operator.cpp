@@ -57,7 +57,6 @@ std::optional<BinaryOp> plain_op(front::BinaryOp op) {
     }
 }
 
-// TODO: narrowing integer casts must trap when the value does not fit (section 8.1).
 std::optional<CastKind> cast_kind(sema::TypeKind from, sema::TypeKind to) {
     using sema::TypeKind;
 
@@ -100,10 +99,63 @@ std::optional<CastKind> cast_kind(sema::TypeKind from, sema::TypeKind to) {
     return std::nullopt;
 }
 
+bool narrows(sema::TypeKind from, sema::TypeKind to) {
+    if (!sema::is_integer(from) || !sema::is_integer(to)) {
+        return false;
+    }
+
+    const bool from_signed = sema::is_signed(from);
+    const bool to_signed = sema::is_signed(to);
+    if (from_signed == to_signed) {
+        return sema::integer_bits(to) < sema::integer_bits(from);
+    }
+    if (from_signed) {
+        return true;
+    }
+    return sema::integer_bits(to) <= sema::integer_bits(from);
+}
+
+bool constant_fits(std::uint64_t bits, sema::TypeKind from, sema::TypeKind to) {
+    const unsigned from_bits = sema::integer_bits(from);
+    const unsigned to_bits = sema::integer_bits(to);
+
+    bool negative = false;
+    std::uint64_t magnitude = bits;
+    if (from_bits < 64) {
+        magnitude &= (std::uint64_t{1} << from_bits) - 1;
+    }
+
+    if (sema::is_signed(from)) {
+        const std::uint64_t sign = std::uint64_t{1} << (from_bits - 1);
+        negative = (magnitude & sign) != 0;
+        if (negative) {
+            const std::uint64_t mask =
+                from_bits < 64 ? (std::uint64_t{1} << from_bits) - 1 : ~std::uint64_t{0};
+            magnitude = ((~magnitude) + 1) & mask;
+        }
+    }
+
+    if (sema::is_signed(to)) {
+        const std::uint64_t limit = std::uint64_t{1} << (to_bits - 1);
+        return negative ? magnitude <= limit : magnitude < limit;
+    }
+    if (negative) {
+        return magnitude == 0;
+    }
+    return to_bits == 64 || magnitude < (std::uint64_t{1} << to_bits);
+}
+
+Operand inspected(Operand operand) {
+    if (operand.kind == OperandKind::Move) {
+        operand.kind = OperandKind::Copy;
+    }
+    return operand;
+}
+
 }
 
 bool FunctionLowerer::is_checked_type(sema::TypeRef type) const {
-    const sema::TypeKind type_kind = kind(type);
+    const sema::TypeKind type_kind = kind(body_.types.underlying(type));
     return sema::is_integer(type_kind) || type_kind == sema::TypeKind::Param;
 }
 
@@ -165,10 +217,15 @@ void FunctionLowerer::lower_binary_into(
         return;
     }
 
-    const Operand lhs = lower_operand(expr.lhs);
-    const Operand rhs = lower_operand(expr.rhs);
+    Operand lhs = lower_operand(expr.lhs);
+    Operand rhs = lower_operand(expr.rhs);
+    if (is_comparison(*op)) {
+        lhs = inspected(lhs);
+        rhs = inspected(rhs);
+    }
+
     const sema::TypeRef operand = type_of(expr.lhs);
-    const sema::TypeKind operand_kind = kind(operand);
+    const sema::TypeKind operand_kind = kind(body_.types.underlying(operand));
 
     const bool user_adt = operand_kind == sema::TypeKind::Adt &&
         package_.defs[body_.types.adt_def(operand)].kind != sema::DefKind::Builtin;
@@ -300,7 +357,8 @@ void FunctionLowerer::lower_unary_into(
         }
 
         const Operand operand = lower_operand(expr.operand);
-        if (sema::is_float(kind(result)) || kind(result) == sema::TypeKind::Param) {
+        const sema::TypeKind result_kind = kind(body_.types.underlying(result));
+        if (sema::is_float(result_kind) || result_kind == sema::TypeKind::Param) {
             assign(dest, dest_type, Unary{.op = UnaryOp::Negate, .operand = operand}, result, span);
             return;
         }
@@ -357,13 +415,118 @@ void FunctionLowerer::lower_cast_into(
         return;
     }
 
-    const std::optional<CastKind> cast = cast_kind(kind(from), kind(to));
+    const sema::TypeRef from_value = body_.types.underlying(from);
+    const sema::TypeRef to_value = body_.types.underlying(to);
+    if (from_value == to_value) {
+        assign(
+            dest,
+            dest_type,
+            Cast{.kind = CastKind::Coerce, .operand = operand, .target = to},
+            to,
+            span
+        );
+        return;
+    }
+
+    const std::optional<CastKind> cast = cast_kind(kind(from_value), kind(to_value));
     if (!cast) {
         assign_unsupported(dest, dest_type, id, "this cast");
         return;
     }
 
+    if (*cast == CastKind::IntToInt && narrows(kind(from_value), kind(to_value)) &&
+        !fits_statically(operand, kind(from_value), kind(to_value))) {
+        lower_checked_int_cast(dest, dest_type, operand, from, to, span);
+        return;
+    }
+
     assign(dest, dest_type, Cast{.kind = *cast, .operand = operand, .target = to}, to, span);
+}
+
+bool FunctionLowerer::fits_statically(
+    const Operand& operand,
+    sema::TypeKind from,
+    sema::TypeKind to
+) const {
+    if (operand.kind != OperandKind::Constant) {
+        return false;
+    }
+
+    const Constant& constant = body_.constant(operand.constant);
+    return constant.kind == ConstKind::Int && constant_fits(constant.bits, from, to);
+}
+
+void FunctionLowerer::emit_guard(const Operand& condition, base::Span span) {
+    const BlockId next = builder_.new_block();
+    builder_.terminate(
+        span,
+        Branch{
+            .condition = condition,
+            .then_block = next,
+            .else_block = builder_.trap_block(TrapKind::CastRange),
+        }
+    );
+    static_cast<void>(builder_.enter(next));
+}
+
+void FunctionLowerer::lower_checked_int_cast(
+    const Place& dest,
+    sema::TypeRef dest_type,
+    const Operand& operand,
+    sema::TypeRef from,
+    sema::TypeRef to,
+    base::Span span
+) {
+    const sema::TypeRef from_value = body_.types.underlying(from);
+    const sema::TypeRef to_value = body_.types.underlying(to);
+    const bool from_signed = sema::is_signed(kind(from_value));
+    const bool to_signed = sema::is_signed(kind(to_value));
+    const sema::TypeRef boolean = primitive(sema::TypeKind::Bool);
+
+    const LocalId converted = new_temp(to);
+    assign(
+        builder_.place(converted),
+        to,
+        Cast{.kind = CastKind::IntToInt, .operand = operand, .target = to},
+        to,
+        span
+    );
+
+    const auto compare = [&](BinaryOp op, const Operand& lhs, const Operand& rhs) {
+        const LocalId result = new_temp(boolean);
+        builder_.emit(
+            span,
+            Assign{
+                .dest = builder_.place(result),
+                .value = Binary{.op = op, .lhs = lhs, .rhs = rhs},
+            }
+        );
+        emit_guard(operand_of(builder_.place(result), boolean), span);
+    };
+
+    if (sema::integer_bits(kind(to_value)) < sema::integer_bits(kind(from_value))) {
+        const LocalId back = new_temp(from);
+        assign(
+            builder_.place(back),
+            from,
+            Cast{
+                .kind = CastKind::IntToInt,
+                .operand = operand_of(builder_.place(converted), to),
+                .target = from,
+            },
+            from,
+            span
+        );
+        compare(BinaryOp::Eq, operand_of(builder_.place(back), from), operand);
+    }
+
+    if (from_signed && !to_signed) {
+        compare(BinaryOp::Ge, operand, int_operand(0, from));
+    } else if (!from_signed && to_signed) {
+        compare(BinaryOp::Ge, operand_of(builder_.place(converted), to), int_operand(0, to));
+    }
+
+    assign(dest, dest_type, Use{.operand = move_of(builder_.place(converted))}, to, span);
 }
 
 }

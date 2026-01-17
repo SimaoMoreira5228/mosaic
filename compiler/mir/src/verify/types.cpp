@@ -94,13 +94,19 @@ void Verifier::check_call(const Call& call) {
 
     if (call.callee.kind == CalleeKind::Indirect) {
         check_operand(call.callee.value);
-        if (kind(operand_type(call.callee.value)) != sema::TypeKind::Fn) {
+        const sema::TypeKind callee = kind(operand_type(call.callee.value));
+        const bool callable = callee == sema::TypeKind::Fn || callee == sema::TypeKind::Param ||
+            callee == sema::TypeKind::Closure;
+        if (!callable) {
             fail("indirect call through a non-function value");
         }
         return;
     }
 
     const sema::FnSig* sig = env_.typed.sigs.fn(call.callee.def);
+    if (sig == nullptr && env_.package.defs[call.callee.def].kind == sema::DefKind::Builtin) {
+        return;
+    }
     if (sig == nullptr) {
         fail("call to an unknown function");
         return;
@@ -145,7 +151,7 @@ void Verifier::check_checked(const Checked& checked) {
         return;
     }
 
-    const sema::TypeKind lhs = kind(operand_type(checked.lhs));
+    const sema::TypeKind lhs = kind(body_.types.underlying(operand_type(checked.lhs)));
     if (!sema::is_integer(lhs) && lhs != sema::TypeKind::Param && lhs != sema::TypeKind::Error) {
         fail("checked operation on a non-integer type");
     }

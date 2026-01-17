@@ -2,12 +2,14 @@
 
 #include <cstdint>
 #include <limits>
+#include <span>
 #include <unordered_set>
 #include <vector>
 
 #include "ast/ids.hpp"
 #include "ast/item.hpp"
 #include "ids.hpp"
+#include "span.hpp"
 #include "types/type.hpp"
 
 namespace mosaic::sema {
@@ -23,6 +25,14 @@ struct FnSig {
     front::List<front::GenericParam> generics;
     DefId owner;
     front::ItemId item;
+};
+
+struct FromImpl {
+    DefId target;
+    TypeRef source;
+    DefId method;
+    std::uint32_t unit = 0;
+    base::Span span;
 };
 
 class Signatures {
@@ -60,6 +70,14 @@ class Signatures {
         return conformances_.contains(key(type, interface));
     }
 
+    void add_from(const FromImpl& impl) {
+        froms_.push_back(impl);
+    }
+
+    [[nodiscard]] std::span<const FromImpl> froms() const {
+        return froms_;
+    }
+
   private:
     static constexpr std::uint32_t none = std::numeric_limits<std::uint32_t>::max();
 
@@ -70,6 +88,7 @@ class Signatures {
     std::vector<std::uint32_t> fn_index_;
     std::vector<FnSig> fns_;
     std::vector<TypeRef> values_;
+    std::vector<FromImpl> froms_;
     std::unordered_set<std::uint64_t> conformances_;
 };
 

@@ -7,6 +7,7 @@ add_library(mosaic_mir
     src/lower/adt.cpp
     src/lower/builder.cpp
     src/lower/call.cpp
+    src/lower/closure.cpp
     src/lower/cleanup.cpp
     src/lower/construct.cpp
     src/lower/control.cpp
@@ -32,6 +33,7 @@ if(MOSAIC_BUILD_TESTS)
     mosaic_add_unit_tests(mosaic_mir_tests
         tests/lower_basic.cpp
         tests/lower_cleanup.cpp
+        tests/lower_closures.cpp
         tests/lower_control.cpp
         tests/verify.cpp
     )
