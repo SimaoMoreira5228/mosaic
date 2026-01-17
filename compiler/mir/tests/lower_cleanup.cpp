@@ -1,0 +1,202 @@
+#include <gtest/gtest.h>
+
+#include <string>
+
+#include "lower_fixture.hpp"
+
+namespace mosaic::mir {
+
+namespace {
+
+const char* prelude = "enum E { Bad }\n"
+                      "fn log(m: string_view);\n"
+                      "fn fail() -> Result<void, E>;\n"
+                      "fn cond() -> bool;\n"
+                      "struct Res { n: i32; fn drop(&mut self) {} }\n";
+
+std::string with(const std::string& body) {
+    return std::string(prelude) + body;
+}
+
+}
+
+TEST(LowerCleanup, DeferRunsOnFallthrough) {
+    const Lowered lowered(with("fn f() { defer log(\"a\"); }"));
+    expect_valid(lowered);
+
+    const std::string text = lowered.text("f");
+    EXPECT_EQ(Lowered::count(text, "register defer #0"), 1U);
+    EXPECT_EQ(Lowered::count(text, "run defer #0"), 1U);
+    EXPECT_TRUE(Lowered::has(text, "call log("));
+}
+
+TEST(LowerCleanup, DeferRunsOnEveryReturnPath) {
+    const Lowered lowered(with("fn f() { defer log(\"a\"); if cond() { return; } log(\"b\"); }"));
+    expect_valid(lowered);
+    EXPECT_EQ(Lowered::count(lowered.text("f"), "run defer #0"), 2U);
+}
+
+TEST(LowerCleanup, DeferIsLifo) {
+    const Lowered lowered(with("fn f() { defer log(\"first\"); defer log(\"second\"); }"));
+    expect_valid(lowered);
+
+    const std::string text = lowered.text("f");
+    EXPECT_LT(text.find("run defer #1"), text.find("run defer #0"));
+}
+
+TEST(LowerCleanup, DeferredCallOperandsAreCapturedAtRegistration) {
+    const Lowered lowered(
+        "fn use_it(n: i32);\n"
+        "fn f() { var n = 1; defer use_it(n); n = 2; }"
+    );
+    expect_valid(lowered);
+
+    const std::string text = lowered.text("f");
+    EXPECT_LT(text.find("= copy _1;"), text.find("register defer #0"));
+    EXPECT_LT(text.find("register defer #0"), text.find("_1 = const 2_i32"));
+    EXPECT_TRUE(Lowered::has(text, "call use_it(copy _"));
+}
+
+TEST(LowerCleanup, DeferBlocksRunWhenLeavingTheScope) {
+    const Lowered lowered(
+        with("fn f() { { defer { log(\"inner\"); } log(\"body\"); } log(\"after\"); }")
+    );
+    expect_valid(lowered);
+
+    const std::string text = lowered.text("f");
+    EXPECT_LT(text.find("run defer #0"), text.find("const \"after\""));
+}
+
+TEST(LowerCleanup, BreakAndContinueRunLoopScopedDefers) {
+    const Lowered lowered(with(
+        "fn f() { loop { defer log(\"tick\"); if cond() { break; } if cond() { continue; } } }"
+    ));
+    expect_valid(lowered);
+    EXPECT_EQ(Lowered::count(lowered.text("f"), "run defer #0"), 3U);
+}
+
+TEST(LowerCleanup, OuterDefersSurviveBreak) {
+    const Lowered lowered(
+        with("fn f() { defer log(\"outer\"); loop { defer log(\"inner\"); break; } }")
+    );
+    expect_valid(lowered);
+
+    const std::string text = lowered.text("f");
+    EXPECT_EQ(Lowered::count(text, "run defer #1"), 1U);
+    EXPECT_EQ(Lowered::count(text, "run defer #0"), 1U);
+}
+
+TEST(LowerCleanup, ErrdeferOnlyRunsOnErrorEdges) {
+    const Lowered lowered(
+        with("fn f() -> Result<void, E> { errdefer log(\"undo\"); try fail(); return Ok(); }")
+    );
+    expect_valid(lowered);
+
+    const std::string text = lowered.text("f");
+    EXPECT_EQ(Lowered::count(text, "run errdefer #0"), 1U);
+    EXPECT_EQ(Lowered::count(text, "discharge errdefer #0"), 1U);
+}
+
+TEST(LowerCleanup, ReturningErrRunsErrdefer) {
+    const Lowered lowered(
+        with("fn f() -> Result<void, E> { errdefer log(\"undo\"); return Err(E.Bad); }")
+    );
+    expect_valid(lowered);
+
+    const std::string text = lowered.text("f");
+    EXPECT_EQ(Lowered::count(text, "run errdefer #0"), 1U);
+    EXPECT_EQ(Lowered::count(text, "discharge errdefer #0"), 0U);
+}
+
+TEST(LowerCleanup, ReturningOkSkipsErrdefer) {
+    const Lowered lowered(
+        with("fn f() -> Result<void, E> { errdefer log(\"undo\"); return Ok(); }")
+    );
+    expect_valid(lowered);
+
+    const std::string text = lowered.text("f");
+    EXPECT_EQ(Lowered::count(text, "run errdefer #0"), 0U);
+    EXPECT_EQ(Lowered::count(text, "discharge errdefer #0"), 1U);
+}
+
+TEST(LowerCleanup, ReturningUnknownResultsDecidesAtRuntime) {
+    const Lowered lowered(
+        with("fn f() -> Result<void, E> { errdefer log(\"undo\"); return fail(); }")
+    );
+    expect_valid(lowered);
+
+    const std::string text = lowered.text("f");
+    EXPECT_TRUE(Lowered::has(text, "discriminant(_0)"));
+    EXPECT_EQ(Lowered::count(text, "run errdefer #0"), 1U);
+    EXPECT_EQ(Lowered::count(text, "discharge errdefer #0"), 1U);
+}
+
+TEST(LowerCleanup, TryErrorEdgeRunsEveryPendingCleanup) {
+    const Lowered lowered(with(
+        "fn f() -> Result<void, E> { defer log(\"a\"); errdefer log(\"b\"); try fail(); return "
+        "Ok(); }"
+    ));
+    expect_valid(lowered);
+
+    const std::string text = lowered.text("f");
+    EXPECT_EQ(Lowered::count(text, "run defer #0"), 2U);
+    EXPECT_EQ(Lowered::count(text, "run errdefer #1"), 1U);
+}
+
+TEST(LowerCleanup, TrapsDoNotRunDefers) {
+    const Lowered lowered(with("fn f(a: i32) -> i32 { defer log(\"a\"); return a + 1; }"));
+    expect_valid(lowered);
+
+    const Body* body = lowered.find("f");
+    ASSERT_NE(body, nullptr);
+    for (const BasicBlock& block : body->blocks) {
+        if (std::holds_alternative<Trap>(block.terminator.data)) {
+            EXPECT_TRUE(body->statements_of(block).empty());
+        }
+    }
+}
+
+TEST(LowerCleanup, ControlFlowInsideDeferIsRejected) {
+    const Lowered returns(with("fn f() { defer { return; } }"));
+    EXPECT_EQ(returns.codes(), std::vector<std::string>{"E-MIR-DEFER-CONTROL"});
+
+    const Lowered breaks(with("fn f() { loop { defer { break; } } }"));
+    EXPECT_EQ(breaks.codes(), std::vector<std::string>{"E-MIR-DEFER-CONTROL"});
+
+    const Lowered tries(with("fn f() -> Result<void, E> { defer { try fail(); } return Ok(); }"));
+    EXPECT_EQ(tries.codes(), std::vector<std::string>{"E-MIR-DEFER-CONTROL"});
+}
+
+TEST(LowerCleanup, LoopsInsideDeferBlocksMayBreak) {
+    const Lowered lowered(with("fn f() { defer { loop { break; } } }"));
+    expect_valid(lowered);
+}
+
+TEST(LowerCleanup, DropTypesGetDropIfAvailableAtScopeExit) {
+    const Lowered lowered(with("fn f() { let r = Res { n: 1 }; }"));
+    expect_valid(lowered);
+
+    const std::string text = lowered.text("f");
+    EXPECT_TRUE(Lowered::has(text, "register drop #0"));
+    EXPECT_TRUE(Lowered::has(text, "drop_if_available(_1)"));
+}
+
+TEST(LowerCleanup, ManualBindingsOptOutOfDrop) {
+    const Lowered lowered(with("fn f() { var r = Res { n: 1 } @manual; }"));
+    expect_valid(lowered);
+    EXPECT_FALSE(Lowered::has(lowered.text("f"), "drop_if_available"));
+}
+
+TEST(LowerCleanup, DropRunsOnEarlyReturns) {
+    const Lowered lowered(with("fn f() { let r = Res { n: 1 }; if cond() { return; } }"));
+    expect_valid(lowered);
+    EXPECT_EQ(Lowered::count(lowered.text("f"), "drop_if_available(_1)"), 2U);
+}
+
+TEST(LowerCleanup, ParametersWithDropAreDroppedAtExit) {
+    const Lowered lowered(with("fn f(r: Res) {}"));
+    expect_valid(lowered);
+    EXPECT_TRUE(Lowered::has(lowered.text("f"), "drop_if_available(_1)"));
+}
+
+}

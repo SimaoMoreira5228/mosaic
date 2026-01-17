@@ -1,0 +1,297 @@
+#include <variant>
+
+#include "lower/lowerer.hpp"
+#include "types/variant.hpp"
+
+namespace mosaic::mir {
+
+struct FunctionLowerer::ExprVisitor {
+    FunctionLowerer& self;
+    const Place& dest;
+    sema::TypeRef dest_type;
+    front::ExprId id;
+    base::Span span;
+
+    void operator()(const front::LiteralExpr&) const {
+        self.lower_literal_into(dest, dest_type, id);
+    }
+
+    void operator()(const front::NameExpr&) const {
+        self.lower_name_into(dest, dest_type, id, self.res_.of(id));
+    }
+
+    void operator()(const front::SelfExpr&) const {
+        self.lower_name_into(dest, dest_type, id, self.res_.of(id));
+    }
+
+    void operator()(const front::UnaryExpr& expr) const {
+        self.lower_unary_into(dest, dest_type, id, expr);
+    }
+
+    void operator()(const front::BinaryExpr& expr) const {
+        self.lower_binary_into(dest, dest_type, id, expr);
+    }
+
+    void operator()(const front::CastExpr& expr) const {
+        self.lower_cast_into(dest, dest_type, id, expr);
+    }
+
+    void operator()(const front::CallExpr& expr) const {
+        self.lower_call_into(dest, dest_type, id, expr);
+    }
+
+    void operator()(const front::MethodCallExpr& expr) const {
+        self.lower_method_call_into(dest, dest_type, id, expr);
+    }
+
+    void operator()(const front::FieldExpr& expr) const {
+        self.lower_field_into(dest, dest_type, id, expr);
+    }
+
+    void operator()(const front::IndexExpr&) const {
+        const Place place = self.lower_place(id);
+        const sema::TypeRef type = self.type_of(id);
+        self.assign(dest, dest_type, Use{.operand = self.operand_of(place, type)}, type, span);
+    }
+
+    void operator()(const front::SliceExpr& expr) const {
+        self.lower_slice_into(dest, dest_type, id, expr);
+    }
+
+    void operator()(const front::StructLiteralExpr& expr) const {
+        self.lower_struct_literal_into(dest, dest_type, id, expr);
+    }
+
+    void operator()(const front::TryExpr& expr) const {
+        self.lower_try_into(dest, dest_type, id, expr);
+    }
+
+    void operator()(const front::RangeExpr&) const {
+        self.assign_unsupported(dest, dest_type, id, "a range outside a `for` loop");
+    }
+
+    void operator()(const front::ArrayExpr& expr) const {
+        self.lower_array_into(dest, dest_type, id, expr);
+    }
+
+    void operator()(const front::BlockExpr& expr) const {
+        self.lower_block_into(dest, dest_type, id, expr);
+    }
+
+    void operator()(const front::ClosureExpr&) const {
+        self.assign_unsupported(dest, dest_type, id, "a closure");
+    }
+
+    void operator()(const front::IfExpr& expr) const {
+        self.lower_if_into(dest, dest_type, id, expr);
+    }
+
+    void operator()(const front::MatchExpr& expr) const {
+        self.lower_match_into(dest, dest_type, id, expr);
+    }
+
+    void operator()(const front::LoopExpr& expr) const {
+        self.lower_loop_into(dest, dest_type, expr, span);
+    }
+
+    void operator()(const front::WhileExpr& expr) const {
+        self.lower_while(expr, span);
+        self.assign_unit(dest, dest_type, span);
+    }
+
+    void operator()(const front::ForExpr& expr) const {
+        self.lower_for(expr, span);
+        self.assign_unit(dest, dest_type, span);
+    }
+
+    void operator()(const front::ReturnExpr& expr) const {
+        self.lower_return(expr.value, span);
+    }
+
+    void operator()(const front::BreakExpr& expr) const {
+        self.lower_break(expr, span);
+    }
+
+    void operator()(const front::ContinueExpr& expr) const {
+        self.lower_continue(expr, span);
+    }
+
+    void operator()(const front::ErrorExpr&) const {
+        self.assign_unsupported(dest, dest_type, id, "an erroneous expression");
+    }
+};
+
+void FunctionLowerer::lower_into(const Place& dest, sema::TypeRef dest_type, front::ExprId id) {
+    if (!live() || !id.valid()) {
+        return;
+    }
+
+    const DepthGuard guard(*this);
+    if (!guard.ok()) {
+        report(lower_error::depth, span_of(id), "expression nesting is too deep to lower");
+        return;
+    }
+
+    const front::Expr& expr = ast_.exprs[id];
+    std::visit(
+        ExprVisitor{
+            .self = *this,
+            .dest = dest,
+            .dest_type = dest_type,
+            .id = id,
+            .span = expr.span,
+        },
+        expr.data
+    );
+}
+
+void FunctionLowerer::lower_discard(front::ExprId id) {
+    if (!live() || !id.valid()) {
+        return;
+    }
+
+    const sema::TypeRef type = type_of(id);
+    lower_into(builder_.place(new_temp(type)), type, id);
+}
+
+void FunctionLowerer::lower_literal_into(
+    const Place& dest,
+    sema::TypeRef dest_type,
+    front::ExprId id
+) {
+    Constant constant;
+    static_cast<void>(folded_literal(id, constant));
+    const Operand operand = builder_.constant_operand(constant);
+    assign(dest, dest_type, Use{.operand = operand}, type_of(id), span_of(id));
+}
+
+void FunctionLowerer::lower_name_into(
+    const Place& dest,
+    sema::TypeRef dest_type,
+    front::ExprId id,
+    const sema::Resolution& resolution
+) {
+    const bool is_local = resolution.kind == sema::ResKind::Local;
+    if (is_local || resolution.kind == sema::ResKind::Field) {
+        const Place place = lower_place(id);
+        const sema::TypeRef type = type_of(id);
+        assign(dest, dest_type, Use{.operand = operand_of(place, type)}, type, span_of(id));
+        return;
+    }
+
+    if (resolution.kind == sema::ResKind::Item || resolution.kind == sema::ResKind::Builtin) {
+        lower_item_value_into(dest, dest_type, id, resolution);
+        return;
+    }
+
+    assign_unsupported(dest, dest_type, id, "this name");
+}
+
+void FunctionLowerer::lower_item_value_into(
+    const Place& dest,
+    sema::TypeRef dest_type,
+    front::ExprId id,
+    const sema::Resolution& resolution
+) {
+    const sema::DefId def{resolution.id};
+    const sema::TypeRef type = type_of(id);
+    const sema::VariantRef variant = sema::variant_of(package_, typed_.adts, def);
+
+    if (variant.valid()) {
+        if (kind(type) != sema::TypeKind::Adt) {
+            assign_unsupported(dest, dest_type, id, "a variant constructor used as a value");
+            return;
+        }
+        lower_variant_into(dest, dest_type, id, variant, {});
+        return;
+    }
+
+    const sema::DefKind def_kind = package_.defs[def].kind;
+    const bool callable = def_kind == sema::DefKind::Fn || def_kind == sema::DefKind::Method;
+    if (!callable && def_kind != sema::DefKind::Const) {
+        assign_unsupported(dest, dest_type, id, "this item used as a value");
+        return;
+    }
+
+    Constant constant{.kind = ConstKind::Item, .type = type, .def = def};
+    const sema::FnSig* sig = typed_.sigs.fn(def);
+    if (sig != nullptr && kind(type) == sema::TypeKind::Fn) {
+        const auto params = body_.types.args(type);
+        constant.type_args =
+            infer_type_args(*sig, params, body_.types.ret(type), type, sema::TypeRef{});
+    }
+
+    const Operand operand = builder_.constant_operand(constant);
+    assign(dest, dest_type, Use{.operand = operand}, type, span_of(id));
+}
+
+void FunctionLowerer::lower_block_into(
+    const Place& dest,
+    sema::TypeRef dest_type,
+    front::ExprId id,
+    const front::BlockExpr& block
+) {
+    const std::size_t mark = cleanup_.size();
+
+    for (const front::StmtId stmt : ast_.stmt_lists[block.statements]) {
+        lower_stmt(stmt);
+    }
+
+    if (block.tail.valid()) {
+        lower_into(dest, dest_type, block.tail);
+    } else if (live()) {
+        assign_unit(dest, dest_type, span_of(id));
+    }
+
+    pop_scope(mark);
+}
+
+void FunctionLowerer::lower_stmt(front::StmtId id) {
+    if (!live()) {
+        return;
+    }
+
+    const front::Stmt& stmt = ast_.stmts[id];
+
+    if (const auto* let = std::get_if<front::LetStmt>(&stmt.data)) {
+        lower_let(*let, stmt.span);
+    } else if (const auto* defer = std::get_if<front::DeferStmt>(&stmt.data)) {
+        register_defer(*defer, stmt.span);
+    } else if (const auto* expr = std::get_if<front::ExprStmt>(&stmt.data)) {
+        lower_discard(expr->expr);
+    }
+}
+
+void FunctionLowerer::lower_let(const front::LetStmt& let, base::Span span) {
+    if (!let.init.valid() || !let.pattern.valid()) {
+        return;
+    }
+
+    bool manual = false;
+    for (const front::Attr& attr : ast_.attrs[let.attrs]) {
+        manual = manual || text(attr.name) == "manual";
+    }
+
+    const front::Pattern& pattern = ast_.patterns[let.pattern];
+    const auto* binding = std::get_if<front::BindingPattern>(&pattern.data);
+    const sema::Resolution& resolution = res_.patterns[let.pattern.value];
+
+    if (binding != nullptr && resolution.kind == sema::ResKind::Local) {
+        const LocalId local{resolution.id + 1};
+        const sema::TypeRef type = body_.locals[local.value].type;
+        lower_into(builder_.place(local), type, let.init);
+
+        if (!manual && live() && copy_.has_drop(type)) {
+            register_drop(local, span);
+        }
+        return;
+    }
+
+    sema::TypeRef type;
+    const Place place = lower_scrutinee(let.init, type);
+    test_pattern(let.pattern, place, type, builder_.trap_block(TrapKind::Unreachable));
+    bind_pattern(let.pattern, place, type);
+    register_pattern_drops(let.pattern, 0);
+}
+
+}

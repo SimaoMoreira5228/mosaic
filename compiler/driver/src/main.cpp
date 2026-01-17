@@ -11,12 +11,15 @@
 #include "ast/dump.hpp"
 #include "check/check.hpp"
 #include "diagnostics.hpp"
+#include "dump/dump.hpp"
 #include "format.hpp"
 #include "interner.hpp"
 #include "lexer/lexer.hpp"
+#include "lower/lower.hpp"
 #include "package/resolve.hpp"
 #include "parser/parser.hpp"
 #include "source_map.hpp"
+#include "verify/verify.hpp"
 
 namespace {
 
@@ -24,9 +27,12 @@ constexpr int exit_ok = 0;
 constexpr int exit_failure = 1;
 constexpr int exit_usage = 2;
 
+bool verify_failed = false;
+
 int usage() {
     std::cerr << "usage: mosaic <lex|parse> <file.mos>\n       mosaic check <file.mos>...\n"
-              << "       mosaic fmt [--check] <file.mos|->...\n";
+              << "       mosaic fmt [--check] <file.mos|->...\n"
+              << "       mosaic emit-mir [--verify] <file.mos>...\n";
     return exit_usage;
 }
 
@@ -104,7 +110,38 @@ int parse_command(const std::string& path) {
     return exit_ok;
 }
 
-int check_command(const std::vector<std::string>& paths) {
+void emit_mir_output(
+    const mosaic::sema::Resolved& resolved,
+    const mosaic::sema::Typed& typed,
+    mosaic::base::Interner& interner,
+    mosaic::base::Diagnostics& diagnostics,
+    const mosaic::base::SourceMap& sources,
+    bool verify_mir
+) {
+    const mosaic::mir::Mir mir =
+        mosaic::mir::lower_package(resolved, typed, interner, diagnostics, sources);
+    if (diagnostics.has_errors()) {
+        return;
+    }
+
+    const mosaic::mir::Env env{.package = resolved.package, .typed = typed, .interner = interner};
+    if (verify_mir) {
+        for (const mosaic::mir::Body& body : mir.bodies) {
+            for (const auto& error : mosaic::mir::verify(body, env)) {
+                std::cerr << "mir verify: " << mosaic::mir::render(error, body, env) << '\n';
+                verify_failed = true;
+            }
+        }
+    }
+
+    std::cout << mosaic::mir::dump(mir, env);
+}
+
+int check_command(
+    const std::vector<std::string>& paths,
+    bool emit_mir = false,
+    bool verify_mir = false
+) {
     mosaic::base::SourceMap sources;
     mosaic::base::Diagnostics diagnostics;
     mosaic::base::Interner interner;
@@ -134,14 +171,19 @@ int check_command(const std::vector<std::string>& paths) {
             mosaic::sema::resolve_package(units, sources, interner, diagnostics);
 
         if (!diagnostics.has_errors()) {
-            static_cast<void>(mosaic::sema::check_package(resolved, interner, diagnostics));
+            const mosaic::sema::Typed typed =
+                mosaic::sema::check_package(resolved, interner, diagnostics);
+
+            if (emit_mir && !diagnostics.has_errors()) {
+                emit_mir_output(resolved, typed, interner, diagnostics, sources, verify_mir);
+            }
         }
     }
 
     for (const auto& diagnostic : diagnostics.all()) {
         std::cerr << mosaic::base::render(diagnostic, sources);
     }
-    return diagnostics.has_errors() ? exit_failure : exit_ok;
+    return diagnostics.has_errors() || verify_failed ? exit_failure : exit_ok;
 }
 
 bool write_file(const std::string& path, const std::string& contents) {
@@ -253,6 +295,19 @@ int main(int argc, char** argv) {
     const std::string_view command = argv[1];
     if (command == "check") {
         return check_command(std::vector<std::string>(argv + 2, argv + argc));
+    }
+    if (command == "emit-mir") {
+        bool verify_flag = false;
+        std::vector<std::string> paths;
+        for (int i = 2; i < argc; ++i) {
+            const std::string_view argument = argv[i];
+            if (argument == "--verify") {
+                verify_flag = true;
+            } else {
+                paths.emplace_back(argument);
+            }
+        }
+        return paths.empty() ? usage() : check_command(paths, true, verify_flag);
     }
     if (command == "fmt") {
         return fmt_command(std::vector<std::string>(argv + 2, argv + argc));

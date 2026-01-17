@@ -1,0 +1,24 @@
+module generics;
+
+fn clamp<T: Ordered>(value: T, low: T, high: T) -> T {
+    if value < low {
+        return low;
+    }
+    return value;
+}
+
+struct Point { x: i32; y: i32; }
+
+extend Point {
+    fn sum(&self) -> i32 {
+        return self.x + self.y;
+    }
+}
+
+fn main() {
+    let a = clamp(1, 2, 3);
+    let p = Point { x: a, y: 2 };
+    let s = p.sum();
+    let f = (s as f64) * 2.5;
+    let o = Some(s);
+}

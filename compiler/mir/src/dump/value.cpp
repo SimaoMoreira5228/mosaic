@@ -1,0 +1,256 @@
+#include <bit>
+#include <cstdint>
+#include <format>
+#include <variant>
+
+#include "def/def.hpp"
+#include "dump/names.hpp"
+#include "dump/printer.hpp"
+#include "types/adt.hpp"
+
+namespace mosaic::mir {
+
+namespace {
+
+void escape(std::string& out, std::string_view text) {
+    for (const char c : text) {
+        switch (c) {
+        case '\n':
+            out += "\\n";
+            break;
+        case '\t':
+            out += "\\t";
+            break;
+        case '"':
+            out += "\\\"";
+            break;
+        case '\\':
+            out += "\\\\";
+            break;
+        default:
+            out += c;
+        }
+    }
+}
+
+}
+
+Printer::Printer(const Body& body, const Env& env) :
+    body_(body), env_(env), types_(body.types, env.package, env.interner, nullptr) {
+}
+
+std::string Printer::type_text(sema::TypeRef type) {
+    return types_.show(type);
+}
+
+void Printer::def_name(std::string& out, sema::DefId def) {
+    const sema::Def& data = env_.package.defs[def];
+    if (data.kind == sema::DefKind::Method && data.parent.valid()) {
+        out += env_.interner.resolve(env_.package.defs[data.parent].name);
+        out += '.';
+    }
+    out += env_.interner.resolve(data.name);
+}
+
+void Printer::variant_name(std::string& out, sema::TypeRef type, std::uint32_t variant) {
+    const sema::AdtInfo* info = body_.types.kind(type) == sema::TypeKind::Adt
+        ? env_.typed.adts.find(body_.types.adt_def(type))
+        : nullptr;
+    const auto variants =
+        info != nullptr ? env_.typed.adts.variants_of(*info) : std::span<const sema::VariantInfo>();
+
+    out += type_text(type);
+    out += "::";
+    out += variant < variants.size() ? env_.interner.resolve(variants[variant].name)
+                                     : std::string_view("?");
+}
+
+void Printer::place(std::string& out, const Place& place) {
+    const auto projections = body_.projections_of(place);
+    std::string text = std::format("_{}", place.local.value);
+
+    for (const Projection& projection : projections) {
+        switch (projection.kind) {
+        case ProjectionKind::Field:
+            text += std::format(".{}", projection.value);
+            break;
+        case ProjectionKind::Deref:
+            text.insert(0, "(*");
+            text += ')';
+            break;
+        case ProjectionKind::Index:
+            text +=
+                std::format("[_{}{}]", projection.value, projection.checked ? "" : " unchecked");
+            break;
+        case ProjectionKind::Downcast:
+            text.insert(0, "(");
+            text += " as ";
+            text += std::to_string(projection.value);
+            text += ')';
+            break;
+        }
+    }
+    out += text;
+}
+
+void Printer::constant(std::string& out, const Constant& constant) {
+    const sema::TypeKind type_kind = body_.types.kind(constant.type);
+
+    switch (constant.kind) {
+    case ConstKind::Unit:
+        out += "()";
+        break;
+    case ConstKind::Bool:
+        out += constant.bits != 0 ? "true" : "false";
+        break;
+    case ConstKind::Int:
+        if (sema::is_signed(type_kind)) {
+            out += std::format("{}", static_cast<std::int64_t>(constant.bits));
+        } else {
+            out += std::format("{}", constant.bits);
+        }
+        out += '_';
+        out += type_text(constant.type);
+        break;
+    case ConstKind::Float:
+        out += std::format("{}", std::bit_cast<double>(constant.bits));
+        out += '_';
+        out += type_text(constant.type);
+        break;
+    case ConstKind::Char:
+        out += std::format("char({})", constant.bits);
+        break;
+    case ConstKind::Str:
+        out += '"';
+        escape(out, body_.text_of(constant.text));
+        out += '"';
+        break;
+    case ConstKind::Null:
+        out += "null";
+        break;
+    case ConstKind::Item:
+        def_name(out, constant.def);
+        type_args(out, constant.type_args);
+        break;
+    }
+}
+
+void Printer::operand(std::string& out, const Operand& operand) {
+    switch (operand.kind) {
+    case OperandKind::Copy:
+        out += "copy ";
+        place(out, operand.place);
+        break;
+    case OperandKind::Move:
+        out += "move ";
+        place(out, operand.place);
+        break;
+    case OperandKind::Constant:
+        out += "const ";
+        constant(out, body_.constant(operand.constant));
+        break;
+    }
+}
+
+void Printer::operands(std::string& out, List<Operand> list) {
+    bool first = true;
+    for (const Operand& item : body_.operands_of(list)) {
+        out += first ? "" : ", ";
+        operand(out, item);
+        first = false;
+    }
+}
+
+void Printer::type_args(std::string& out, List<TypeArg> list) {
+    if (list.empty()) {
+        return;
+    }
+
+    out += "::<";
+    bool first = true;
+    for (const TypeArg& arg : body_.type_args[list]) {
+        out += first ? "" : ", ";
+        out += type_text(arg.param) + " = " + type_text(arg.type);
+        first = false;
+    }
+    out += '>';
+}
+
+void Printer::aggregate(std::string& out, const Aggregate& value) {
+    switch (value.kind) {
+    case AggregateKind::Struct:
+        out += type_text(value.type) + " {";
+        break;
+    case AggregateKind::Variant:
+        variant_name(out, value.type, value.variant);
+        out += " {";
+        break;
+    case AggregateKind::Array:
+        out += "[";
+        break;
+    }
+
+    if (value.kind == AggregateKind::Array) {
+        operands(out, value.operands);
+        out += ']';
+        return;
+    }
+
+    out += ' ';
+    operands(out, value.operands);
+    out += value.operands.empty() ? "}" : " }";
+}
+
+void Printer::rvalue(std::string& out, const Rvalue& value) {
+    std::visit(
+        [&](const auto& data) {
+            using T = std::decay_t<decltype(data)>;
+
+            if constexpr (std::is_same_v<T, Use>) {
+                operand(out, data.operand);
+            } else if constexpr (std::is_same_v<T, Binary>) {
+                out += std::string(name_of(data.op)) + "(";
+                operand(out, data.lhs);
+                out += ", ";
+                operand(out, data.rhs);
+                out += ')';
+            } else if constexpr (std::is_same_v<T, Unary>) {
+                out += std::string(name_of(data.op)) + "(";
+                operand(out, data.operand);
+                out += ')';
+            } else if constexpr (std::is_same_v<T, Cast>) {
+                operand(out, data.operand);
+                out +=
+                    " as " + type_text(data.target) + " (" + std::string(name_of(data.kind)) + ")";
+            } else if constexpr (std::is_same_v<T, Aggregate>) {
+                aggregate(out, data);
+            } else if constexpr (std::is_same_v<T, Borrow>) {
+                out += data.kind == BorrowKind::Shared ? "&"
+                    : data.kind == BorrowKind::Mut     ? "&mut "
+                                                       : "&raw mut ";
+                place(out, data.place);
+            } else if constexpr (std::is_same_v<T, Discriminant>) {
+                out += "discriminant(";
+                place(out, data.place);
+                out += ')';
+            } else if constexpr (std::is_same_v<T, Len>) {
+                out += "len(";
+                place(out, data.place);
+                out += ')';
+            } else if constexpr (std::is_same_v<T, Subslice>) {
+                out += data.is_mut ? "subslice_mut(" : "subslice(";
+                place(out, data.place);
+                out += ", ";
+                operand(out, data.lower);
+                out += ", ";
+                operand(out, data.upper);
+                out += ')';
+            } else {
+                out += "unsupported";
+            }
+        },
+        value
+    );
+}
+
+}

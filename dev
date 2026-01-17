@@ -4,7 +4,8 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 build_root="$repo_root/build"
 build_dir="${BUILD_DIR:-$build_root/dev}"
-jobs="${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}"
+cpu_count="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
+jobs="${JOBS:-$((cpu_count > 6 ? 6 : cpu_count))}"
 
 source_dirs=(compiler analyzer tools)
 
@@ -178,6 +179,16 @@ case "$cmd" in
         fi
         exec "$executable" "$@"
         ;;
+    bench)
+        configure "$build_dir"
+        build "$build_dir" --target mosaic_bench
+        exec "$build_dir/tools/bench/mosaic_bench" "$@"
+        ;;
+    bench-check)
+        configure "$build_dir"
+        build "$build_dir" --target mosaic_bench
+        exec "$build_dir/tools/bench/mosaic_bench" --check "${BENCH_BASELINE:-$repo_root/tools/bench/baseline.json}" "$@"
+        ;;
     emit-c)
         exec "$repo_root/dev" run mosaic emit-c "$@"
         ;;
@@ -218,6 +229,12 @@ usage: ./dev <command> [args...]
   tsan          build and test with ThreadSanitizer in build/tsan
   cover         build and test with coverage in build/cover, summary via gcovr
   run [target]  build and run an executable target (default: mosaic)
+  bench [args]  run the compile-speed benchmark (retired instructions per line)
+                  --update tools/bench/baseline.json records a baseline,
+                  --json FILE writes the report, see mosaic_bench --help
+  bench-check   fail if instructions per line regress >2% against
+                tools/bench/baseline.json (BENCH_BASELINE overrides the path);
+                skips with exit 0 when perf counters are unavailable
   emit-c [args] run 'mosaic emit-c' with the given args
   format        format C and C++ sources in place
   format-check  fail if any source needs formatting
@@ -226,7 +243,7 @@ usage: ./dev <command> [args...]
   lines         line counts of tracked and untracked files
   clean         remove build/
 
-Environment: BUILD_DIR overrides build/dev, JOBS sets parallelism.
+Environment: BUILD_DIR overrides build/dev, JOBS sets parallelism (default: min(cpus, 6)).
 USAGE
         if [[ "$cmd" != help ]]; then
             exit 2

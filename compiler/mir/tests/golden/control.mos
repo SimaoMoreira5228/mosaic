@@ -1,0 +1,59 @@
+module control;
+
+enum Shape { Circle(f32), Rect { w: f32, h: f32 }, Empty }
+
+fn area(s: &Shape) -> f32 {
+    return match s {
+        Shape.Circle(r) => 3.14159 * r * r,
+        Shape.Rect { w, h } => w * h,
+        Shape.Empty => 0.0,
+    };
+}
+
+fn classify(n: i32, shape: Shape) -> i32 {
+    let kind = match n {
+        0 => 10,
+        1 | 2 => 20,
+        x if x > 100 => 30,
+        _ => 40,
+    };
+    let extra = match shape {
+        Shape.Circle(r) if r > 1.0 => 1,
+        Shape.Circle(_) | Shape.Empty => 2,
+        Shape.Rect { w, h } => 3,
+    };
+    return kind + extra;
+}
+
+fn sum(xs: &slice<i32>) -> i32 {
+    var total = 0;
+    for x in xs {
+        total += x;
+    }
+    for i in 0..10 {
+        total = total + i;
+    }
+    return total;
+}
+
+fn find(xs: i32[4], key: i32) -> i32 {
+    var i: usize = 0;
+    let found = loop {
+        if i >= 4 {
+            break -1;
+        }
+        if xs[i] == key {
+            break 1;
+        }
+        i += 1;
+    };
+    return found;
+}
+
+fn window(xs: slice<i32>, lo: usize, hi: usize) -> slice<i32> {
+    return xs[lo:hi];
+}
+
+fn pick(a: bool, b: bool) -> bool {
+    return a && !b || b;
+}

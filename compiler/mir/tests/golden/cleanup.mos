@@ -1,0 +1,40 @@
+module cleanup;
+
+struct Buffer { size: usize; }
+enum IoError { Closed, Full }
+
+fn open(path: string_view) -> Result<Buffer, IoError>;
+fn alloc(size: usize) -> Result<Buffer, IoError>;
+fn close(b: &mut Buffer);
+fn free(b: &mut Buffer);
+fn log(message: string_view);
+fn setup(b: &mut Buffer) -> Result<void, IoError>;
+
+fn work(path: string_view, flag: bool) -> Result<Buffer, IoError> {
+    var first = try open(path);
+    defer close(&mut first);
+    var buf = try alloc(64);
+    errdefer free(&mut buf);
+    defer {
+        log("done");
+    }
+    try setup(&mut buf);
+    if flag {
+        return Err(IoError.Full);
+    }
+    return Ok(buf);
+}
+
+fn loops(flag: bool) {
+    var n = 0;
+    while n < 10 {
+        defer log("tick");
+        n += 1;
+        if flag {
+            continue;
+        }
+        if n == 7 {
+            break;
+        }
+    }
+}

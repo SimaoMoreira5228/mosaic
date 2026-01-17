@@ -1,5 +1,5 @@
 add_executable(mosaic src/main.cpp)
-target_link_libraries(mosaic PRIVATE mosaic::front mosaic::fmt mosaic::sema)
+target_link_libraries(mosaic PRIVATE mosaic::front mosaic::fmt mosaic::sema mosaic::mir)
 mosaic_target_warnings(mosaic)
 
 if(MOSAIC_BUILD_TESTS)

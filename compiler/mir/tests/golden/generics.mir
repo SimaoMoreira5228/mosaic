@@ -1,0 +1,73 @@
+fn clamp(_1: T, _2: T, _3: T) -> T {
+    debug value => _1;
+    debug low => _2;
+    debug high => _3;
+    let _4: void;
+    let _5: bool;
+    let _6: !;
+    let _7: !;
+    let _8: !;
+
+    bb0: {
+        _5 = Lt(move _1, move _2);
+        branch copy _5 -> [true: bb3, false: bb1];
+    }
+
+    bb1: {
+        goto -> bb2;
+    }
+
+    bb2: {
+        _0 = move _1;
+        return;
+    }
+
+    bb3: {
+        _0 = move _2;
+        return;
+    }
+}
+
+fn <error>.sum(_1: &Point) -> i32 {
+    debug self => _1;
+    let _2: !;
+
+    bb0: {
+        _0 = checked Add(copy (*_1).0, copy (*_1).1) -> [success: bb1, trap: bb2];
+    }
+
+    bb1: {
+        return;
+    }
+
+    bb2: {
+        trap(overflow);
+    }
+}
+
+fn main() -> void {
+    let _1: i32; // a
+    let _2: Point; // p
+    let _3: i32; // s
+    let _4: f64; // f
+    let _5: Option<i32>; // o
+    let _6: &Point;
+    let _7: f64;
+
+    bb0: {
+        _1 = call clamp::<T = i32>(const 1_i32, const 2_i32, const 3_i32) -> bb1;
+    }
+
+    bb1: {
+        _2 = Point { copy _1, const 2_i32 };
+        _6 = &_2;
+        _3 = call <error>.sum(copy _6) -> bb2;
+    }
+
+    bb2: {
+        _7 = copy _3 as f64 (int_to_float);
+        _4 = Mul(copy _7, const 2.5_f64);
+        _5 = Option<i32>::Some { copy _3 };
+        return;
+    }
+}

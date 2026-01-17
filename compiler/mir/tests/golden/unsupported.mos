@@ -1,0 +1,8 @@
+module unsupported;
+
+fn each(n: i32);
+
+fn apply(x: i32) -> i32 {
+    each(x) { it + 1 };
+    return x;
+}
