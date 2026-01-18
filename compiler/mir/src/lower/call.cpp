@@ -102,6 +102,33 @@ Operand FunctionLowerer::receiver_operand(front::ExprId receiver, const sema::Fn
     return operand_of(builder_.place(temp), ref_type);
 }
 
+List<TypeArg>
+FunctionLowerer::explicit_type_args(const sema::FnSig& sig, front::List<front::TypeId> generics) {
+    if (generics.empty() || sig.generics.empty()) {
+        return {};
+    }
+
+    const auto ids = ast_.type_lists[generics];
+    if (ids.size() != sig.generics.count) {
+        return {};
+    }
+
+    std::vector<TypeArg> args;
+    args.reserve(ids.size());
+
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+        args.push_back(
+            TypeArg{
+                .param =
+                    body_.types.param(sig.unit, sig.generics.start + static_cast<std::uint32_t>(i)),
+                .type = facts_.ast_types[ids[i].value],
+            }
+        );
+    }
+
+    return body_.type_args.add(args);
+}
+
 bool FunctionLowerer::build_direct_call(
     front::ExprId id,
     sema::DefId def,
@@ -110,6 +137,7 @@ bool FunctionLowerer::build_direct_call(
     std::optional<front::ExprId> receiver,
     std::span<const front::ExprId> args,
     front::ExprId block,
+    front::List<front::TypeId> generics,
     PreparedCall& out
 ) {
     const base::Span span = span_of(id);
@@ -141,13 +169,17 @@ bool FunctionLowerer::build_direct_call(
         std::span<const sema::TypeRef>(actual).subspan(first);
 
     std::vector<sema::TypeRef> params;
-    List<TypeArg> type_args;
-    if (callee_type.valid() && kind(callee_type) == sema::TypeKind::Fn) {
+    List<TypeArg> type_args = explicit_type_args(sig, generics);
+    const bool explicit_args = !type_args.empty();
+
+    if (!explicit_args && callee_type.valid() && kind(callee_type) == sema::TypeKind::Fn) {
         const auto declared = body_.types.args(callee_type);
         params.assign(declared.begin(), declared.end());
         type_args = infer_type_args(sig, params, body_.types.ret(callee_type), callee_type, {});
     } else {
-        type_args = infer_type_args(sig, given, type_of(id), callee_type, receiver_type);
+        if (!explicit_args) {
+            type_args = infer_type_args(sig, given, type_of(id), callee_type, receiver_type);
+        }
 
         const auto declared = typed_.types.args(sig.type);
         sema::Substitution subst(body_.types);
@@ -418,10 +450,11 @@ void FunctionLowerer::lower_direct_call(
     sema::TypeRef callee_type,
     std::optional<front::ExprId> receiver,
     std::span<const front::ExprId> args,
-    front::ExprId block
+    front::ExprId block,
+    front::List<front::TypeId> generics
 ) {
     PreparedCall call;
-    if (!build_direct_call(id, def, sig, callee_type, receiver, args, block, call)) {
+    if (!build_direct_call(id, def, sig, callee_type, receiver, args, block, generics, call)) {
         assign_unsupported(dest, dest_type, id, "this call");
         return;
     }
@@ -443,20 +476,21 @@ void FunctionLowerer::lower_call_into(
     const sema::Resolution& callee = res_.of(expr.callee);
     const bool is_def = callee.kind == sema::ResKind::Item || callee.kind == sema::ResKind::Builtin;
 
+    front::List<front::TypeId> generics;
+    if (const auto* name = std::get_if<front::NameExpr>(&ast_.exprs[expr.callee].data)) {
+        generics = name->generics;
+    }
+
     if (is_def) {
         const sema::DefId def{callee.id};
         const bool intrinsic = callee.kind == sema::ResKind::Builtin &&
             sema::builtin_kind(package_.defs[def]) == sema::BuiltinKind::Function;
         if (intrinsic) {
-            front::List<front::TypeId> generics;
-            if (const auto* name = std::get_if<front::NameExpr>(&ast_.exprs[expr.callee].data)) {
-                generics = name->generics;
-            }
             lower_intrinsic(dest, dest_type, id, def, args, generics);
             return;
         }
 
-        lower_path_call(dest, dest_type, id, callee, args, expr.block);
+        lower_path_call(dest, dest_type, id, callee, args, expr.block, generics);
         return;
     }
 
@@ -494,7 +528,8 @@ void FunctionLowerer::lower_path_call(
     front::ExprId id,
     const sema::Resolution& resolution,
     std::span<const front::ExprId> args,
-    front::ExprId block
+    front::ExprId block,
+    front::List<front::TypeId> generics
 ) {
     const CtorTarget ctor = ctor_of(resolution);
     if (ctor.is_ctor) {
@@ -515,7 +550,18 @@ void FunctionLowerer::lower_path_call(
     if (const auto* call = std::get_if<front::CallExpr>(&ast_.exprs[id].data)) {
         callee_type = type_of(call->callee);
     }
-    lower_direct_call(dest, dest_type, id, def, *sig, callee_type, std::nullopt, args, block);
+    lower_direct_call(
+        dest,
+        dest_type,
+        id,
+        def,
+        *sig,
+        callee_type,
+        std::nullopt,
+        args,
+        block,
+        generics
+    );
 }
 
 void FunctionLowerer::lower_method_call_into(
@@ -530,7 +576,15 @@ void FunctionLowerer::lower_method_call_into(
     }
 
     if (res_.of(id).resolved()) {
-        lower_path_call(dest, dest_type, id, res_.of(id), ast_.expr_lists[expr.args], expr.block);
+        lower_path_call(
+            dest,
+            dest_type,
+            id,
+            res_.of(id),
+            ast_.expr_lists[expr.args],
+            expr.block,
+            expr.generics
+        );
         return;
     }
     lower_instance_call(dest, dest_type, id, expr);
@@ -555,7 +609,8 @@ void FunctionLowerer::lower_instance_call(
             sema::TypeRef{},
             expr.receiver,
             ast_.expr_lists[expr.args],
-            expr.block
+            expr.block,
+            expr.generics
         );
         return;
     }
@@ -583,6 +638,11 @@ bool FunctionLowerer::prepare_call(front::ExprId id, PreparedCall& out) {
             callee.kind == sema::ResKind::Item || callee.kind == sema::ResKind::Builtin;
         const sema::FnSig* sig = is_def ? typed_.sigs.fn(sema::DefId{callee.id}) : nullptr;
 
+        front::List<front::TypeId> generics;
+        if (const auto* name = std::get_if<front::NameExpr>(&ast_.exprs[call->callee].data)) {
+            generics = name->generics;
+        }
+
         if (sig != nullptr && !ctor_of(callee).is_ctor && !call->block.valid()) {
             built = build_direct_call(
                 id,
@@ -592,6 +652,7 @@ bool FunctionLowerer::prepare_call(front::ExprId id, PreparedCall& out) {
                 std::nullopt,
                 ast_.expr_lists[call->args],
                 front::ExprId{},
+                generics,
                 out
             );
         }
@@ -610,6 +671,7 @@ bool FunctionLowerer::prepare_call(front::ExprId id, PreparedCall& out) {
                 resolved ? std::nullopt : std::optional(method->receiver),
                 ast_.expr_lists[method->args],
                 front::ExprId{},
+                method->generics,
                 out
             );
         }

@@ -5,7 +5,7 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 build_root="$repo_root/build"
 build_dir="${BUILD_DIR:-$build_root/dev}"
 cpu_count="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
-jobs="${JOBS:-$((cpu_count > 6 ? 6 : cpu_count))}"
+jobs="${JOBS:-$((cpu_count > 16 ? 16 : cpu_count))}"
 
 source_dirs=(compiler analyzer tools)
 
@@ -51,6 +51,7 @@ sanitized() {
 
     configure "$dir" \
         -DCMAKE_BUILD_TYPE=Debug \
+        -DMOSAIC_BUILD_BENCH=OFF \
         -DCMAKE_C_FLAGS="$flags" \
         -DCMAKE_CXX_FLAGS="$flags" \
         -DCMAKE_EXE_LINKER_FLAGS="$flags" \
@@ -61,13 +62,27 @@ sanitized() {
 }
 
 lint() {
+    local fast=false changed=false with_tests=true
+
+    while (($#)); do
+        case "$1" in
+            --fast) fast=true ;;
+            --changed) changed=true ;;
+            --no-tests) with_tests=false ;;
+            *)
+                echo "usage: ./dev lint [--fast] [--changed] [--no-tests]" >&2
+                return 2
+                ;;
+        esac
+        shift
+    done
+
     command -v clang-tidy >/dev/null || {
         echo "clang-tidy is required for lint" >&2
         exit 1
     }
 
     configure "$build_dir"
-    build "$build_dir"
 
     local existing=()
     for d in "${source_dirs[@]}"; do
@@ -78,9 +93,62 @@ lint() {
         return 0
     }
 
-    git -C "$repo_root" ls-files -z --cached --others --exclude-standard --deduplicate -- \
-        $(printf "%s/**/*.cpp " "${existing[@]}") $(printf "%s/**/*.cc " "${existing[@]}") \
-        | (cd "$repo_root" && xargs -0 -r -n 1 -P "$jobs" clang-tidy --quiet -p "$build_dir")
+    local paths=()
+    local all=false
+
+    if $changed; then
+        while IFS= read -r path; do
+            [[ -n "$path" ]] || continue
+            case "$path" in
+                */.git/*|.git/*) continue ;;
+                *.h|*.hh|*.hpp|*.hxx|*.ipp) all=true; continue ;;
+                *.cpp|*.cc) ;;
+                *) continue ;;
+            esac
+
+            local known=false
+            for d in "${existing[@]}"; do
+                [[ "$path" == "$d/"* ]] && known=true
+            done
+            $known || continue
+            [[ -f "$repo_root/$path" ]] || continue
+            paths+=("$path")
+        done < <(
+            git -C "$repo_root" diff --name-only --diff-filter=ACMR HEAD -- .
+            git -C "$repo_root" ls-files --others --exclude-standard -- .
+        )
+    fi
+
+    if ! $changed || $all; then
+        paths=()
+        while IFS= read -r path; do
+            paths+=("$path")
+        done < <(
+            git -C "$repo_root" ls-files --cached --others --exclude-standard --deduplicate -- \
+                $(printf "%s/**/*.cpp " "${existing[@]}") $(printf "%s/**/*.cc " "${existing[@]}")
+        )
+    fi
+
+    if ! $with_tests; then
+        local kept=()
+        for path in "${paths[@]}"; do
+            [[ "$path" == */tests/* ]] || kept+=("$path")
+        done
+        paths=("${kept[@]}")
+    fi
+
+    if ((${#paths[@]} == 0)); then
+        echo "nothing to lint"
+        return 0
+    fi
+
+    local checks=()
+    if $fast; then
+        checks=(--checks='-clang-analyzer-*' --extra-arg=-Wno-error)
+    fi
+
+    printf '%s\0' "${paths[@]}" \
+        | (cd "$repo_root" && xargs -0 -r -n 1 -P "$jobs" clang-tidy --quiet -p "$build_dir" "${checks[@]}")
 }
 
 cmd="${1:-help}"
@@ -125,7 +193,7 @@ case "$cmd" in
         run_tests "$build_dir" -R interop "$@"
         ;;
     sanitize)
-        sanitize_flags="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer"
+        sanitize_flags="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -O1"
         ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=1:strict_string_checks=1}" \
             UBSAN_OPTIONS="${UBSAN_OPTIONS:-print_stacktrace=1}" \
             sanitized sanitize "$sanitize_flags" "$@"
@@ -136,7 +204,7 @@ case "$cmd" in
             -DCMAKE_CXX_COMPILER="${TSAN_CXX:-clang++}"
         )
         TSAN_OPTIONS="${TSAN_OPTIONS:-halt_on_error=1:second_deadlock_stack=1}" \
-            sanitized tsan "-fsanitize=thread -fno-omit-frame-pointer" "$@"
+            sanitized tsan "-fsanitize=thread -fno-omit-frame-pointer -O1" "$@"
         ;;
     cover)
         cover_dir="$build_root/cover"
@@ -199,11 +267,16 @@ case "$cmd" in
         "$repo_root/fmt" --check
         ;;
     lint)
-        lint
+        lint "$@"
         ;;
     check)
         "$repo_root/fmt" --check
         lint
+        run_tests "$build_dir"
+        ;;
+    check-fast)
+        "$repo_root/fmt" --check
+        lint --changed --fast
         run_tests "$build_dir"
         ;;
     lines)
@@ -239,11 +312,15 @@ usage: ./dev <command> [args...]
   format        format C and C++ sources in place
   format-check  fail if any source needs formatting
   lint          run clang-tidy over compiler/, analyzer/ and tools/
-  check         format-check, lint and test
+                  --fast    skip clang-analyzer checks
+                  --changed lint only files changed against HEAD
+                  --no-tests skip test sources
+  check         format-check, full lint and test
+  check-fast    format-check, changed-file fast lint and test
   lines         line counts of tracked and untracked files
   clean         remove build/
 
-Environment: BUILD_DIR overrides build/dev, JOBS sets parallelism (default: min(cpus, 6)).
+Environment: BUILD_DIR overrides build/dev, JOBS sets parallelism (default: min(cpus, 16)).
 USAGE
         if [[ "$cmd" != help ]]; then
             exit 2

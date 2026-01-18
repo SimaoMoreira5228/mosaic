@@ -1,4 +1,11 @@
-add_executable(mosaic src/main.cpp src/std_imports.cpp src/toolchain.cpp)
+add_executable(mosaic
+    src/main.cpp
+    src/std_imports.cpp
+    src/toolchain.cpp
+    src/project/manifest.cpp
+    src/project/resolve.cpp
+)
+target_include_directories(mosaic PRIVATE src)
 target_link_libraries(mosaic PRIVATE mosaic::front mosaic::fmt mosaic::sema mosaic::mir mosaic::own mosaic::interp mosaic::cgen mosaic::stdlib)
 mosaic_target_warnings(mosaic)
 
@@ -29,6 +36,13 @@ if(MOSAIC_BUILD_TESTS)
             -DEXPECTED=${fmt_golden}/spacing/expected.mos
             -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/fmt_in_place
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/fmt_in_place.cmake
+    )
+
+    add_test(NAME project.path_dependency
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/project_path
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/project.cmake
     )
 
     add_test(NAME golden.own.cli_check_accepted

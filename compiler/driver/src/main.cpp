@@ -23,6 +23,7 @@
 #include "lower/lower.hpp"
 #include "package/resolve.hpp"
 #include "parser/parser.hpp"
+#include "project/resolve.hpp"
 #include "run.hpp"
 #include "source_map.hpp"
 #include "std_imports.hpp"
@@ -39,14 +40,15 @@ bool verify_failed = false;
 
 int usage() {
     std::cerr << "usage: mosaic <lex|parse> <file.mos>\n       mosaic check [--verify-each] "
-                 "<file.mos>...\n"
+                 "[file.mos...]\n"
               << "       mosaic fmt [--check] <file.mos|->...\n"
-              << "       mosaic emit-mir [--verify] <file.mos>...\n"
+              << "       mosaic emit-mir [--verify] [file.mos...]\n"
               << "       mosaic run [--trace] [--via-c] [--cc <compiler>] [--cflag <flag>] "
-                 "<file.mos|directory>...\n"
-              << "       mosaic emit-c <file.mos|directory> [-o out.c]\n"
-              << "       mosaic build <file.mos|directory> -o <exe> [--cc <compiler>] "
-                 "[--cflag <flag>]\n";
+                 "[file.mos|directory...]\n"
+              << "       mosaic emit-c [file.mos|directory...] [-o out.c]\n"
+              << "       mosaic build [file.mos|directory...] [-o <exe>] [--cc <compiler>] "
+                 "[--cflag <flag>]\n"
+              << "       (with no paths, the nearest mosaic.toml is used)\n";
     return exit_usage;
 }
 
@@ -195,6 +197,30 @@ std::vector<std::string> expand_paths(const std::vector<std::string>& paths) {
         expanded.insert(expanded.end(), found.begin(), found.end());
     }
     return expanded;
+}
+
+struct ProjectPlan {
+    std::string name;
+    std::filesystem::path root;
+    std::vector<std::string> sources;
+};
+
+std::optional<ProjectPlan> current_project() {
+    std::string error;
+    std::error_code fs_error;
+    const std::optional<mosaic::driver::Project> project =
+        mosaic::driver::resolve_project(std::filesystem::current_path(fs_error), error);
+
+    if (!project) {
+        std::cerr << "error: " << error << '\n';
+        return std::nullopt;
+    }
+
+    return ProjectPlan{
+        .name = project->name,
+        .root = project->root,
+        .sources = project->sources,
+    };
 }
 
 bool analyze(Compilation& compilation, const std::vector<std::string>& paths) {
@@ -577,7 +603,7 @@ int fmt_command(const std::vector<std::string>& arguments) {
 }
 
 int main(int argc, char** argv) {
-    if (argc < 3) {
+    if (argc < 2) {
         return usage();
     }
 
@@ -593,7 +619,15 @@ int main(int argc, char** argv) {
                 paths.emplace_back(argument);
             }
         }
-        return paths.empty() ? usage() : check_command(paths, mode);
+
+        if (paths.empty()) {
+            const std::optional<ProjectPlan> project = current_project();
+            if (!project) {
+                return exit_failure;
+            }
+            paths = project->sources;
+        }
+        return check_command(paths, mode);
     }
     if (command == "emit-mir") {
         bool verify_flag = false;
@@ -606,18 +640,67 @@ int main(int argc, char** argv) {
                 paths.emplace_back(argument);
             }
         }
-        return paths.empty() ? usage()
-                             : check_command(paths, MirMode{.emit = true, .verify = verify_flag});
+
+        if (paths.empty()) {
+            const std::optional<ProjectPlan> project = current_project();
+            if (!project) {
+                return exit_failure;
+            }
+            paths = project->sources;
+        }
+        return check_command(paths, MirMode{.emit = true, .verify = verify_flag});
     }
     if (command == "emit-c") {
-        return emit_c_command(parse_c_arguments(argc, argv));
+        CArguments arguments = parse_c_arguments(argc, argv);
+        if (arguments.paths.empty()) {
+            const std::optional<ProjectPlan> project = current_project();
+            if (!project) {
+                return exit_failure;
+            }
+            arguments.paths = project->sources;
+        }
+        return emit_c_command(arguments);
     }
     if (command == "build") {
-        return build_command(parse_c_arguments(argc, argv));
+        CArguments arguments = parse_c_arguments(argc, argv);
+        std::optional<ProjectPlan> project;
+
+        if (arguments.paths.empty()) {
+            project = current_project();
+            if (!project) {
+                return exit_failure;
+            }
+            arguments.paths = project->sources;
+        }
+
+        if (arguments.output.empty() && !arguments.via_c) {
+            if (!project) {
+                std::cerr << "error: build needs -o outside a project\n";
+                return exit_failure;
+            }
+
+            const std::filesystem::path output = project->root / "build" / project->name;
+            std::error_code error;
+            std::filesystem::create_directories(output.parent_path(), error);
+            if (error) {
+                std::cerr << "error: cannot create " << output.parent_path().string() << '\n';
+                return exit_failure;
+            }
+            arguments.output = output.string();
+        }
+
+        return build_command(arguments);
     }
     if (command == "run" && std::string_view(argc > 2 ? argv[2] : "") == "--via-c") {
         CArguments arguments = parse_c_arguments(argc, argv);
         arguments.via_c = true;
+        if (arguments.paths.empty()) {
+            const std::optional<ProjectPlan> project = current_project();
+            if (!project) {
+                return exit_failure;
+            }
+            arguments.paths = project->sources;
+        }
         return build_command(arguments);
     }
     if (command == "run") {
@@ -630,6 +713,14 @@ int main(int argc, char** argv) {
             } else {
                 paths.emplace_back(argument);
             }
+        }
+
+        if (paths.empty()) {
+            const std::optional<ProjectPlan> project = current_project();
+            if (!project) {
+                return exit_failure;
+            }
+            paths = project->sources;
         }
 
         paths = expand_paths(paths);

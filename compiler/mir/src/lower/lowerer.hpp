@@ -431,7 +431,8 @@ class FunctionLowerer {
         front::ExprId id,
         const sema::Resolution& resolution,
         std::span<const front::ExprId> args,
-        front::ExprId block
+        front::ExprId block,
+        front::List<front::TypeId> generics
     );
     void lower_instance_call(
         const Place& dest,
@@ -467,7 +468,8 @@ class FunctionLowerer {
         sema::TypeRef callee_type,
         std::optional<front::ExprId> receiver,
         std::span<const front::ExprId> args,
-        front::ExprId block
+        front::ExprId block,
+        front::List<front::TypeId> generics
     );
     [[nodiscard]] bool build_direct_call(
         front::ExprId id,
@@ -477,8 +479,11 @@ class FunctionLowerer {
         std::optional<front::ExprId> receiver,
         std::span<const front::ExprId> args,
         front::ExprId block,
+        front::List<front::TypeId> generics,
         PreparedCall& out
     );
+    [[nodiscard]] List<TypeArg>
+    explicit_type_args(const sema::FnSig& sig, front::List<front::TypeId> generics);
     [[nodiscard]] Operand receiver_operand(front::ExprId receiver, const sema::FnSig& sig);
     [[nodiscard]] Operand slice_view_receiver(front::ExprId receiver, front::Receiver mode);
     [[nodiscard]] bool needs_slice_view(front::ExprId receiver, const sema::FnSig& sig) const;

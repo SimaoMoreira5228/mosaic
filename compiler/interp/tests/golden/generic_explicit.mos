@@ -1,0 +1,25 @@
+module generic_explicit;
+
+struct Pair {
+    left: i32;
+    right: i32;
+}
+
+struct Box<T> {
+    value: T;
+}
+
+fn size_of_type<T>() -> usize {
+    return size_of<T>();
+}
+
+fn wrap<T>(value: T) -> Box<T> {
+    return Box { value: value };
+}
+
+fn main() {
+    print(size_of_type<Pair>());
+    print(size_of_type<u64>());
+    let boxed = wrap<u8>(7);
+    print(boxed.value);
+}
