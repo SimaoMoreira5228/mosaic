@@ -170,6 +170,10 @@ BodyChecker::check_intrinsic(DefId def, base::Span span, std::span<const front::
         return primitive(TypeKind::Void);
     }
 
+    if (name.starts_with("wrapping_") && args.size() == 2) {
+        return check_wrapping(args);
+    }
+
     check_args_only(args);
 
     if (name == "unreachable") {
@@ -184,6 +188,35 @@ BodyChecker::check_intrinsic(DefId def, base::Span span, std::span<const front::
 
     error(type_error::arity, span, std::format("wrong number of arguments for `{}`", name));
     return primitive(TypeKind::Error);
+}
+
+TypeRef BodyChecker::check_wrapping(std::span<const front::ExprId> args) {
+    const TypeRef lhs = check_expr(args[0]);
+    const TypeRef rhs = check_expr(args[1]);
+
+    if (!infer_.unify(lhs, rhs)) {
+        error(
+            type_error::mismatch,
+            span_of(args[1]),
+            std::format("expected `{}`, found `{}`", show(lhs), show(rhs))
+        );
+        return lhs;
+    }
+
+    const TypeRef resolved = infer_.resolve(lhs);
+    const TypeNode node = types_.node(types_.underlying(resolved));
+    const bool integral = is_integer(node.kind) ||
+        (node.kind == TypeKind::Infer && infer_.kind_of(node.a) == VarKind::Int) ||
+        node.kind == TypeKind::Error;
+
+    if (!integral) {
+        error(
+            type_error::binary_op,
+            span_of(args[0]),
+            std::format("wrapping arithmetic needs integers, found `{}`", show(resolved))
+        );
+    }
+    return lhs;
 }
 
 TypeRef BodyChecker::check_method_call(front::ExprId id, const front::MethodCallExpr& expr) {
@@ -298,10 +331,18 @@ MethodHit BodyChecker::find_method(TypeRef receiver, base::Symbol name, base::Sp
         }
 
         if (node.kind == TypeKind::Infer) {
-            if (infer_.kind_of(node.a) == VarKind::General) {
+            const VarKind var = infer_.kind_of(node.a);
+            if (var == VarKind::General) {
                 error(type_error::infer, span, "the receiver type must be known here");
+                return MethodHit::opaque_hit();
             }
-            return MethodHit::opaque_hit();
+
+            const TypeRef fallback = primitive(var == VarKind::Int ? TypeKind::I32 : TypeKind::F64);
+            const MethodHit hit = find_method(fallback, name, span);
+            if (hit.sig != nullptr) {
+                static_cast<void>(infer_.unify(current, fallback));
+            }
+            return hit;
         }
 
         if (is_reference(node.kind)) {
@@ -324,19 +365,28 @@ MethodHit BodyChecker::find_method(TypeRef receiver, base::Symbol name, base::Sp
             }
         }
 
+        const bool viewable = node.kind == TypeKind::SliceMut || node.kind == TypeKind::Array;
+        const DefId view =
+            viewable ? package_.members.find(ctx_.typed.prelude.slice, name) : DefId{};
+        const FnSig* view_sig = view.valid() ? ctx_.typed.sigs.fn(view) : nullptr;
+        if (view_sig != nullptr && package_.defs[view].kind == DefKind::Method) {
+            return MethodHit::found(view, view_sig, types_.slice(TypeRef{node.a}, false));
+        }
+
         if (text(name) == "len" && is_len_receiver(node.kind)) {
             return MethodHit::intrinsic_hit();
         }
 
-        const bool user = head.valid() &&
-            (package_.defs[head].kind == DefKind::Struct ||
-             package_.defs[head].kind == DefKind::Enum);
-        if (!user) {
+        const bool concrete = node.kind != TypeKind::Param && node.kind != TypeKind::SelfParam &&
+            node.kind != TypeKind::Closure && node.kind != TypeKind::Fn;
+        if (!concrete) {
             return MethodHit::opaque_hit();
         }
 
         std::vector<base::Symbol> candidates;
-        package_.members.names_of(head, candidates);
+        if (head.valid()) {
+            package_.members.names_of(head, candidates);
+        }
         error(
             type_error::unknown_method,
             span,

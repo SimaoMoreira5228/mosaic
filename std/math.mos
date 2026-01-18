@@ -1,0 +1,141 @@
+module std.math;
+
+pub const PI: f64 = 3.141592653589793;
+
+pub const TAU: f64 = 6.283185307179586;
+
+pub const E: f64 = 2.718281828459045;
+
+pub const SQRT_2: f64 = 1.4142135623730951;
+
+pub fn min<T: Ordered>(a: T, b: T) -> T {
+    if b < a {
+        return b;
+    }
+    return a;
+}
+
+pub fn max<T: Ordered>(a: T, b: T) -> T {
+    if b > a {
+        return b;
+    }
+    return a;
+}
+
+pub fn clamp<T: Ordered>(value: T, low: T, high: T) -> T {
+    if value < low {
+        return low;
+    }
+    if value > high {
+        return high;
+    }
+    return value;
+}
+
+pub fn gcd(a: u64, b: u64) -> u64 {
+    var x = a;
+    var y = b;
+    while y != 0 {
+        let remainder = x % y;
+        x = y;
+        y = remainder;
+    }
+    return x;
+}
+
+pub fn lcm(a: u64, b: u64) -> u64 {
+    if a == 0 || b == 0 {
+        return 0;
+    }
+    return a / gcd(a, b) * b;
+}
+
+pub fn isqrt(n: u64) -> u64 {
+    if n < 2 {
+        return n;
+    }
+
+    var low: u64 = 1;
+    var high: u64 = n;
+    if high > 4294967295 {
+        high = 4294967295;
+    }
+
+    while low < high {
+        let middle = low + (high - low + 1) / 2;
+        if middle <= n / middle {
+            low = middle;
+        } else {
+            high = middle - 1;
+        }
+    }
+    return low;
+}
+
+pub fn is_power_of_two(n: u64) -> bool {
+    return n != 0 && (n & (n - 1)) == 0;
+}
+
+pub fn trunc(x: f64) -> f64 {
+    if x != x || x > 4503599627370496.0 || x < -4503599627370496.0 {
+        return x;
+    }
+    return (x as i64) as f64;
+}
+
+pub fn floor(x: f64) -> f64 {
+    let whole = trunc(x);
+    if whole > x {
+        return whole - 1.0;
+    }
+    return whole;
+}
+
+pub fn ceil(x: f64) -> f64 {
+    let whole = trunc(x);
+    if whole < x {
+        return whole + 1.0;
+    }
+    return whole;
+}
+
+pub fn round(x: f64) -> f64 {
+    if x < 0.0 {
+        return -floor(-x + 0.5);
+    }
+    return floor(x + 0.5);
+}
+
+pub fn fract(x: f64) -> f64 {
+    return x - trunc(x);
+}
+
+// TODO: replace with a correctly rounded intrinsic; the result can be one ulp off.
+pub fn sqrt(x: f64) -> f64 {
+    if x != x || x < 0.0 {
+        return 0.0 / 0.0;
+    }
+    if x == 0.0 || x > 1.7976931348623157e308 {
+        return x;
+    }
+
+    var guess = x;
+    if guess > 1.0 {
+        guess = x / 2.0;
+    }
+
+    var step: u32 = 0;
+    while step < 200 {
+        let next = (guess + x / guess) / 2.0;
+        if next == guess {
+            return next;
+        }
+        guess = next;
+        step += 1;
+    }
+    return guess;
+}
+
+pub fn lerp(from: f64, to: f64, t: f64) -> f64 {
+    return from + (to - from) * t;
+}

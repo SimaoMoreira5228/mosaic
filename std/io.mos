@@ -1,0 +1,35 @@
+module std.io;
+
+import std.core.slices;
+
+pub struct Stdout {}
+
+pub fn stdout() -> Stdout {
+    return Stdout {};
+}
+
+pub fn println<T>(value: T) {
+    print(value);
+}
+
+pub fn println_pair<A, B>(first: A, second: B) {
+    print(first, second);
+}
+
+pub fn println_all<T: Copy>(items: slice<T>) {
+    items.each() { print(*it); };
+}
+
+extend Stdout {
+    pub fn line<T>(&self, value: T) {
+        print(value);
+    }
+
+    pub fn line_pair<A, B>(&self, first: A, second: B) {
+        print(first, second);
+    }
+
+    pub fn lines<T: Copy>(&self, items: slice<T>) {
+        items.each() { print(*it); };
+    }
+}

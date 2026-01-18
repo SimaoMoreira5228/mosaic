@@ -52,6 +52,37 @@ std::vector<SourceText> load_examples(const std::filesystem::path& directory) {
     return sources;
 }
 
+namespace {
+
+bool coexists_with_copy(const SourceText& source) {
+    base::SourceMap sources;
+    base::Diagnostics diagnostics;
+    base::Interner interner;
+
+    const auto first = sources.add(source.path, source.text);
+    const auto second =
+        sources.add(source.path + "_copy", with_module_suffix(source.text, "_copy"));
+    if (!first || !second) {
+        return false;
+    }
+
+    const front::Ast one = front::parse(*first, sources.file(*first).text(), interner, diagnostics);
+    const front::Ast two =
+        front::parse(*second, sources.file(*second).text(), interner, diagnostics);
+    if (diagnostics.has_errors()) {
+        return false;
+    }
+
+    const std::vector<sema::Unit> units{
+        sema::Unit{.file = *first, .ast = &one},
+        sema::Unit{.file = *second, .ast = &two},
+    };
+    static_cast<void>(sema::resolve_package(units, sources, interner, diagnostics));
+    return !diagnostics.has_errors();
+}
+
+}
+
 bool compiles_cleanly(const SourceText& source) {
     base::SourceMap sources;
     base::Diagnostics diagnostics;
@@ -85,7 +116,7 @@ bool compiles_cleanly(const SourceText& source) {
     }
 
     static_cast<void>(own::check(lowered, env, diagnostics, own::Options{}));
-    return !diagnostics.has_errors();
+    return !diagnostics.has_errors() && coexists_with_copy(source);
 }
 
 std::string with_module_suffix(std::string_view text, std::string_view suffix) {

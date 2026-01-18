@@ -1,0 +1,135 @@
+module std.core.float;
+
+extend f32 {
+    pub fn abs(self) -> f32 {
+        if self < 0.0 {
+            return -self;
+        }
+        return self;
+    }
+
+    pub fn signum(self) -> f32 {
+        if self < 0.0 {
+            return -1.0;
+        }
+        if self > 0.0 {
+            return 1.0;
+        }
+        return 0.0;
+    }
+
+    pub fn is_nan(self) -> bool {
+        return self != self;
+    }
+
+    pub fn pow(self, exponent: i32) -> f32 {
+        var result: f32 = 1.0;
+        var factor = self;
+        var remaining = exponent;
+        if remaining < 0 {
+            factor = 1.0 / factor;
+            remaining = -remaining;
+        }
+        while remaining > 0 {
+            if (remaining & 1) == 1 {
+                result = result * factor;
+            }
+            remaining = remaining >> 1;
+            if remaining > 0 {
+                factor = factor * factor;
+            }
+        }
+        return result;
+    }
+
+    pub fn min(self, other: f32) -> f32 {
+        if other < self {
+            return other;
+        }
+        return self;
+    }
+
+    pub fn max(self, other: f32) -> f32 {
+        if other > self {
+            return other;
+        }
+        return self;
+    }
+
+    pub fn clamp(self, low: f32, high: f32) -> f32 {
+        if self < low {
+            return low;
+        }
+        if self > high {
+            return high;
+        }
+        return self;
+    }
+}
+
+extend f64 {
+    pub fn abs(self) -> f64 {
+        if self < 0.0 {
+            return -self;
+        }
+        return self;
+    }
+
+    pub fn signum(self) -> f64 {
+        if self < 0.0 {
+            return -1.0;
+        }
+        if self > 0.0 {
+            return 1.0;
+        }
+        return 0.0;
+    }
+
+    pub fn is_nan(self) -> bool {
+        return self != self;
+    }
+
+    pub fn pow(self, exponent: i32) -> f64 {
+        var result: f64 = 1.0;
+        var factor = self;
+        var remaining = exponent;
+        if remaining < 0 {
+            factor = 1.0 / factor;
+            remaining = -remaining;
+        }
+        while remaining > 0 {
+            if (remaining & 1) == 1 {
+                result = result * factor;
+            }
+            remaining = remaining >> 1;
+            if remaining > 0 {
+                factor = factor * factor;
+            }
+        }
+        return result;
+    }
+
+    pub fn min(self, other: f64) -> f64 {
+        if other < self {
+            return other;
+        }
+        return self;
+    }
+
+    pub fn max(self, other: f64) -> f64 {
+        if other > self {
+            return other;
+        }
+        return self;
+    }
+
+    pub fn clamp(self, low: f64, high: f64) -> f64 {
+        if self < low {
+            return low;
+        }
+        if self > high {
+            return high;
+        }
+        return self;
+    }
+}

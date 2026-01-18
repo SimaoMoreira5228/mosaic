@@ -38,6 +38,8 @@ add_subdirectory(compiler/sema)
 add_subdirectory(compiler/mir)
 add_subdirectory(compiler/own)
 add_subdirectory(compiler/interp)
+add_subdirectory(compiler/cgen)
+add_subdirectory(compiler/stdlib)
 add_subdirectory(compiler/driver)
 
 if(MOSAIC_BUILD_BENCH)

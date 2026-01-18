@@ -293,4 +293,25 @@ TEST(Unsafe, NullIsARawPointer) {
     expect_errors("fn f() { let p: u8 = null; }", {"E-TYPE-MISMATCH"});
 }
 
+TEST(Intrinsics, WrappingArithmeticTakesTheOperandType) {
+    const Checked checked(
+        "fn f(a: u8, b: u8) { let x = wrapping_add(a, b); let y = wrapping_sub(a, 1); let z = "
+        "wrapping_mul(2i64, 3); }"
+    );
+
+    expect_ok(checked);
+    EXPECT_EQ(checked.binding_type("x"), "u8");
+    EXPECT_EQ(checked.binding_type("y"), "u8");
+    EXPECT_EQ(checked.binding_type("z"), "i64");
+}
+
+TEST(Intrinsics, WrappingArithmeticRejectsMixedOperands) {
+    expect_errors("fn f(a: u8, b: u16) { let x = wrapping_add(a, b); }", {"E-TYPE-MISMATCH"});
+}
+
+TEST(Intrinsics, WrappingArithmeticNeedsIntegers) {
+    expect_errors("fn f(a: f32, b: f32) { let x = wrapping_mul(a, b); }", {"E-TYPE-BINARY-OP"});
+    expect_errors("fn f(a: bool) { let x = wrapping_add(a, a); }", {"E-TYPE-BINARY-OP"});
+}
+
 }

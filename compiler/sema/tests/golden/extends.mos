@@ -1,0 +1,68 @@
+module extends;
+
+extend<T> Option<T> {
+    fn unwrap_or(self, fallback: T) -> T {
+        return match self {
+            Some(value) => value,
+            None => fallback,
+        };
+    }
+
+    fn map<U, F: Fn(T) -> U>(self, f: F) -> Option<U> {
+        return match self {
+            Some(value) => Some(f(value)),
+            None => None,
+        };
+    }
+}
+
+extend<T> slice<T> {
+    fn first(&self) -> Option<&T> {
+        if self.length == 0 {
+            return None;
+        }
+        return Some(&self[0]);
+    }
+
+    fn count_where<F: Fn(&T) -> bool>(&self, pred: F) -> usize {
+        var total: usize = 0;
+        var i: usize = 0;
+        while i < self.length {
+            if pred(&self[i]) {
+                total += 1;
+            }
+            i += 1;
+        }
+        return total;
+    }
+}
+
+extend<T: Eq> slice<T> {
+    fn contains(&self, needle: &T) -> bool {
+        var i: usize = 0;
+        while i < self.length {
+            if self[i] == *needle {
+                return true;
+            }
+            i += 1;
+        }
+        return false;
+    }
+}
+
+extend i32 {
+    fn twice(self) -> i32 {
+        return self * 2;
+    }
+}
+
+fn main() {
+    let some: Option<i32> = Some(4);
+    let doubled = some.map() { it * 2 };
+    let value = doubled.unwrap_or(0);
+    let items = [3u8, 5, 7];
+    let head = items.first();
+    let odd = items.count_where() { *it > 4 };
+    let has = items[:].contains(&5);
+    let literal = 21.twice();
+}

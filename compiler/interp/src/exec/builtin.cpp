@@ -35,6 +35,10 @@ template <typename T> std::string number_text(T value) {
 }
 
 std::string with_fraction(std::string text) {
+    if (text.find("nan") != std::string::npos) {
+        return "nan";
+    }
+
     const bool plain = text.find_first_of(".en") == std::string::npos;
     if (plain) {
         text += ".0";

@@ -1,0 +1,24 @@
+#pragma once
+
+#include <vector>
+
+#include "ast/ast.hpp"
+#include "diagnostics.hpp"
+#include "interner.hpp"
+#include "source_map.hpp"
+
+namespace mosaic::driver {
+
+struct SourceSet {
+    std::vector<base::FileId> files;
+    std::vector<front::Ast> asts;
+};
+
+void load_std_imports(
+    SourceSet& set,
+    base::SourceMap& sources,
+    base::Interner& interner,
+    base::Diagnostics& diagnostics
+);
+
+}

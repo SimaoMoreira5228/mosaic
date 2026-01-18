@@ -1,0 +1,92 @@
+module std.core.option;
+
+extend<T> Option<T> {
+    pub fn is_some(&self) -> bool {
+        return match self {
+            Some(_) => true,
+            None => false,
+        };
+    }
+
+    pub fn is_none(&self) -> bool {
+        return match self {
+            Some(_) => false,
+            None => true,
+        };
+    }
+
+    pub fn unwrap(self) -> T {
+        return match self {
+            Some(value) => value,
+            None => unreachable(),
+        };
+    }
+
+    pub fn unwrap_or(self, fallback: T) -> T {
+        return match self {
+            Some(value) => value,
+            None => fallback,
+        };
+    }
+
+    pub fn unwrap_or_else<F: Fn() -> T>(self, make: F) -> T {
+        return match self {
+            Some(value) => value,
+            None => make(),
+        };
+    }
+
+    pub fn map<U, F: Fn(T) -> U>(self, f: F) -> Option<U> {
+        return match self {
+            Some(value) => Some(f(value)),
+            None => None,
+        };
+    }
+
+    pub fn map_or<U, F: Fn(T) -> U>(self, fallback: U, f: F) -> U {
+        return match self {
+            Some(value) => f(value),
+            None => fallback,
+        };
+    }
+
+    pub fn and_then<U, F: Fn(T) -> Option<U>>(self, f: F) -> Option<U> {
+        return match self {
+            Some(value) => f(value),
+            None => None,
+        };
+    }
+
+    pub fn or(self, other: Option<T>) -> Option<T> {
+        return match self {
+            Some(value) => Some(value),
+            None => other,
+        };
+    }
+
+    pub fn or_else<F: Fn() -> Option<T>>(self, make: F) -> Option<T> {
+        return match self {
+            Some(value) => Some(value),
+            None => make(),
+        };
+    }
+
+    pub fn filter<F: Fn(&T) -> bool>(self, keep: F) -> Option<T> {
+        return match self {
+            Some(value) => {
+                if keep(&value) {
+                    return Some(value);
+                }
+                return None;
+            }
+            None => None,
+        };
+    }
+
+    pub fn ok_or<E>(self, error: E) -> Result<T, E> {
+        return match self {
+            Some(value) => Ok(value),
+            None => Err(error),
+        };
+    }
+}

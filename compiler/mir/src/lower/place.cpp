@@ -238,7 +238,9 @@ LocalId FunctionLowerer::build_index(front::ExprId id, std::size_t mark) {
     const sema::TypeKind base_kind = kind(base);
 
     const bool array = base_kind == sema::TypeKind::Array;
-    if (!array && !sema::is_slice(base_kind)) {
+    const bool text =
+        base_kind == sema::TypeKind::String || base_kind == sema::TypeKind::StringView;
+    if (!array && !text && !sema::is_slice(base_kind)) {
         report_unsupported(span_of(id), "indexing this type");
         return root;
     }
@@ -254,7 +256,7 @@ LocalId FunctionLowerer::build_index(front::ExprId id, std::size_t mark) {
             .kind = ProjectionKind::Index,
             .checked = checked,
             .value = position.value,
-            .type = body_.types.element(base),
+            .type = text ? primitive(sema::TypeKind::U8) : body_.types.element(base),
         }
     );
     return root;
@@ -349,46 +351,56 @@ void FunctionLowerer::lower_slice_into(
         upper = lower_operand_as(expr.upper, usize);
     }
 
-    const LocalId fits = new_temp(boolean);
-    builder_.emit(
-        span,
-        Assign{
-            .dest = builder_.place(fits),
-            .value = Binary{.op = BinaryOp::Le, .lhs = upper, .rhs = limit},
-        }
-    );
+    BlockId trap;
+    if (expr.upper.valid()) {
+        const BlockId upper_ok = builder_.new_block();
+        trap = builder_.trap_block(TrapKind::SliceRange);
 
-    const BlockId upper_ok = builder_.new_block();
-    const BlockId trap = builder_.trap_block(TrapKind::SliceRange);
-    builder_.terminate(
-        span,
-        Branch{
-            .condition = operand_of(builder_.place(fits), boolean),
-            .then_block = upper_ok,
-            .else_block = trap,
-        }
-    );
-    static_cast<void>(builder_.enter(upper_ok));
+        const LocalId fits = new_temp(boolean);
+        builder_.emit(
+            span,
+            Assign{
+                .dest = builder_.place(fits),
+                .value = Binary{.op = BinaryOp::Le, .lhs = upper, .rhs = limit},
+            }
+        );
 
-    const LocalId ordered = new_temp(boolean);
-    builder_.emit(
-        span,
-        Assign{
-            .dest = builder_.place(ordered),
-            .value = Binary{.op = BinaryOp::Le, .lhs = lower, .rhs = upper},
-        }
-    );
+        builder_.terminate(
+            span,
+            Branch{
+                .condition = operand_of(builder_.place(fits), boolean),
+                .then_block = upper_ok,
+                .else_block = trap,
+            }
+        );
+        static_cast<void>(builder_.enter(upper_ok));
+    }
 
-    const BlockId lower_ok = builder_.new_block();
-    builder_.terminate(
-        span,
-        Branch{
-            .condition = operand_of(builder_.place(ordered), boolean),
-            .then_block = lower_ok,
-            .else_block = trap,
+    if (expr.lower.valid()) {
+        if (!trap.valid()) {
+            trap = builder_.trap_block(TrapKind::SliceRange);
         }
-    );
-    static_cast<void>(builder_.enter(lower_ok));
+
+        const LocalId ordered = new_temp(boolean);
+        builder_.emit(
+            span,
+            Assign{
+                .dest = builder_.place(ordered),
+                .value = Binary{.op = BinaryOp::Le, .lhs = lower, .rhs = upper},
+            }
+        );
+
+        const BlockId lower_ok = builder_.new_block();
+        builder_.terminate(
+            span,
+            Branch{
+                .condition = operand_of(builder_.place(ordered), boolean),
+                .then_block = lower_ok,
+                .else_block = trap,
+            }
+        );
+        static_cast<void>(builder_.enter(lower_ok));
+    }
 
     const bool is_mut =
         base_kind == sema::TypeKind::SliceMut || kind(type_of(id)) == sema::TypeKind::SliceMut;

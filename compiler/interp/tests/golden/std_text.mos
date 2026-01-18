@@ -1,0 +1,51 @@
+module std_text;
+
+import std.core.option;
+import std.core.str;
+
+fn main() {
+    let text = "  héllo, wörld\nsecond line\r\nthird";
+    print(text.is_empty());
+    print("".is_empty());
+    print(text.len());
+    print(text.char_count());
+    print(text.starts_with("  h"));
+    print(text.starts_with("zzz"));
+    print(text.ends_with("third"));
+    print(text.ends_with("thirds"));
+    print(text.find("wör").unwrap());
+    print(text.find("zzz").is_none());
+    print(text.contains("line"));
+    print(text.contains("lines"));
+    print(text.trim()[0:6]);
+    print(text.trim_start()[0:1]);
+    print("tail  \n".trim_end().len());
+    print("   ".trim().is_empty());
+
+    var lines = 0;
+    text.each_line() { lines = lines + 1; print(it); };
+    print(lines);
+
+    var fields = 0;
+    "a,b,,c".each_split(44) { fields = fields + 1; print(it); };
+    print(fields);
+
+    var scalars: u32 = 0;
+    "é€".each_char() { scalars = scalars + (it as u32); };
+    print(scalars);
+
+    var bytes: u32 = 0;
+    "abc".each_byte() { bytes = bytes + (it as u32); };
+    print(bytes);
+    print("abc".byte_at(1).unwrap());
+    print("abc".byte_at(3).is_none());
+
+    print("42".parse_u64().unwrap());
+    print("-17".parse_i64().unwrap());
+    print("x1".parse_u64().is_none());
+    print("".parse_u64().is_none());
+    print("18446744073709551615".parse_u64().unwrap());
+    print("18446744073709551616".parse_u64().is_none());
+    print("-9223372036854775808".parse_i64().unwrap());
+    print("9223372036854775808".parse_i64().is_none());
+}

@@ -344,6 +344,10 @@ TypeRef BodyChecker::check_index(front::ExprId id, const front::IndexExpr& expr)
         return TypeRef{node.a};
     }
 
+    if (node.kind == TypeKind::String || node.kind == TypeKind::StringView) {
+        return primitive(TypeKind::U8);
+    }
+
     const bool unknown = node.kind == TypeKind::Error || node.kind == TypeKind::Infer ||
         node.kind == TypeKind::Param || node.kind == TypeKind::SelfParam;
     const bool builtin =

@@ -278,6 +278,7 @@ ItemData Parser::parse_extend() {
     advance();
 
     ExtendItem item;
+    item.generics = parse_generic_params();
     item.target = parse_type();
     item.conforms = parse_conformance();
     expect(TokenKind::LeftBrace);

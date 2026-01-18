@@ -131,6 +131,10 @@ TypeRef BodyChecker::check_closure(front::ExprId id, const front::ClosureExpr& e
     }
     scratch_.resize(mark);
 
+    if (names.empty() && count == 0) {
+        locals_[scope->first] = primitive(TypeKind::Void);
+    }
+
     const std::uint32_t closure = ctx_.typed.closures.add(
         ClosureInfo{
             .unit = unit_,

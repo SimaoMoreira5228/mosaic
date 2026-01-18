@@ -13,6 +13,7 @@
 #include "check.hpp"
 #include "check/check.hpp"
 #include "diagnostics.hpp"
+#include "emit.hpp"
 #include "format.hpp"
 #include "interner.hpp"
 #include "lexer/lexer.hpp"
@@ -303,6 +304,54 @@ class OwnPhase final : public Phase {
     own::Outcome outcome_;
 };
 
+class CgenPhase final : public Phase {
+  public:
+    explicit CgenPhase(Staged& staged) : staged_(staged) {
+    }
+
+    [[nodiscard]] std::string_view name() const override {
+        return "cgen";
+    }
+
+    void run() override {
+        failures_ = 0;
+
+        const mir::Env env{
+            .package = staged_.resolved.package,
+            .typed = staged_.typed,
+            .interner = staged_.interner,
+        };
+        const auto emitted = cgen::emit_c(
+            staged_.mir,
+            env,
+            staged_.sources,
+            cgen::Options{.library = true},
+            output_
+        );
+        failures_ = emitted ? 0 : 1;
+    }
+
+    void release() override {
+        output_.clear();
+    }
+
+    [[nodiscard]] std::uint64_t digest() const override {
+        Digest digest;
+        digest.mix_text(output_);
+        digest.mix(failures_);
+        return digest.value();
+    }
+
+    [[nodiscard]] std::size_t errors() const override {
+        return failures_;
+    }
+
+  private:
+    Staged& staged_;
+    std::string output_;
+    std::size_t failures_ = 0;
+};
+
 class FormatPhase final : public Phase {
   public:
     explicit FormatPhase(Staged& staged) : staged_(staged) {
@@ -364,6 +413,7 @@ std::vector<std::unique_ptr<Phase>> make_phases(Staged& staged) {
     phases.push_back(std::make_unique<CheckPhase>(staged));
     phases.push_back(std::make_unique<MirPhase>(staged));
     phases.push_back(std::make_unique<OwnPhase>(staged));
+    phases.push_back(std::make_unique<CgenPhase>(staged));
     phases.push_back(std::make_unique<FormatPhase>(staged));
     return phases;
 }

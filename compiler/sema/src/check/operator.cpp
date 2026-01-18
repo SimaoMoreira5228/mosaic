@@ -529,7 +529,8 @@ PlaceInfo BodyChecker::place_of(front::ExprId id) {
         base_kind == TypeKind::Raw) {
         return PlaceInfo::of(PlaceKind::Mutable);
     }
-    if (base_kind == TypeKind::Ref || base_kind == TypeKind::Slice) {
+    const bool text = base_kind == TypeKind::String || base_kind == TypeKind::StringView;
+    if (base_kind == TypeKind::Ref || base_kind == TypeKind::Slice || text) {
         return PlaceInfo::of(PlaceKind::Shared);
     }
 

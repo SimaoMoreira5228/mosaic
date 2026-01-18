@@ -246,7 +246,11 @@ void Resolver::resolve_interface(front::ItemId id, const front::InterfaceItem& d
 }
 
 void Resolver::resolve_extend(front::ItemId id, const front::ExtendItem& decl) {
+    const std::size_t generic_mark = generics_.size();
+
     begin_body();
+    declare_generics(decl.generics);
+    resolve_bounds(decl.generics);
     resolve_type(decl.target);
     resolve_types(decl.conforms);
     finish_body(id);
@@ -264,6 +268,7 @@ void Resolver::resolve_extend(front::ItemId id, const front::ExtendItem& decl) {
     };
 
     resolve_methods(ast().item_lists[decl.methods]);
+    generics_.resize(generic_mark);
     self_ = saved;
 }
 

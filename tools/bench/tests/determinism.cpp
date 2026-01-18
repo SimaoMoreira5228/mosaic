@@ -73,7 +73,7 @@ TEST(Determinism, PipelineIsCleanAndRepeatable) {
     const std::vector<std::uint64_t> b = digests(**second);
     const std::vector<std::uint64_t> again = digests(**first);
 
-    EXPECT_EQ(a.size(), 7U);
+    EXPECT_EQ(a.size(), 8U);
     EXPECT_EQ(a, b);
     EXPECT_EQ(a, again);
 }

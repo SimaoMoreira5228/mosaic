@@ -182,7 +182,12 @@ void Verifier::check_place(const Place& place) {
             }
             break;
         case ProjectionKind::Index:
-            if (current_kind != sema::TypeKind::Array && !sema::is_slice(current_kind)) {
+            if (current_kind == sema::TypeKind::String ||
+                current_kind == sema::TypeKind::StringView) {
+                if (!same(projection.type, sema::TypeTable::primitive(sema::TypeKind::U8))) {
+                    fail("index projection has the wrong type");
+                }
+            } else if (current_kind != sema::TypeKind::Array && !sema::is_slice(current_kind)) {
                 fail("index of a non-sequence type");
             } else if (!same(body_.types.element(current), projection.type)) {
                 fail("index projection has the wrong type");

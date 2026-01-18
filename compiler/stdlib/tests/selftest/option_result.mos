@@ -1,0 +1,70 @@
+module selftest_option_result;
+
+import std.core.option;
+import std.core.result;
+import std.testing;
+
+fn parse(x: i32) -> Result<i32, i32> {
+    if x < 0 {
+        return Err(x);
+    }
+    return Ok(x * 2);
+}
+
+fn halve(x: i32) -> Option<i32> {
+    if x % 2 != 0 {
+        return None;
+    }
+    return Some(x / 2);
+}
+
+fn options() {
+    let some: Option<i32> = Some(3);
+    let none: Option<i32> = None;
+
+    testing.expect(some.is_some());
+    testing.expect(none.is_none());
+    testing.expect(!some.is_none());
+    testing.expect_eq(some.unwrap(), 3);
+    testing.expect_eq(none.unwrap_or(9), 9);
+    testing.expect_eq(some.unwrap_or(9), 3);
+    testing.expect_eq(none.unwrap_or_else() { 11 }, 11);
+    testing.expect_eq(some.map() { it * 2 }.unwrap(), 6);
+    testing.expect_eq(none.map_or(7) { it + 1 }, 7);
+    testing.expect_eq(some.map_or(7) { it + 1 }, 4);
+    testing.expect(some.filter() { *it > 5 }.is_none());
+    testing.expect(some.filter() { *it > 1 }.is_some());
+    testing.expect(some.and_then() { halve(it) }.is_none());
+    testing.expect_eq(halve(8).and_then() { halve(it) }.unwrap(), 2);
+    testing.expect_eq(none.or(Some(5)).unwrap(), 5);
+    testing.expect_eq(some.or(Some(5)).unwrap(), 3);
+    testing.expect_eq(none.or_else() { Some(6) }.unwrap(), 6);
+    testing.expect(some.ok_or(0).is_ok());
+    testing.expect_eq(none.ok_or(4).unwrap_err(), 4);
+}
+
+fn results() {
+    let good = parse(4);
+    let bad = parse(-2);
+
+    testing.expect(good.is_ok());
+    testing.expect(bad.is_err());
+    testing.expect_eq(good.unwrap(), 8);
+    testing.expect_eq(bad.unwrap_err(), -2);
+    testing.expect_eq(good.map() { it + 1 }.unwrap(), 9);
+    testing.expect_eq(bad.unwrap_or(5), 5);
+    testing.expect_eq(bad.map_err() { it * 10 }.unwrap_err(), -20);
+    testing.expect(bad.ok().is_none());
+    testing.expect_eq(good.ok().unwrap(), 8);
+    testing.expect(good.err().is_none());
+    testing.expect_eq(bad.err().unwrap(), -2);
+    testing.expect_eq(parse(1).and_then() { parse(it + 1) }.unwrap(), 6);
+    testing.expect_eq(bad.unwrap_or_else() { it + 100 }, 98);
+    testing.expect_eq(bad.or_else() { parse(it + 5) }.unwrap(), 6);
+}
+
+fn main() {
+    options();
+    results();
+    print("ok");
+}

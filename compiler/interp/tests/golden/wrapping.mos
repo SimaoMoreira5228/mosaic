@@ -1,0 +1,30 @@
+module wrapping;
+
+fn bytes() {
+    print(wrapping_add(250u8, 10u8));
+    print(wrapping_sub(3u8, 5u8));
+    print(wrapping_mul(100u8, 3u8));
+}
+
+fn signed() {
+    print(wrapping_add(127i8, 1i8));
+    print(wrapping_sub(-128i8, 1i8));
+    print(wrapping_mul(-128i8, -1i8));
+    print(wrapping_add(2147483647i32, 1i32));
+    print(wrapping_sub(-2147483647i32 - 1, 1i32));
+    print(wrapping_mul(65536i32, 65536i32));
+}
+
+fn wide() {
+    print(wrapping_add(18446744073709551615u64, 2u64));
+    print(wrapping_sub(0u64, 1u64));
+    print(wrapping_mul(4294967296u64, 4294967296u64));
+    print(wrapping_add(9223372036854775807i64, 1i64));
+    print(wrapping_sub(0usize, 1usize));
+}
+
+fn main() {
+    bytes();
+    signed();
+    wide();
+}

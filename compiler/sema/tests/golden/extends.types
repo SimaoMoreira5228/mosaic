@@ -1,0 +1,16 @@
+fn main: fn() -> void
+6:18 value: T
+7:13 None: Option<T>
+13:18 value: T
+14:13 None: Option<T>
+28:13 total: usize
+29:13 i: usize
+42:13 i: usize
+60:9 some: Option<i32>
+61:9 doubled: Option<i32>
+62:9 value: i32
+63:9 items: u8[3]
+64:9 head: Option<&u8>
+65:9 odd: usize
+66:9 has: bool
+67:9 literal: i32

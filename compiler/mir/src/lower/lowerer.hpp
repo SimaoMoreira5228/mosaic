@@ -37,6 +37,12 @@ enum class ReturnClass : std::uint8_t {
     Dynamic,
 };
 
+struct OwnerGenerics {
+    std::uint32_t unit = 0;
+    std::uint32_t start = 0;
+    std::uint32_t count = 0;
+};
+
 struct PreparedCall {
     Callee callee;
     List<Operand> args;
@@ -443,7 +449,9 @@ class FunctionLowerer {
         front::ExprId block,
         PreparedCall& out
     );
-    [[nodiscard]] Operand receiver_operand(front::ExprId receiver, front::Receiver mode);
+    [[nodiscard]] Operand receiver_operand(front::ExprId receiver, const sema::FnSig& sig);
+    [[nodiscard]] Operand slice_view_receiver(front::ExprId receiver, front::Receiver mode);
+    [[nodiscard]] bool needs_slice_view(front::ExprId receiver, const sema::FnSig& sig) const;
     [[nodiscard]] CtorTarget ctor_of(const sema::Resolution& resolution) const;
     [[nodiscard]] std::optional<sema::VariantRef> ctor_of_call(front::ExprId id) const;
     [[nodiscard]] List<TypeArg> infer_type_args(
@@ -455,11 +463,11 @@ class FunctionLowerer {
     );
     void match_types(
         const sema::FnSig& sig,
-        const sema::AdtInfo* owner,
+        const OwnerGenerics& owner,
         sema::TypeRef generic,
         sema::TypeRef actual
     );
-    [[nodiscard]] const sema::AdtInfo* owner_info(const sema::FnSig& sig) const;
+    [[nodiscard]] OwnerGenerics owner_generics(const sema::FnSig& sig) const;
 
     void lower_variant_into(
         const Place& dest,

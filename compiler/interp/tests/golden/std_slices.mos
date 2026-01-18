@@ -1,0 +1,80 @@
+module std_slices;
+
+import std.core.option;
+import std.core.slices;
+
+fn main() {
+    let xs = [4, 8, 15, 16, 23, 42];
+    let view = xs[:];
+    print(view.is_empty());
+    print(*view.first().unwrap());
+    print(*view.last().unwrap());
+    print(view.get(9).is_none());
+    print(*view.get(2).unwrap());
+
+    var total = 0;
+    view.each() { total = total + *it; };
+    print(total);
+
+    var weighted = 0;
+    view.each_index() { index, item => weighted = weighted + (index as i32) * *item; };
+    print(weighted);
+
+    print(view.any() { *it > 40 });
+    print(view.all() { *it > 4 });
+    print(view.count_where() { *it % 2 == 0 });
+    print(*view.find() { *it > 15 }.unwrap());
+    print(view.position() { *it == 15 }.unwrap());
+    print(view.fold(0) { acc, item => acc + *item });
+    print(*view.take(2).skip(1).first().unwrap());
+    print(view.skip(10).is_empty());
+    print(view.contains(&23));
+    print(view.index_of(&99).is_none());
+    print(view.index_of(&16).unwrap());
+
+    print(xs.any() { *it == 8 });
+    print(xs.count_where() { *it < 10 });
+
+    var doubled = [0, 0, 0, 0, 0, 0, 0];
+    let sink = &mut doubled;
+    let written = view.map_into(sink[:]) { *it * 2 };
+    print(written);
+    print(doubled[5]);
+    print(doubled[6]);
+
+    var kept = [0, 0, 0, 0, 0, 0];
+    let kept_sink = &mut kept;
+    let count = view.filter_into(kept_sink[:]) { *it > 15 };
+    print(count);
+    print(kept[0]);
+    print(kept[2]);
+
+    var values = [5, 3, 9, 1, 7];
+    let first = &mut values;
+    first[:].reverse();
+    print(values[0]);
+    print(values[4]);
+
+    let second = &mut values;
+    second[:].sort();
+    print(values[0]);
+    print(values[2]);
+    print(values[4]);
+
+    let third = &mut values;
+    third[1:3].fill(0);
+    print(values[1]);
+    print(values[2]);
+    print(values[3]);
+
+    let fourth = &mut values;
+    fourth[:].swap(0, 4);
+    print(values[0]);
+    print(values[4]);
+
+    var copy = [0, 0, 0];
+    let fifth = &mut copy;
+    let copied = fifth[:].copy_from(view);
+    print(copied);
+    print(copy[2]);
+}

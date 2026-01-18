@@ -1,0 +1,217 @@
+#pragma once
+
+#include <cstdint>
+#include <deque>
+#include <expected>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "emit.hpp"
+#include "ir/body.hpp"
+#include "ir/env.hpp"
+#include "source_map.hpp"
+#include "tables/id_table.hpp"
+#include "text/buffer.hpp"
+#include "types/ctypes.hpp"
+#include "types/layout.hpp"
+#include "types/store.hpp"
+
+namespace mosaic::cgen {
+
+using interp::SubstEntry;
+
+inline constexpr std::uint32_t no_body = IdTable::none;
+
+struct Instance {
+    std::uint32_t body = 0;
+    std::uint32_t first = 0;
+    std::uint32_t count = 0;
+    std::uint32_t name = 0;
+    std::uint32_t name_length = 0;
+};
+
+struct Val {
+    std::uint32_t slot = 0;
+    RType type;
+    bool ok = false;
+};
+
+struct SourceLoc {
+    std::uint32_t unit = 0;
+    std::uint32_t offset = 0;
+    base::Symbol function;
+};
+
+struct IntKind {
+    unsigned bits = 64;
+    bool is_signed = false;
+};
+
+class Generator {
+  public:
+    Generator(
+        const mir::Mir& mir,
+        const mir::Env& env,
+        const base::SourceMap& sources,
+        const Options& options
+    );
+
+    [[nodiscard]] std::expected<void, Error> run(std::string& out);
+
+  private:
+    struct Frame {
+        const mir::Body* body = nullptr;
+        std::uint32_t body_index = 0;
+        std::vector<SubstEntry> subst;
+        std::vector<RType> locals;
+        std::vector<RType> constants;
+        std::vector<std::uint8_t> used;
+        std::vector<std::uint8_t> read;
+        std::vector<std::uint8_t> flagged;
+        std::vector<std::uint8_t> reachable;
+        std::vector<std::uint8_t> targeted;
+        std::vector<std::uint32_t> stack;
+        std::vector<base::Span> entry_span;
+        std::vector<std::uint32_t> moved;
+        base::Span last;
+    };
+
+    void fail(std::string_view code, std::string message);
+    void index_bodies();
+    [[nodiscard]] bool enqueue_roots();
+    void assemble(std::string& out);
+    void write_locations(Buffer& out) const;
+
+    [[nodiscard]] RType
+    convert(const mir::Body& body, sema::TypeRef type, std::span<const SubstEntry> subst);
+    [[nodiscard]] std::uint32_t instance(std::uint32_t body, std::span<const SubstEntry> subst);
+    [[nodiscard]] std::string_view instance_name(std::uint32_t id) const;
+    [[nodiscard]] std::uint32_t const_accessor(std::uint32_t body);
+    [[nodiscard]] std::uint32_t string_static(std::uint32_t body, mir::ConstId id);
+    [[nodiscard]] std::uint32_t location(base::Span span);
+    [[nodiscard]] bool build_subst(mir::List<mir::TypeArg> args);
+    [[nodiscard]] std::uint32_t resolve_method(sema::DefId def, RType receiver);
+    [[nodiscard]] std::uint32_t drop_body(RType type) const;
+    void write_signature(Buffer& out, std::uint32_t id, bool named);
+
+    void emit_instance(std::uint32_t id);
+    void analyze(const mir::Body& body);
+    void touch_place(const mir::Place& place, bool read);
+    void touch_operand(const mir::Operand& operand);
+    void touch_statement(const mir::Statement& statement);
+    void touch_terminator(const mir::Terminator& terminator);
+    void emit_block(mir::BlockId id);
+    void emit_statement(const mir::Statement& statement);
+    void emit_terminator(const mir::Terminator& terminator);
+    void emit_entry(std::uint32_t body);
+
+    void emit_assign(const mir::Assign& assign);
+    void emit_rvalue(const mir::Rvalue& value, const Val& dest);
+    void emit_use(const mir::Use& use, const Val& dest);
+    void emit_aggregate(const mir::Aggregate& aggregate, const Val& dest);
+    void emit_borrow(const mir::Borrow& borrow, const Val& dest);
+    void emit_discriminant(const mir::Discriminant& discriminant, const Val& dest);
+    void emit_len(const mir::Len& len, const Val& dest);
+    void emit_subslice(const mir::Subslice& subslice, const Val& dest);
+    void emit_unary(const mir::Unary& unary, const Val& dest);
+    void emit_binary(const mir::Binary& binary, const Val& dest);
+    void emit_cast(const mir::Cast& cast, const Val& dest);
+    void emit_coerce(const Val& source, const Val& dest);
+    void emit_drop(const mir::DropIfAvailable& drop);
+    void emit_checked(const mir::Checked& checked);
+    void emit_call(const mir::Call& call);
+    void emit_branch(const mir::Branch& branch);
+    void emit_switch(const mir::Switch& select);
+    void emit_trap(mir::TrapKind kind);
+
+    [[nodiscard]] bool emit_int_binary(
+        mir::BinaryOp op,
+        const Val& lhs,
+        const Val& rhs,
+        const Val& dest,
+        std::string_view failure
+    );
+    [[nodiscard]] bool
+    emit_float_binary(mir::BinaryOp op, const Val& lhs, const Val& rhs, const Val& dest);
+    [[nodiscard]] bool
+    emit_compare(mir::BinaryOp op, const Val& lhs, const Val& rhs, const Val& dest);
+    [[nodiscard]] bool emit_number_cast(mir::CastKind kind, const Val& source, const Val& dest);
+    void emit_print(const mir::Call& call);
+    void emit_print_value(const Val& value);
+    void emit_indirect_call(const mir::Call& call, const Val& dest);
+    void emit_direct_call(const mir::Call& call, const Val& dest);
+    void finish_call(const mir::Call& call, std::uint32_t target, std::string_view prefix);
+    void close_call(const mir::Call& call);
+    [[nodiscard]] bool emit_args(const mir::Call& call, std::uint32_t first);
+    void store(const Val& dest, const Val& source);
+
+    [[nodiscard]] Val place_val(const mir::Place& place, std::uint32_t slot);
+    [[nodiscard]] Val operand_val(const mir::Operand& operand, std::uint32_t slot);
+    [[nodiscard]] Val constant_val(mir::ConstId id, std::uint32_t slot);
+    [[nodiscard]] Val item_val(const mir::Constant& constant, RType type, std::uint32_t slot);
+    [[nodiscard]] Val local_val(mir::LocalId local, std::uint32_t slot);
+    [[nodiscard]] std::string_view text(const Val& value) const;
+    [[nodiscard]] Buffer& slot(std::uint32_t index);
+    void mark_assigned(const mir::Place& place);
+    void flush_moves();
+    void line_fault(std::string_view code, std::string_view message);
+    void int_literal(Buffer& out, sema::TypeKind kind, std::uint64_t bits) const;
+    void index_text(Buffer& out, mir::LocalId local);
+    [[nodiscard]] bool is_flagged(mir::LocalId local) const;
+
+    void need_int(IntKind kind);
+    [[nodiscard]] IntKind int_kind(sema::TypeKind kind) const;
+    [[nodiscard]] std::string_view int_suffix(IntKind kind) const;
+    [[nodiscard]] std::string_view int_name(IntKind kind, bool as_unsigned) const;
+    void unsigned_cast(Buffer& out, const Val& value);
+    void wide_cast(Buffer& out, const Val& value);
+    [[nodiscard]] std::string eq_call(RType type, std::string_view lhs, std::string_view rhs);
+    [[nodiscard]] bool is_scalar_equal(sema::TypeKind kind) const;
+    void write_equality(RType type, const std::string& name);
+
+    const mir::Mir& mir_;
+    const mir::Env& env_;
+    const base::SourceMap& sources_;
+    Options options_;
+
+    interp::TypeStore types_;
+    interp::Layouts layouts_;
+    CTypes ctypes_;
+
+    std::vector<std::uint32_t> by_def_;
+    std::vector<std::uint32_t> by_closure_;
+    std::vector<std::uint32_t> first_constant_;
+    std::vector<Instance> instances_;
+    std::vector<SubstEntry> substs_;
+    IdTable instance_table_;
+    std::string names_;
+
+    std::vector<std::uint32_t> accessor_of_;
+    std::uint32_t accessors_ = 0;
+    std::vector<std::uint32_t> string_of_;
+    std::uint32_t strings_ = 0;
+    std::vector<SourceLoc> locations_;
+    IdTable location_table_;
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> equalities_;
+    std::uint32_t int_mask_ = 0;
+
+    Frame frame_;
+    std::vector<SubstEntry> call_subst_;
+    std::vector<Val> vals_;
+    std::deque<Buffer> slots_;
+    Buffer body_;
+    Buffer scratch_;
+    Buffer protos_;
+    Buffer data_;
+    Buffer helpers_;
+    Buffer functions_;
+
+    std::uint32_t entry_body_ = no_body;
+    Error error_;
+    bool failed_ = false;
+    bool blind_trap_ = false;
+};
+
+}

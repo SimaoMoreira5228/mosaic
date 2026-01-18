@@ -1,4 +1,5 @@
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "lower/lowerer.hpp"
@@ -18,19 +19,35 @@ bool in_range(
 
 }
 
-const sema::AdtInfo* FunctionLowerer::owner_info(const sema::FnSig& sig) const {
+OwnerGenerics FunctionLowerer::owner_generics(const sema::FnSig& sig) const {
     if (!sig.owner.valid()) {
-        return nullptr;
+        return {};
     }
 
     const sema::Def& def = package_.defs[sig.owner];
+    if (def.kind == sema::DefKind::Extend) {
+        const front::Ast& ast = package_.ast(def.unit);
+        const auto& extend = std::get<front::ExtendItem>(ast.items[def.item].data);
+        if (!extend.generics.empty()) {
+            return OwnerGenerics{
+                .unit = def.unit,
+                .start = extend.generics.start,
+                .count = extend.generics.count,
+            };
+        }
+    }
+
     const sema::DefId candidate = def.kind == sema::DefKind::Extend ? def.parent : sig.owner;
-    return typed_.adts.find(candidate);
+    const sema::AdtInfo* info = typed_.adts.find(candidate);
+    if (info == nullptr) {
+        return {};
+    }
+    return OwnerGenerics{.unit = info->unit, .start = info->param_base, .count = info->param_count};
 }
 
 void FunctionLowerer::match_types(
     const sema::FnSig& sig,
-    const sema::AdtInfo* owner,
+    const OwnerGenerics& owner,
     sema::TypeRef generic,
     sema::TypeRef actual
 ) {
@@ -50,8 +67,7 @@ void FunctionLowerer::match_types(
 
         if (g.kind == sema::TypeKind::Param) {
             const bool mine = in_range(g, sig.unit, sig.generics.start, sig.generics.count) ||
-                (owner != nullptr &&
-                 in_range(g, owner->unit, owner->param_base, owner->param_count));
+                in_range(g, owner.unit, owner.start, owner.count);
             bool seen = false;
             for (const TypeArg& arg : found_) {
                 seen = seen || arg.param == left;
@@ -98,8 +114,8 @@ List<TypeArg> FunctionLowerer::infer_type_args(
 ) {
     static_cast<void>(callee_type);
 
-    const sema::AdtInfo* owner = owner_info(sig);
-    const bool owner_generic = owner != nullptr && owner->param_count > 0;
+    const OwnerGenerics owner = owner_generics(sig);
+    const bool owner_generic = owner.count > 0;
     if (sig.generics.empty() && !owner_generic) {
         return {};
     }
@@ -120,10 +136,11 @@ List<TypeArg> FunctionLowerer::infer_type_args(
             adt = body_.types.inner(adt);
         }
 
-        if (kind(adt) == sema::TypeKind::Adt &&
-            body_.types.args(adt).size() == owner->param_count) {
-            for (std::uint32_t i = 0; i < owner->param_count; ++i) {
-                const sema::TypeRef param = body_.types.param(owner->unit, owner->param_base + i);
+        match_types(sig, owner, sig.self_type, adt);
+
+        if (kind(adt) == sema::TypeKind::Adt && body_.types.args(adt).size() == owner.count) {
+            for (std::uint32_t i = 0; i < owner.count; ++i) {
+                const sema::TypeRef param = body_.types.param(owner.unit, owner.start + i);
                 bool seen = false;
                 for (const TypeArg& arg : found_) {
                     seen = seen || arg.param == param;

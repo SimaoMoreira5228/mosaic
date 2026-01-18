@@ -148,15 +148,16 @@ bool Validator::views(const mir::Place& place) const {
     const sema::TypeRef type =
         projections.empty() ? body_.locals[place.local.value].type : projections.back().type;
     const sema::TypeKind kind = body_.types.kind(type);
-    return sema::is_slice(kind) || sema::is_reference(kind);
+    return sema::is_slice(kind) || kind == sema::TypeKind::StringView || sema::is_reference(kind);
 }
 
 bool Validator::owns(const mir::Place& place) const {
     sema::TypeRef current = body_.locals[place.local.value].type;
 
     for (const mir::Projection& projection : body_.projections_of(place)) {
+        const sema::TypeKind current_kind = body_.types.kind(current);
         const bool view = projection.kind == mir::ProjectionKind::Index &&
-            sema::is_slice(body_.types.kind(current));
+            (sema::is_slice(current_kind) || current_kind == sema::TypeKind::StringView);
         if (projection.kind == mir::ProjectionKind::Deref || view) {
             return false;
         }

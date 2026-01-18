@@ -89,6 +89,7 @@ struct InterfaceItem {
 };
 
 struct ExtendItem {
+    List<GenericParam> generics;
     TypeId target;
     List<TypeId> conforms;
     List<ItemId> methods;

@@ -153,6 +153,69 @@ TypeRef BodyChecker::variant_value(VariantRef variant, base::Span span) {
     return result;
 }
 
+void BodyChecker::add_bounds(
+    std::uint32_t unit,
+    front::List<front::GenericParam> generics,
+    std::size_t first_arg,
+    base::Span span
+) {
+    const front::Ast& owner_ast = package_.ast(unit);
+    const auto params = owner_ast.generic_params[generics];
+
+    for (std::size_t i = 0; i < params.size(); ++i) {
+        for (const front::TypeId bound : owner_ast.type_lists[params[i].bounds]) {
+            const DefId interface = ctx_.lowerer.bound_def(unit, bound);
+            if (!interface.valid()) {
+                continue;
+            }
+
+            TypeRef fn_sig;
+            if (interface == ctx_.typed.prelude.fn_interface) {
+                fn_sig = ctx_.typed.units[unit].ast_types[bound.value];
+            }
+
+            bounds_.push_back(
+                BoundCheck{
+                    .type = scratch_[first_arg + i],
+                    .interface = interface,
+                    .span = span,
+                    .fn_sig = fn_sig,
+                }
+            );
+        }
+    }
+}
+
+void BodyChecker::instantiate_extend(
+    const FnSig& sig,
+    Substitution& subst,
+    base::Span span,
+    TypeRef receiver
+) {
+    if (!sig.owner.valid() || package_.defs[sig.owner].kind != DefKind::Extend) {
+        return;
+    }
+
+    const Def& def = package_.defs[sig.owner];
+    const auto& decl = std::get<front::ExtendItem>(package_.ast(def.unit).items[def.item].data);
+    if (decl.generics.empty()) {
+        return;
+    }
+
+    const std::size_t mark = scratch_.size();
+    for (std::uint32_t i = 0; i < decl.generics.count; ++i) {
+        scratch_.push_back(fresh());
+    }
+
+    subst.add(def.unit, decl.generics.start, std::span<const TypeRef>(scratch_).subspan(mark));
+    add_bounds(def.unit, decl.generics, mark, span);
+    scratch_.resize(mark);
+
+    if (receiver.valid() && sig.self_type.valid()) {
+        static_cast<void>(infer_.unify(subst.apply(sig.self_type), receiver));
+    }
+}
+
 TypeRef BodyChecker::instantiate(
     const FnSig& sig,
     front::List<front::TypeId> explicit_args,
@@ -181,29 +244,10 @@ TypeRef BodyChecker::instantiate(
     }
     subst.add(sig.unit, sig.generics.start, std::span<const TypeRef>(scratch_).subspan(mark));
 
-    for (std::size_t i = 0; i < generics.size(); ++i) {
-        for (const front::TypeId bound : owner_ast.type_lists[generics[i].bounds]) {
-            const DefId interface = ctx_.lowerer.bound_def(sig.unit, bound);
-            if (!interface.valid()) {
-                continue;
-            }
-
-            TypeRef fn_sig;
-            if (interface == ctx_.typed.prelude.fn_interface) {
-                fn_sig = ctx_.typed.units[sig.unit].ast_types[bound.value];
-            }
-
-            bounds_.push_back(
-                BoundCheck{
-                    .type = scratch_[mark + i],
-                    .interface = interface,
-                    .span = span,
-                    .fn_sig = fn_sig,
-                }
-            );
-        }
-    }
+    add_bounds(sig.unit, sig.generics, mark, span);
     scratch_.resize(mark);
+
+    instantiate_extend(sig, subst, span, receiver);
 
     const DefId adt = owner_adt(sig.owner);
     const AdtInfo* info = adt.valid() ? ctx_.typed.adts.find(adt) : nullptr;

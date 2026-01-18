@@ -1,0 +1,40 @@
+module int_edges;
+
+fn mul64(a: i64, b: i64) -> i64 {
+    return a * b;
+}
+
+fn main() {
+    let a: i8 = -128;
+    let b: i8 = 127;
+    print(a + b);
+    print(a / 2);
+    print(a % 3);
+    print(a >> 3);
+    print(b << 1);
+    let c: i16 = -32768;
+    print(c >> 15);
+    print(~c);
+    let d: u16 = 65535;
+    print(d >> 4);
+    print(d << 4);
+    print(d * 1);
+    let e: u64 = 18446744073709551615;
+    print(e / 3);
+    print(e % 10);
+    print(e >> 63);
+    print(mul64(3037000499, 3037000499));
+    print(mul64(-4611686018427387904, 2));
+    print(mul64(-3, 5));
+    let f: i64 = -9223372036854775807;
+    print(f - 1);
+    print((f - 1) / 1);
+    print(-7 / 2);
+    print(-7 % 2);
+    print(7 as u8 as char);
+    print(200 as u8 as i32);
+    print(1000 as i64 as i16);
+    print(-1.9 as i32);
+    print(1.9 as u8);
+    print(mul64(3037000500, 3037000500));
+}

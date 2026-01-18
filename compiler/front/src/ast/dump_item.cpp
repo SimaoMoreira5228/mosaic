@@ -375,6 +375,7 @@ void Dumper::emit(const InterfaceItem& node, const Item& owner, int depth) {
 
 void Dumper::emit(const ExtendItem& node, const Item& owner, int depth) {
     item_head("extend", owner);
+    generics(node.generics);
     space();
     type(node.target);
     conformance(node.conforms);

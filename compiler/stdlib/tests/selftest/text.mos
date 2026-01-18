@@ -1,0 +1,73 @@
+module selftest_text;
+
+import std.core.option;
+import std.core.str;
+import std.testing;
+
+fn queries() {
+    let text = "  héllo, wörld\nsecond line\r\nthird";
+
+    testing.expect(!text.is_empty());
+    testing.expect("".is_empty());
+    testing.expect_eq(text.len(), 35);
+    testing.expect_eq(text.char_count(), 33);
+    testing.expect(text.starts_with("  h"));
+    testing.expect(!text.starts_with("zzz"));
+    testing.expect(text.ends_with("third"));
+    testing.expect(!text.ends_with("thirds"));
+    testing.expect_eq(text.find("wör").unwrap(), 10);
+    testing.expect(text.find("zzz").is_none());
+    testing.expect(text.contains("line"));
+    testing.expect(!text.contains("lines"));
+    testing.expect_eq(text.trim()[0:6], "héllo");
+    testing.expect_eq(text.trim_start()[0:1], "h");
+    testing.expect_eq("tail  \n".trim_end(), "tail");
+    testing.expect("   ".trim().is_empty());
+    testing.expect_eq("abc".byte_at(1).unwrap(), 98);
+    testing.expect("abc".byte_at(3).is_none());
+}
+
+fn visitors() {
+    let text = "  héllo, wörld\nsecond line\r\nthird";
+
+    var lines = 0;
+    text.each_line() { lines = lines + 1; };
+    testing.expect_eq(lines, 3);
+
+    var fields = 0;
+    var empty = 0;
+    "a,b,,c".each_split(44) {
+        fields = fields + 1;
+        if it.is_empty() {
+            empty = empty + 1;
+        }
+    };
+    testing.expect_eq(fields, 4);
+    testing.expect_eq(empty, 1);
+
+    var scalars: u32 = 0;
+    "é€".each_char() { scalars = scalars + (it as u32); };
+    testing.expect_eq(scalars, 8597);
+
+    var bytes: u32 = 0;
+    "abc".each_byte() { bytes = bytes + (it as u32); };
+    testing.expect_eq(bytes, 294);
+}
+
+fn parsing() {
+    testing.expect_eq("42".parse_u64().unwrap(), 42);
+    testing.expect_eq("-17".parse_i64().unwrap(), -17);
+    testing.expect("x1".parse_u64().is_none());
+    testing.expect("".parse_u64().is_none());
+    testing.expect_eq("18446744073709551615".parse_u64().unwrap(), 18446744073709551615);
+    testing.expect("18446744073709551616".parse_u64().is_none());
+    testing.expect_eq("-9223372036854775808".parse_i64().unwrap(), -9223372036854775807 - 1);
+    testing.expect("9223372036854775808".parse_i64().is_none());
+}
+
+fn main() {
+    queries();
+    visitors();
+    parsing();
+    print("ok");
+}

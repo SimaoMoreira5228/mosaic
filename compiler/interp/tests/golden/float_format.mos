@@ -1,0 +1,34 @@
+module float_format;
+
+fn main() {
+    let a: f64 = 100000.0;
+    print(a);
+    print(a * 10.0);
+    print(1.0 / 3.0);
+    print(0.0001);
+    print(0.00012);
+    print(1234567.0);
+    print(1e21);
+    print(1.5e-7);
+    print(123456789012345678.0);
+    print(12345678901234567890.0);
+    print(1234567890123456789012.0);
+    print(1.0e100);
+    print(-2.5);
+    print(0.1 + 0.2);
+    let f: f32 = 16777216.0;
+    print(f);
+    print(f * 8.0);
+    print(0.1 as f32);
+    print(3.0e9 as f32);
+    print(123456789.0 as f32);
+    let z: f64 = 0.0;
+    print(-z);
+    print(1.0 / z);
+    print(z / z);
+    print(7.5 % 2.0);
+    let n: i64 = -9223372036854775807;
+    print(n - 1);
+    let u: u32 = 4000000000;
+    print(5000000000.0 as u32);
+}

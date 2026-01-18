@@ -1,0 +1,87 @@
+module std.core.result;
+
+extend<T, E> Result<T, E> {
+    pub fn is_ok(&self) -> bool {
+        return match self {
+            Ok(_) => true,
+            Err(_) => false,
+        };
+    }
+
+    pub fn is_err(&self) -> bool {
+        return match self {
+            Ok(_) => false,
+            Err(_) => true,
+        };
+    }
+
+    pub fn ok(self) -> Option<T> {
+        return match self {
+            Ok(value) => Some(value),
+            Err(_) => None,
+        };
+    }
+
+    pub fn err(self) -> Option<E> {
+        return match self {
+            Ok(_) => None,
+            Err(error) => Some(error),
+        };
+    }
+
+    pub fn unwrap(self) -> T {
+        return match self {
+            Ok(value) => value,
+            Err(_) => unreachable(),
+        };
+    }
+
+    pub fn unwrap_err(self) -> E {
+        return match self {
+            Ok(_) => unreachable(),
+            Err(error) => error,
+        };
+    }
+
+    pub fn unwrap_or(self, fallback: T) -> T {
+        return match self {
+            Ok(value) => value,
+            Err(_) => fallback,
+        };
+    }
+
+    pub fn unwrap_or_else<F: Fn(E) -> T>(self, recover: F) -> T {
+        return match self {
+            Ok(value) => value,
+            Err(error) => recover(error),
+        };
+    }
+
+    pub fn map<U, F: Fn(T) -> U>(self, f: F) -> Result<U, E> {
+        return match self {
+            Ok(value) => Ok(f(value)),
+            Err(error) => Err(error),
+        };
+    }
+
+    pub fn map_err<U, F: Fn(E) -> U>(self, f: F) -> Result<T, U> {
+        return match self {
+            Ok(value) => Ok(value),
+            Err(error) => Err(f(error)),
+        };
+    }
+
+    pub fn and_then<U, F: Fn(T) -> Result<U, E>>(self, f: F) -> Result<U, E> {
+        return match self {
+            Ok(value) => f(value),
+            Err(error) => Err(error),
+        };
+    }
+
+    pub fn or_else<U, F: Fn(E) -> Result<T, U>>(self, f: F) -> Result<T, U> {
+        return match self {
+            Ok(value) => Ok(value),
+            Err(error) => f(error),
+        };
+    }
+}

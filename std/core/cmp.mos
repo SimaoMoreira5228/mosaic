@@ -1,0 +1,63 @@
+module std.core.cmp;
+
+pub enum Ordering {
+    Less,
+    Equal,
+    Greater,
+}
+
+extend Ordering : Eq, Copy {
+    pub fn is_less(&self) -> bool {
+        return match self {
+            Ordering.Less => true,
+            _ => false,
+        };
+    }
+
+    pub fn is_equal(&self) -> bool {
+        return match self {
+            Ordering.Equal => true,
+            _ => false,
+        };
+    }
+
+    pub fn is_greater(&self) -> bool {
+        return match self {
+            Ordering.Greater => true,
+            _ => false,
+        };
+    }
+
+    pub fn reverse(self) -> Ordering {
+        return match self {
+            Ordering.Less => Ordering.Greater,
+            Ordering.Equal => Ordering.Equal,
+            Ordering.Greater => Ordering.Less,
+        };
+    }
+
+    pub fn then(self, other: Ordering) -> Ordering {
+        return match self {
+            Ordering.Equal => other,
+            _ => self,
+        };
+    }
+
+    pub fn sign(self) -> i32 {
+        return match self {
+            Ordering.Less => -1,
+            Ordering.Equal => 0,
+            Ordering.Greater => 1,
+        };
+    }
+}
+
+pub fn compare<T: Ordered>(left: &T, right: &T) -> Ordering {
+    if *left < *right {
+        return Ordering.Less;
+    }
+    if *left > *right {
+        return Ordering.Greater;
+    }
+    return Ordering.Equal;
+}

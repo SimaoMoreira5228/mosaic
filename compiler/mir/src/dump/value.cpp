@@ -46,8 +46,15 @@ std::string Printer::type_text(sema::TypeRef type) {
 void Printer::def_name(std::string& out, sema::DefId def) {
     const sema::Def& data = env_.package.defs[def];
     if (data.kind == sema::DefKind::Method && data.parent.valid()) {
-        out += env_.interner.resolve(env_.package.defs[data.parent].name);
-        out += '.';
+        sema::DefId owner = data.parent;
+        if (env_.package.defs[owner].kind == sema::DefKind::Extend) {
+            owner = env_.package.defs[owner].parent;
+        }
+
+        if (owner.valid()) {
+            out += env_.interner.resolve(env_.package.defs[owner].name);
+            out += '.';
+        }
     }
     out += env_.interner.resolve(data.name);
 }

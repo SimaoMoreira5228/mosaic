@@ -35,6 +35,12 @@ class Prelude {
     }
 
     [[nodiscard]] DefId def_of(TypeKind kind) const {
+        if (kind == TypeKind::Slice) {
+            return slice;
+        }
+        if (kind == TypeKind::SliceMut) {
+            return slice_mut;
+        }
         return is_primitive(kind) ? primitive_defs_[static_cast<std::size_t>(kind)] : DefId{};
     }
 

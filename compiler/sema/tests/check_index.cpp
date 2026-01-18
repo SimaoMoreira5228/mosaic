@@ -55,7 +55,18 @@ TEST(Indexing, LiteralIndexTakesUsize) {
 
 TEST(Indexing, CannotIndexScalars) {
     expect_errors("fn f(a: i32) { let x = a[0]; }", {"E-TYPE-INDEX"});
-    expect_errors("fn f(a: string_view) { let x = a[0]; }", {"E-TYPE-INDEX"});
+    expect_errors("fn f(a: bool) { let x = a[0]; }", {"E-TYPE-INDEX"});
+}
+
+TEST(Indexing, StringsIndexAsBytes) {
+    const Checked checked("fn f(a: string_view) { let x = a[0]; }");
+
+    expect_ok(checked);
+    EXPECT_EQ(checked.binding_type("x"), "u8");
+}
+
+TEST(Indexing, StringBytesAreReadOnly) {
+    expect_errors("fn f(a: string_view) { a[0] = 1; }", {"E-TYPE-MUTABILITY"});
 }
 
 TEST(Indexing, UserTypesCannotBeIndexed) {

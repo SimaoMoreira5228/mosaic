@@ -1,0 +1,235 @@
+module std.core.slices;
+
+extend<T> slice<T> {
+    pub fn is_empty(&self) -> bool {
+        return self.length == 0;
+    }
+
+    pub fn get(&self, index: usize) -> Option<&T> {
+        if index >= self.length {
+            return None;
+        }
+        return Some(&self[index]);
+    }
+
+    pub fn first(&self) -> Option<&T> {
+        return self.get(0);
+    }
+
+    pub fn last(&self) -> Option<&T> {
+        if self.length == 0 {
+            return None;
+        }
+        return Some(&self[self.length - 1]);
+    }
+
+    pub fn take(&self, count: usize) -> slice<T> {
+        if count >= self.length {
+            return self[:];
+        }
+        return self[:count];
+    }
+
+    pub fn skip(&self, count: usize) -> slice<T> {
+        if count >= self.length {
+            return self[self.length:];
+        }
+        return self[count:];
+    }
+
+    pub fn each<F: Fn(&T)>(&self, f: F) {
+        var i: usize = 0;
+        while i < self.length {
+            f(&self[i]);
+            i += 1;
+        }
+    }
+
+    pub fn each_index<F: Fn(usize, &T)>(&self, f: F) {
+        var i: usize = 0;
+        while i < self.length {
+            f(i, &self[i]);
+            i += 1;
+        }
+    }
+
+    pub fn any<F: Fn(&T) -> bool>(&self, pred: F) -> bool {
+        var i: usize = 0;
+        while i < self.length {
+            if pred(&self[i]) {
+                return true;
+            }
+            i += 1;
+        }
+        return false;
+    }
+
+    pub fn all<F: Fn(&T) -> bool>(&self, pred: F) -> bool {
+        var i: usize = 0;
+        while i < self.length {
+            if !pred(&self[i]) {
+                return false;
+            }
+            i += 1;
+        }
+        return true;
+    }
+
+    pub fn count_where<F: Fn(&T) -> bool>(&self, pred: F) -> usize {
+        var total: usize = 0;
+        var i: usize = 0;
+        while i < self.length {
+            if pred(&self[i]) {
+                total += 1;
+            }
+            i += 1;
+        }
+        return total;
+    }
+
+    pub fn find<F: Fn(&T) -> bool>(&self, pred: F) -> Option<&T> {
+        var i: usize = 0;
+        while i < self.length {
+            if pred(&self[i]) {
+                return Some(&self[i]);
+            }
+            i += 1;
+        }
+        return None;
+    }
+
+    pub fn position<F: Fn(&T) -> bool>(&self, pred: F) -> Option<usize> {
+        var i: usize = 0;
+        while i < self.length {
+            if pred(&self[i]) {
+                return Some(i);
+            }
+            i += 1;
+        }
+        return None;
+    }
+
+    pub fn fold<A, F: Fn(A, &T) -> A>(&self, initial: A, f: F) -> A {
+        var acc = initial;
+        var i: usize = 0;
+        while i < self.length {
+            acc = f(acc, &self[i]);
+            i += 1;
+        }
+        return acc;
+    }
+
+    pub fn map_into<U, F: Fn(&T) -> U>(&self, out: slice_mut<U>, f: F) -> usize {
+        var i: usize = 0;
+        while i < self.length && i < out.length {
+            out[i] = f(&self[i]);
+            i += 1;
+        }
+        return i;
+    }
+}
+
+extend<T: Copy> slice<T> {
+    pub fn filter_into<F: Fn(&T) -> bool>(&self, out: slice_mut<T>, keep: F) -> usize {
+        var written: usize = 0;
+        var i: usize = 0;
+        while i < self.length && written < out.length {
+            if keep(&self[i]) {
+                out[written] = self[i];
+                written += 1;
+            }
+            i += 1;
+        }
+        return written;
+    }
+}
+
+extend<T: Eq> slice<T> {
+    pub fn contains(&self, needle: &T) -> bool {
+        var i: usize = 0;
+        while i < self.length {
+            if self[i] == *needle {
+                return true;
+            }
+            i += 1;
+        }
+        return false;
+    }
+
+    pub fn index_of(&self, needle: &T) -> Option<usize> {
+        var i: usize = 0;
+        while i < self.length {
+            if self[i] == *needle {
+                return Some(i);
+            }
+            i += 1;
+        }
+        return None;
+    }
+}
+
+extend<T: Copy> slice_mut<T> {
+    pub fn fill(self, value: T) {
+        var i: usize = 0;
+        while i < self.length {
+            self[i] = value;
+            i += 1;
+        }
+    }
+
+    pub fn swap(self, a: usize, b: usize) {
+        let held = self[a];
+        self[a] = self[b];
+        self[b] = held;
+    }
+
+    pub fn reverse(self) {
+        var low: usize = 0;
+        var high: usize = self.length;
+        while low + 1 < high {
+            high -= 1;
+            let held = self[low];
+            self[low] = self[high];
+            self[high] = held;
+            low += 1;
+        }
+    }
+
+    pub fn retain<F: Fn(&T) -> bool>(self, keep: F) -> usize {
+        var written: usize = 0;
+        var i: usize = 0;
+        while i < self.length {
+            if keep(&self[i]) {
+                self[written] = self[i];
+                written += 1;
+            }
+            i += 1;
+        }
+        return written;
+    }
+
+    pub fn copy_from(self, source: slice<T>) -> usize {
+        var i: usize = 0;
+        while i < self.length && i < source.length {
+            self[i] = source[i];
+            i += 1;
+        }
+        return i;
+    }
+}
+
+extend<T: Ordered + Copy> slice_mut<T> {
+    pub fn sort(self) {
+        var i: usize = 1;
+        while i < self.length {
+            let held = self[i];
+            var j = i;
+            while j > 0 && self[j - 1] > held {
+                self[j] = self[j - 1];
+                j -= 1;
+            }
+            self[j] = held;
+            i += 1;
+        }
+    }
+}

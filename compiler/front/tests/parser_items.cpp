@@ -154,6 +154,13 @@ TEST(ParserItems, Extensions) {
     );
 }
 
+TEST(ParserItems, GenericExtensions) {
+    EXPECT_EQ(
+        item_dump("extend<T, E: Copy> Result<T, E> { fn ok(&self) -> bool { return true; } }"),
+        "(extend<T,E:Copy> Result<T,E>\n  (fn ok (&self) -> bool (block (return true))))\n"
+    );
+}
+
 TEST(ParserItems, ExtensionWithConformance) {
     EXPECT_EQ(
         item_dump(

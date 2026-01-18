@@ -1,0 +1,102 @@
+module selftest_slices;
+
+import std.core.option;
+import std.core.slices;
+import std.testing;
+
+fn reads() {
+    let xs = [4, 8, 15, 16, 23, 42];
+    let view = xs[:];
+
+    testing.expect(!view.is_empty());
+    testing.expect(view.skip(10).is_empty());
+    testing.expect_eq(*view.first().unwrap(), 4);
+    testing.expect_eq(*view.last().unwrap(), 42);
+    testing.expect(view.get(9).is_none());
+    testing.expect_eq(*view.get(2).unwrap(), 15);
+    testing.expect_eq(view.take(2).length, 2);
+    testing.expect_eq(view.take(99).length, 6);
+    testing.expect_eq(*view.take(2).skip(1).first().unwrap(), 8);
+    testing.expect(view.contains(&23));
+    testing.expect(view.index_of(&99).is_none());
+    testing.expect_eq(view.index_of(&16).unwrap(), 3);
+}
+
+fn blocks() {
+    let xs = [4, 8, 15, 16, 23, 42];
+    let view = xs[:];
+
+    var total = 0;
+    view.each() { total = total + *it; };
+    testing.expect_eq(total, 108);
+
+    var weighted = 0;
+    view.each_index() { index, item => weighted = weighted + (index as i32) * *item; };
+    testing.expect_eq(weighted, 388);
+
+    testing.expect(view.any() { *it > 40 });
+    testing.expect(!view.all() { *it > 4 });
+    testing.expect_eq(view.count_where() { *it % 2 == 0 }, 4);
+    testing.expect_eq(*view.find() { *it > 15 }.unwrap(), 16);
+    testing.expect_eq(view.position() { *it == 15 }.unwrap(), 2);
+    testing.expect_eq(view.fold(0) { acc, item => acc + *item }, 108);
+    testing.expect(xs.any() { *it == 8 });
+    testing.expect_eq(xs.count_where() { *it < 10 }, 2);
+}
+
+fn writes() {
+    let xs = [4, 8, 15, 16, 23, 42];
+    let view = xs[:];
+
+    var doubled = [0, 0, 0, 0, 0, 0, 0];
+    let sink = &mut doubled;
+    testing.expect_eq(view.map_into(sink[:]) { *it * 2 }, 6);
+    testing.expect_eq(doubled[5], 84);
+    testing.expect_eq(doubled[6], 0);
+
+    var kept = [0, 0, 0, 0, 0, 0];
+    let kept_sink = &mut kept;
+    testing.expect_eq(view.filter_into(kept_sink[:]) { *it > 15 }, 3);
+    testing.expect_eq(kept[0], 16);
+    testing.expect_eq(kept[2], 42);
+
+    var values = [5, 3, 9, 1, 7];
+    let first = &mut values;
+    first[:].reverse();
+    testing.expect_eq(values[0], 7);
+    testing.expect_eq(values[4], 5);
+
+    let second = &mut values;
+    second[:].sort();
+    testing.expect_eq(values[0], 1);
+    testing.expect_eq(values[2], 5);
+    testing.expect_eq(values[4], 9);
+
+    let third = &mut values;
+    third[1:3].fill(0);
+    testing.expect_eq(values[1], 0);
+    testing.expect_eq(values[3], 7);
+
+    let fourth = &mut values;
+    fourth[:].swap(0, 4);
+    testing.expect_eq(values[0], 9);
+    testing.expect_eq(values[4], 1);
+
+    var pool = [1, 2, 3, 4, 5, 6];
+    let sixth = &mut pool;
+    testing.expect_eq(sixth[:].retain() { *it % 2 == 0 }, 3);
+    testing.expect_eq(pool[0], 2);
+    testing.expect_eq(pool[2], 6);
+
+    var copy = [0, 0, 0];
+    let fifth = &mut copy;
+    testing.expect_eq(fifth[:].copy_from(view), 3);
+    testing.expect_eq(copy[2], 15);
+}
+
+fn main() {
+    reads();
+    blocks();
+    writes();
+    print("ok");
+}

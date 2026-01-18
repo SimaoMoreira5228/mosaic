@@ -332,11 +332,52 @@ TEST(Methods, SliceLengthField) {
     EXPECT_EQ(checked.binding_type("y"), "usize");
 }
 
-TEST(Methods, UnknownStdMethodsAreSilent) {
-    expect_ok(
+TEST(Methods, UnknownMethodsOnBuiltinTypesAreErrors) {
+    expect_errors(
         "fn f(a: f32, s: string_view, o: Option<i32>) { let b = a.sqrt(); let c = s.trim(); let d "
-        "= o.unwrap(); }"
+        "= o.unwrap(); }",
+        {"E-TYPE-UNKNOWN-METHOD", "E-TYPE-UNKNOWN-METHOD", "E-TYPE-UNKNOWN-METHOD"}
     );
+}
+
+TEST(Methods, UnknownMethodWithBlockIsAnError) {
+    expect_errors("fn f(xs: slice<i32>) { xs.filter() { it > 0 }; }", {"E-TYPE-UNKNOWN-METHOD"});
+}
+
+TEST(Methods, GenericExtendsAttachToBuiltinTypes) {
+    const Checked checked(
+        "extend<T> Option<T> { fn is_some(&self) -> bool { return true; } }\n"
+        "extend<T> slice<T> { fn first(&self) -> Option<&T> { return None; } }\n"
+        "fn f(o: Option<i32>, s: slice<u8>, a: u8[2]) {\n"
+        "    let x = o.is_some();\n"
+        "    let y = s.first();\n"
+        "    let z = a.first();\n"
+        "}"
+    );
+
+    expect_ok(checked);
+    EXPECT_EQ(checked.binding_type("x"), "bool");
+    EXPECT_EQ(checked.binding_type("y"), "Option<&u8>");
+    EXPECT_EQ(checked.binding_type("z"), "Option<&u8>");
+}
+
+TEST(Methods, ExtendGenericsCarryBounds) {
+    expect_errors(
+        "struct Plain { n: i32; }\n"
+        "extend<T: Eq> Option<T> { fn dup(&self) -> bool { return true; } }\n"
+        "fn f(o: Option<Plain>) { let x = o.dup(); }",
+        {"E-TYPE-BOUND"}
+    );
+}
+
+TEST(Methods, NumericReceiversDefaultBeforeLookup) {
+    const Checked checked(
+        "extend i32 { fn twice(self) -> i32 { return self * 2; } }\n"
+        "fn f() { let x = 4.twice(); }"
+    );
+
+    expect_ok(checked);
+    EXPECT_EQ(checked.binding_type("x"), "i32");
 }
 
 TEST(Enums, UnitVariants) {

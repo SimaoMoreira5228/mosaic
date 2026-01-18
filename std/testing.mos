@@ -1,0 +1,56 @@
+module std.testing;
+
+import std.core.option;
+import std.core.result;
+
+pub fn expect(condition: bool) {
+    assert(condition);
+}
+
+pub fn expect_eq<T: Eq>(actual: T, expected: T) {
+    if actual != expected {
+        print("expect_eq failed");
+        unreachable();
+    }
+}
+
+pub fn expect_ne<T: Eq>(actual: T, unexpected: T) {
+    if actual == unexpected {
+        print("expect_ne failed");
+        unreachable();
+    }
+}
+
+pub fn expect_some<T>(value: Option<T>) -> T {
+    return match value {
+        Some(inner) => inner,
+        None => {
+            print("expect_some failed");
+            unreachable();
+        }
+    };
+}
+
+pub fn expect_none<T>(value: Option<T>) {
+    assert(value.is_none());
+}
+
+pub fn expect_ok<T, E>(value: Result<T, E>) -> T {
+    return match value {
+        Ok(inner) => inner,
+        Err(_) => {
+            print("expect_ok failed");
+            unreachable();
+        }
+    };
+}
+
+pub fn expect_err<T, E>(value: Result<T, E>) -> E {
+    return match value {
+        Ok(_) => {
+            print("expect_err failed");
+            unreachable();
+        }
+        Err(inner) => inner,
+    };
+}

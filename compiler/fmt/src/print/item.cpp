@@ -300,6 +300,7 @@ DocId Printer::print_interface(const front::Item& item, const front::InterfaceIt
 DocId Printer::print_extend(const front::Item& item, const front::ExtendItem& node) {
     const std::size_t mark = arena_.mark();
     arena_.push(cursor_.take(TokenKind::Extend));
+    arena_.push(print_generic_params(node.generics));
     arena_.push(space());
     arena_.push(print_type(node.target));
     arena_.push(print_conformance(node.conforms));

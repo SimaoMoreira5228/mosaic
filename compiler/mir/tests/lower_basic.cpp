@@ -24,6 +24,19 @@ TEST(LowerBasic, FloatArithmeticDoesNotTrap) {
     EXPECT_TRUE(Lowered::has(lowered.text("f"), "_0 = Mul(copy _1, copy _2)"));
 }
 
+TEST(LowerBasic, WrappingIntrinsicsLowerToPlainOperators) {
+    const Lowered lowered(
+        "fn f(a: u8, b: u8) -> u8 { return wrapping_add(a, b); }\n"
+        "fn g(a: i32, b: i32) -> i32 { return wrapping_mul(wrapping_sub(a, b), b); }"
+    );
+    expect_valid(lowered);
+    EXPECT_EQ(Lowered::terminators<Checked>(*lowered.find("f")), 0U);
+    EXPECT_TRUE(Lowered::has(lowered.text("f"), "_0 = Add(copy _1, copy _2)"));
+    EXPECT_EQ(Lowered::terminators<Checked>(*lowered.find("g")), 0U);
+    EXPECT_TRUE(Lowered::has(lowered.text("g"), "Sub(copy _1, copy _2)"));
+    EXPECT_TRUE(Lowered::has(lowered.text("g"), "Mul(copy _"));
+}
+
 TEST(LowerBasic, NegativeLiteralsFold) {
     const Lowered lowered("fn f() -> i32 { return -5; }");
     expect_valid(lowered);

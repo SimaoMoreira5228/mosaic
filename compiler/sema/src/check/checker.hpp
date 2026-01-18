@@ -222,6 +222,14 @@ class BodyChecker {
         base::Span span,
         TypeRef receiver
     );
+    void add_bounds(
+        std::uint32_t unit,
+        front::List<front::GenericParam> generics,
+        std::size_t first_arg,
+        base::Span span
+    );
+    void
+    instantiate_extend(const FnSig& sig, Substitution& subst, base::Span span, TypeRef receiver);
     [[nodiscard]] VariantRef variant_of(DefId def) const;
     [[nodiscard]] DefId owner_adt(DefId owner) const;
     [[nodiscard]] const FnSig* sig_of(const Resolution& resolution) const;
@@ -233,6 +241,7 @@ class BodyChecker {
     [[nodiscard]] TypeRef check_method_call(front::ExprId id, const front::MethodCallExpr& expr);
     [[nodiscard]] TypeRef check_path_call(front::ExprId id, const front::MethodCallExpr& expr);
     [[nodiscard]] TypeRef check_instance_call(front::ExprId id, const front::MethodCallExpr& expr);
+    [[nodiscard]] TypeRef check_wrapping(std::span<const front::ExprId> args);
     [[nodiscard]] TypeRef apply_fn(
         TypeRef callee,
         base::Span span,

@@ -1,0 +1,399 @@
+#include <algorithm>
+#include <type_traits>
+#include <variant>
+
+#include "emit/generator.hpp"
+#include "ir/successors.hpp"
+
+namespace mosaic::cgen {
+
+namespace {
+
+struct TrapText {
+    std::string_view name;
+    std::string_view message;
+};
+
+TrapText trap_text(mir::TrapKind kind) {
+    switch (kind) {
+    case mir::TrapKind::Overflow:
+        return TrapText{.name = "overflow", .message = "arithmetic overflow"};
+    case mir::TrapKind::BoundsCheck:
+        return TrapText{.name = "bounds_check", .message = "index out of bounds"};
+    case mir::TrapKind::SliceRange:
+        return TrapText{.name = "slice_range", .message = "slice range out of bounds"};
+    case mir::TrapKind::AssertFailed:
+        return TrapText{.name = "assert_failed", .message = "assertion failed"};
+    case mir::TrapKind::Unreachable:
+        return TrapText{.name = "unreachable", .message = "entered unreachable code"};
+    case mir::TrapKind::CastRange:
+        return TrapText{.name = "cast_range", .message = "cast out of range for the target type"};
+    }
+    return TrapText{.name = "unknown", .message = "unknown trap"};
+}
+
+}
+
+void Generator::emit_instance(std::uint32_t id) {
+    const Instance inst = instances_[id];
+    const mir::Body& body = mir_.bodies[inst.body];
+
+    frame_.body = &body;
+    frame_.body_index = inst.body;
+    frame_.subst.assign(substs_.begin() + inst.first, substs_.begin() + inst.first + inst.count);
+
+    frame_.locals.clear();
+    for (const mir::LocalDecl& local : body.locals) {
+        const RType type = convert(body, local.type, frame_.subst);
+        if (!type.valid()) {
+            const std::string_view name = env_.interner.resolve(body.name);
+            fail("E-CGEN-TYPE", "a local of `" + std::string(name) + "` has no concrete type");
+            return;
+        }
+        frame_.locals.push_back(type);
+    }
+
+    frame_.constants.clear();
+    for (const mir::Constant& constant : body.constants) {
+        frame_.constants.push_back(convert(body, constant.type, frame_.subst));
+    }
+
+    analyze(body);
+    body_.clear();
+    frame_.moved.clear();
+    frame_.last = base::Span{};
+
+    for (std::uint32_t block = 0; block < body.blocks.size(); ++block) {
+        emit_block(mir::BlockId{block});
+    }
+
+    functions_ << "static ";
+    write_signature(functions_, id, true);
+    functions_ << " {\n";
+
+    for (std::uint32_t local = 0; local < body.locals.size(); ++local) {
+        const bool is_arg = local >= 1 && local <= body.arg_count;
+        if (is_arg || (local != 0 && frame_.used[local] == 0)) {
+            continue;
+        }
+        const sema::TypeKind kind = types_.kind(frame_.locals[local]);
+        const bool unit = kind == sema::TypeKind::Void || kind == sema::TypeKind::Never;
+        functions_ << "    " << ctypes_.name(frame_.locals[local]) << " l" << local
+                   << (unit ? " = 0;\n" : ";\n");
+    }
+
+    for (std::uint32_t local = 0; local < body.locals.size(); ++local) {
+        if (frame_.flagged[local] == 0) {
+            continue;
+        }
+
+        const bool is_arg = local >= 1 && local <= body.arg_count;
+        functions_ << "    uint8_t d" << local << " = " << (is_arg ? 1 : 0) << ";\n";
+    }
+
+    for (std::uint32_t local = 0; local < body.locals.size(); ++local) {
+        const bool declared =
+            local == 0 || frame_.used[local] != 0 || (local >= 1 && local <= body.arg_count);
+        if (declared && frame_.read[local] == 0) {
+            functions_ << "    (void)l" << local << ";\n";
+        }
+    }
+
+    functions_ << body_.view() << "}\n\n";
+}
+
+void Generator::analyze(const mir::Body& body) {
+    const std::size_t locals = body.locals.size();
+    const std::size_t blocks = body.blocks.size();
+
+    frame_.used.assign(locals, 0);
+    frame_.read.assign(locals, 0);
+    frame_.flagged.assign(locals, 0);
+    frame_.reachable.assign(blocks, 0);
+    frame_.targeted.assign(blocks, 0);
+    frame_.entry_span.assign(blocks, base::Span{});
+    frame_.stack.clear();
+
+    frame_.used[0] = 1;
+    frame_.reachable[0] = 1;
+    frame_.stack.push_back(0);
+
+    while (!frame_.stack.empty()) {
+        const std::uint32_t current = frame_.stack.back();
+        frame_.stack.pop_back();
+
+        const mir::BasicBlock& block = body.blocks[current];
+        base::Span last = frame_.entry_span[current];
+
+        for (const mir::Statement& statement : body.statements_of(block)) {
+            last = statement.span.empty() ? last : statement.span;
+            touch_statement(statement);
+        }
+
+        last = block.terminator.span.empty() ? last : block.terminator.span;
+        touch_terminator(block.terminator);
+
+        mir::for_each_successor(body, block.terminator, [&](mir::BlockId next) {
+            frame_.targeted[next.value] = 1;
+            if (frame_.reachable[next.value] != 0) {
+                return;
+            }
+
+            frame_.reachable[next.value] = 1;
+            frame_.entry_span[next.value] = last;
+            frame_.stack.push_back(next.value);
+        });
+    }
+
+    for (std::uint32_t arg = 1; arg <= body.arg_count; ++arg) {
+        frame_.used[arg] = 1;
+    }
+}
+
+void Generator::touch_place(const mir::Place& place, bool read) {
+    frame_.used[place.local.value] = 1;
+    const std::span<const mir::Projection> projections = frame_.body->projections_of(place);
+
+    if (read || !projections.empty()) {
+        frame_.read[place.local.value] = 1;
+    }
+
+    for (const mir::Projection& projection : projections) {
+        if (projection.kind == mir::ProjectionKind::Index) {
+            frame_.used[projection.value] = 1;
+            frame_.read[projection.value] = 1;
+        }
+    }
+}
+
+void Generator::touch_operand(const mir::Operand& operand) {
+    if (operand.kind != mir::OperandKind::Constant) {
+        touch_place(operand.place, true);
+    }
+}
+
+void Generator::touch_statement(const mir::Statement& statement) {
+    if (const auto* drop = std::get_if<mir::DropIfAvailable>(&statement.data)) {
+        touch_place(drop->place, true);
+
+        const mir::LocalId local = drop->place.local;
+        const bool plain = drop->place.projections.empty();
+        if (plain && drop_body(frame_.locals[local.value]) != no_body) {
+            frame_.flagged[local.value] = 1;
+        }
+        return;
+    }
+
+    const auto* assign = std::get_if<mir::Assign>(&statement.data);
+    if (assign == nullptr) {
+        return;
+    }
+
+    touch_place(assign->dest, false);
+
+    std::visit(
+        [&](const auto& data) {
+            using T = std::decay_t<decltype(data)>;
+
+            if constexpr (
+                std::is_same_v<T, mir::Use> || std::is_same_v<T, mir::Unary> ||
+                std::is_same_v<T, mir::Cast>
+            ) {
+                touch_operand(data.operand);
+            } else if constexpr (std::is_same_v<T, mir::Binary>) {
+                touch_operand(data.lhs);
+                touch_operand(data.rhs);
+            } else if constexpr (std::is_same_v<T, mir::Aggregate>) {
+                for (const mir::Operand& operand : frame_.body->operands_of(data.operands)) {
+                    touch_operand(operand);
+                }
+            } else if constexpr (
+                std::is_same_v<T, mir::Borrow> || std::is_same_v<T, mir::Discriminant> ||
+                std::is_same_v<T, mir::Len>
+            ) {
+                touch_place(data.place, true);
+            } else if constexpr (std::is_same_v<T, mir::Subslice>) {
+                touch_place(data.place, true);
+                touch_operand(data.lower);
+                touch_operand(data.upper);
+            }
+        },
+        assign->value
+    );
+}
+
+void Generator::touch_terminator(const mir::Terminator& terminator) {
+    std::visit(
+        [&](const auto& data) {
+            using T = std::decay_t<decltype(data)>;
+
+            if constexpr (std::is_same_v<T, mir::Branch>) {
+                touch_operand(data.condition);
+            } else if constexpr (std::is_same_v<T, mir::Switch>) {
+                touch_operand(data.discriminant);
+            } else if constexpr (std::is_same_v<T, mir::Return>) {
+                frame_.read[0] = 1;
+            } else if constexpr (std::is_same_v<T, mir::Call>) {
+                if (data.callee.kind == mir::CalleeKind::Indirect) {
+                    touch_operand(data.callee.value);
+                }
+                for (const mir::Operand& operand : frame_.body->operands_of(data.args)) {
+                    touch_operand(operand);
+                }
+                touch_place(data.dest, false);
+            } else if constexpr (std::is_same_v<T, mir::Checked>) {
+                touch_operand(data.lhs);
+                touch_operand(data.rhs);
+                touch_place(data.dest, false);
+            }
+        },
+        terminator.data
+    );
+}
+
+void Generator::emit_block(mir::BlockId id) {
+    if (frame_.reachable[id.value] == 0) {
+        return;
+    }
+
+    const mir::BasicBlock& block = frame_.body->block(id);
+    frame_.last = frame_.entry_span[id.value];
+
+    if (frame_.targeted[id.value] != 0) {
+        body_ << "bb" << id.value << ":\n";
+    }
+
+    for (const mir::Statement& statement : frame_.body->statements_of(block)) {
+        emit_statement(statement);
+    }
+    emit_terminator(block.terminator);
+}
+
+void Generator::emit_statement(const mir::Statement& statement) {
+    frame_.last = statement.span.empty() ? frame_.last : statement.span;
+    frame_.moved.clear();
+
+    if (const auto* assign = std::get_if<mir::Assign>(&statement.data)) {
+        emit_assign(*assign);
+        return;
+    }
+
+    if (const auto* drop = std::get_if<mir::DropIfAvailable>(&statement.data)) {
+        emit_drop(*drop);
+    }
+}
+
+void Generator::emit_terminator(const mir::Terminator& terminator) {
+    frame_.last = terminator.span.empty() ? frame_.last : terminator.span;
+    frame_.moved.clear();
+
+    bool blind_successor = false;
+    mir::for_each_successor(*frame_.body, terminator, [&](mir::BlockId next) {
+        const mir::Terminator& target = frame_.body->block(next).terminator;
+        const bool stops = std::holds_alternative<mir::Trap>(target.data) ||
+            std::holds_alternative<mir::Unreachable>(target.data);
+        blind_successor = blind_successor || (stops && target.span.empty());
+    });
+    if (blind_successor) {
+        body_ << "    mo_last_loc = " << location(frame_.last) << ";\n";
+    }
+
+    blind_trap_ = std::holds_alternative<mir::Trap>(terminator.data) ||
+        std::holds_alternative<mir::Unreachable>(terminator.data);
+    blind_trap_ = blind_trap_ && terminator.span.empty();
+
+    std::visit(
+        [&](const auto& data) {
+            using T = std::decay_t<decltype(data)>;
+
+            if constexpr (std::is_same_v<T, mir::Goto>) {
+                body_ << "    goto bb" << data.target.value << ";\n";
+            } else if constexpr (std::is_same_v<T, mir::Branch>) {
+                emit_branch(data);
+            } else if constexpr (std::is_same_v<T, mir::Switch>) {
+                emit_switch(data);
+            } else if constexpr (std::is_same_v<T, mir::Return>) {
+                body_ << "    return l0;\n";
+            } else if constexpr (std::is_same_v<T, mir::Call>) {
+                emit_call(data);
+            } else if constexpr (std::is_same_v<T, mir::Checked>) {
+                emit_checked(data);
+            } else if constexpr (std::is_same_v<T, mir::Trap>) {
+                emit_trap(data.kind);
+            } else if constexpr (std::is_same_v<T, mir::Unreachable>) {
+                emit_trap(mir::TrapKind::Unreachable);
+            } else {
+                line_fault("E-INTERP-UNTERMINATED", "control reached a block without a terminator");
+            }
+        },
+        terminator.data
+    );
+}
+
+void Generator::emit_branch(const mir::Branch& branch) {
+    const Val condition = operand_val(branch.condition, 0);
+    if (!condition.ok) {
+        return;
+    }
+
+    flush_moves();
+    body_ << "    if (" << text(condition) << ") {\n        goto bb" << branch.then_block.value
+          << ";\n    }\n    goto bb" << branch.else_block.value << ";\n";
+}
+
+void Generator::emit_switch(const mir::Switch& select) {
+    const Val value = operand_val(select.discriminant, 0);
+    if (!value.ok) {
+        return;
+    }
+
+    flush_moves();
+
+    const std::span<const mir::SwitchCase> cases = frame_.body->cases[select.cases];
+    if (cases.empty()) {
+        body_ << "    goto bb" << select.otherwise.value << ";\n";
+        return;
+    }
+
+    body_ << "    {\n        uint64_t key = ";
+    wide_cast(body_, value);
+    body_ << ";\n        switch (key) {\n";
+
+    for (std::size_t i = 0; i < cases.size(); ++i) {
+        const auto same = [&](const mir::SwitchCase& arm) {
+            return arm.value == cases[i].value;
+        };
+        if (std::ranges::any_of(cases.first(i), same)) {
+            continue;
+        }
+
+        body_ << "        case UINT64_C(" << cases[i].value << "):\n            goto bb"
+              << cases[i].target.value << ";\n";
+    }
+
+    body_ << "        default:\n            goto bb" << select.otherwise.value
+          << ";\n        }\n    }\n";
+}
+
+void Generator::emit_trap(mir::TrapKind kind) {
+    const TrapText text = trap_text(kind);
+    body_ << "    mo_trap(";
+    body_.quoted(text.name);
+    body_ << ", ";
+    body_.quoted(text.message);
+    if (blind_trap_) {
+        body_ << ", mo_last_loc);\n";
+    } else {
+        body_ << ", " << location(frame_.last) << ");\n";
+    }
+}
+
+void Generator::line_fault(std::string_view code, std::string_view message) {
+    body_ << "    mo_fault(";
+    body_.quoted(code);
+    body_ << ", ";
+    body_.quoted(message);
+    body_ << ", " << location(frame_.last) << ");\n";
+}
+
+}

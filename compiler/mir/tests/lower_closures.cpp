@@ -198,9 +198,27 @@ TEST(LowerClosures, TryInsideABlockIsUnsupported) {
     EXPECT_EQ(lowered.codes(), std::vector<std::string>{"E-MIR-UNSUPPORTED"});
 }
 
-TEST(LowerClosures, OpaqueCalleesKeepReportingUnsupportedBlocks) {
-    const Lowered lowered("fn f(xs: slice<i32>) { xs.filter() { it > 0 }; }");
-    EXPECT_EQ(lowered.codes(), std::vector<std::string>{"E-MIR-UNSUPPORTED"});
+TEST(LowerClosures, BlocksOnGenericExtendMethodsLower) {
+    const Lowered lowered(
+        "extend<T> slice<T> {\n"
+        "    fn each<F: Fn(&T)>(&self, f: F) {\n"
+        "        var i: usize = 0;\n"
+        "        while i < self.length { f(&self[i]); i += 1; }\n"
+        "    }\n"
+        "}\n"
+        "fn f(xs: slice<i32>) -> i32 { var n = 0; xs.each() { n = n + *it; }; return n; }"
+    );
+    expect_valid(lowered);
+    EXPECT_TRUE(Lowered::has(lowered.text("f"), "each::<"));
+}
+
+TEST(LowerClosures, ArrayReceiversAreViewedAsSlices) {
+    const Lowered lowered(
+        "extend<T> slice<T> { fn count(&self) -> usize { return self.length; } }\n"
+        "fn f(a: i32[3]) -> usize { return a.count(); }"
+    );
+    expect_valid(lowered);
+    EXPECT_TRUE(Lowered::has(lowered.text("f"), "subslice"));
 }
 
 }

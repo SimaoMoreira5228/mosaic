@@ -152,6 +152,13 @@ TEST(Format, ConformanceUsesSpacedColon) {
     );
 }
 
+TEST(Format, GenericExtensionsKeepTheirParameters) {
+    EXPECT_EQ(
+        format_text("extend<T:Copy,U>Option<T>:Eq{}"),
+        "extend<T: Copy, U> Option<T> : Eq {}\n"
+    );
+}
+
 TEST(Format, EnumsFlattenOrBreak) {
     EXPECT_EQ(
         format_text("enum E{A,B(i32),C{x:i32,y:i32}}"),

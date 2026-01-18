@@ -1,0 +1,38 @@
+module extends;
+
+extend<T> Option<T> {
+    fn unwrap_or(self, fallback: T) -> T {
+        return match self {
+            Some(value) => value,
+            None => fallback,
+        };
+    }
+}
+
+extend<T> slice<T> {
+    fn each<F: Fn(&T)>(&self, f: F) {
+        var i: usize = 0;
+        while i < self.length {
+            f(&self[i]);
+            i += 1;
+        }
+    }
+}
+
+fn total(items: i32[3]) -> i32 {
+    var sum = 0;
+    items.each() { sum = sum + *it; };
+    return sum;
+}
+
+fn fallback(o: Option<u8>) -> u8 {
+    return o.unwrap_or(7);
+}
+
+fn wrap(a: u8, b: u8) -> u8 {
+    return wrapping_add(a, b);
+}
+
+fn byte(text: string_view) -> u8 {
+    return text[0];
+}

@@ -6,6 +6,7 @@
 #include <iostream>
 #include <iterator>
 #include <optional>
+#include <random>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -15,6 +16,7 @@
 #include "check/check.hpp"
 #include "diagnostics.hpp"
 #include "dump/dump.hpp"
+#include "emit.hpp"
 #include "format.hpp"
 #include "interner.hpp"
 #include "lexer/lexer.hpp"
@@ -23,6 +25,8 @@
 #include "parser/parser.hpp"
 #include "run.hpp"
 #include "source_map.hpp"
+#include "std_imports.hpp"
+#include "toolchain.hpp"
 #include "verify/verify.hpp"
 
 namespace {
@@ -38,7 +42,11 @@ int usage() {
                  "<file.mos>...\n"
               << "       mosaic fmt [--check] <file.mos|->...\n"
               << "       mosaic emit-mir [--verify] <file.mos>...\n"
-              << "       mosaic run [--trace] <file.mos|directory>...\n";
+              << "       mosaic run [--trace] [--via-c] [--cc <compiler>] [--cflag <flag>] "
+                 "<file.mos|directory>...\n"
+              << "       mosaic emit-c <file.mos|directory> [-o out.c]\n"
+              << "       mosaic build <file.mos|directory> -o <exe> [--cc <compiler>] "
+                 "[--cflag <flag>]\n";
     return exit_usage;
 }
 
@@ -161,7 +169,7 @@ struct Compilation {
     mosaic::base::SourceMap sources;
     mosaic::base::Diagnostics diagnostics;
     mosaic::base::Interner interner;
-    std::vector<mosaic::front::Ast> asts;
+    mosaic::driver::SourceSet set;
     mosaic::sema::Resolved resolved;
     mosaic::sema::Typed typed;
 };
@@ -190,16 +198,14 @@ std::vector<std::string> expand_paths(const std::vector<std::string>& paths) {
 }
 
 bool analyze(Compilation& compilation, const std::vector<std::string>& paths) {
-    std::vector<mosaic::base::FileId> files;
-
     for (const std::string& path : paths) {
         const auto added = load_source(path, compilation.sources);
         if (!added) {
             return false;
         }
 
-        files.push_back(*added);
-        compilation.asts.push_back(
+        compilation.set.files.push_back(*added);
+        compilation.set.asts.push_back(
             mosaic::front::parse(
                 *added,
                 compilation.sources.file(*added).text(),
@@ -213,10 +219,22 @@ bool analyze(Compilation& compilation, const std::vector<std::string>& paths) {
         return true;
     }
 
+    mosaic::driver::load_std_imports(
+        compilation.set,
+        compilation.sources,
+        compilation.interner,
+        compilation.diagnostics
+    );
+    if (compilation.diagnostics.has_errors()) {
+        return true;
+    }
+
     std::vector<mosaic::sema::Unit> units;
-    units.reserve(compilation.asts.size());
-    for (std::size_t i = 0; i < compilation.asts.size(); ++i) {
-        units.push_back(mosaic::sema::Unit{.file = files[i], .ast = &compilation.asts[i]});
+    units.reserve(compilation.set.asts.size());
+    for (std::size_t i = 0; i < compilation.set.asts.size(); ++i) {
+        units.push_back(
+            mosaic::sema::Unit{.file = compilation.set.files[i], .ast = &compilation.set.asts[i]}
+        );
     }
 
     compilation.resolved = mosaic::sema::resolve_package(
@@ -302,6 +320,159 @@ int run_command(const std::vector<std::string>& paths, bool trace) {
     const mosaic::interp::Options options{.trace = trace};
     const mosaic::interp::Streams streams{.out = std::cout, .err = std::cerr};
     return mosaic::interp::run_main(mir, env, compilation.sources, options, streams).exit_code;
+}
+
+bool write_file(const std::string& path, const std::string& contents);
+
+struct CArguments {
+    std::string output;
+    std::string compiler;
+    std::vector<std::string> flags;
+    std::vector<std::string> paths;
+    bool via_c = false;
+    bool valid = true;
+};
+
+CArguments parse_c_arguments(int argc, char** argv) {
+    CArguments parsed;
+
+    for (int i = 2; i < argc; ++i) {
+        const std::string_view argument = argv[i];
+        const bool has_value = i + 1 < argc;
+
+        if (argument == "--via-c") {
+            parsed.via_c = true;
+        } else if (argument == "-o" && has_value) {
+            parsed.output = argv[++i];
+        } else if (argument == "--cc" && has_value) {
+            parsed.compiler = argv[++i];
+        } else if (argument == "--cflag" && has_value) {
+            parsed.flags.emplace_back(argv[++i]);
+        } else if (argument.starts_with("-")) {
+            parsed.valid = false;
+        } else {
+            parsed.paths.emplace_back(argument);
+        }
+    }
+
+    parsed.paths = expand_paths(parsed.paths);
+    return parsed;
+}
+
+std::optional<std::string> generate_c(const std::vector<std::string>& paths) {
+    Compilation compilation;
+    if (!analyze(compilation, paths)) {
+        return std::nullopt;
+    }
+
+    mosaic::mir::Mir mir;
+    const mosaic::mir::Env env{
+        .package = compilation.resolved.package,
+        .typed = compilation.typed,
+        .interner = compilation.interner,
+    };
+
+    if (!compilation.diagnostics.has_errors()) {
+        mir = mosaic::mir::lower_package(
+            compilation.resolved,
+            compilation.typed,
+            compilation.interner,
+            compilation.diagnostics,
+            compilation.sources
+        );
+    }
+
+    if (!compilation.diagnostics.has_errors()) {
+        static_cast<void>(
+            mosaic::own::check(mir, env, compilation.diagnostics, mosaic::own::Options{})
+        );
+    }
+
+    print_diagnostics(compilation);
+    if (compilation.diagnostics.has_errors()) {
+        return std::nullopt;
+    }
+
+    std::string text;
+    const auto emitted =
+        mosaic::cgen::emit_c(mir, env, compilation.sources, mosaic::cgen::Options{}, text);
+    if (!emitted) {
+        std::cerr << "error[" << emitted.error().code << "]: " << emitted.error().message << '\n';
+        return std::nullopt;
+    }
+    return text;
+}
+
+int emit_c_command(const CArguments& arguments) {
+    if (arguments.paths.empty() || !arguments.valid) {
+        return usage();
+    }
+
+    const auto text = generate_c(arguments.paths);
+    if (!text) {
+        return exit_failure;
+    }
+
+    if (arguments.output.empty()) {
+        std::cout << *text;
+        return exit_ok;
+    }
+
+    if (!write_file(arguments.output, *text)) {
+        std::cerr << "error: cannot write " << arguments.output << '\n';
+        return exit_failure;
+    }
+    return exit_ok;
+}
+
+int build_command(const CArguments& arguments) {
+    const bool needs_output = !arguments.via_c && arguments.output.empty();
+    if (arguments.paths.empty() || !arguments.valid || needs_output) {
+        return usage();
+    }
+
+    const auto compiler = mosaic::driver::find_c_compiler(arguments.compiler);
+    if (!compiler) {
+        std::cerr << "error: no C compiler found (set $CC or install cc, clang or gcc)\n";
+        return exit_failure;
+    }
+
+    const auto text = generate_c(arguments.paths);
+    if (!text) {
+        return exit_failure;
+    }
+
+    std::random_device entropy;
+    std::error_code error;
+    const std::filesystem::path scratch = std::filesystem::temp_directory_path(error) /
+        ("mosaic-" + std::to_string(entropy()) + std::to_string(entropy()));
+    std::filesystem::create_directories(scratch, error);
+    if (error) {
+        std::cerr << "error: cannot create a temporary directory\n";
+        return exit_failure;
+    }
+
+    const std::string source = (scratch / "program.c").string();
+    const std::string executable =
+        arguments.via_c ? (scratch / "program").string() : arguments.output;
+
+    int result = exit_failure;
+    if (!write_file(source, *text)) {
+        std::cerr << "error: cannot write " << source << '\n';
+    } else {
+        const auto command =
+            mosaic::driver::compile_command(*compiler, source, executable, arguments.flags);
+        result = mosaic::driver::run_process(command);
+        if (result != 0) {
+            std::cerr << "error: the C compiler failed\n";
+            result = exit_failure;
+        } else if (arguments.via_c) {
+            result = mosaic::driver::run_process({executable});
+        }
+    }
+
+    std::filesystem::remove_all(scratch, error);
+    return result;
 }
 
 bool write_file(const std::string& path, const std::string& contents) {
@@ -437,6 +608,17 @@ int main(int argc, char** argv) {
         }
         return paths.empty() ? usage()
                              : check_command(paths, MirMode{.emit = true, .verify = verify_flag});
+    }
+    if (command == "emit-c") {
+        return emit_c_command(parse_c_arguments(argc, argv));
+    }
+    if (command == "build") {
+        return build_command(parse_c_arguments(argc, argv));
+    }
+    if (command == "run" && std::string_view(argc > 2 ? argv[2] : "") == "--via-c") {
+        CArguments arguments = parse_c_arguments(argc, argv);
+        arguments.via_c = true;
+        return build_command(arguments);
     }
     if (command == "run") {
         bool trace = false;

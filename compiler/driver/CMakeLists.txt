@@ -1,5 +1,5 @@
-add_executable(mosaic src/main.cpp)
-target_link_libraries(mosaic PRIVATE mosaic::front mosaic::fmt mosaic::sema mosaic::mir mosaic::own mosaic::interp)
+add_executable(mosaic src/main.cpp src/std_imports.cpp src/toolchain.cpp)
+target_link_libraries(mosaic PRIVATE mosaic::front mosaic::fmt mosaic::sema mosaic::mir mosaic::own mosaic::interp mosaic::cgen mosaic::stdlib)
 mosaic_target_warnings(mosaic)
 
 if(MOSAIC_BUILD_TESTS)
@@ -70,4 +70,54 @@ if(MOSAIC_BUILD_TESTS)
             -DEXPECTED=${interp_tests}/trace.expected
             -P ${interp_tests}/run_golden.cmake
     )
+
+    set(cgen_tests ${CMAKE_CURRENT_SOURCE_DIR}/../cgen/tests)
+    set(c_warning_flags "--cflag -Wall --cflag -Wextra --cflag -Werror --cflag -pedantic")
+
+    foreach(c_compiler IN ITEMS clang gcc)
+        find_program(c_compiler_path ${c_compiler})
+        if(NOT c_compiler_path)
+            message(STATUS "cgen differential tests skip ${c_compiler}: not found")
+            unset(c_compiler_path CACHE)
+            continue()
+        endif()
+
+        foreach(c_opt IN ITEMS O0 O2)
+            foreach(interp_program IN LISTS interp_programs)
+                get_filename_component(interp_name ${interp_program} NAME_WE)
+                add_test(NAME golden.cgen.${c_compiler}.${c_opt}.${interp_name}
+                    COMMAND ${CMAKE_COMMAND}
+                        -DRUNNER=$<TARGET_FILE:mosaic>
+                        "-DRUNNER_ARGS=run --via-c --cc ${c_compiler_path} --cflag -${c_opt} ${c_warning_flags}"
+                        -DPROGRAM=${interp_program}
+                        -DEXPECTED=${interp_tests}/golden/${interp_name}.expected
+                        -P ${interp_tests}/run_golden.cmake
+                )
+            endforeach()
+
+            add_test(NAME golden.cgen.${c_compiler}.${c_opt}.package
+                COMMAND ${CMAKE_COMMAND}
+                    -DRUNNER=$<TARGET_FILE:mosaic>
+                    "-DRUNNER_ARGS=run --via-c --cc ${c_compiler_path} --cflag -${c_opt} ${c_warning_flags}"
+                    -DPROGRAM=${interp_tests}/package
+                    -DEXPECTED=${interp_tests}/package.expected
+                    -P ${interp_tests}/run_golden.cmake
+            )
+        endforeach()
+        unset(c_compiler_path CACHE)
+    endforeach()
+
+    foreach(interp_program IN LISTS interp_programs)
+        get_filename_component(interp_name ${interp_program} NAME_WE)
+        if(interp_name STREQUAL "unsupported_block")
+            continue()
+        endif()
+        add_test(NAME golden.cgen.determinism.${interp_name}
+            COMMAND ${CMAKE_COMMAND}
+                -DMOSAIC=$<TARGET_FILE:mosaic>
+                -DPROGRAM=${interp_program}
+                -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/cgen_determinism/${interp_name}
+                -P ${cgen_tests}/determinism.cmake
+        )
+    endforeach()
 endif()

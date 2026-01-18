@@ -1,0 +1,32 @@
+module std_io;
+
+import std.io;
+import std.testing;
+
+fn main() {
+    io.println(5);
+    io.println("hi");
+    io.println_pair("a", 2.5);
+
+    let xs = [1, 2, 3];
+    io.println_all(xs[:]);
+
+    let out = io.stdout();
+    out.line(true);
+    out.line_pair('x', 7u8);
+    out.lines(xs[1:]);
+
+    testing.expect(true);
+    testing.expect_eq(2 + 2, 4);
+    testing.expect_ne("a", "b");
+    print(testing.expect_some(Some(7)));
+
+    let good: Result<i32, bool> = Ok(3);
+    print(testing.expect_ok(good));
+
+    let bad: Result<i32, bool> = Err(true);
+    print(testing.expect_err(bad));
+
+    let none: Option<i32> = None;
+    testing.expect_none(none);
+}

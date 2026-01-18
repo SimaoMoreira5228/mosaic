@@ -1,0 +1,10 @@
+module std_trap_unwrap;
+
+import std.core.option;
+
+fn main() {
+    let none: Option<i32> = None;
+    print("before");
+    print(none.unwrap());
+    print("after");
+}

@@ -1,0 +1,75 @@
+module std_numbers;
+
+import std.core.cmp;
+import std.core.float;
+import std.core.int;
+import std.core.option;
+import std.math;
+
+fn main() {
+    let a: i32 = -7;
+    print(a.abs());
+    print(a.signum());
+    print(a.min(3));
+    print(a.max(3));
+    print(a.clamp(-5, 5));
+    print(2i32.pow(10));
+    print(i32.max_value());
+    print(i32.min_value());
+    print(a.checked_add(i32.min_value()).is_none());
+    print(a.checked_add(1).unwrap());
+    print(a.checked_sub(i32.max_value()).is_none());
+    print(i32.max_value().saturating_add(5));
+    print(i32.min_value().saturating_sub(5));
+    print(wrapping_add(250u8, 10u8));
+    print(wrapping_sub(3u8, 5u8));
+    print(wrapping_mul(100u8, 3u8));
+    print(i32.max_value().wrapping_add(1));
+    print(1i32.wrapping_mul(7));
+    print(200u8.checked_add(100).is_none());
+    print(5u32.abs_diff(9));
+    print(3u64.saturating_sub(9));
+    print(u64.max_value().saturating_add(1));
+    print(i64.min_value());
+    print(3i64.pow(30));
+    print(10usize.pow(3));
+
+    let f: f64 = -1.5;
+    print(f.abs());
+    print(f.max(0.25));
+    print(f.signum());
+    print((2.5f64).pow(2));
+    print((2.0f64).pow(-2));
+    print((0.0f64 / 0.0).is_nan());
+    print(f.is_nan());
+    print((1.5f32).max(2.5));
+
+    print(math.min(3, 9));
+    print(math.max(2.5, 1.5));
+    print(math.clamp(15, 0, 10));
+    print(math.clamp("m", "a", "f"));
+    print(math.gcd(48, 18));
+    print(math.lcm(4, 6));
+    print(math.isqrt(99));
+    print(math.isqrt(18446744073709551615));
+    print(math.is_power_of_two(64));
+    print(math.is_power_of_two(65));
+    print(math.floor(-2.5));
+    print(math.ceil(2.1));
+    print(math.round(2.5));
+    print(math.round(-2.5));
+    print(math.trunc(-7.9));
+    print(math.fract(1.25));
+    print(math.sqrt(144.0));
+    print(math.sqrt(0.25));
+    print(math.PI);
+    print(math.lerp(0.0, 10.0, 0.25));
+
+    let ordering = cmp.compare(&3, &9);
+    print(ordering.is_less());
+    print(ordering.reverse().is_greater());
+    print(ordering.then(cmp.Ordering.Greater).sign());
+    print(cmp.compare(&2.5, &2.5).is_equal());
+    print(cmp.compare(&"b", &"a").sign());
+    print(ordering == cmp.Ordering.Less);
+}

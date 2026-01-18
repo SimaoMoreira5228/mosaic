@@ -1,0 +1,52 @@
+module std_option_result;
+
+import std.core.option;
+import std.core.result;
+
+fn parse(x: i32) -> Result<i32, i32> {
+    if x < 0 {
+        return Err(x);
+    }
+    return Ok(x * 2);
+}
+
+fn halve(x: i32) -> Option<i32> {
+    if x % 2 != 0 {
+        return None;
+    }
+    return Some(x / 2);
+}
+
+fn main() {
+    let some: Option<i32> = Some(3);
+    let none: Option<i32> = None;
+    print(some.is_some());
+    print(none.is_none());
+    print(some.unwrap());
+    print(none.unwrap_or(9));
+    print(none.unwrap_or_else() { 11 });
+    print(some.map() { it * 2 }.unwrap());
+    print(none.map_or(7) { it + 1 });
+    print(some.map_or(7) { it + 1 });
+    print(some.filter() { *it > 5 }.is_none());
+    print(some.filter() { *it > 1 }.is_some());
+    print(some.and_then() { halve(it) }.is_none());
+    print(halve(8).and_then() { halve(it) }.unwrap());
+    print(none.or(Some(5)).unwrap());
+    print(none.or_else() { Some(6) }.unwrap());
+    print(some.ok_or(0).is_ok());
+    print(none.ok_or(4).unwrap_err());
+
+    let good = parse(4);
+    let bad = parse(-2);
+    print(good.is_ok());
+    print(bad.is_err());
+    print(good.map() { it + 1 }.unwrap());
+    print(bad.unwrap_or(5));
+    print(bad.map_err() { it * 10 }.unwrap_err());
+    print(bad.ok().is_none());
+    print(good.err().is_none());
+    print(parse(1).and_then() { parse(it + 1) }.unwrap());
+    print(bad.unwrap_or_else() { it + 100 });
+    print(bad.or_else() { parse(it + 5) }.unwrap());
+}

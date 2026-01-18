@@ -1,0 +1,6 @@
+module unknown_import;
+
+import std.nothing;
+
+fn main() {
+}

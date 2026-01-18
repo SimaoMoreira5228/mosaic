@@ -1,0 +1,251 @@
+module std.core.str;
+
+import std.core.option;
+
+extend string_view {
+    pub fn is_empty(&self) -> bool {
+        return self.len() == 0;
+    }
+
+    pub fn byte_at(&self, index: usize) -> Option<u8> {
+        if index >= self.len() {
+            return None;
+        }
+        return Some(self[index]);
+    }
+
+    pub fn starts_with(&self, prefix: string_view) -> bool {
+        if prefix.len() > self.len() {
+            return false;
+        }
+
+        var i: usize = 0;
+        while i < prefix.len() {
+            if self[i] != prefix[i] {
+                return false;
+            }
+            i += 1;
+        }
+        return true;
+    }
+
+    pub fn ends_with(&self, suffix: string_view) -> bool {
+        if suffix.len() > self.len() {
+            return false;
+        }
+
+        let offset = self.len() - suffix.len();
+        var i: usize = 0;
+        while i < suffix.len() {
+            if self[offset + i] != suffix[i] {
+                return false;
+            }
+            i += 1;
+        }
+        return true;
+    }
+
+    pub fn find(&self, needle: string_view) -> Option<usize> {
+        if needle.len() > self.len() {
+            return None;
+        }
+
+        let last = self.len() - needle.len();
+        var start: usize = 0;
+        while start <= last {
+            var i: usize = 0;
+            while i < needle.len() && self[start + i] == needle[i] {
+                i += 1;
+            }
+            if i == needle.len() {
+                return Some(start);
+            }
+            start += 1;
+        }
+        return None;
+    }
+
+    pub fn contains(&self, needle: string_view) -> bool {
+        return self.find(needle).is_some();
+    }
+
+    pub fn trim_start(&self) -> string_view {
+        var start: usize = 0;
+        while start < self.len() && is_space(self[start]) {
+            start += 1;
+        }
+        return self[start:];
+    }
+
+    pub fn trim_end(&self) -> string_view {
+        var end = self.len();
+        while end > 0 && is_space(self[end - 1]) {
+            end -= 1;
+        }
+        return self[:end];
+    }
+
+    pub fn trim(&self) -> string_view {
+        var start: usize = 0;
+        while start < self.len() && is_space(self[start]) {
+            start += 1;
+        }
+
+        var end = self.len();
+        while end > start && is_space(self[end - 1]) {
+            end -= 1;
+        }
+        return self[start:end];
+    }
+
+    pub fn each_byte<F: Fn(u8)>(&self, f: F) {
+        var i: usize = 0;
+        while i < self.len() {
+            f(self[i]);
+            i += 1;
+        }
+    }
+
+    pub fn each_char<F: Fn(char)>(&self, f: F) {
+        var i: usize = 0;
+        while i < self.len() {
+            let width = sequence_width(self[i]);
+            f(decode(*self, i, width));
+            i += width;
+        }
+    }
+
+    pub fn char_count(&self) -> usize {
+        var total: usize = 0;
+        var i: usize = 0;
+        while i < self.len() {
+            i += sequence_width(self[i]);
+            total += 1;
+        }
+        return total;
+    }
+
+    pub fn each_split<F: Fn(string_view)>(&self, separator: u8, f: F) {
+        var start: usize = 0;
+        var i: usize = 0;
+        while i < self.len() {
+            if self[i] == separator {
+                f(self[start:i]);
+                start = i + 1;
+            }
+            i += 1;
+        }
+        f(self[start:]);
+    }
+
+    pub fn each_line<F: Fn(string_view)>(&self, f: F) {
+        var start: usize = 0;
+        var i: usize = 0;
+        while i < self.len() {
+            if self[i] == 10 {
+                var end = i;
+                if end > start && self[end - 1] == 13 {
+                    end -= 1;
+                }
+                f(self[start:end]);
+                start = i + 1;
+            }
+            i += 1;
+        }
+
+        if start < self.len() {
+            f(self[start:]);
+        }
+    }
+
+    pub fn parse_u64(&self) -> Option<u64> {
+        if self.len() == 0 {
+            return None;
+        }
+
+        var value: u64 = 0;
+        var i: usize = 0;
+        while i < self.len() {
+            let byte = self[i];
+            if byte < 48 || byte > 57 {
+                return None;
+            }
+
+            let digit = (byte - 48) as u64;
+            if value > (18446744073709551615 - digit) / 10 {
+                return None;
+            }
+            value = value * 10 + digit;
+            i += 1;
+        }
+        return Some(value);
+    }
+
+    pub fn parse_i64(&self) -> Option<i64> {
+        if self.starts_with("-") {
+            let magnitude = self[1:].parse_u64();
+            return match magnitude {
+                Some(value) => {
+                    if value > 9223372036854775808 {
+                        return None;
+                    }
+                    if value == 9223372036854775808 {
+                        return Some(-9223372036854775807 - 1);
+                    }
+                    return Some(-(value as i64));
+                }
+                None => None,
+            };
+        }
+
+        return match self.parse_u64() {
+            Some(value) => {
+                if value > 9223372036854775807 {
+                    return None;
+                }
+                return Some(value as i64);
+            }
+            None => None,
+        };
+    }
+}
+
+fn is_space(byte: u8) -> bool {
+    return byte == 32 || (byte >= 9 && byte <= 13);
+}
+
+fn sequence_width(lead: u8) -> usize {
+    if lead < 192 {
+        return 1;
+    }
+    if lead < 224 {
+        return 2;
+    }
+    if lead < 240 {
+        return 3;
+    }
+    return 4;
+}
+
+fn decode(text: string_view, start: usize, width: usize) -> char {
+    let lead = text[start] as u32;
+    if width == 1 {
+        return lead as char;
+    }
+
+    var scalar: u32 = 0;
+    if width == 2 {
+        scalar = lead & 31;
+    } else if width == 3 {
+        scalar = lead & 15;
+    } else {
+        scalar = lead & 7;
+    }
+
+    var i: usize = 1;
+    while i < width {
+        scalar = (scalar << 6) | ((text[start + i] as u32) & 63);
+        i += 1;
+    }
+    return scalar as char;
+}

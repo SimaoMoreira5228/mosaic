@@ -28,7 +28,7 @@ fn clamp(_1: T, _2: T, _3: T) -> T {
     }
 }
 
-fn <error>.sum(_1: &Point) -> i32 {
+fn Point.sum(_1: &Point) -> i32 {
     debug self => _1;
     let _2: !;
 
@@ -61,7 +61,7 @@ fn main() -> void {
     bb1: {
         _2 = Point { copy _1, const 2_i32 };
         _6 = &_2;
-        _3 = call <error>.sum(copy _6) -> bb2;
+        _3 = call Point.sum(copy _6) -> bb2;
     }
 
     bb2: {

@@ -344,4 +344,26 @@ TEST(Ownership, DistinctScalarsStayCopy) {
     EXPECT_TRUE(program.codes("twice").empty());
 }
 
+TEST(Ownership, StringViewsMaySliceThroughReferences) {
+    const Program program(
+        "fn tail(s: &string_view) -> string_view { return s[1:]; }\n"
+        "fn both(s: &string_view) -> string_view { return tail(s)[0:1]; }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(program.codes("tail").empty());
+    EXPECT_TRUE(program.codes("both").empty());
+
+    base::Diagnostics diagnostics;
+    const Outcome outcome =
+        check(program.mir, program.env(), diagnostics, Options{.validate = true});
+    EXPECT_EQ(outcome.rejected, 0U);
+    EXPECT_EQ(outcome.invalid, 0U);
+}
+
+TEST(Ownership, StringViewsOwnNothingTheyPointTo) {
+    const Program program("fn first(s: string_view) -> string_view { return s[:1]; }");
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(program.codes("first").empty());
+}
+
 }

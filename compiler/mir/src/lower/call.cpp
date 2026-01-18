@@ -7,7 +7,71 @@
 
 namespace mosaic::mir {
 
-Operand FunctionLowerer::receiver_operand(front::ExprId receiver, front::Receiver mode) {
+bool FunctionLowerer::needs_slice_view(front::ExprId receiver, const sema::FnSig& sig) const {
+    if (!sig.self_type.valid() || body_.types.kind(sig.self_type) != sema::TypeKind::Slice) {
+        return false;
+    }
+
+    sema::TypeRef type = type_of(receiver);
+    while (sema::is_reference(body_.types.kind(type))) {
+        type = body_.types.inner(type);
+    }
+
+    const sema::TypeKind actual = body_.types.kind(type);
+    return actual == sema::TypeKind::Array || actual == sema::TypeKind::SliceMut;
+}
+
+Operand FunctionLowerer::slice_view_receiver(front::ExprId receiver, front::Receiver mode) {
+    const sema::TypeRef usize = primitive(sema::TypeKind::Usize);
+    const base::Span span = span_of(receiver);
+
+    sema::TypeRef type = type_of(receiver);
+    const Place base =
+        is_place_expr(receiver) ? lower_place(receiver) : builder_.place(materialize(receiver));
+    const Place target = peeled(base, type);
+
+    const sema::TypeRef element{body_.types.node(type).a};
+    const sema::TypeRef slice_type = body_.types.slice(element, false);
+
+    const LocalId length = new_temp(usize);
+    builder_.emit(span, Assign{.dest = builder_.place(length), .value = Len{.place = target}});
+
+    const LocalId view = new_temp(slice_type);
+    builder_.emit(
+        span,
+        Assign{
+            .dest = builder_.place(view),
+            .value = Subslice{
+                .place = target,
+                .lower = int_operand(0, usize),
+                .upper = operand_of(builder_.place(length), usize),
+                .is_mut = false,
+            },
+        }
+    );
+
+    if (mode == front::Receiver::Value) {
+        return operand_of(builder_.place(view), slice_type);
+    }
+
+    const sema::TypeRef ref_type = body_.types.ref(slice_type, false);
+    const LocalId temp = new_temp(ref_type);
+    builder_.emit(
+        span,
+        Assign{
+            .dest = builder_.place(temp),
+            .value = Borrow{.kind = BorrowKind::Shared, .place = builder_.place(view)},
+        }
+    );
+    return operand_of(builder_.place(temp), ref_type);
+}
+
+Operand FunctionLowerer::receiver_operand(front::ExprId receiver, const sema::FnSig& sig) {
+    const front::Receiver mode = sig.receiver;
+    if (needs_slice_view(receiver, sig)) {
+        return slice_view_receiver(receiver, mode);
+    }
+
     sema::TypeRef type = type_of(receiver);
 
     if (mode == front::Receiver::Value) {
@@ -56,7 +120,7 @@ bool FunctionLowerer::build_direct_call(
     sema::TypeRef receiver_type;
     if (receiver) {
         receiver_type = type_of(*receiver);
-        const Operand operand = receiver_operand(*receiver, sig.receiver);
+        const Operand operand = receiver_operand(*receiver, sig);
         actual.push_back(operand_type(operand));
         operands_.push_back(operand);
     }
@@ -393,6 +457,21 @@ void FunctionLowerer::lower_intrinsic(
 
     if (name == "unreachable") {
         builder_.terminate(span, Trap{.kind = TrapKind::Unreachable});
+        return;
+    }
+
+    if (name.starts_with("wrapping_") && args.size() == 2) {
+        const sema::TypeRef operand_type = type_of(args[0]);
+        const Operand lhs = lower_operand_as(args[0], operand_type);
+        const Operand rhs = lower_operand_as(args[1], operand_type);
+
+        BinaryOp op = BinaryOp::Add;
+        if (name == "wrapping_sub") {
+            op = BinaryOp::Sub;
+        } else if (name == "wrapping_mul") {
+            op = BinaryOp::Mul;
+        }
+        assign(dest, dest_type, Binary{.op = op, .lhs = lhs, .rhs = rhs}, type_of(id), span);
         return;
     }
 
