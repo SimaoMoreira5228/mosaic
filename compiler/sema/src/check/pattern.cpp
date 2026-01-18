@@ -101,12 +101,14 @@ void BodyChecker::check_pattern(front::PatternId id, TypeRef expected) {
     const Resolution& resolution = res_.patterns[id.value];
 
     if (const auto* binding = std::get_if<front::BindingPattern>(&pattern.data)) {
-        static_cast<void>(binding);
-
         if (resolution.kind == ResKind::Builtin) {
             check_constructor(id, resolution, {}, expected, pattern.span);
         } else if (resolution.kind == ResKind::Local) {
-            bind_local_type(resolution.id, expected, pattern.span);
+            const bool borrowed = binding->mode != front::BindingMode::Value;
+            const TypeRef bound = borrowed
+                ? types_.ref(expected, binding->mode == front::BindingMode::RefMut)
+                : expected;
+            bind_local_type(resolution.id, bound, pattern.span);
         }
     } else if (const auto* literal = std::get_if<front::LiteralPattern>(&pattern.data)) {
         check_literal_pattern(id, *literal, expected);

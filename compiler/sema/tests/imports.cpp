@@ -59,6 +59,27 @@ TEST(Imports, ImportsAreScopedToTheirFile) {
     EXPECT_EQ(workspace.diagnostics.all()[0].file, workspace.ids[2]);
 }
 
+TEST(Imports, PublishedImportsReExportPublicNames) {
+    const Workspace workspace({
+        file("util.mos", "module util;\npub fn make() {}\nfn hidden() {}\n"),
+        file("facade.mos", "module facade;\npub import util;\n"),
+        file("app.mos", "module app;\nimport facade;\nfn f() { facade.make(); }\n"),
+    });
+
+    EXPECT_TRUE(workspace.clean());
+    EXPECT_EQ(workspace.member("make", 0, 2), "function make");
+}
+
+TEST(Imports, PublishedImportsDoNotReExportPrivateNames) {
+    const Workspace workspace({
+        file("util.mos", "module util;\nfn hidden() {}\n"),
+        file("facade.mos", "module facade;\npub import util;\n"),
+        file("app.mos", "module app;\nimport facade;\nfn f() { facade.hidden(); }\n"),
+    });
+
+    EXPECT_EQ(workspace.codes(), errors({"E-RESOLVE-UNRESOLVED"}));
+}
+
 TEST(Imports, QualifiedTypePaths) {
     const Workspace workspace({
         file("geo.mos", "module geo;\npub struct Vec2 { x: f32; }\n"),

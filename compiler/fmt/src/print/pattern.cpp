@@ -14,7 +14,10 @@ DocId Printer::print_pattern(front::PatternId id) {
                 return cursor_.take(TokenKind::Identifier);
             } else if constexpr (std::is_same_v<Node, front::BindingPattern>) {
                 const std::size_t mark = arena_.mark();
-                if (node.is_mut) {
+                if (node.mode != front::BindingMode::Value) {
+                    arena_.push(cursor_.take(TokenKind::Amp));
+                }
+                if (node.mode == front::BindingMode::RefMut || node.is_mut) {
                     arena_.push(cursor_.take(TokenKind::Mut));
                     arena_.push(space());
                 }

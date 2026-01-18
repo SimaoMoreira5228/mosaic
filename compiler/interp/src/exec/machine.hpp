@@ -140,6 +140,8 @@ class Machine {
     [[nodiscard]] bool
     eval_int_binary(mir::BinaryOp op, const Loc& lhs, const Loc& rhs, Loc dest, bool checked);
     [[nodiscard]] bool eval_compare(mir::BinaryOp op, const Loc& lhs, const Loc& rhs, Loc dest);
+    [[nodiscard]] bool
+    eval_operator(mir::BinaryOp op, const Loc& lhs, const Loc& rhs, Loc dest, std::uint32_t resume);
     [[nodiscard]] bool apply_checked(const mir::Checked& checked, Loc dest);
     [[nodiscard]] bool cast_number(mir::CastKind kind, const Loc& source, Loc dest);
 
@@ -213,6 +215,8 @@ class Machine {
     std::uint64_t base_ = 0;
     std::uint32_t states_base_ = 0;
     std::uint32_t body_index_ = 0;
+    std::uint64_t early_flag_ = 0;
+    std::uint64_t early_slot_ = 0;
 
     Status status_ = Status::Running;
     int exit_code_ = 0;

@@ -200,9 +200,15 @@ void Machine::exec_checked(const mir::Checked& checked) {
         return;
     }
 
+    const std::size_t frames = frames_.size();
+    const std::uint32_t caller_states = states_base_;
     if (apply_checked(checked, dest)) {
+        states_base_ = caller_states;
         mark_assigned(checked.dest);
-        exec_goto(checked.target);
+        states_base_ = frames_.back().states;
+        if (frames_.size() == frames) {
+            exec_goto(checked.target);
+        }
         return;
     }
 
@@ -217,9 +223,12 @@ void Machine::exec_assign(const mir::Assign& assign) {
         return;
     }
 
+    const std::uint32_t caller_states = states_base_;
     eval_rvalue(assign.value, dest);
     if (running()) {
+        states_base_ = caller_states;
         mark_assigned(assign.dest);
+        states_base_ = frames_.back().states;
     }
 }
 

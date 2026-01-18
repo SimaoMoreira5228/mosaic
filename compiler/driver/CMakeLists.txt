@@ -109,9 +109,6 @@ if(MOSAIC_BUILD_TESTS)
 
     foreach(interp_program IN LISTS interp_programs)
         get_filename_component(interp_name ${interp_program} NAME_WE)
-        if(interp_name STREQUAL "unsupported_block")
-            continue()
-        endif()
         add_test(NAME golden.cgen.determinism.${interp_name}
             COMMAND ${CMAKE_COMMAND}
                 -DMOSAIC=$<TARGET_FILE:mosaic>

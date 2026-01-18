@@ -15,6 +15,20 @@ extend<T> Option<T> {
         };
     }
 
+    pub fn as_ref(&self) -> Option<&T> {
+        return match self {
+            Some(&value) => Some(value),
+            None => None,
+        };
+    }
+
+    pub fn as_mut(&mut self) -> Option<&mut T> {
+        return match self {
+            Some(&mut value) => Some(value),
+            None => None,
+        };
+    }
+
     pub fn unwrap(self) -> T {
         return match self {
             Some(value) => value,

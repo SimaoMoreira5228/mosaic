@@ -255,6 +255,26 @@ void Printer::rvalue(std::string& out, const Rvalue& value) {
                 out += ", ";
                 operand(out, data.upper);
                 out += ')';
+            } else if constexpr (std::is_same_v<T, SizeOf>) {
+                out += "size_of<" + type_text(data.type) + ">";
+            } else if constexpr (std::is_same_v<T, AlignOf>) {
+                out += "align_of<" + type_text(data.type) + ">";
+            } else if constexpr (std::is_same_v<T, Zero>) {
+                out += "zero<" + type_text(data.type) + ">";
+            } else if constexpr (std::is_same_v<T, EarlyPending>) {
+                out += "early_pending";
+            } else if constexpr (std::is_same_v<T, EarlySlot>) {
+                out += "early_slot";
+            } else if constexpr (std::is_same_v<T, EarlySet>) {
+                out += "early_set";
+            } else if constexpr (std::is_same_v<T, EarlyEnter>) {
+                out += "early_enter(";
+                operand(out, data.flag);
+                out += ", ";
+                operand(out, data.slot);
+                out += ')';
+            } else if constexpr (std::is_same_v<T, EarlyLeave>) {
+                out += "early_leave";
             } else {
                 out += "unsupported";
             }

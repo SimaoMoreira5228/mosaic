@@ -271,7 +271,50 @@ class Collector {
         }
     }
 
+    void collect_builtin_method(DefId id, const Def& def) {
+        if (!def.parent.valid()) {
+            return;
+        }
+
+        const InterfaceClass cls = typed_.prelude.interface_of(def.parent);
+        const TypeRef self = typed_.types.self_param(def.parent);
+
+        TypeRef type;
+        front::Receiver receiver = front::Receiver::None;
+
+        if (cls == InterfaceClass::Arithmetic) {
+            const TypeRef params[] = {self, self};
+            type = typed_.types.fn(params, self);
+            receiver = front::Receiver::Value;
+        } else if (cls == InterfaceClass::Ordered) {
+            const TypeRef shared = typed_.types.ref(self, false);
+            const TypeRef params[] = {shared};
+            type = typed_.types.fn(params, typed_.types.primitive(TypeKind::Bool));
+            receiver = front::Receiver::Ref;
+        } else {
+            return;
+        }
+
+        typed_.sigs.add_fn(
+            id,
+            FnSig{
+                .type = type,
+                .self_type = self,
+                .receiver = receiver,
+                .unit = def.unit,
+                .generics = {},
+                .owner = def.parent,
+                .item = {},
+            }
+        );
+    }
+
     void collect_fn(DefId id, const Def& def) {
+        if (!def.item.valid()) {
+            collect_builtin_method(id, def);
+            return;
+        }
+
         const auto* fn = std::get_if<front::FnItem>(&item_of(def).data);
         if (fn == nullptr) {
             return;

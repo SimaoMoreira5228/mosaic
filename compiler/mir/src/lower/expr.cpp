@@ -276,7 +276,8 @@ void FunctionLowerer::lower_let(const front::LetStmt& let, base::Span span) {
     const auto* binding = std::get_if<front::BindingPattern>(&pattern.data);
     const sema::Resolution& resolution = res_.patterns[let.pattern.value];
 
-    if (binding != nullptr && resolution.kind == sema::ResKind::Local) {
+    if (binding != nullptr && binding->mode == front::BindingMode::Value &&
+        resolution.kind == sema::ResKind::Local) {
         const LocalId local = local_of(resolution.id);
         const sema::TypeRef type = body_.locals[local.value].type;
         lower_into(builder_.place(local), type, let.init);

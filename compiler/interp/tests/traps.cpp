@@ -234,20 +234,16 @@ TEST(Traps, StepLimitStopsRunawayLoops) {
     EXPECT_NE(program.err.find("E-INTERP-STEP-LIMIT"), std::string::npos) << program.err;
 }
 
-TEST(Traps, UnsupportedMirIsAClearFaultNotUndefinedBehavior) {
+TEST(Traps, EarlyReturnFromABlockPropagatesThroughTheCallee) {
     const Executed program(
-        "fn apply<F: Fn(i32) -> i32>(x: i32, f: F) -> i32;"
+        "fn apply<F: Fn(i32) -> i32>(x: i32, f: F) -> i32 { return f(x); }"
         "fn early(x: i32) -> i32 { apply(x) { return 1; }; return x; }"
-        "fn main() { print(early(1)); }",
-        Options{},
-        false
+        "fn main() { print(early(1)); }"
     );
 
-    EXPECT_NE(program.codes().find("E-MIR-UNSUPPORTED"), std::string::npos);
-    ASSERT_TRUE(program.ran);
-    EXPECT_EQ(program.outcome.halt, Halt::Faulted);
-    EXPECT_EQ(program.outcome.exit_code, exit_fault);
-    EXPECT_NE(program.err.find("error[E-INTERP-"), std::string::npos) << program.err;
+    ASSERT_TRUE(program.compiled) << program.codes();
+    EXPECT_EQ(program.outcome.halt, Halt::Exited);
+    EXPECT_EQ(program.out, "1\n");
 }
 
 TEST(Traps, CallingABodylessFunctionIsAFault) {

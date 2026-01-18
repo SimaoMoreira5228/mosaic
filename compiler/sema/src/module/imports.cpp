@@ -1,5 +1,6 @@
 #include "module/imports.hpp"
 
+#include <algorithm>
 #include <format>
 #include <string>
 #include <vector>
@@ -78,6 +79,15 @@ class ImportCollector {
                 .span = import.span,
             }
         );
+
+        if (import.is_pub) {
+            ModuleInfo& owner = package_.modules[package_.unit_modules[unit_]];
+            const bool known =
+                std::ranges::find(owner.re_exports, target) != owner.re_exports.end();
+            if (target != package_.unit_modules[unit_] && !known) {
+                owner.re_exports.push_back(target);
+            }
+        }
 
         const base::Symbol name = import.alias ? *import.alias : segments.back();
         bind(name, ImportBinding{.is_c = false, .id = target.value, .span = import.span});

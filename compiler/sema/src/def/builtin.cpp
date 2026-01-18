@@ -66,6 +66,7 @@ constexpr std::array builtins = {
     BuiltinSpec{"Sub", BuiltinKind::Interface},
     BuiltinSpec{"Mul", BuiltinKind::Interface},
     BuiltinSpec{"Div", BuiltinKind::Interface},
+    BuiltinSpec{"Rem", BuiltinKind::Interface},
     BuiltinSpec{"Index", BuiltinKind::Interface},
     BuiltinSpec{"Some", BuiltinKind::Variant},
     BuiltinSpec{"None", BuiltinKind::Variant},
@@ -81,12 +82,15 @@ constexpr std::array builtins = {
     BuiltinSpec{"wrapping_add", BuiltinKind::Function},
     BuiltinSpec{"wrapping_sub", BuiltinKind::Function},
     BuiltinSpec{"wrapping_mul", BuiltinKind::Function},
+    BuiltinSpec{"size_of", BuiltinKind::Function},
+    BuiltinSpec{"align_of", BuiltinKind::Function},
+    BuiltinSpec{"sqrt_f64", BuiltinKind::Function},
 };
 
 }
 
-void BuiltinTable::declare(DefTable& defs, base::Interner& interner) {
-    defs.reserve(defs.size() + builtins.size());
+void BuiltinTable::declare(DefTable& defs, base::Interner& interner, MemberTable& members) {
+    defs.reserve(defs.size() + builtins.size() + 8);
     map_.reserve(builtins.size());
 
     for (const BuiltinSpec& spec : builtins) {
@@ -100,6 +104,40 @@ void BuiltinTable::declare(DefTable& defs, base::Interner& interner) {
             }
         );
         map_.emplace(name, id);
+    }
+
+    struct OperatorMethod {
+        std::string_view interface_name;
+        std::string_view method_name;
+    };
+
+    constexpr OperatorMethod operators[] = {
+        {"Add", "add"},
+        {"Sub", "sub"},
+        {"Mul", "mul"},
+        {"Div", "div"},
+        {"Rem", "rem"},
+        {"Ordered", "lt"},
+        {"Ordered", "le"},
+    };
+
+    for (const OperatorMethod& spec : operators) {
+        const DefId interface = find(interner.intern(spec.interface_name));
+        if (!interface.valid()) {
+            continue;
+        }
+
+        const base::Symbol name = interner.intern(spec.method_name);
+        const DefId method = defs.add(
+            Def{
+                .kind = DefKind::Method,
+                .is_pub = true,
+                .name = name,
+                .unit = 0,
+                .parent = interface,
+            }
+        );
+        members.insert(interface, name, method);
     }
 }
 

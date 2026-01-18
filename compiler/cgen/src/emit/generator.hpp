@@ -98,6 +98,8 @@ class Generator {
 
     void emit_instance(std::uint32_t id);
     void analyze(const mir::Body& body);
+    [[nodiscard]] RType mir_type(const mir::Operand& operand);
+    [[nodiscard]] bool is_user_adt(RType type) const;
     void touch_place(const mir::Place& place, bool read);
     void touch_operand(const mir::Operand& operand);
     void touch_statement(const mir::Statement& statement);
@@ -137,6 +139,8 @@ class Generator {
     emit_float_binary(mir::BinaryOp op, const Val& lhs, const Val& rhs, const Val& dest);
     [[nodiscard]] bool
     emit_compare(mir::BinaryOp op, const Val& lhs, const Val& rhs, const Val& dest);
+    [[nodiscard]] bool
+    emit_operator(mir::BinaryOp op, const Val& lhs, const Val& rhs, const Val& dest);
     [[nodiscard]] bool emit_number_cast(mir::CastKind kind, const Val& source, const Val& dest);
     void emit_print(const mir::Call& call);
     void emit_print_value(const Val& value);

@@ -84,6 +84,55 @@ front::BinaryOp underlying(front::BinaryOp op) {
     }
 }
 
+std::string_view method_text(front::BinaryOp op) {
+    using front::BinaryOp;
+
+    switch (underlying(op)) {
+    case BinaryOp::Add:
+        return "add";
+    case BinaryOp::Sub:
+        return "sub";
+    case BinaryOp::Mul:
+        return "mul";
+    case BinaryOp::Div:
+        return "div";
+    case BinaryOp::Rem:
+        return "rem";
+    case BinaryOp::Lt:
+    case BinaryOp::Gt:
+        return "lt";
+    case BinaryOp::Le:
+    case BinaryOp::Ge:
+        return "le";
+    default:
+        return {};
+    }
+}
+
+std::string_view interface_text(front::BinaryOp op) {
+    using front::BinaryOp;
+
+    switch (underlying(op)) {
+    case BinaryOp::Add:
+        return "Add";
+    case BinaryOp::Sub:
+        return "Sub";
+    case BinaryOp::Mul:
+        return "Mul";
+    case BinaryOp::Div:
+        return "Div";
+    case BinaryOp::Rem:
+        return "Rem";
+    case BinaryOp::Lt:
+    case BinaryOp::Le:
+    case BinaryOp::Gt:
+    case BinaryOp::Ge:
+        return "Ordered";
+    default:
+        return {};
+    }
+}
+
 std::string_view op_text(front::BinaryOp op) {
     using front::BinaryOp;
 
@@ -145,6 +194,73 @@ bool is_unit_enum(const Typed& typed, DefId def) {
 
 }
 
+bool BodyChecker::overloadable_operator(front::BinaryOp op) {
+    return !method_text(op).empty();
+}
+
+DefId BodyChecker::operator_interface(front::BinaryOp op) const {
+    const std::string_view name = interface_text(op);
+    if (name.empty()) {
+        return DefId{};
+    }
+
+    const auto symbol = ctx_.interner.find(name);
+    return symbol ? package_.builtins.find(*symbol) : DefId{};
+}
+
+DefId BodyChecker::operator_method(front::BinaryOp op, TypeRef type, base::Span span, bool report) {
+    const std::string_view name = method_text(op);
+    if (name.empty()) {
+        return DefId{};
+    }
+
+    const TypeRef resolved = types_.underlying(infer_.resolve(type));
+    const TypeNode node = types_.node(resolved);
+    if (node.kind == TypeKind::Error || node.kind == TypeKind::Never) {
+        return DefId{};
+    }
+
+    const DefId interface = operator_interface(op);
+    if (!interface.valid()) {
+        return DefId{};
+    }
+
+    const auto method = ctx_.interner.find(name);
+    if (!method) {
+        return DefId{};
+    }
+
+    const std::string_view interface_name = interface_text(op);
+
+    if (node.kind == TypeKind::Adt) {
+        const DefId adt{node.a};
+        if (package_.defs[adt].kind == DefKind::Builtin) {
+            return DefId{};
+        }
+        if (!ctx_.typed.sigs.conforms(adt, interface)) {
+            return DefId{};
+        }
+
+        const DefId found = package_.members.find(adt, *method);
+        if (!found.valid() && report) {
+            const std::string_view owner = ctx_.interner.resolve(package_.defs[adt].name);
+            error(
+                type_error::unknown_method,
+                span,
+                std::format(
+                    "`{}` conforms to `{}`, but has no method `{}`",
+                    owner,
+                    interface_name,
+                    name
+                )
+            );
+        }
+        return found;
+    }
+
+    return DefId{};
+}
+
 bool BodyChecker::supports_operator(front::BinaryOp op, TypeRef type) {
     const TypeRef resolved = types_.underlying(infer_.resolve(type));
     const TypeNode node = types_.node(resolved);
@@ -161,29 +277,28 @@ bool BodyChecker::supports_operator(front::BinaryOp op, TypeRef type) {
     }
 
     if (node.kind == TypeKind::Param) {
-        switch (group) {
-        case OpGroup::Arithmetic:
-            return has_class(resolved, InterfaceClass::Arithmetic);
-        case OpGroup::Equality:
-            return has_class(resolved, InterfaceClass::Eq);
-        case OpGroup::Ordering:
-            return has_class(resolved, InterfaceClass::Ordered);
-        default:
-            return false;
+        if (overloadable_operator(op)) {
+            const DefId interface = operator_interface(op);
+            return interface.valid() && param_has_bound(node, interface, 0);
         }
+
+        if (group == OpGroup::Equality) {
+            return has_class(resolved, InterfaceClass::Eq);
+        }
+        return false;
     }
 
     if (node.kind == TypeKind::Adt) {
         const DefId def{node.a};
         const bool builtin = package_.defs[def].kind == DefKind::Builtin;
 
+        if (overloadable_operator(op) && !builtin) {
+            return operator_method(op, resolved, {}, false).valid();
+        }
+
         switch (group) {
-        case OpGroup::Arithmetic:
-            return adt_has_class(def, InterfaceClass::Arithmetic);
         case OpGroup::Equality:
             return builtin || adt_has_class(def, InterfaceClass::Eq);
-        case OpGroup::Ordering:
-            return adt_has_class(def, InterfaceClass::Ordered);
         default:
             return false;
         }
@@ -211,7 +326,7 @@ TypeRef BodyChecker::check_binary(front::ExprId id, const front::BinaryExpr& exp
     const OpGroup group = group_of(expr.op);
 
     if (group == OpGroup::Assign || group == OpGroup::CompoundAssign) {
-        return check_assign(expr);
+        return check_assign(id, expr);
     }
 
     const base::Span span = span_of(id);
@@ -266,6 +381,30 @@ TypeRef BodyChecker::check_binary(front::ExprId id, const front::BinaryExpr& exp
         return result;
     }
 
+    const TypeNode operand = types_.node(types_.underlying(infer_.resolve(lhs)));
+    const bool overloaded = overloadable_operator(expr.op) && operand.kind == TypeKind::Adt &&
+        package_.defs[DefId{operand.a}].kind != DefKind::Builtin;
+
+    if (overloaded) {
+        const DefId method = operator_method(expr.op, lhs, span, true);
+        if (method.valid()) {
+            out_.methods[id.value] = method;
+        } else {
+            error(
+                type_error::binary_op,
+                span,
+                std::format(
+                    "cannot apply `{}` to type `{}`; it must conform to `{}` and define `{}`",
+                    op_text(expr.op),
+                    show(lhs),
+                    interface_text(expr.op),
+                    method_text(expr.op)
+                )
+            );
+        }
+        return result;
+    }
+
     if (!supports_operator(expr.op, lhs)) {
         error(
             type_error::binary_op,
@@ -277,7 +416,7 @@ TypeRef BodyChecker::check_binary(front::ExprId id, const front::BinaryExpr& exp
     return result;
 }
 
-TypeRef BodyChecker::check_assign(const front::BinaryExpr& expr) {
+TypeRef BodyChecker::check_assign(front::ExprId id, const front::BinaryExpr& expr) {
     const TypeRef lhs = check_expr(expr.lhs);
     const TypeRef rhs = check_expr(expr.rhs);
     const base::Span span = span_of(expr.lhs);
@@ -305,6 +444,28 @@ TypeRef BodyChecker::check_assign(const front::BinaryExpr& expr) {
 
     const bool shift = group_of(op) == OpGroup::Shift;
     const bool compatible = shift ? supports_operator(op, rhs) : infer_.unify(lhs, rhs);
+    const TypeNode operand = types_.node(types_.underlying(infer_.resolve(lhs)));
+    const bool overloaded = overloadable_operator(op) && operand.kind == TypeKind::Adt &&
+        package_.defs[DefId{operand.a}].kind != DefKind::Builtin;
+
+    if (overloaded) {
+        const DefId method = compatible ? operator_method(op, lhs, span, true) : DefId{};
+        if (method.valid()) {
+            out_.methods[id.value] = method;
+        } else {
+            error(
+                type_error::binary_op,
+                span_of(expr.rhs),
+                std::format(
+                    "cannot apply `{}=` to `{}` and `{}`",
+                    op_text(op),
+                    show(lhs),
+                    show(rhs)
+                )
+            );
+        }
+        return primitive(TypeKind::Void);
+    }
 
     if (!compatible || !supports_operator(op, lhs)) {
         error(

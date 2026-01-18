@@ -39,7 +39,11 @@ TypeRef BodyChecker::check_call(front::ExprId id, const front::CallExpr& expr) {
         const DefId def{callee.id};
         if (builtin_kind(package_.defs[def]) == BuiltinKind::Function) {
             record(expr.callee, primitive(TypeKind::Error));
-            const TypeRef result = check_intrinsic(def, span_of(id), args);
+            front::List<front::TypeId> generics;
+            if (const auto* name = std::get_if<front::NameExpr>(&ast().exprs[expr.callee].data)) {
+                generics = name->generics;
+            }
+            const TypeRef result = check_intrinsic(def, span_of(id), args, generics);
             check_block_unhinted(expr.block);
             return result;
         }
@@ -141,12 +145,39 @@ TypeRef BodyChecker::apply_fn(
     return ret;
 }
 
-TypeRef
-BodyChecker::check_intrinsic(DefId def, base::Span span, std::span<const front::ExprId> args) {
+TypeRef BodyChecker::check_intrinsic(
+    DefId def,
+    base::Span span,
+    std::span<const front::ExprId> args,
+    front::List<front::TypeId> generics
+) {
     const std::string_view name = text(package_.defs[def].name);
 
     if (name == "move" && args.size() == 1) {
         return check_expr(args[0]);
+    }
+
+    if (name == "size_of" || name == "align_of") {
+        const auto types = ast().type_lists[generics];
+        check_args_only(args);
+
+        if (args.size() != 0 || types.size() != 1) {
+            error(
+                type_error::arity,
+                span,
+                std::format("`{}` takes exactly one type argument and no values", name)
+            );
+            return primitive(TypeKind::Usize);
+        }
+
+        static_cast<void>(out_.ast_types[types[0].value]);
+        return primitive(TypeKind::Usize);
+    }
+
+    if (name == "sqrt_f64" && args.size() == 1) {
+        const TypeRef value = check_expr(args[0]);
+        static_cast<void>(coerce(value, primitive(TypeKind::F64), span_of(args[0])));
+        return primitive(TypeKind::F64);
     }
 
     if (name == "assert" && !args.empty()) {
@@ -450,6 +481,14 @@ MethodHit BodyChecker::find_bound_method(TypeRef param, base::Symbol name, base:
         const DefId interface = ctx_.lowerer.bound_def(node.b, bound);
         if (!interface.valid()) {
             continue;
+        }
+
+        const DefId declared = package_.members.find(interface, name);
+        if (declared.valid()) {
+            const FnSig* sig = ctx_.typed.sigs.fn(declared);
+            if (sig != nullptr) {
+                return MethodHit::found(declared, sig, param);
+            }
         }
 
         if (ctx_.typed.prelude.interface_of(interface) != InterfaceClass::None) {

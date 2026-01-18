@@ -5,6 +5,7 @@
 
 #include "def/def.hpp"
 #include "interner.hpp"
+#include "symbols/members.hpp"
 
 namespace mosaic::sema {
 
@@ -18,7 +19,7 @@ enum class BuiltinKind : std::uint8_t {
 
 class BuiltinTable {
   public:
-    void declare(DefTable& defs, base::Interner& interner);
+    void declare(DefTable& defs, base::Interner& interner, MemberTable& members);
 
     [[nodiscard]] DefId find(base::Symbol name) const {
         const auto found = map_.find(name);

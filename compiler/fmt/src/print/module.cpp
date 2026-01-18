@@ -60,6 +60,10 @@ DocId Printer::print_path(front::List<base::Symbol> segments) {
 
 DocId Printer::print_import(const front::Import& import) {
     const std::size_t mark = arena_.mark();
+    if (import.is_pub) {
+        arena_.push(cursor_.take(TokenKind::Pub));
+        arena_.push(space());
+    }
     arena_.push(cursor_.take(TokenKind::Import));
     arena_.push(space());
 

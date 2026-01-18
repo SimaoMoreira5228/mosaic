@@ -259,7 +259,26 @@ class FunctionLowerer {
         front::ExprId id,
         const front::CastExpr& expr
     );
-    void lower_assign(const front::BinaryExpr& expr, base::Span span);
+    void lower_assign(front::ExprId id, const front::BinaryExpr& expr, base::Span span);
+    void lower_operator_into(
+        const Place& dest,
+        sema::TypeRef dest_type,
+        front::ExprId id,
+        const front::BinaryExpr& expr,
+        sema::DefId method
+    );
+    void emit_operator(
+        sema::DefId method,
+        const sema::FnSig& sig,
+        const Operand& receiver,
+        const Operand& argument,
+        sema::TypeRef receiver_type,
+        sema::TypeRef argument_type,
+        sema::TypeRef ret,
+        const Place& dest,
+        sema::TypeRef dest_type,
+        base::Span span
+    );
     void lower_logical_into(const Place& dest, sema::TypeRef dest_type, front::ExprId id);
     void lower_branch(front::ExprId condition, BlockId then_block, BlockId else_block);
     void emit_arith(
@@ -371,7 +390,13 @@ class FunctionLowerer {
         const Place& place,
         sema::TypeRef type
     );
-    void bind_local(std::uint32_t local, const Place& place, sema::TypeRef type, base::Span span);
+    void bind_local(
+        std::uint32_t local,
+        const Place& place,
+        sema::TypeRef type,
+        base::Span span,
+        front::BindingMode mode = front::BindingMode::Value
+    );
     [[nodiscard]] bool has_bindings(front::PatternId id, std::size_t depth) const;
     [[nodiscard]] Place variant_field(
         const Place& place,
@@ -419,15 +444,20 @@ class FunctionLowerer {
         sema::TypeRef dest_type,
         front::ExprId id,
         sema::DefId def,
-        std::span<const front::ExprId> args
+        std::span<const front::ExprId> args,
+        front::List<front::TypeId> generics
     );
     [[nodiscard]] bool prepare_call(front::ExprId id, PreparedCall& out);
     void emit_call(
         const PreparedCall& call,
         const Place& dest,
         sema::TypeRef dest_type,
-        base::Span span
+        base::Span span,
+        bool early_scope = false
     );
+    [[nodiscard]] bool block_early_returns(front::ExprId block) const;
+    [[nodiscard]] Place early_return_slot(sema::TypeRef type, base::Span span);
+    void emit_early_check(bool early_scope, base::Span span);
     void lower_direct_call(
         const Place& dest,
         sema::TypeRef dest_type,
@@ -523,6 +553,7 @@ class FunctionLowerer {
     CopyOracle copy_;
     sema::LocalRange range_;
     sema::TypeRef ret_type_;
+    sema::TypeRef outer_return_type_;
     const sema::ClosureInfo* closure_ = nullptr;
     std::uint32_t closure_id_ = 0;
     front::ItemId owner_item_;
@@ -537,6 +568,7 @@ class FunctionLowerer {
     std::vector<std::uint64_t> reported_;
     std::size_t depth_ = 0;
     std::size_t in_defer_ = 0;
+    bool suppress_early_checks_ = false;
     bool guard_peek_ = false;
     bool guard_peeked_move_ = false;
     std::size_t defer_loop_floor_ = 0;

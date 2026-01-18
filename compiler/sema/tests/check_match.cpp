@@ -297,4 +297,29 @@ TEST(Match, LetPatterns) {
     expect_ok("struct P { x: i32; y: i32; }\nfn f(p: P) { let P { x, y } = p; let z = x + y; }");
 }
 
+TEST(Match, ReferenceBindingsBorrowTheMatchedPlace) {
+    const Checked checked(
+        "fn f(o: &Option<u8>) -> Option<&u8> {\n"
+        "    return match o { Some(&v) => Some(v), None => None };\n"
+        "}"
+    );
+
+    expect_ok(checked);
+}
+
+TEST(Match, MutableReferenceBindingsBorrowTheMatchedPlace) {
+    expect_ok(
+        "fn f(o: &mut Option<u8>) -> Option<&mut u8> {\n"
+        "    return match o { Some(&mut v) => Some(v), None => None };\n"
+        "}"
+    );
+}
+
+TEST(Match, ReferenceBindingsInStructPatterns) {
+    expect_ok(
+        "struct P { x: i32; y: i32; }\n"
+        "fn f(p: &P) -> &i32 { return match p { P { x: &v, .. } => v }; }"
+    );
+}
+
 }

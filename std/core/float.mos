@@ -65,6 +65,10 @@ extend f32 {
         }
         return self;
     }
+
+    pub fn sqrt(self) -> f32 {
+        return sqrt_f64(self as f64) as f32;
+    }
 }
 
 extend f64 {
@@ -131,5 +135,9 @@ extend f64 {
             return high;
         }
         return self;
+    }
+
+    pub fn sqrt(self) -> f64 {
+        return sqrt_f64(self);
     }
 }

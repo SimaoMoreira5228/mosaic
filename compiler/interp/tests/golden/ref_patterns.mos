@@ -1,0 +1,31 @@
+module ref_patterns;
+
+import std.core.option;
+import std.core.result;
+
+struct Pair {
+    left: i32;
+    right: i32;
+}
+
+fn first(p: &Pair) -> &i32 {
+    return match p {
+        Pair { left: &value, .. } => value,
+    };
+}
+
+fn main() {
+    let pair = Pair { left: 11, right: 22 };
+    print(*first(&pair));
+
+    var some = Some(31);
+    let shared = some.as_ref().unwrap();
+    print(*shared);
+
+    let mutable = some.as_mut().unwrap();
+    *mutable = 32;
+    print(*some.as_ref().unwrap());
+
+    let ok: Result<i32, i32> = Ok(41);
+    print(*ok.as_ref().unwrap());
+}

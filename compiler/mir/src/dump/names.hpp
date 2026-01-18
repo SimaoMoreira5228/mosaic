@@ -54,6 +54,8 @@ namespace mosaic::mir {
         return "BitNot";
     case UnaryOp::Negate:
         return "Neg";
+    case UnaryOp::Sqrt:
+        return "Sqrt";
     }
     return "?";
 }

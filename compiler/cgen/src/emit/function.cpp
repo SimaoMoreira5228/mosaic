@@ -102,6 +102,27 @@ void Generator::emit_instance(std::uint32_t id) {
     functions_ << body_.view() << "}\n\n";
 }
 
+RType Generator::mir_type(const mir::Operand& operand) {
+    if (operand.kind == mir::OperandKind::Constant) {
+        return convert(*frame_.body, frame_.body->constant(operand.constant).type, frame_.subst);
+    }
+
+    RType type = frame_.locals[operand.place.local.value];
+    for (const mir::Projection& projection : frame_.body->projections_of(operand.place)) {
+        type = convert(*frame_.body, projection.type, frame_.subst);
+    }
+    return type;
+}
+
+bool Generator::is_user_adt(RType type) const {
+    if (types_.kind(type) != sema::TypeKind::Adt) {
+        return false;
+    }
+
+    const sema::DefId def{types_.node(type).a};
+    return env_.package.defs[def].kind != sema::DefKind::Builtin;
+}
+
 void Generator::analyze(const mir::Body& body) {
     const std::size_t locals = body.locals.size();
     const std::size_t blocks = body.blocks.size();
@@ -133,7 +154,15 @@ void Generator::analyze(const mir::Body& body) {
         last = block.terminator.span.empty() ? last : block.terminator.span;
         touch_terminator(block.terminator);
 
+        const auto* checked = std::get_if<mir::Checked>(&block.terminator.data);
+        const bool user_checked =
+            checked != nullptr && checked->trap.valid() && is_user_adt(mir_type(checked->lhs));
+
         mir::for_each_successor(body, block.terminator, [&](mir::BlockId next) {
+            if (user_checked && next == checked->trap) {
+                return;
+            }
+
             frame_.targeted[next.value] = 1;
             if (frame_.reachable[next.value] != 0) {
                 return;
@@ -216,6 +245,14 @@ void Generator::touch_statement(const mir::Statement& statement) {
                 touch_place(data.place, true);
                 touch_operand(data.lower);
                 touch_operand(data.upper);
+            } else if constexpr (std::is_same_v<T, mir::EarlyEnter>) {
+                touch_operand(data.flag);
+                touch_operand(data.slot);
+                touch_place(data.previous_flag, false);
+                touch_place(data.previous_slot, false);
+            } else if constexpr (std::is_same_v<T, mir::EarlyLeave>) {
+                touch_place(data.previous_flag, true);
+                touch_place(data.previous_slot, true);
             }
         },
         assign->value

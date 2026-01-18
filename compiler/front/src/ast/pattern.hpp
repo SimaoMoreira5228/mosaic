@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <variant>
 
 #include "ast/ids.hpp"
@@ -11,9 +12,16 @@ namespace mosaic::front {
 
 struct WildcardPattern {};
 
+enum class BindingMode : std::uint8_t {
+    Value,
+    Ref,
+    RefMut,
+};
+
 struct BindingPattern {
     base::Symbol name;
     bool is_mut = false;
+    BindingMode mode = BindingMode::Value;
 };
 
 struct LiteralPattern {

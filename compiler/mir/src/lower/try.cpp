@@ -17,16 +17,15 @@ void FunctionLowerer::lower_try_into(
         return;
     }
 
-    if (closure_ != nullptr) {
-        // TODO: `try` inside a block argument must leave the enclosing function (D22).
-        report_unsupported(span, "`try` inside a block argument");
-        return;
-    }
+    const sema::TypeRef return_adt = closure_ != nullptr ? outer_return_type_ : ret_type_;
+    const bool fallible = kind(return_adt) == sema::TypeKind::Adt &&
+        (body_.types.adt_def(return_adt) == typed_.prelude.result ||
+         body_.types.adt_def(return_adt) == typed_.prelude.option);
 
     sema::TypeRef type;
     const Place operand = lower_scrutinee(expr.operand, type);
     const sema::AdtInfo* info = adt_info_of(typed_, body_.types, type);
-    if (info == nullptr || !is_fallible_return() || !live()) {
+    if (info == nullptr || !fallible || !live()) {
         assign_unsupported(dest, dest_type, id, "this `try`");
         return;
     }
@@ -57,7 +56,6 @@ void FunctionLowerer::lower_try_into(
     );
 
     if (builder_.enter(failure_block)) {
-        const sema::TypeRef return_adt = ret_type_;
         const std::size_t mark = operands_.size();
 
         if (is_result) {
@@ -84,19 +82,32 @@ void FunctionLowerer::lower_try_into(
         );
         operands_.resize(mark);
 
-        builder_.emit(
-            span,
-            Assign{
-                .dest = builder_.place(Body::return_local),
-                .value = Aggregate{
-                    .kind = AggregateKind::Variant,
-                    .type = return_adt,
-                    .variant = error_variant(return_adt),
-                    .operands = list,
-                },
-            }
-        );
-        emit_return_edge(ExitKind::Error, span);
+        const Aggregate error{
+            .kind = AggregateKind::Variant,
+            .type = return_adt,
+            .variant = error_variant(return_adt),
+            .operands = list,
+        };
+
+        if (closure_ != nullptr) {
+            const Place slot = early_return_slot(return_adt, span);
+            assign(slot, return_adt, error, return_adt, span);
+
+            const LocalId signal = new_temp(primitive(sema::TypeKind::Void));
+            builder_.emit(span, Assign{.dest = builder_.place(signal), .value = EarlySet{}});
+
+            assign(
+                builder_.place(Body::return_local),
+                ret_type_,
+                Zero{.type = ret_type_},
+                ret_type_,
+                span
+            );
+            builder_.terminate(span, Return{});
+        } else {
+            builder_.emit(span, Assign{.dest = builder_.place(Body::return_local), .value = error});
+            emit_return_edge(ExitKind::Error, span);
+        }
     }
 
     if (!builder_.enter(success_block)) {

@@ -185,8 +185,25 @@ void FunctionLowerer::lower_return(front::ExprId value, base::Span span) {
     }
 
     if (closure_ != nullptr) {
-        // TODO: `return` inside a block argument must leave the enclosing function (D22).
-        report_unsupported(span, "`return` inside a block argument");
+        const sema::TypeRef target = outer_return_type_;
+        if (value.valid() && kind(target) != sema::TypeKind::Void) {
+            const Place slot = early_return_slot(target, span);
+            lower_into(slot, target, value);
+        } else if (value.valid()) {
+            lower_discard(value);
+        }
+
+        const LocalId signal = new_temp(primitive(sema::TypeKind::Void));
+        builder_.emit(span, Assign{.dest = builder_.place(signal), .value = EarlySet{}});
+
+        assign(
+            builder_.place(Body::return_local),
+            ret_type_,
+            Zero{.type = ret_type_},
+            ret_type_,
+            span
+        );
+        builder_.terminate(span, Return{});
         return;
     }
 

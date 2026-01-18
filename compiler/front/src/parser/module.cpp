@@ -15,8 +15,14 @@ void Parser::parse_module() {
     while (!at(TokenKind::EndOfFile)) {
         const std::size_t before = pos_;
 
-        if (at(TokenKind::Import)) {
-            imports.push(parse_import());
+        const bool published = at(TokenKind::Pub) && kind_at(1) == TokenKind::Import;
+        if (at(TokenKind::Import) || published) {
+            if (published) {
+                advance();
+            }
+            Import import = parse_import();
+            import.is_pub = published;
+            imports.push(import);
         } else {
             items.push(parse_item());
         }

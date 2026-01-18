@@ -1,0 +1,22 @@
+module block_try;
+
+import std.core.result;
+import std.core.slices;
+
+fn first_ok(values: slice<Result<i32, i32>>) -> Result<i32, i32> {
+    var out: i32 = 0;
+    values.each() { value =>
+        out = try *value;
+    };
+    return Ok(out);
+}
+
+fn main() {
+    let good = [Ok(3), Ok(7), Ok(9)];
+    let bad = [Ok(3), Err(42), Ok(9)];
+
+    print(first_ok(good[:]).unwrap());
+    let failure = first_ok(bad[:]);
+    print(failure.is_err());
+    print(failure.unwrap_err());
+}

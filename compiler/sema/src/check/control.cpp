@@ -166,6 +166,8 @@ TypeRef BodyChecker::check_continue(const front::ContinueExpr& expr, base::Span 
 }
 
 TypeRef BodyChecker::check_return(const front::ReturnExpr& expr, base::Span span) {
+    note_early_return();
+
     if (expr.value.valid()) {
         const TypeRef value = check_expr(expr.value);
         if (ret_.valid()) {
@@ -211,6 +213,8 @@ TypeRef BodyChecker::check_try(front::ExprId id, const front::TryExpr& expr, bas
         );
         return primitive(TypeKind::Error);
     }
+
+    note_early_return();
 
     const TypeRef ret = ret_.valid() ? infer_.resolve(ret_) : primitive(TypeKind::Error);
     const TypeNode ret_node = types_.node(ret);

@@ -18,12 +18,21 @@ std::optional<sema::TypeRef> Verifier::rvalue_type(const Rvalue& value) const {
                 return is_comparison(data.op) ? boolean : operand_type(data.lhs);
             } else if constexpr (std::is_same_v<T, Cast>) {
                 return data.target;
-            } else if constexpr (std::is_same_v<T, Aggregate>) {
+            } else if constexpr (std::is_same_v<T, Aggregate> || std::is_same_v<T, Zero>) {
                 return data.type;
             } else if constexpr (std::is_same_v<T, Discriminant>) {
                 return sema::TypeTable::primitive(sema::TypeKind::Isize);
-            } else if constexpr (std::is_same_v<T, Len>) {
+            } else if constexpr (
+                std::is_same_v<T, Len> || std::is_same_v<T, SizeOf> || std::is_same_v<T, AlignOf>
+            ) {
                 return sema::TypeTable::primitive(sema::TypeKind::Usize);
+            } else if constexpr (std::is_same_v<T, EarlyPending>) {
+                return boolean;
+            } else if constexpr (
+                std::is_same_v<T, EarlySet> || std::is_same_v<T, EarlyEnter> ||
+                std::is_same_v<T, EarlyLeave>
+            ) {
+                return sema::TypeTable::primitive(sema::TypeKind::Void);
             } else {
                 return std::nullopt;
             }
@@ -75,6 +84,14 @@ void Verifier::check_assign(const Assign& assign) {
                 check_place(data.place);
                 check_operand(data.lower);
                 check_operand(data.upper);
+            } else if constexpr (std::is_same_v<T, EarlyEnter>) {
+                check_operand(data.flag);
+                check_operand(data.slot);
+                check_place(data.previous_flag);
+                check_place(data.previous_slot);
+            } else if constexpr (std::is_same_v<T, EarlyLeave>) {
+                check_place(data.previous_flag);
+                check_place(data.previous_slot);
             }
         },
         assign.value

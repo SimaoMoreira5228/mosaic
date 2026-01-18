@@ -1,0 +1,17 @@
+module block_cleanup;
+
+fn apply<F: Fn(i32)>(f: F) {
+    f(41);
+}
+
+fn value() -> i32 {
+    defer print(7);
+    apply() { x =>
+        return x + 1;
+    };
+    return 0;
+}
+
+fn main() {
+    print(value());
+}

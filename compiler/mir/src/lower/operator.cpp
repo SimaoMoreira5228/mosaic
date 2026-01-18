@@ -1,3 +1,4 @@
+#include <array>
 #include <variant>
 
 #include "lower/lowerer.hpp"
@@ -212,8 +213,13 @@ void FunctionLowerer::lower_binary_into(
     const std::optional<BinaryOp> op = plain_op(expr.op);
     const bool assignment = expr.op >= front::BinaryOp::Assign;
     if (assignment || !op) {
-        lower_assign(expr, span);
+        lower_assign(id, expr, span);
         assign_unit(dest, dest_type, span);
+        return;
+    }
+
+    if (const sema::DefId method = facts_.methods[id.value]; method.valid()) {
+        lower_operator_into(dest, dest_type, id, expr, method);
         return;
     }
 
@@ -251,13 +257,115 @@ void FunctionLowerer::lower_binary_into(
     assign(dest, dest_type, Binary{.op = *op, .lhs = lhs, .rhs = rhs}, result, span);
 }
 
-void FunctionLowerer::lower_assign(const front::BinaryExpr& expr, base::Span span) {
+void FunctionLowerer::emit_operator(
+    sema::DefId method,
+    const sema::FnSig& sig,
+    const Operand& receiver,
+    const Operand& argument,
+    sema::TypeRef receiver_type,
+    sema::TypeRef argument_type,
+    sema::TypeRef ret,
+    const Place& dest,
+    sema::TypeRef dest_type,
+    base::Span span
+) {
+    const std::array<sema::TypeRef, 1> given{argument_type};
+    const List<TypeArg> type_args = infer_type_args(sig, given, ret, {}, receiver_type);
+
+    const std::array<Operand, 2> operands{receiver, argument};
+    const PreparedCall call{
+        .callee = Callee{.kind = CalleeKind::Direct, .def = method, .type_args = type_args},
+        .args = builder_.add_operands(operands),
+        .ret = ret,
+    };
+
+    emit_call(call, dest, dest_type, span);
+}
+
+void FunctionLowerer::lower_operator_into(
+    const Place& dest,
+    sema::TypeRef dest_type,
+    front::ExprId id,
+    const front::BinaryExpr& expr,
+    sema::DefId method
+) {
+    const base::Span span = span_of(id);
+    const sema::FnSig* sig = typed_.sigs.fn(method);
+    if (sig == nullptr) {
+        assign_unsupported(dest, dest_type, id, "an operator on this type");
+        return;
+    }
+
+    front::ExprId receiver = expr.lhs;
+    front::ExprId argument = expr.rhs;
+
+    switch (expr.op) {
+    case front::BinaryOp::Gt:
+    case front::BinaryOp::Ge:
+        receiver = expr.rhs;
+        argument = expr.lhs;
+        break;
+    default:
+        break;
+    }
+
+    const bool comparison = expr.op == front::BinaryOp::Lt || expr.op == front::BinaryOp::Le ||
+        expr.op == front::BinaryOp::Gt || expr.op == front::BinaryOp::Ge;
+
+    const Operand left = receiver_operand(receiver, *sig);
+    const Operand right = comparison ? receiver_operand(argument, *sig) : lower_operand(argument);
+    const sema::TypeRef ret = type_of(id);
+
+    emit_operator(
+        method,
+        *sig,
+        left,
+        right,
+        type_of(receiver),
+        type_of(argument),
+        ret,
+        dest,
+        dest_type,
+        span
+    );
+}
+
+void FunctionLowerer::lower_assign(
+    front::ExprId id,
+    const front::BinaryExpr& expr,
+    base::Span span
+) {
     const sema::TypeRef target_type = type_of(expr.lhs);
 
     if (expr.op == front::BinaryOp::Assign) {
         const Operand value = lower_operand_as(expr.rhs, target_type);
         const Place place = lower_place(expr.lhs);
         builder_.emit(span, Assign{.dest = place, .value = Use{.operand = value}});
+        return;
+    }
+
+    if (const sema::DefId method = facts_.methods[id.value]; method.valid()) {
+        const sema::FnSig* sig = typed_.sigs.fn(method);
+        if (sig == nullptr) {
+            report_unsupported(span, "this assignment");
+            return;
+        }
+
+        const Place place = lower_place(expr.lhs);
+        const Operand receiver = operand_of(place, target_type);
+        const Operand argument = lower_operand(expr.rhs);
+        emit_operator(
+            method,
+            *sig,
+            receiver,
+            argument,
+            target_type,
+            type_of(expr.rhs),
+            target_type,
+            place,
+            target_type,
+            span
+        );
         return;
     }
 

@@ -58,6 +58,41 @@ void Generator::emit_rvalue(const mir::Rvalue& value, const Val& dest) {
                 emit_len(data, dest);
             } else if constexpr (std::is_same_v<T, mir::Subslice>) {
                 emit_subslice(data, dest);
+            } else if constexpr (std::is_same_v<T, mir::SizeOf>) {
+                const RType type = convert(*frame_.body, data.type, frame_.subst);
+                body_ << "    " << text(dest) << " = UINT64_C(" << layouts_.size_of(type) << ");\n";
+            } else if constexpr (std::is_same_v<T, mir::AlignOf>) {
+                const RType type = convert(*frame_.body, data.type, frame_.subst);
+                body_ << "    " << text(dest) << " = UINT64_C(" << layouts_.of(type).align
+                      << ");\n";
+            } else if constexpr (std::is_same_v<T, mir::Zero>) {
+                body_ << "    memset(&" << text(dest) << ", 0, " << layouts_.size_of(dest.type)
+                      << ");\n";
+            } else if constexpr (std::is_same_v<T, mir::EarlyPending>) {
+                body_ << "    " << text(dest) << " = (" << ctypes_.name(dest.type)
+                      << ")(mo_early_pending());\n";
+            } else if constexpr (std::is_same_v<T, mir::EarlySlot>) {
+                body_ << "    " << text(dest) << " = (" << ctypes_.name(dest.type)
+                      << ")(mo_early_slot_value());\n";
+            } else if constexpr (std::is_same_v<T, mir::EarlySet>) {
+                body_ << "    mo_early_set();\n";
+            } else if constexpr (std::is_same_v<T, mir::EarlyEnter>) {
+                const Val flag = operand_val(data.flag, 1);
+                const Val slot = operand_val(data.slot, 2);
+                if (!flag.ok || !slot.ok) {
+                    return;
+                }
+
+                const Val previous_flag = place_val(data.previous_flag, 3);
+                const Val previous_slot = place_val(data.previous_slot, 4);
+                body_ << "    mo_early_enter((uint8_t*)" << text(flag) << ", (void*)" << text(slot)
+                      << ", &" << text(previous_flag) << ", (void**)&" << text(previous_slot)
+                      << ");\n";
+            } else if constexpr (std::is_same_v<T, mir::EarlyLeave>) {
+                const Val previous_flag = place_val(data.previous_flag, 1);
+                const Val previous_slot = place_val(data.previous_slot, 2);
+                body_ << "    mo_early_leave(&" << text(previous_flag) << ", (void**)&"
+                      << text(previous_slot) << ");\n";
             } else {
                 line_fault(
                     "E-INTERP-UNSUPPORTED",
@@ -271,6 +306,11 @@ void Generator::emit_unary(const mir::Unary& unary, const Val& dest) {
 
     if (unary.op == mir::UnaryOp::Negate && sema::is_float(kind)) {
         body_ << "    " << text(dest) << " = -(" << text(operand) << ");\n";
+        return;
+    }
+
+    if (unary.op == mir::UnaryOp::Sqrt && sema::is_float(kind)) {
+        body_ << "    " << text(dest) << " = sqrt(" << text(operand) << ");\n";
         return;
     }
 

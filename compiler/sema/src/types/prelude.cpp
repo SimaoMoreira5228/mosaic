@@ -59,6 +59,7 @@ constexpr std::array interface_names = {
     InterfaceName{"Sub", InterfaceClass::Arithmetic},
     InterfaceName{"Mul", InterfaceClass::Arithmetic},
     InterfaceName{"Div", InterfaceClass::Arithmetic},
+    InterfaceName{"Rem", InterfaceClass::Arithmetic},
     InterfaceName{"Allocator", InterfaceClass::Opaque},
     InterfaceName{"From", InterfaceClass::Opaque},
     InterfaceName{"Fn", InterfaceClass::Opaque},

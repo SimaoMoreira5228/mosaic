@@ -96,6 +96,7 @@ void FunctionLowerer::lower_closure(const PendingClosure& pending) {
     owner_item_ = pending.item;
     range_ = res_.bodies[pending.item.value];
     ret_type_ = typed_.types.ret(info.sig);
+    outer_return_type_ = info.outer_return.valid() ? info.outer_return : ret_type_;
 
     body_.kind = BodyKind::Closure;
     body_.item = pending.item;

@@ -29,6 +29,51 @@ void Machine::eval_rvalue(const mir::Rvalue& value, Loc dest) {
                 eval_len(data, dest);
             } else if constexpr (std::is_same_v<T, mir::Subslice>) {
                 eval_subslice(data, dest);
+            } else if constexpr (
+                std::is_same_v<T, mir::SizeOf> || std::is_same_v<T, mir::AlignOf>
+            ) {
+                const RType type = types_.convert(body_->types, data.type, plans_.subst_of(plan()));
+                const Layout layout = layouts_.of(type);
+                const std::uint64_t number =
+                    std::is_same_v<T, mir::SizeOf> ? layout.size : layout.align;
+                memory_.store_sized(dest.address, layouts_.size_of(dest.type), number);
+            } else if constexpr (std::is_same_v<T, mir::Zero>) {
+                memory_.zero(dest.address, layouts_.size_of(dest.type));
+            } else if constexpr (std::is_same_v<T, mir::EarlyPending>) {
+                const bool pending =
+                    early_flag_ != 0 && memory_.load<std::uint8_t>(early_flag_) != 0;
+                memory_.store<std::uint8_t>(dest.address, pending ? 1 : 0);
+            } else if constexpr (std::is_same_v<T, mir::EarlySlot>) {
+                memory_.store<std::uint64_t>(dest.address, early_slot_);
+            } else if constexpr (std::is_same_v<T, mir::EarlySet>) {
+                if (early_flag_ != 0) {
+                    memory_.store<std::uint8_t>(early_flag_, 1);
+                }
+            } else if constexpr (std::is_same_v<T, mir::EarlyEnter>) {
+                const Loc flag = operand_loc(data.flag, 0);
+                const Loc slot = operand_loc(data.slot, 1);
+                const Loc previous_flag = place_loc(data.previous_flag);
+                const Loc previous_slot = place_loc(data.previous_slot);
+                if (!flag.ok || !slot.ok || !previous_flag.ok || !previous_slot.ok) {
+                    return;
+                }
+
+                memory_.store<std::uint64_t>(previous_flag.address, early_flag_);
+                memory_.store<std::uint64_t>(previous_slot.address, early_slot_);
+                early_flag_ = memory_.load<std::uint64_t>(flag.address);
+                early_slot_ = memory_.load<std::uint64_t>(slot.address);
+                if (early_flag_ != 0) {
+                    memory_.store<std::uint8_t>(early_flag_, 0);
+                }
+            } else if constexpr (std::is_same_v<T, mir::EarlyLeave>) {
+                const Loc previous_flag = place_loc(data.previous_flag);
+                const Loc previous_slot = place_loc(data.previous_slot);
+                if (!previous_flag.ok || !previous_slot.ok) {
+                    return;
+                }
+
+                early_flag_ = memory_.load<std::uint64_t>(previous_flag.address);
+                early_slot_ = memory_.load<std::uint64_t>(previous_slot.address);
             } else {
                 fault(
                     "E-INTERP-UNSUPPORTED",

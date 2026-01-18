@@ -98,14 +98,25 @@ TEST(GenericFunctions, BoundIsCheckedAtCallSites) {
 
 TEST(GenericFunctions, ConformingStructsSatisfyBounds) {
     expect_ok(
-        clamp_fn() + "struct P : Ordered { x: i32; }\nfn f(a: P) { let x = clamp(a, a, a); }"
+        clamp_fn() +
+        "struct P : Ordered {\n"
+        "    x: i32;\n"
+        "    pub fn lt(&self, other: &P) -> bool { return self.x < other.x; }\n"
+        "    pub fn le(&self, other: &P) -> bool { return self.x <= other.x; }\n"
+        "}\n"
+        "fn f(a: P) { let x = clamp(a, a, a); }"
     );
 }
 
 TEST(GenericFunctions, ExtensionConformanceSatisfiesBounds) {
     expect_ok(
         clamp_fn() +
-        "struct P { x: i32; }\nextend P : Ordered { }\nfn f(a: P) { let x = clamp(a, a, a); }"
+        "struct P { x: i32; }\n"
+        "extend P : Ordered {\n"
+        "    pub fn lt(&self, other: &P) -> bool { return self.x < other.x; }\n"
+        "    pub fn le(&self, other: &P) -> bool { return self.x <= other.x; }\n"
+        "}\n"
+        "fn f(a: P) { let x = clamp(a, a, a); }"
     );
 }
 

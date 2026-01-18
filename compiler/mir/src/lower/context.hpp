@@ -26,6 +26,7 @@ struct LowerContext {
     const base::SourceMap& sources;
     base::Symbol drop_name;
     bool has_drop_types = false;
+    bool early_returns = false;
 };
 
 }

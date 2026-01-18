@@ -26,6 +26,12 @@ fn options() {
     testing.expect(none.is_none());
     testing.expect(!some.is_none());
     testing.expect_eq(some.unwrap(), 3);
+    testing.expect_eq(*some.as_ref().unwrap(), 3);
+
+    var editable = Some(4);
+    let slot = editable.as_mut().unwrap();
+    *slot = 5;
+    testing.expect_eq(editable.unwrap(), 5);
     testing.expect_eq(none.unwrap_or(9), 9);
     testing.expect_eq(some.unwrap_or(9), 3);
     testing.expect_eq(none.unwrap_or_else() { 11 }, 11);

@@ -1,6 +1,8 @@
-module unsupported_block;
+module block_return;
 
-fn apply<F: Fn(i32) -> i32>(x: i32, f: F) -> i32;
+fn apply<F: Fn(i32) -> i32>(x: i32, f: F) -> i32 {
+    return f(x);
+}
 
 fn early(x: i32) -> i32 {
     apply(x) { return 1; };

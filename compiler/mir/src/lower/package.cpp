@@ -121,6 +121,12 @@ Mir lower_package(
     const base::SourceMap& sources
 ) {
     const base::Symbol drop = interner.intern("drop");
+    bool early_returns = false;
+    for (std::size_t id = 0; id < typed.closures.size(); ++id) {
+        early_returns =
+            early_returns || typed.closures.info(static_cast<std::uint32_t>(id)).early_return;
+    }
+
     const LowerContext context{
         .resolved = resolved,
         .typed = typed,
@@ -129,6 +135,7 @@ Mir lower_package(
         .sources = sources,
         .drop_name = drop,
         .has_drop_types = has_drop_methods(resolved.package, drop),
+        .early_returns = early_returns,
     };
 
     Mir mir;

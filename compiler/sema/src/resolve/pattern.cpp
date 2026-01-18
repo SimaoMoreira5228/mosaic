@@ -72,7 +72,8 @@ std::uint32_t Resolver::bind_pattern_name(base::Symbol name, base::Span span, bo
 
 void Resolver::resolve_binding_pattern(front::PatternId id, const front::BindingPattern& pattern) {
     const DefId builtin = package_.builtins.find(pattern.name);
-    if (builtin.valid() && builtin_kind(package_.defs[builtin]) == BuiltinKind::Variant) {
+    if (pattern.mode == front::BindingMode::Value && builtin.valid() &&
+        builtin_kind(package_.defs[builtin]) == BuiltinKind::Variant) {
         out_.patterns[id.value] = Resolution{.kind = ResKind::Builtin, .id = builtin.value};
         return;
     }

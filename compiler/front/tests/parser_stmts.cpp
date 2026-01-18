@@ -20,6 +20,15 @@ TEST(ParserStmts, LetPatterns) {
     EXPECT_EQ(block_dump("let Point { x, y } = p;"), "(block (let (struct Point x y) - p))");
 }
 
+TEST(ParserStmts, ReferenceBindingPatterns) {
+    EXPECT_EQ(block_dump("let Some(&v) = o;"), "(block (let (Some (ref v)) - o))");
+    EXPECT_EQ(block_dump("let Some(&mut v) = o;"), "(block (let (Some (ref mut v)) - o))");
+    EXPECT_EQ(
+        block_dump("let Point { x: &v, .. } = p;"),
+        "(block (let (struct Point (x (ref v)) ..) - p))"
+    );
+}
+
 TEST(ParserStmts, DeferForms) {
     EXPECT_EQ(block_dump("defer f.close();"), "(block (defer (mcall f close)))");
     EXPECT_EQ(block_dump("defer { a(); b(); }"), "(block (defer (block (call a) (call b))))");

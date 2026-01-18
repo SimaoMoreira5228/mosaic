@@ -382,9 +382,25 @@ void FunctionLowerer::bind_local(
     std::uint32_t local,
     const Place& place,
     sema::TypeRef type,
-    base::Span span
+    base::Span span,
+    front::BindingMode mode
 ) {
     const LocalId target = local_of(local);
+    if (mode != front::BindingMode::Value) {
+        builder_.emit(
+            span,
+            Assign{
+                .dest = builder_.place(target),
+                .value = Borrow{
+                    .kind =
+                        mode == front::BindingMode::RefMut ? BorrowKind::Mut : BorrowKind::Shared,
+                    .place = place,
+                },
+            }
+        );
+        return;
+    }
+
     Operand value = operand_of(place, type);
     if (guard_peek_ && value.kind == OperandKind::Move) {
         value.kind = OperandKind::Copy;
@@ -516,9 +532,9 @@ void FunctionLowerer::bind_pattern(front::PatternId id, const Place& place, sema
     const front::Pattern& pattern = ast_.patterns[id];
     const sema::Resolution& resolution = res_.patterns[id.value];
 
-    if (std::holds_alternative<front::BindingPattern>(pattern.data)) {
+    if (const auto* binding = std::get_if<front::BindingPattern>(&pattern.data)) {
         if (resolution.kind == sema::ResKind::Local) {
-            bind_local(resolution.id, place, type, pattern.span);
+            bind_local(resolution.id, place, type, pattern.span, binding->mode);
         }
     } else if (const auto* variant = std::get_if<front::VariantPattern>(&pattern.data)) {
         bind_constructor(resolution, ast_.pattern_lists[variant->elements], place, type);
@@ -537,9 +553,9 @@ void FunctionLowerer::register_pattern_drops(front::PatternId id, std::size_t de
     const front::Pattern& pattern = ast_.patterns[id];
     const sema::Resolution& resolution = res_.patterns[id.value];
 
-    if (std::holds_alternative<front::BindingPattern>(pattern.data)) {
+    if (const auto* binding = std::get_if<front::BindingPattern>(&pattern.data)) {
         const LocalId local = local_of(resolution.id);
-        if (resolution.kind == sema::ResKind::Local &&
+        if (binding->mode == front::BindingMode::Value && resolution.kind == sema::ResKind::Local &&
             copy_.has_drop(body_.locals[local.value].type)) {
             register_drop(local, pattern.span);
         }

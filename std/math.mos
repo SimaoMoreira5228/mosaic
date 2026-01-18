@@ -110,30 +110,8 @@ pub fn fract(x: f64) -> f64 {
     return x - trunc(x);
 }
 
-// TODO: replace with a correctly rounded intrinsic; the result can be one ulp off.
 pub fn sqrt(x: f64) -> f64 {
-    if x != x || x < 0.0 {
-        return 0.0 / 0.0;
-    }
-    if x == 0.0 || x > 1.7976931348623157e308 {
-        return x;
-    }
-
-    var guess = x;
-    if guess > 1.0 {
-        guess = x / 2.0;
-    }
-
-    var step: u32 = 0;
-    while step < 200 {
-        let next = (guess + x / guess) / 2.0;
-        if next == guess {
-            return next;
-        }
-        guess = next;
-        step += 1;
-    }
-    return guess;
+    return sqrt_f64(x);
 }
 
 pub fn lerp(from: f64, to: f64, t: f64) -> f64 {

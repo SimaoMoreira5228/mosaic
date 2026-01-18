@@ -37,6 +37,29 @@ std::string_view symbol_of(mir::BinaryOp op) {
     }
 }
 
+std::string_view operator_method(mir::BinaryOp op) {
+    switch (op) {
+    case mir::BinaryOp::Add:
+        return "add";
+    case mir::BinaryOp::Sub:
+        return "sub";
+    case mir::BinaryOp::Mul:
+        return "mul";
+    case mir::BinaryOp::Div:
+        return "div";
+    case mir::BinaryOp::Rem:
+        return "rem";
+    case mir::BinaryOp::Lt:
+    case mir::BinaryOp::Gt:
+        return "lt";
+    case mir::BinaryOp::Le:
+    case mir::BinaryOp::Ge:
+        return "le";
+    default:
+        return {};
+    }
+}
+
 std::string_view helper_of(mir::BinaryOp op) {
     switch (op) {
     case mir::BinaryOp::Add:
@@ -66,6 +89,16 @@ void Generator::emit_binary(const mir::Binary& binary, const Val& dest) {
 
     const Val rhs = operand_val(binary.rhs, 2);
     if (!rhs.ok) {
+        return;
+    }
+
+    const sema::TypeKind kind = types_.kind(lhs.type);
+    const bool user_adt = kind == sema::TypeKind::Adt &&
+        env_.package.defs[sema::DefId{types_.node(lhs.type).a}].kind != sema::DefKind::Builtin;
+    const bool ordering = binary.op == mir::BinaryOp::Lt || binary.op == mir::BinaryOp::Le ||
+        binary.op == mir::BinaryOp::Gt || binary.op == mir::BinaryOp::Ge;
+    if (user_adt && (!mir::is_comparison(binary.op) || ordering) &&
+        emit_operator(binary.op, lhs, rhs, dest)) {
         return;
     }
 
@@ -198,6 +231,52 @@ bool Generator::emit_compare(mir::BinaryOp op, const Val& lhs, const Val& rhs, c
     return true;
 }
 
+bool Generator::emit_operator(mir::BinaryOp op, const Val& lhs, const Val& rhs, const Val& dest) {
+    const std::string_view name = operator_method(op);
+    if (name.empty()) {
+        return false;
+    }
+
+    const auto symbol = env_.interner.find(name);
+    if (!symbol) {
+        return false;
+    }
+
+    const sema::DefId adt{types_.node(lhs.type).a};
+    const sema::DefId method = env_.package.members.find(adt, *symbol);
+    if (!method.valid() || method.value >= by_def_.size()) {
+        return false;
+    }
+
+    const std::uint32_t body = by_def_[method.value];
+    if (body == no_body) {
+        return false;
+    }
+
+    call_subst_.clear();
+    const sema::AdtInfo* info = env_.typed.adts.find(adt);
+    const std::span<const std::uint32_t> args = types_.words(lhs.type);
+    for (std::uint32_t i = 0; info != nullptr && i < info->param_count && i < args.size(); ++i) {
+        call_subst_.push_back(
+            SubstEntry{.unit = info->unit, .index = info->param_base + i, .type = RType{args[i]}}
+        );
+    }
+
+    const std::uint32_t target = instance(body, call_subst_);
+    const mir::Body& callee = mir_.bodies[body];
+    const sema::TypeKind receiver = callee.types.kind(callee.locals[1].type);
+    const bool by_pointer = receiver == sema::TypeKind::Ref || receiver == sema::TypeKind::RefMut;
+
+    const bool swap = op == mir::BinaryOp::Gt || op == mir::BinaryOp::Ge;
+    const std::string_view left = text(swap ? rhs : lhs);
+    const std::string_view right = text(swap ? lhs : rhs);
+    const std::string_view prefix = by_pointer ? "&" : "";
+
+    body_ << "    " << text(dest) << " = " << instance_name(target) << '(' << prefix << left << ", "
+          << prefix << right << ");\n";
+    return true;
+}
+
 void Generator::emit_checked(const mir::Checked& checked) {
     const Val dest = place_val(checked.dest, 0);
     if (!dest.ok) {
@@ -211,6 +290,16 @@ void Generator::emit_checked(const mir::Checked& checked) {
 
     const Val rhs = operand_val(checked.rhs, 2);
     if (!rhs.ok) {
+        return;
+    }
+
+    const sema::TypeKind kind = types_.kind(lhs.type);
+    const bool user_adt = kind == sema::TypeKind::Adt &&
+        env_.package.defs[sema::DefId{types_.node(lhs.type).a}].kind != sema::DefKind::Builtin;
+    if (user_adt && emit_operator(checked.op, lhs, rhs, dest)) {
+        flush_moves();
+        mark_assigned(checked.dest);
+        body_ << "    goto bb" << checked.target.value << ";\n";
         return;
     }
 

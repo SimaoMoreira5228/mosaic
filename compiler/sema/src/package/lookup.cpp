@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <cstddef>
 #include <variant>
 
 #include "package/package.hpp"
@@ -29,21 +31,34 @@ MemberLookup find_module_member(
     const Package& package,
     const Resolution& base,
     base::Symbol name,
-    ModuleId from
+    ModuleId from,
+    std::size_t depth
 ) {
-    const auto& items = package.modules[ModuleId{base.id}].items;
-
-    const auto found = items.find(name);
-    if (found == items.end()) {
-        return MemberLookup{.status = MemberStatus::Missing, .resolution = {}};
+    constexpr std::size_t max_reexport_depth = 16;
+    if (depth >= max_reexport_depth) {
+        return MemberLookup{};
     }
 
-    const Resolution resolution{.kind = ResKind::Item, .id = found->second.value};
-    const bool visible = is_visible(package.defs[found->second], from);
-    return MemberLookup{
-        .status = visible ? MemberStatus::Found : MemberStatus::Private,
-        .resolution = resolution,
-    };
+    const ModuleInfo& module = package.modules[ModuleId{base.id}];
+    const auto found = module.items.find(name);
+    if (found != module.items.end()) {
+        const Resolution resolution{.kind = ResKind::Item, .id = found->second.value};
+        const bool visible = is_visible(package.defs[found->second], from);
+        return MemberLookup{
+            .status = visible ? MemberStatus::Found : MemberStatus::Private,
+            .resolution = resolution,
+        };
+    }
+
+    for (const ModuleId re_export : module.re_exports) {
+        const Resolution nested_base{.kind = ResKind::Module, .id = re_export.value};
+        const MemberLookup nested = find_module_member(package, nested_base, name, from, depth + 1);
+        if (nested.status == MemberStatus::Found) {
+            return nested;
+        }
+    }
+
+    return MemberLookup{.status = MemberStatus::Missing, .resolution = {}};
 }
 
 MemberLookup
@@ -99,7 +114,7 @@ Resolution Package::find_global(std::uint32_t unit, base::Symbol name) const {
 MemberLookup Package::find_member(const Resolution& base, base::Symbol name, ModuleId from) const {
     switch (base.kind) {
     case ResKind::Module:
-        return find_module_member(*this, base, name, from);
+        return find_module_member(*this, base, name, from, 0);
     case ResKind::CNamespace:
         return MemberLookup{
             .status = MemberStatus::Found,
@@ -134,10 +149,26 @@ DefId Package::find_type_def(std::uint32_t unit, front::TypeId type) const {
 
 void Package::member_names(const Resolution& base, std::vector<base::Symbol>& out) const {
     if (base.kind == ResKind::Module) {
-        for (const auto& [name, def] : modules[ModuleId{base.id}].items) {
-            if (defs[def].is_pub) {
-                out.push_back(name);
+        std::vector<ModuleId> pending{ModuleId{base.id}};
+        std::vector<ModuleId> visited;
+
+        while (!pending.empty()) {
+            const ModuleId id = pending.back();
+            pending.pop_back();
+
+            if (std::ranges::find(visited, id) != visited.end()) {
+                continue;
             }
+            visited.push_back(id);
+
+            const ModuleInfo& module = modules[id];
+            for (const auto& [name, def] : module.items) {
+                if (defs[def].is_pub && std::ranges::find(out, name) == out.end()) {
+                    out.push_back(name);
+                }
+            }
+
+            pending.insert(pending.end(), module.re_exports.begin(), module.re_exports.end());
         }
         return;
     }

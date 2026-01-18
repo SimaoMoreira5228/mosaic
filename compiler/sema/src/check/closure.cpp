@@ -140,6 +140,7 @@ TypeRef BodyChecker::check_closure(front::ExprId id, const front::ClosureExpr& e
             .unit = unit_,
             .expr = id,
             .sig = hint,
+            .outer_return = ret_,
             .is_move = expr.is_move,
             .first_local = scope->first,
             .end_local = scope->end,
@@ -202,6 +203,16 @@ void BodyChecker::record_capture(std::uint32_t local, bool mutated) {
             );
         }
     }
+}
+
+void BodyChecker::note_early_return() {
+    if (closure_frames_.empty()) {
+        return;
+    }
+
+    ClosureInfo& info = ctx_.typed.closures.mutate(closure_frames_.front().id);
+    info.early_return = true;
+    info.outer_return = ret_;
 }
 
 void BodyChecker::note_mutation(front::ExprId place) {

@@ -57,7 +57,16 @@ class ConformanceChecker {
                 continue;
             }
 
-            if (!interface.valid() || package_.defs[interface].kind != DefKind::Interface) {
+            if (!interface.valid()) {
+                continue;
+            }
+
+            if (package_.defs[interface].kind == DefKind::Builtin) {
+                check_builtin_interface(impl, site, interface, ast.types[conform].span);
+                continue;
+            }
+
+            if (package_.defs[interface].kind != DefKind::Interface) {
                 continue;
             }
 
@@ -114,6 +123,97 @@ class ConformanceChecker {
                 target_name
             )
         );
+    }
+
+    void check_builtin_interface(DefId impl, const Def& site, DefId interface, base::Span span) {
+        if (package_.defs[impl].kind == DefKind::Builtin) {
+            return;
+        }
+
+        const std::string_view interface_name =
+            ctx_.interner.resolve(package_.defs[interface].name);
+        const InterfaceClass cls = ctx_.typed.prelude.interface_of(interface);
+
+        std::string_view methods[2];
+        std::size_t count = 0;
+        bool ordered = false;
+
+        if (cls == InterfaceClass::Arithmetic) {
+            if (interface_name == "Add") {
+                methods[count++] = "add";
+            } else if (interface_name == "Sub") {
+                methods[count++] = "sub";
+            } else if (interface_name == "Mul") {
+                methods[count++] = "mul";
+            } else if (interface_name == "Div") {
+                methods[count++] = "div";
+            } else if (interface_name == "Rem") {
+                methods[count++] = "rem";
+            }
+        } else if (cls == InterfaceClass::Ordered) {
+            methods[count++] = "lt";
+            methods[count++] = "le";
+            ordered = true;
+        }
+
+        const std::string_view impl_name = ctx_.interner.resolve(package_.defs[impl].name);
+        TypeTable& types = ctx_.typed.types;
+        const TypeRef boolean = TypeTable::primitive(TypeKind::Bool);
+
+        for (std::size_t i = 0; i < count; ++i) {
+            const std::string_view method_name = methods[i];
+            const auto symbol = ctx_.interner.find(method_name);
+            if (!symbol) {
+                continue;
+            }
+
+            const DefId member = package_.members.find(impl, *symbol);
+            const FnSig* sig = member.valid() ? ctx_.typed.sigs.fn(member) : nullptr;
+
+            if (sig == nullptr) {
+                error(
+                    site,
+                    span,
+                    type_error::interface_missing,
+                    std::format(
+                        "`{}` does not implement `{}` required by interface `{}`",
+                        impl_name,
+                        method_name,
+                        interface_name
+                    )
+                );
+                continue;
+            }
+
+            const auto params = types.args(sig->type);
+            const bool matches = ordered
+                ? sig->receiver == front::Receiver::Ref && !sig->is_static && params.size() == 1 &&
+                    params[0] == types.ref(sig->self_type, false) && types.ret(sig->type) == boolean
+                : sig->receiver == front::Receiver::Value && !sig->is_static &&
+                    params.size() == 1 && params[0] == sig->self_type &&
+                    types.ret(sig->type) == sig->self_type;
+
+            if (matches) {
+                continue;
+            }
+
+            const std::string expected = ordered
+                ? std::format("`fn {}(&self, other: &Self) -> bool`", method_name)
+                : std::format("`fn {}(self, other: Self) -> Self`", method_name);
+
+            error(
+                site,
+                span,
+                type_error::interface_mismatch,
+                std::format(
+                    "method `{}` of `{}` must be {} to satisfy `{}`",
+                    method_name,
+                    impl_name,
+                    expected,
+                    interface_name
+                )
+            );
+        }
     }
 
     void check_interface(

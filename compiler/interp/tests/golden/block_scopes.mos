@@ -1,0 +1,26 @@
+module block_scopes;
+
+fn apply<F: Fn(i32) -> i32>(x: i32, f: F) -> i32 {
+    return f(x);
+}
+
+fn inner() -> i32 {
+    apply(1) { x =>
+        return x + 10;
+    };
+    return 0;
+}
+
+fn outer() -> i32 {
+    apply(2) { x =>
+        let y = inner();
+        return x + y;
+    };
+    return 0;
+}
+
+fn main() {
+    print(inner());
+    print(outer());
+    print(3);
+}

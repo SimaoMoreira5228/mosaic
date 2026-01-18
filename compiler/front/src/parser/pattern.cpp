@@ -37,6 +37,8 @@ PatternId Parser::parse_pattern_atom() {
         return parse_path_pattern();
     case TokenKind::Mut:
         return parse_binding_pattern();
+    case TokenKind::Amp:
+        return parse_reference_pattern();
     case TokenKind::Minus:
     case TokenKind::Integer:
     case TokenKind::Float:
@@ -58,6 +60,27 @@ PatternId Parser::parse_binding_pattern() {
 
     const base::Symbol name = expect_identifier();
     return add_pattern(start, BindingPattern{.name = name, .is_mut = true});
+}
+
+PatternId Parser::parse_reference_pattern() {
+    const std::uint32_t start = start_offset();
+    advance();
+
+    const bool is_mut = eat(TokenKind::Mut);
+    if (!at(TokenKind::Identifier)) {
+        error_expected(parse_error::pattern, "a binding name");
+        return error_pattern(start);
+    }
+
+    const base::Symbol name = expect_identifier();
+    return add_pattern(
+        start,
+        BindingPattern{
+            .name = name,
+            .is_mut = false,
+            .mode = is_mut ? BindingMode::RefMut : BindingMode::Ref,
+        }
+    );
 }
 
 PatternId Parser::parse_literal_pattern() {

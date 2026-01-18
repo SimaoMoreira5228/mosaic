@@ -100,6 +100,46 @@ TEST(Operators, ShiftsAllowDifferentRightOperand) {
     expect_errors("fn f(a: f32, n: u8) { let x = a << n; }", {"E-TYPE-BINARY-OP"});
 }
 
+TEST(Operators, UserTypesDispatchThroughMethods) {
+    const std::string program =
+        "struct P : Add, Sub, Ordered {\n"
+        "    x: i32;\n"
+        "    pub fn add(self, other: P) -> P { return P { x: self.x + other.x }; }\n"
+        "    pub fn sub(self, other: P) -> P { return P { x: self.x - other.x }; }\n"
+        "    pub fn lt(&self, other: &P) -> bool { return self.x < other.x; }\n"
+        "    pub fn le(&self, other: &P) -> bool { return self.x <= other.x; }\n"
+        "}\n";
+
+    expect_ok(
+        program +
+        "fn f(a: P, b: P) { let c = a + b; let d = a - b; let e = a < b; let g = a <= b; }"
+    );
+}
+
+TEST(Operators, UserTypesNeedTheInterfaceAndMethod) {
+    const std::string program =
+        "struct P {\n"
+        "    x: i32;\n"
+        "    pub fn add(self, other: P) -> P { return P { x: self.x + other.x }; }\n"
+        "}\n";
+
+    expect_errors(program + "fn f(a: P, b: P) { let c = a + b; }", {"E-TYPE-BINARY-OP"});
+    expect_errors(
+        "struct Q : Add { x: i32; }\nfn f(a: Q, b: Q) { let c = a + b; }",
+        {"E-TYPE-INTERFACE-MISSING", "E-TYPE-UNKNOWN-METHOD", "E-TYPE-BINARY-OP"}
+    );
+}
+
+TEST(Operators, UserOperatorMethodsMustMatchTheInterface) {
+    expect_errors(
+        "struct P : Add {\n"
+        "    x: i32;\n"
+        "    pub fn add(&self, other: &P) -> P { return P { x: self.x + other.x }; }\n"
+        "}\n",
+        {"E-TYPE-INTERFACE-MISMATCH"}
+    );
+}
+
 TEST(Operators, CompoundAssignment) {
     expect_ok("fn f() { var a: u8 = 1; a += 2; a -= 1; a *= 3; a /= 1; a %= 5; a <<= 1; a |= 1; }");
     expect_errors("fn f() { var a: u8 = 1; var b: u16 = 2; a += b; }", {"E-TYPE-BINARY-OP"});

@@ -164,6 +164,7 @@ class Parser {
     PatternId parse_pattern_atom();
     PatternId parse_path_pattern();
     PatternId parse_binding_pattern();
+    PatternId parse_reference_pattern();
     PatternId parse_literal_pattern();
     List<FieldPattern> parse_field_patterns(bool& has_rest);
     List<PatternId> parse_pattern_elements();

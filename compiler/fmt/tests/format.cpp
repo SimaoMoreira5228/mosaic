@@ -18,6 +18,22 @@ TEST(Format, NormalizesSpacingAroundDeclarations) {
     );
 }
 
+TEST(Format, PublishedImportsKeepTheModifier) {
+    EXPECT_EQ(format_text("pub   import std.core.option;"), "pub import std.core.option;\n");
+}
+
+TEST(Format, ReferencePatternsKeepTheirMode) {
+    EXPECT_EQ(
+        format_text("fn f(o: &Option<u8>) { match o { Some( & v)=>v, None=>0 } }"),
+        "fn f(o: &Option<u8>) {\n"
+        "    match o {\n"
+        "        Some(&v) => v,\n"
+        "        None => 0,\n"
+        "    }\n"
+        "}\n"
+    );
+}
+
 TEST(Format, ItemsAreSeparatedByExactlyOneBlankLine) {
     EXPECT_EQ(
         format_text("fn a() {}\nfn b() {}\n\n\n\nfn c() {}"),

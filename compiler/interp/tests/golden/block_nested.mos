@@ -1,0 +1,20 @@
+module block_nested;
+
+import std.core.slices;
+
+fn nested(values: slice<i32>) -> i32 {
+    values.each() { a =>
+        values.each() { b =>
+            if *a == 2 && *b == 15 {
+                return 77;
+            }
+        };
+    };
+    return 0;
+}
+
+fn main() {
+    let values = [1, 2, 3, 15];
+    print(nested(values[:]));
+    print(5);
+}

@@ -25,7 +25,7 @@ void Dumper::module() {
 }
 
 void Dumper::emit(const Import& import) {
-    open("import");
+    open(import.is_pub ? "pub import" : "import");
 
     if (import.header) {
         out_ += " c ";
@@ -102,8 +102,21 @@ void Dumper::emit(const WildcardPattern&) {
 }
 
 void Dumper::emit(const BindingPattern& node) {
-    if (!node.is_mut) {
+    const bool reference = node.mode != BindingMode::Value;
+    if (!reference && !node.is_mut) {
         name(node.name);
+        return;
+    }
+
+    if (reference) {
+        open("ref");
+        if (node.mode == BindingMode::RefMut) {
+            space();
+            out_ += "mut";
+        }
+        space();
+        name(node.name);
+        close();
         return;
     }
 

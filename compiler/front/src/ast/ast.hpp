@@ -18,6 +18,7 @@ namespace mosaic::front {
 struct Import {
     base::Span span;
     bool is_c = false;
+    bool is_pub = false;
     List<base::Symbol> path;
     std::optional<base::Symbol> header;
     std::optional<base::Symbol> alias;

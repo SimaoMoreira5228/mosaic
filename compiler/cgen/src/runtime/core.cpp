@@ -32,6 +32,36 @@ std::string_view runtime_core() {
 static const char* mo_reason = NULL;
 uint32_t mo_last_loc = 0;
 
+static uint8_t* mo_early_flag = NULL;
+static void* mo_early_slot = NULL;
+
+void mo_early_set(void) {
+    if (mo_early_flag != NULL) {
+        *mo_early_flag = 1;
+    }
+}
+
+int mo_early_pending(void) {
+    return mo_early_flag != NULL && *mo_early_flag != 0;
+}
+
+void* mo_early_slot_value(void) {
+    return mo_early_slot;
+}
+
+void mo_early_enter(uint8_t* flag, void* slot, uint8_t** previous_flag, void** previous_slot) {
+    *previous_flag = mo_early_flag;
+    *previous_slot = mo_early_slot;
+    mo_early_flag = flag;
+    mo_early_slot = slot;
+    *flag = 0;
+}
+
+void mo_early_leave(uint8_t** previous_flag, void** previous_slot) {
+    mo_early_flag = *previous_flag;
+    mo_early_slot = *previous_slot;
+}
+
 void mo_where(uint32_t loc) {
     const mo_loc* at = &mo_locs[loc];
     fprintf(stderr, "  --> %s:%u:%u (in %s)\n", at->file, (unsigned)at->line, (unsigned)at->col, at->fn);

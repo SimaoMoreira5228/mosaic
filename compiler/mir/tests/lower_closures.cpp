@@ -183,19 +183,29 @@ TEST(LowerClosures, EnvironmentsHoldingMutableBorrowsAreMoved) {
     EXPECT_TRUE(Lowered::has(lowered.text("f"), "apply::<F = closure#0>(const 1_i32, move _"));
 }
 
-TEST(LowerClosures, ReturnInsideABlockIsUnsupported) {
+TEST(LowerClosures, ReturnInsideABlockLowersToAnEarlyReturn) {
     const Lowered lowered(with_apply("fn f() -> i32 { apply(1) { return 2; }; return 0; }"));
-    EXPECT_EQ(lowered.codes(), std::vector<std::string>{"E-MIR-UNSUPPORTED"});
+
+    expect_valid(lowered);
+    EXPECT_TRUE(Lowered::has(lowered.text("f"), "early_enter("));
+    EXPECT_TRUE(Lowered::has(lowered.text("f"), "early_pending"));
+    EXPECT_TRUE(Lowered::has(lowered.text("f"), "early_leave"));
 }
 
-TEST(LowerClosures, TryInsideABlockIsUnsupported) {
+TEST(LowerClosures, TryInsideABlockLowersToAnEarlyReturn) {
     const Lowered lowered(
         "enum Failure { Failed }\n"
         "fn step() -> Result<i32, Failure>;\n"
         "fn run<F: Fn(i32) -> i32>(f: F);\n"
         "fn f() -> Result<void, Failure> { run() { try step(); it }; return Ok(); }"
     );
-    EXPECT_EQ(lowered.codes(), std::vector<std::string>{"E-MIR-UNSUPPORTED"});
+
+    expect_valid(lowered);
+
+    const Body* closure = closure_body(lowered, 0);
+    ASSERT_NE(closure, nullptr);
+    EXPECT_TRUE(Lowered::has(lowered.text("f"), "early_enter("));
+    EXPECT_TRUE(Lowered::has(dump(*closure, lowered.env()), "early_set"));
 }
 
 TEST(LowerClosures, BlocksOnGenericExtendMethodsLower) {

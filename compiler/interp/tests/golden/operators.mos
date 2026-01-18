@@ -1,0 +1,61 @@
+module operators;
+
+import std.core.slices;
+
+@derive(Copy)
+struct Vec2 {
+    x: i32;
+    y: i32;
+}
+
+extend Vec2 : Add, Sub, Rem, Ordered {
+    pub fn add(self, other: Vec2) -> Vec2 {
+        return Vec2 { x: self.x + other.x, y: self.y + other.y };
+    }
+
+    pub fn sub(self, other: Vec2) -> Vec2 {
+        return Vec2 { x: self.x - other.x, y: self.y - other.y };
+    }
+
+    pub fn rem(self, other: Vec2) -> Vec2 {
+        return Vec2 { x: self.x % other.x, y: self.y % other.y };
+    }
+
+    pub fn lt(&self, other: &Vec2) -> bool {
+        return self.x < other.x;
+    }
+
+    pub fn le(&self, other: &Vec2) -> bool {
+        return self.x <= other.x;
+    }
+}
+
+fn combine<T: Add>(a: T, b: T) -> T {
+    return a + b;
+}
+
+fn less<T: Ordered>(a: T, b: T) -> bool {
+    return a < b;
+}
+
+fn main() {
+    let a = Vec2 { x: 1, y: 2 };
+    let b = Vec2 { x: 3, y: 5 };
+    let sum = a + b;
+    print(sum.x);
+    print(sum.y);
+
+    var running = a;
+    running += b;
+    print(running.x);
+
+    let generic = combine(a, b);
+    print(generic.y);
+    print(less(a, b));
+    print(a <= a);
+
+    var items = [Vec2 { x: 3, y: 0 }, Vec2 { x: 1, y: 0 }, Vec2 { x: 2, y: 0 }];
+    let view = &mut items;
+    view[:].sort();
+    view[:].each() { print(it.x); }
+}

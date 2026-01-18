@@ -264,18 +264,27 @@ TypeRef BodyChecker::instantiate(
         scratch_.resize(mark);
     }
 
-    if (sig.owner.valid() && package_.defs[sig.owner].kind == DefKind::Interface) {
+    if (sig.owner.valid()) {
         const Def& def = package_.defs[sig.owner];
-        const auto& decl =
-            std::get<front::InterfaceItem>(package_.ast(def.unit).items[def.item].data);
 
-        for (std::uint32_t i = 0; i < decl.generics.count; ++i) {
-            scratch_.push_back(primitive(TypeKind::Error));
+        if (def.kind == DefKind::Interface) {
+            const auto& decl =
+                std::get<front::InterfaceItem>(package_.ast(def.unit).items[def.item].data);
+
+            for (std::uint32_t i = 0; i < decl.generics.count; ++i) {
+                scratch_.push_back(primitive(TypeKind::Error));
+            }
+            subst.add(
+                def.unit,
+                decl.generics.start,
+                std::span<const TypeRef>(scratch_).subspan(mark)
+            );
+            scratch_.resize(mark);
+
+            subst.bind_self(receiver.valid() ? receiver : fresh());
+        } else if (ctx_.typed.prelude.interface_of(sig.owner) != InterfaceClass::None) {
+            subst.bind_self(receiver.valid() ? receiver : fresh());
         }
-        subst.add(def.unit, decl.generics.start, std::span<const TypeRef>(scratch_).subspan(mark));
-        scratch_.resize(mark);
-
-        subst.bind_self(receiver.valid() ? receiver : fresh());
     }
 
     for (std::size_t i = bound_mark; i < bounds_.size(); ++i) {

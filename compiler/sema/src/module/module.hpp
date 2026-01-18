@@ -17,6 +17,7 @@ struct ModuleInfo {
     base::Symbol path;
     base::Symbol name;
     std::unordered_map<base::Symbol, DefId> items;
+    std::vector<ModuleId> re_exports;
 };
 
 class ModuleTable {
@@ -28,7 +29,7 @@ class ModuleTable {
         }
 
         const ModuleId id{static_cast<std::uint32_t>(modules_.size())};
-        modules_.push_back(ModuleInfo{.path = path, .name = name, .items = {}});
+        modules_.push_back(ModuleInfo{.path = path, .name = name, .items = {}, .re_exports = {}});
         by_path_.emplace(path, id);
         return id;
     }

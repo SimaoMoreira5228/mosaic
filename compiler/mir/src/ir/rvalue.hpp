@@ -33,6 +33,7 @@ enum class UnaryOp : std::uint8_t {
     Not,
     BitNot,
     Negate,
+    Sqrt,
 };
 
 enum class CastKind : std::uint8_t {
@@ -112,12 +113,59 @@ struct Subslice {
     bool is_mut = false;
 };
 
+struct SizeOf {
+    sema::TypeRef type;
+};
+
+struct AlignOf {
+    sema::TypeRef type;
+};
+
+struct Zero {
+    sema::TypeRef type;
+};
+
+struct EarlyPending {};
+
+struct EarlySlot {};
+
+struct EarlySet {};
+
+struct EarlyEnter {
+    Operand flag;
+    Operand slot;
+    Place previous_flag;
+    Place previous_slot;
+};
+
+struct EarlyLeave {
+    Place previous_flag;
+    Place previous_slot;
+};
+
 struct Unsupported {
     front::ExprId expr;
 };
 
-using Rvalue = std::
-    variant<Use, Binary, Unary, Cast, Aggregate, Borrow, Discriminant, Len, Subslice, Unsupported>;
+using Rvalue = std::variant<
+    Use,
+    Binary,
+    Unary,
+    Cast,
+    Aggregate,
+    Borrow,
+    Discriminant,
+    Len,
+    Subslice,
+    SizeOf,
+    AlignOf,
+    Zero,
+    EarlyPending,
+    EarlySlot,
+    EarlySet,
+    EarlyEnter,
+    EarlyLeave,
+    Unsupported>;
 
 [[nodiscard]] constexpr bool is_comparison(BinaryOp op) {
     return op >= BinaryOp::Eq;

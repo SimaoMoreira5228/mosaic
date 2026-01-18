@@ -174,17 +174,218 @@ bool FunctionLowerer::build_direct_call(
     return true;
 }
 
+bool FunctionLowerer::block_early_returns(front::ExprId block) const {
+    if (!block.valid()) {
+        return false;
+    }
+
+    const sema::TypeRef type = type_of(block);
+    if (kind(type) != sema::TypeKind::Closure) {
+        return false;
+    }
+
+    return typed_.closures.info(body_.types.node(type).a).early_return;
+}
+
+Place FunctionLowerer::early_return_slot(sema::TypeRef type, base::Span span) {
+    const sema::TypeRef raw_u8 = body_.types.raw(primitive(sema::TypeKind::U8));
+    const LocalId slot = new_temp(raw_u8);
+    builder_.emit(span, Assign{.dest = builder_.place(slot), .value = EarlySlot{}});
+
+    const sema::TypeRef raw_target = body_.types.raw(type);
+    const LocalId typed = new_temp(raw_target);
+    builder_.emit(
+        span,
+        Assign{
+            .dest = builder_.place(typed),
+            .value = Cast{
+                .kind = CastKind::PtrToPtr,
+                .operand = operand_of(builder_.place(slot), raw_u8),
+                .target = raw_target,
+            },
+        }
+    );
+
+    return builder_.project(
+        builder_.place(typed),
+        Projection{.kind = ProjectionKind::Deref, .type = type}
+    );
+}
+
+void FunctionLowerer::emit_early_check(bool early_scope, base::Span span) {
+    const sema::TypeRef boolean = primitive(sema::TypeKind::Bool);
+    const LocalId pending = new_temp(boolean);
+    builder_.emit(span, Assign{.dest = builder_.place(pending), .value = EarlyPending{}});
+
+    const BlockId early = builder_.new_block();
+    const BlockId normal = builder_.new_block();
+    builder_.terminate(
+        span,
+        Branch{
+            .condition = operand_of(builder_.place(pending), boolean),
+            .then_block = early,
+            .else_block = normal,
+        }
+    );
+
+    if (builder_.enter(early)) {
+        if (!early_scope) {
+            assign(
+                builder_.place(Body::return_local),
+                ret_type_,
+                Zero{.type = ret_type_},
+                ret_type_,
+                span
+            );
+        }
+
+        const bool saved = suppress_early_checks_;
+        suppress_early_checks_ = true;
+        emit_cleanups(0, ExitKind::Normal);
+        suppress_early_checks_ = saved;
+        builder_.terminate(span, Return{});
+    }
+
+    static_cast<void>(builder_.enter(normal));
+}
+
 void FunctionLowerer::emit_call(
     const PreparedCall& call,
     const Place& dest,
     sema::TypeRef dest_type,
-    base::Span span
+    base::Span span,
+    bool early_scope
 ) {
     const bool diverges = kind(call.ret) == sema::TypeKind::Never;
     const BlockId next = diverges ? BlockId{} : builder_.new_block();
     const bool coerce = !diverges && needs_coercion(call.ret, dest_type);
-
     const LocalId temp = coerce ? new_temp(call.ret) : LocalId{};
+
+    const bool builtin = call.callee.kind == CalleeKind::Direct &&
+        package_.defs[call.callee.def].kind == sema::DefKind::Builtin;
+    const bool guarded =
+        !diverges && !suppress_early_checks_ && (early_scope || (ctx_.early_returns && !builtin));
+
+    if (guarded && early_scope) {
+        const sema::TypeRef boolean = primitive(sema::TypeKind::Bool);
+        const sema::TypeRef raw_u8 = body_.types.raw(primitive(sema::TypeKind::U8));
+        const sema::TypeRef raw_return = body_.types.raw(ret_type_);
+
+        assign(
+            builder_.place(Body::return_local),
+            ret_type_,
+            Zero{.type = ret_type_},
+            ret_type_,
+            span
+        );
+
+        const LocalId flag = new_temp(boolean);
+        assign(builder_.place(flag), boolean, Zero{.type = boolean}, boolean, span);
+
+        const sema::TypeRef flag_ref_type = body_.types.ref(boolean, true);
+        const LocalId flag_ref = new_temp(flag_ref_type);
+        builder_.emit(
+            span,
+            Assign{
+                .dest = builder_.place(flag_ref),
+                .value = Borrow{.kind = BorrowKind::Mut, .place = builder_.place(flag)},
+            }
+        );
+
+        const LocalId slot_ref = new_temp(raw_return);
+        builder_.emit(
+            span,
+            Assign{
+                .dest = builder_.place(slot_ref),
+                .value =
+                    Borrow{.kind = BorrowKind::Raw, .place = builder_.place(Body::return_local)},
+            }
+        );
+
+        const LocalId previous_flag = new_temp(raw_u8);
+        const LocalId previous_slot = new_temp(raw_u8);
+        assign(builder_.place(previous_flag), raw_u8, Zero{.type = raw_u8}, raw_u8, span);
+        assign(builder_.place(previous_slot), raw_u8, Zero{.type = raw_u8}, raw_u8, span);
+
+        const LocalId enter = new_temp(primitive(sema::TypeKind::Void));
+        builder_.emit(
+            span,
+            Assign{
+                .dest = builder_.place(enter),
+                .value = EarlyEnter{
+                    .flag = operand_of(builder_.place(flag_ref), flag_ref_type),
+                    .slot = operand_of(builder_.place(slot_ref), raw_return),
+                    .previous_flag = builder_.place(previous_flag),
+                    .previous_slot = builder_.place(previous_slot),
+                },
+            }
+        );
+
+        builder_.terminate(
+            span,
+            Call{
+                .callee = call.callee,
+                .args = call.args,
+                .dest = coerce ? builder_.place(temp) : dest,
+                .target = next,
+            }
+        );
+
+        if (builder_.enter(next)) {
+            const LocalId leave = new_temp(primitive(sema::TypeKind::Void));
+            const BlockId early = builder_.new_block();
+            const BlockId normal = builder_.new_block();
+
+            const LocalId pending = new_temp(boolean);
+            builder_.emit(span, Assign{.dest = builder_.place(pending), .value = EarlyPending{}});
+            builder_.terminate(
+                span,
+                Branch{
+                    .condition = operand_of(builder_.place(pending), boolean),
+                    .then_block = early,
+                    .else_block = normal,
+                }
+            );
+
+            if (builder_.enter(early)) {
+                builder_.emit(
+                    span,
+                    Assign{
+                        .dest = builder_.place(leave),
+                        .value = EarlyLeave{
+                            .previous_flag = builder_.place(previous_flag),
+                            .previous_slot = builder_.place(previous_slot),
+                        },
+                    }
+                );
+
+                const bool saved = suppress_early_checks_;
+                suppress_early_checks_ = true;
+                emit_cleanups(0, ExitKind::Normal);
+                suppress_early_checks_ = saved;
+                builder_.terminate(span, Return{});
+            }
+
+            if (builder_.enter(normal)) {
+                builder_.emit(
+                    span,
+                    Assign{
+                        .dest = builder_.place(leave),
+                        .value = EarlyLeave{
+                            .previous_flag = builder_.place(previous_flag),
+                            .previous_slot = builder_.place(previous_slot),
+                        },
+                    }
+                );
+            }
+        }
+
+        if (coerce) {
+            assign(dest, dest_type, Use{.operand = move_of(builder_.place(temp))}, call.ret, span);
+        }
+        return;
+    }
+
     builder_.terminate(
         span,
         Call{
@@ -200,6 +401,9 @@ void FunctionLowerer::emit_call(
     }
 
     static_cast<void>(builder_.enter(next));
+    if (guarded) {
+        emit_early_check(false, span);
+    }
     if (coerce) {
         assign(dest, dest_type, Use{.operand = move_of(builder_.place(temp))}, call.ret, span);
     }
@@ -221,7 +425,7 @@ void FunctionLowerer::lower_direct_call(
         assign_unsupported(dest, dest_type, id, "this call");
         return;
     }
-    emit_call(call, dest, dest_type, span_of(id));
+    emit_call(call, dest, dest_type, span_of(id), block_early_returns(block));
 }
 
 void FunctionLowerer::lower_call_into(
@@ -244,7 +448,11 @@ void FunctionLowerer::lower_call_into(
         const bool intrinsic = callee.kind == sema::ResKind::Builtin &&
             sema::builtin_kind(package_.defs[def]) == sema::BuiltinKind::Function;
         if (intrinsic) {
-            lower_intrinsic(dest, dest_type, id, def, args);
+            front::List<front::TypeId> generics;
+            if (const auto* name = std::get_if<front::NameExpr>(&ast_.exprs[expr.callee].data)) {
+                generics = name->generics;
+            }
+            lower_intrinsic(dest, dest_type, id, def, args, generics);
             return;
         }
 
@@ -431,10 +639,33 @@ void FunctionLowerer::lower_intrinsic(
     sema::TypeRef dest_type,
     front::ExprId id,
     sema::DefId def,
-    std::span<const front::ExprId> args
+    std::span<const front::ExprId> args,
+    front::List<front::TypeId> generics
 ) {
     const std::string_view name = text(package_.defs[def].name);
     const base::Span span = span_of(id);
+
+    if (name == "size_of" || name == "align_of") {
+        const auto types = ast_.type_lists[generics];
+        if (types.size() != 1) {
+            assign_unsupported(dest, dest_type, id, "this intrinsic");
+            return;
+        }
+
+        const sema::TypeRef type = facts_.ast_types[types[0].value];
+        Rvalue value = SizeOf{.type = type};
+        if (name == "align_of") {
+            value = AlignOf{.type = type};
+        }
+        assign(dest, dest_type, value, type_of(id), span);
+        return;
+    }
+
+    if (name == "sqrt_f64" && args.size() == 1) {
+        const Operand operand = lower_operand_as(args[0], primitive(sema::TypeKind::F64));
+        assign(dest, dest_type, Unary{.op = UnaryOp::Sqrt, .operand = operand}, type_of(id), span);
+        return;
+    }
 
     if (name == "move" && args.size() == 1) {
         if (!is_place_expr(args[0])) {

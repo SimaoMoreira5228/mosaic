@@ -1,3 +1,4 @@
+#include <cmath>
 #include <format>
 
 #include "exec/machine.hpp"
@@ -37,6 +38,29 @@ std::string describe(mir::BinaryOp op, Arith result) {
     return std::format("attempt to {} with overflow", verb_of(op));
 }
 
+std::string_view operator_method(mir::BinaryOp op) {
+    switch (op) {
+    case mir::BinaryOp::Add:
+        return "add";
+    case mir::BinaryOp::Sub:
+        return "sub";
+    case mir::BinaryOp::Mul:
+        return "mul";
+    case mir::BinaryOp::Div:
+        return "div";
+    case mir::BinaryOp::Rem:
+        return "rem";
+    case mir::BinaryOp::Lt:
+    case mir::BinaryOp::Gt:
+        return "lt";
+    case mir::BinaryOp::Le:
+    case mir::BinaryOp::Ge:
+        return "le";
+    default:
+        return {};
+    }
+}
+
 IntSpec spec_of(sema::TypeKind kind, std::uint32_t size) {
     if (sema::is_integer(kind)) {
         return int_spec(kind);
@@ -54,6 +78,17 @@ void Machine::eval_binary(const mir::Binary& binary, Loc dest) {
 
     const Loc rhs = operand_loc(binary.rhs, 1);
     if (!rhs.ok) {
+        return;
+    }
+
+    const sema::TypeKind kind = types_.kind(lhs.type);
+    const bool user_adt = kind == sema::TypeKind::Adt &&
+        program_.env().package.defs[sema::DefId{types_.node(lhs.type).a}].kind !=
+            sema::DefKind::Builtin;
+    const bool ordering = binary.op == mir::BinaryOp::Lt || binary.op == mir::BinaryOp::Le ||
+        binary.op == mir::BinaryOp::Gt || binary.op == mir::BinaryOp::Ge;
+    if (user_adt && (!mir::is_comparison(binary.op) || ordering) &&
+        eval_operator(binary.op, lhs, rhs, dest, mir::BlockId::none)) {
         return;
     }
 
@@ -80,6 +115,14 @@ bool Machine::apply_checked(const mir::Checked& checked, Loc dest) {
     const Loc rhs = operand_loc(checked.rhs, 1);
     if (!rhs.ok) {
         return false;
+    }
+
+    const sema::TypeKind kind = types_.kind(lhs.type);
+    const bool user_adt = kind == sema::TypeKind::Adt &&
+        program_.env().package.defs[sema::DefId{types_.node(lhs.type).a}].kind !=
+            sema::DefKind::Builtin;
+    if (user_adt && eval_operator(checked.op, lhs, rhs, dest, checked.target.value)) {
+        return true;
     }
 
     bool handled = false;
@@ -197,6 +240,75 @@ bool Machine::eval_compare(mir::BinaryOp op, const Loc& lhs, const Loc& rhs, Loc
     return true;
 }
 
+bool Machine::eval_operator(
+    mir::BinaryOp op,
+    const Loc& lhs,
+    const Loc& rhs,
+    Loc dest,
+    std::uint32_t resume
+) {
+    const std::string_view name = operator_method(op);
+    if (name.empty() || types_.kind(lhs.type) != sema::TypeKind::Adt) {
+        return false;
+    }
+
+    const mir::Env& env = program_.env();
+    const auto symbol = env.interner.find(name);
+    if (!symbol) {
+        return false;
+    }
+
+    const sema::DefId adt{types_.node(lhs.type).a};
+    if (env.package.defs[adt].kind == sema::DefKind::Builtin) {
+        return false;
+    }
+
+    const sema::DefId method = env.package.members.find(adt, *symbol);
+    if (!method.valid()) {
+        return false;
+    }
+
+    const std::uint32_t body = program_.body_of(method);
+    if (body == no_body) {
+        return false;
+    }
+
+    call_subst_.clear();
+    const sema::AdtInfo* info = env.typed.adts.find(adt);
+    const std::span<const std::uint32_t> words = types_.words(lhs.type);
+    for (std::uint32_t i = 0; info != nullptr && i < info->param_count && i < words.size(); ++i) {
+        call_subst_.push_back(
+            SubstEntry{.unit = info->unit, .index = info->param_base + i, .type = RType{words[i]}}
+        );
+    }
+
+    if (!push_frame(body, call_subst_, dest.address, resume)) {
+        return false;
+    }
+
+    const Frame callee = frames_.back();
+    const Plan& callee_plan = plans_.plan(callee.plan);
+    const bool swap = op == mir::BinaryOp::Gt || op == mir::BinaryOp::Ge;
+    const Loc& first = swap ? rhs : lhs;
+    const Loc& second = swap ? lhs : rhs;
+
+    const auto store_argument = [&](std::uint32_t index, const Loc& value) {
+        const LocalSlot& slot = plans_.local(callee_plan, index);
+        const sema::TypeKind type = types_.kind(slot.type);
+        if (type == sema::TypeKind::Ref || type == sema::TypeKind::RefMut) {
+            memory_.store<std::uint64_t>(callee.base + slot.offset, value.address);
+        } else {
+            memory_.copy(callee.base + slot.offset, value.address, layouts_.size_of(slot.type));
+        }
+        states_[callee.states + index] = LocalState::Init;
+    };
+
+    store_argument(1, first);
+    store_argument(2, second);
+    sync();
+    return true;
+}
+
 void Machine::eval_unary(const mir::Unary& unary, Loc dest) {
     const Loc operand = operand_loc(unary.operand, 0);
     if (!operand.ok) {
@@ -213,6 +325,11 @@ void Machine::eval_unary(const mir::Unary& unary, Loc dest) {
 
     if (unary.op == mir::UnaryOp::Negate && sema::is_float(kind)) {
         store_float(dest, -load_float(operand));
+        return;
+    }
+
+    if (unary.op == mir::UnaryOp::Sqrt && sema::is_float(kind)) {
+        store_float(dest, std::sqrt(load_float(operand)));
         return;
     }
 

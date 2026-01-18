@@ -208,6 +208,7 @@ class BodyChecker {
 
     void record_capture(std::uint32_t local, bool mutated);
     void note_mutation(front::ExprId place);
+    void note_early_return();
     void finish_closures(Finalizer& finalizer);
 
     [[nodiscard]] TypeRef
@@ -249,8 +250,12 @@ class BodyChecker {
         front::ExprId block,
         bool variant_ctor
     );
-    [[nodiscard]] TypeRef
-    check_intrinsic(DefId def, base::Span span, std::span<const front::ExprId> args);
+    [[nodiscard]] TypeRef check_intrinsic(
+        DefId def,
+        base::Span span,
+        std::span<const front::ExprId> args,
+        front::List<front::TypeId> generics
+    );
     void check_args_only(std::span<const front::ExprId> args);
     void require_unsafe(base::Span span, std::string_view what);
     [[nodiscard]] bool in_unsafe() const {
@@ -275,9 +280,13 @@ class BodyChecker {
 
     [[nodiscard]] TypeRef check_unary(front::ExprId id, const front::UnaryExpr& expr);
     [[nodiscard]] TypeRef check_binary(front::ExprId id, const front::BinaryExpr& expr);
-    [[nodiscard]] TypeRef check_assign(const front::BinaryExpr& expr);
+    [[nodiscard]] TypeRef check_assign(front::ExprId id, const front::BinaryExpr& expr);
     [[nodiscard]] TypeRef check_cast(const front::CastExpr& expr);
     [[nodiscard]] bool supports_operator(front::BinaryOp op, TypeRef type);
+    [[nodiscard]] DefId
+    operator_method(front::BinaryOp op, TypeRef type, base::Span span, bool report);
+    [[nodiscard]] DefId operator_interface(front::BinaryOp op) const;
+    [[nodiscard]] static bool overloadable_operator(front::BinaryOp op);
     [[nodiscard]] PlaceInfo place_of(front::ExprId id);
     void require_mutable_place(front::ExprId id, base::Span span, std::string_view action);
     void report_place(const PlaceInfo& place, base::Span span, std::string_view action);

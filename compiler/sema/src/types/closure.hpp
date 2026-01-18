@@ -21,7 +21,9 @@ struct ClosureInfo {
     std::uint32_t unit = 0;
     front::ExprId expr;
     TypeRef sig;
+    TypeRef outer_return;
     bool is_move = false;
+    bool early_return = false;
     std::uint32_t first_local = 0;
     std::uint32_t end_local = 0;
     std::uint32_t capture_start = 0;
