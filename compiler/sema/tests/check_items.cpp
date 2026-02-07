@@ -503,4 +503,33 @@ TEST(Generics, GenericEnums) {
     );
 }
 
+TEST(Derives, CopySatisfiesCopyBounds) {
+    expect_ok(
+        "@derive(Copy) struct P { x: i32; }\n"
+        "fn copy<T: Copy>(value: T) -> T { return value; }\n"
+        "fn f(p: P) -> P { return copy(p); }"
+    );
+}
+
+TEST(Derives, EqAllowsStructuralEquality) {
+    expect_ok(
+        "@derive(Eq) struct P { x: i32; }\n"
+        "fn f(a: P, b: P) -> bool { return a == b; }\n"
+        "fn same<T: Eq>(a: T, b: T) -> bool { return a == b; }\n"
+        "fn g(a: P, b: P) -> bool { return same(a, b); }"
+    );
+}
+
+TEST(Derives, DerivesWorkOnEnums) {
+    expect_ok(
+        "@derive(Copy, Eq) enum Color { Red, Green }\n"
+        "fn same<T: Eq>(a: T, b: T) -> bool { return a == b; }\n"
+        "fn f(a: Color, b: Color) -> bool { return same(a, b); }"
+    );
+}
+
+TEST(Derives, UnknownDeriveIsRejected) {
+    expect_errors("@derive(Ordered) struct P { x: i32; }", {"E-TYPE-DERIVE"});
+}
+
 }

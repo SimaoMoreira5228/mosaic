@@ -1,11 +1,14 @@
 #include "types/collect.hpp"
 
 #include <cstdint>
+#include <format>
 #include <initializer_list>
 #include <limits>
 #include <span>
 #include <string_view>
 #include <variant>
+
+#include "types/errors.hpp"
 
 namespace mosaic::sema {
 
@@ -21,7 +24,7 @@ class Collector {
         base::Diagnostics& diagnostics,
         Typed& typed
     ) :
-        resolved_(resolved), interner_(interner), typed_(typed),
+        resolved_(resolved), interner_(interner), diagnostics_(diagnostics), typed_(typed),
         lowerer_(resolved, interner, diagnostics, typed) {
     }
 
@@ -216,6 +219,49 @@ class Collector {
         }
     }
 
+    void apply_derives(DefId id, const Def& def) {
+        const front::Ast& ast = resolved_.package.ast(def.unit);
+        const front::Item& item = item_of(def);
+
+        for (const front::Attr& attr : ast.attrs[item.attrs]) {
+            if (interner_.resolve(attr.name) != "derive") {
+                continue;
+            }
+
+            for (const front::ExprId arg : ast.expr_lists[attr.args]) {
+                const auto* name = std::get_if<front::NameExpr>(&ast.exprs[arg].data);
+                if (name == nullptr) {
+                    diagnostics_.error(
+                        type_error::derive,
+                        resolved_.package.units[def.unit].file,
+                        ast.exprs[arg].span,
+                        "a derive name must be a plain type name"
+                    );
+                    continue;
+                }
+
+                const std::string_view text = interner_.resolve(name->name);
+                if (text != "Copy" && text != "Eq") {
+                    diagnostics_.error(
+                        type_error::derive,
+                        resolved_.package.units[def.unit].file,
+                        ast.exprs[arg].span,
+                        std::format(
+                            "unknown derive `{}`; supported derives are `Copy` and `Eq`",
+                            text
+                        )
+                    );
+                    continue;
+                }
+
+                const DefId interface = resolved_.package.builtins.find(name->name);
+                if (interface.valid()) {
+                    typed_.sigs.add_conformance(id, interface);
+                }
+            }
+        }
+    }
+
     void collect_struct(DefId id, const Def& def) {
         const auto& decl = std::get<front::StructItem>(item_of(def).data);
         const front::Ast& ast = resolved_.package.ast(def.unit);
@@ -237,6 +283,7 @@ class Collector {
             }
         }
 
+        apply_derives(id, def);
         record_from(def, id, decl.conforms, decl.methods);
     }
 
@@ -269,6 +316,8 @@ class Collector {
                 }
             );
         }
+
+        apply_derives(id, def);
     }
 
     void collect_builtin_method(DefId id, const Def& def) {
@@ -413,6 +462,7 @@ class Collector {
 
     const Resolved& resolved_;
     const base::Interner& interner_;
+    base::Diagnostics& diagnostics_;
     Typed& typed_;
     TypeLowerer lowerer_;
     std::vector<TypeRef> scratch_;

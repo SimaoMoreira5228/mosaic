@@ -456,9 +456,17 @@ class FunctionLowerer {
         base::Span span,
         bool early_scope = false
     );
+    struct EarlyScope {
+        LocalId leave;
+        Place previous_flag;
+        Place previous_slot;
+        bool active = false;
+    };
+
     [[nodiscard]] bool block_early_returns(front::ExprId block) const;
     [[nodiscard]] Place early_return_slot(sema::TypeRef type, base::Span span);
-    void emit_early_check(bool early_scope, base::Span span);
+    [[nodiscard]] EarlyScope enter_early_scope(base::Span span);
+    void emit_early_check(const EarlyScope& scope, base::Span span);
     void lower_direct_call(
         const Place& dest,
         sema::TypeRef dest_type,

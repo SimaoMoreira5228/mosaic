@@ -2,6 +2,9 @@ add_executable(mosaic
     src/main.cpp
     src/std_imports.cpp
     src/toolchain.cpp
+    src/project/digest.cpp
+    src/project/git.cpp
+    src/project/lock.cpp
     src/project/manifest.cpp
     src/project/resolve.cpp
 )

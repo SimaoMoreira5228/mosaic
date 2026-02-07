@@ -1,0 +1,32 @@
+module derives;
+
+@derive(Copy, Eq)
+struct Point {
+    x: i32;
+    y: i32;
+}
+
+@derive(Copy, Eq)
+enum Mode {
+    Off,
+    On,
+}
+
+fn same<T: Eq>(a: T, b: T) -> bool {
+    return a == b;
+}
+
+fn duplicate<T: Copy>(value: T) -> T {
+    return value;
+}
+
+fn main() {
+    let a = Point { x: 1, y: 2 };
+    let b = duplicate(a);
+    print(a == b);
+    print(same(a, b));
+
+    let mode = Mode.On;
+    print(mode == Mode.On);
+    print(mode == Mode.Off);
+}

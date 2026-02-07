@@ -1,5 +1,6 @@
 #include "toolchain.hpp"
 
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <sstream>
@@ -79,6 +80,104 @@ std::optional<std::vector<std::string>> find_c_compiler(std::string_view explici
         }
     }
     return std::nullopt;
+}
+
+std::optional<std::string> capture_process(const std::vector<std::string>& argv) {
+    if (argv.empty()) {
+        return std::nullopt;
+    }
+
+#ifdef _WIN32
+    std::string command;
+    for (const std::string& argument : argv) {
+        if (!command.empty()) {
+            command.push_back(' ');
+        }
+
+        command.push_back('"');
+        for (const char character : argument) {
+            if (character == '"') {
+                command.push_back('\\');
+            }
+            command.push_back(character);
+        }
+        command.push_back('"');
+    }
+
+    FILE* stream = _popen(command.c_str(), "rb");
+    if (stream == nullptr) {
+        return std::nullopt;
+    }
+
+    std::string output;
+    char buffer[4096];
+    while (const std::size_t count = std::fread(buffer, 1, sizeof buffer, stream)) {
+        output.append(buffer, count);
+    }
+
+    const int status = _pclose(stream);
+    if (status != 0) {
+        return std::nullopt;
+    }
+    return output;
+#else
+    int fds[2];
+    if (pipe(fds) != 0) {
+        return std::nullopt;
+    }
+
+    posix_spawn_file_actions_t actions;
+    if (posix_spawn_file_actions_init(&actions) != 0) {
+        close(fds[0]);
+        close(fds[1]);
+        return std::nullopt;
+    }
+
+    posix_spawn_file_actions_adddup2(&actions, fds[1], STDOUT_FILENO);
+    posix_spawn_file_actions_addclose(&actions, fds[0]);
+    posix_spawn_file_actions_addclose(&actions, fds[1]);
+
+    std::vector<char*> pointers;
+    pointers.reserve(argv.size() + 1);
+    for (const std::string& argument : argv) {
+        pointers.push_back(const_cast<char*>(argument.c_str()));
+    }
+    pointers.push_back(nullptr);
+
+    pid_t child = 0;
+    const int spawned =
+        posix_spawnp(&child, pointers[0], &actions, nullptr, pointers.data(), environ);
+    posix_spawn_file_actions_destroy(&actions);
+
+    close(fds[1]);
+    if (spawned != 0) {
+        close(fds[0]);
+        return std::nullopt;
+    }
+
+    std::string output;
+    char buffer[4096];
+    while (const ssize_t count = read(fds[0], buffer, sizeof buffer)) {
+        if (count < 0) {
+            close(fds[0]);
+            return std::nullopt;
+        }
+        if (count == 0) {
+            break;
+        }
+        output.append(buffer, static_cast<std::size_t>(count));
+    }
+    close(fds[0]);
+
+    int status = 0;
+    if (waitpid(child, &status, 0) < 0) {
+        return std::nullopt;
+    }
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        return std::nullopt;
+    }
+    return output;
+#endif
 }
 
 std::vector<std::string> compile_command(

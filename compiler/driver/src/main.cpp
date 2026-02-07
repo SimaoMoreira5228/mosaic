@@ -48,6 +48,7 @@ int usage() {
               << "       mosaic emit-c [file.mos|directory...] [-o out.c]\n"
               << "       mosaic build [file.mos|directory...] [-o <exe>] [--cc <compiler>] "
                  "[--cflag <flag>]\n"
+              << "       mosaic update [dependency]\n"
               << "       (with no paths, the nearest mosaic.toml is used)\n";
     return exit_usage;
 }
@@ -199,28 +200,13 @@ std::vector<std::string> expand_paths(const std::vector<std::string>& paths) {
     return expanded;
 }
 
-struct ProjectPlan {
-    std::string name;
-    std::filesystem::path root;
-    std::vector<std::string> sources;
-};
-
-std::optional<ProjectPlan> current_project() {
+std::optional<mosaic::driver::Project> current_project() {
     std::string error;
-    std::error_code fs_error;
-    const std::optional<mosaic::driver::Project> project =
-        mosaic::driver::resolve_project(std::filesystem::current_path(fs_error), error);
-
+    std::optional<mosaic::driver::Project> project = mosaic::driver::current_project(error);
     if (!project) {
         std::cerr << "error: " << error << '\n';
-        return std::nullopt;
     }
-
-    return ProjectPlan{
-        .name = project->name,
-        .root = project->root,
-        .sources = project->sources,
-    };
+    return project;
 }
 
 bool analyze(Compilation& compilation, const std::vector<std::string>& paths) {
@@ -621,7 +607,7 @@ int main(int argc, char** argv) {
         }
 
         if (paths.empty()) {
-            const std::optional<ProjectPlan> project = current_project();
+            const std::optional<mosaic::driver::Project> project = current_project();
             if (!project) {
                 return exit_failure;
             }
@@ -642,7 +628,7 @@ int main(int argc, char** argv) {
         }
 
         if (paths.empty()) {
-            const std::optional<ProjectPlan> project = current_project();
+            const std::optional<mosaic::driver::Project> project = current_project();
             if (!project) {
                 return exit_failure;
             }
@@ -650,10 +636,30 @@ int main(int argc, char** argv) {
         }
         return check_command(paths, MirMode{.emit = true, .verify = verify_flag});
     }
+    if (command == "update") {
+        std::string name;
+        if (argc > 2) {
+            name = argv[2];
+        }
+
+        const std::optional<std::filesystem::path> manifest =
+            mosaic::driver::find_project_manifest(std::filesystem::current_path());
+        if (!manifest) {
+            std::cerr << "error: no mosaic.toml found\n";
+            return exit_failure;
+        }
+
+        std::string error;
+        if (!mosaic::driver::forget_lock_entry(*manifest, name, error)) {
+            std::cerr << "error: " << error << '\n';
+            return exit_failure;
+        }
+        return exit_ok;
+    }
     if (command == "emit-c") {
         CArguments arguments = parse_c_arguments(argc, argv);
         if (arguments.paths.empty()) {
-            const std::optional<ProjectPlan> project = current_project();
+            const std::optional<mosaic::driver::Project> project = current_project();
             if (!project) {
                 return exit_failure;
             }
@@ -663,7 +669,7 @@ int main(int argc, char** argv) {
     }
     if (command == "build") {
         CArguments arguments = parse_c_arguments(argc, argv);
-        std::optional<ProjectPlan> project;
+        std::optional<mosaic::driver::Project> project;
 
         if (arguments.paths.empty()) {
             project = current_project();
@@ -695,7 +701,7 @@ int main(int argc, char** argv) {
         CArguments arguments = parse_c_arguments(argc, argv);
         arguments.via_c = true;
         if (arguments.paths.empty()) {
-            const std::optional<ProjectPlan> project = current_project();
+            const std::optional<mosaic::driver::Project> project = current_project();
             if (!project) {
                 return exit_failure;
             }
@@ -716,7 +722,7 @@ int main(int argc, char** argv) {
         }
 
         if (paths.empty()) {
-            const std::optional<ProjectPlan> project = current_project();
+            const std::optional<mosaic::driver::Project> project = current_project();
             if (!project) {
                 return exit_failure;
             }

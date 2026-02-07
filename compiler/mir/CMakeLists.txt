@@ -7,6 +7,7 @@ add_library(mosaic_mir
     src/lower/adt.cpp
     src/lower/builder.cpp
     src/lower/call.cpp
+    src/lower/early.cpp
     src/lower/closure.cpp
     src/lower/cleanup.cpp
     src/lower/construct.cpp

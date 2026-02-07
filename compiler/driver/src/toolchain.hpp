@@ -11,6 +11,8 @@ namespace mosaic::driver {
 
 [[nodiscard]] int run_process(const std::vector<std::string>& argv);
 
+[[nodiscard]] std::optional<std::string> capture_process(const std::vector<std::string>& argv);
+
 [[nodiscard]] std::vector<std::string> compile_command(
     const std::vector<std::string>& compiler,
     const std::string& source,

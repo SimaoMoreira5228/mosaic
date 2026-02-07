@@ -36,6 +36,7 @@ inline constexpr std::string_view array_length = "E-TYPE-ARRAY-LENGTH";
 inline constexpr std::string_view static_call = "E-TYPE-STATIC-CALL";
 inline constexpr std::string_view private_member = "E-TYPE-PRIVATE";
 inline constexpr std::string_view depth = "E-TYPE-DEPTH";
+inline constexpr std::string_view derive = "E-TYPE-DERIVE";
 inline constexpr std::string_view unused_result = "W-TYPE-UNUSED-RESULT";
 inline constexpr std::string_view unreachable_arm = "W-TYPE-UNREACHABLE-ARM";
 
