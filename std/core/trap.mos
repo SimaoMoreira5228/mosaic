@@ -1,0 +1,5 @@
+module std.core.trap;
+
+pub fn set_handler(handler: fn(string_view, string_view, string_view, u32)) {
+    trap_set_handler(handler);
+}

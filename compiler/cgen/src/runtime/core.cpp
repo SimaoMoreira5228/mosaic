@@ -67,7 +67,25 @@ void mo_where(uint32_t loc) {
     fprintf(stderr, "  --> %s:%u:%u (in %s)\n", at->file, (unsigned)at->line, (unsigned)at->col, at->fn);
 }
 
+static uint8_t (*mo_trap_handler)(mo_str, mo_str, mo_str, uint32_t) = NULL;
+static int mo_in_trap = 0;
+
 _Noreturn void mo_trap(const char* name, const char* message, uint32_t loc) {
+    if (mo_trap_handler != NULL && !mo_in_trap) {
+        const char* text = mo_reason != NULL ? mo_reason : message;
+        const mo_loc* at = &mo_locs[loc];
+        mo_str kind = { (uint8_t*)name, (uint64_t)strlen(name) };
+        mo_str body = { (uint8_t*)text, (uint64_t)strlen(text) };
+        mo_str file = { (uint8_t*)at->file, (uint64_t)strlen(at->file) };
+
+        mo_in_trap = 1;
+        mo_trap_handler(kind, body, file, at->line);
+        mo_in_trap = 0;
+        fflush(stdout);
+        fprintf(stderr, "trap handler returned\n");
+        exit(134);
+    }
+
     fflush(stdout);
     fprintf(stderr, "trap[%s]: %s\n", name, mo_reason != NULL ? mo_reason : message);
     mo_where(loc);

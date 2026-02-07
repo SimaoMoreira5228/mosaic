@@ -85,6 +85,16 @@ constexpr std::array builtins = {
     BuiltinSpec{"size_of", BuiltinKind::Function},
     BuiltinSpec{"align_of", BuiltinKind::Function},
     BuiltinSpec{"sqrt_f64", BuiltinKind::Function},
+    BuiltinSpec{"atomic_load", BuiltinKind::Function},
+    BuiltinSpec{"atomic_store", BuiltinKind::Function},
+    BuiltinSpec{"atomic_swap", BuiltinKind::Function},
+    BuiltinSpec{"atomic_compare_exchange", BuiltinKind::Function},
+    BuiltinSpec{"atomic_fetch_add", BuiltinKind::Function},
+    BuiltinSpec{"atomic_fetch_sub", BuiltinKind::Function},
+    BuiltinSpec{"atomic_fetch_and", BuiltinKind::Function},
+    BuiltinSpec{"atomic_fetch_or", BuiltinKind::Function},
+    BuiltinSpec{"atomic_fetch_xor", BuiltinKind::Function},
+    BuiltinSpec{"trap_set_handler", BuiltinKind::Function},
 };
 
 }

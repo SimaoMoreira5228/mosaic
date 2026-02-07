@@ -61,6 +61,20 @@ if(NOT check_code EQUAL 0)
 endif()
 
 execute_process(
+    COMMAND "${MOSAIC}" tree
+    WORKING_DIRECTORY "${WORK_DIR}"
+    OUTPUT_VARIABLE tree_out
+    ERROR_VARIABLE tree_err
+    RESULT_VARIABLE tree_code
+)
+if(NOT tree_code EQUAL 0)
+    message(FATAL_ERROR "project tree failed: ${tree_err}")
+endif()
+if(NOT tree_out MATCHES "util \\(path vendor/util\\)")
+    message(FATAL_ERROR "project tree did not show the path dependency: ${tree_out}")
+endif()
+
+execute_process(
     COMMAND "${MOSAIC}" build
     WORKING_DIRECTORY "${WORK_DIR}"
     OUTPUT_VARIABLE build_out
@@ -172,6 +186,21 @@ endif()
 
 execute_process(
     COMMAND "${CMAKE_COMMAND}" -E env "MOSAIC_CACHE_DIR=${WORK_DIR}/cache"
+        "${MOSAIC}" tree
+    WORKING_DIRECTORY "${WORK_DIR}"
+    OUTPUT_VARIABLE git_tree_out
+    ERROR_VARIABLE git_tree_err
+    RESULT_VARIABLE git_tree_code
+)
+if(NOT git_tree_code EQUAL 0)
+    message(FATAL_ERROR "git project tree failed: ${git_tree_err}")
+endif()
+if(NOT git_tree_out MATCHES "util \\(git")
+    message(FATAL_ERROR "git project tree did not show the dependency: ${git_tree_out}")
+endif()
+
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" -E env "MOSAIC_CACHE_DIR=${WORK_DIR}/cache"
         "${MOSAIC}" check
     WORKING_DIRECTORY "${WORK_DIR}"
     ERROR_VARIABLE git_check_err
@@ -179,4 +208,39 @@ execute_process(
 )
 if(NOT git_check_code EQUAL 0)
     message(FATAL_ERROR "cached git dependency failed: ${git_check_err}")
+endif()
+
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" -E env "MOSAIC_CACHE_DIR=${WORK_DIR}/cache"
+        "${MOSAIC}" vendor
+    WORKING_DIRECTORY "${WORK_DIR}"
+    ERROR_VARIABLE vendor_err
+    RESULT_VARIABLE vendor_code
+)
+if(NOT vendor_code EQUAL 0)
+    message(FATAL_ERROR "vendor failed: ${vendor_err}")
+endif()
+
+if(NOT EXISTS "${WORK_DIR}/vendor/util/src/lib.mos")
+    message(FATAL_ERROR "vendor did not copy the package")
+endif()
+
+file(READ "${WORK_DIR}/mosaic.toml" manifest)
+if(NOT manifest MATCHES "path = \"vendor/util\"")
+    message(FATAL_ERROR "vendor did not rewrite the manifest")
+endif()
+
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" -E env "MOSAIC_CACHE_DIR=${WORK_DIR}/empty-cache"
+        "${MOSAIC}" run
+    WORKING_DIRECTORY "${WORK_DIR}"
+    OUTPUT_VARIABLE vendored_out
+    ERROR_VARIABLE vendored_err
+    RESULT_VARIABLE vendored_code
+)
+if(NOT vendored_code EQUAL 0)
+    message(FATAL_ERROR "vendored project run failed: ${vendored_err}")
+endif()
+if(NOT vendored_out STREQUAL "42\n")
+    message(FATAL_ERROR "vendored project printed '${vendored_out}', expected '42\\n'")
 endif()

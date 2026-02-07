@@ -275,6 +275,50 @@ void Printer::rvalue(std::string& out, const Rvalue& value) {
                 out += ')';
             } else if constexpr (std::is_same_v<T, EarlyLeave>) {
                 out += "early_leave";
+            } else if constexpr (std::is_same_v<T, SetTrapHandler>) {
+                out += "trap_set_handler(";
+                operand(out, data.handler);
+                out += ')';
+            } else if constexpr (std::is_same_v<T, Atomic>) {
+                switch (data.op) {
+                case AtomicOp::Load:
+                    out += "atomic_load(";
+                    break;
+                case AtomicOp::Store:
+                    out += "atomic_store(";
+                    break;
+                case AtomicOp::Swap:
+                    out += "atomic_swap(";
+                    break;
+                case AtomicOp::CompareExchange:
+                    out += "atomic_cas(";
+                    break;
+                case AtomicOp::FetchAdd:
+                    out += "atomic_add(";
+                    break;
+                case AtomicOp::FetchSub:
+                    out += "atomic_sub(";
+                    break;
+                case AtomicOp::FetchAnd:
+                    out += "atomic_and(";
+                    break;
+                case AtomicOp::FetchOr:
+                    out += "atomic_or(";
+                    break;
+                case AtomicOp::FetchXor:
+                    out += "atomic_xor(";
+                    break;
+                }
+                operand(out, data.pointer);
+                if (data.op == AtomicOp::CompareExchange) {
+                    out += ", ";
+                    operand(out, data.expected);
+                }
+                if (data.op != AtomicOp::Load) {
+                    out += ", ";
+                    operand(out, data.value);
+                }
+                out += ')';
             } else {
                 out += "unsupported";
             }

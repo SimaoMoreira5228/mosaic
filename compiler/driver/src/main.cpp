@@ -24,13 +24,19 @@
 #include "package/resolve.hpp"
 #include "parser/parser.hpp"
 #include "project/resolve.hpp"
+#include "project/tree.hpp"
+#include "project/vendor.hpp"
 #include "run.hpp"
+#include "source_io.hpp"
 #include "source_map.hpp"
 #include "std_imports.hpp"
 #include "toolchain.hpp"
 #include "verify/verify.hpp"
 
 namespace {
+
+using mosaic::driver::load_source;
+using mosaic::driver::read_file;
 
 constexpr int exit_ok = 0;
 constexpr int exit_failure = 1;
@@ -48,35 +54,11 @@ int usage() {
               << "       mosaic emit-c [file.mos|directory...] [-o out.c]\n"
               << "       mosaic build [file.mos|directory...] [-o <exe>] [--cc <compiler>] "
                  "[--cflag <flag>]\n"
+              << "       mosaic tree\n"
+              << "       mosaic vendor\n"
               << "       mosaic update [dependency]\n"
               << "       (with no paths, the nearest mosaic.toml is used)\n";
     return exit_usage;
-}
-
-bool read_file(const std::string& path, std::string& contents) {
-    std::ifstream stream(path, std::ios::binary);
-    if (!stream) {
-        return false;
-    }
-    contents.assign(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
-    return !stream.bad();
-}
-
-std::optional<mosaic::base::FileId>
-load_source(const std::string& path, mosaic::base::SourceMap& sources) {
-    std::string contents;
-    if (!read_file(path, contents)) {
-        std::cerr << "error: cannot read " << path << '\n';
-        return std::nullopt;
-    }
-
-    const auto added = sources.add(path, std::move(contents));
-    if (!added) {
-        std::cerr << "error: " << path << " is too large or is not valid UTF-8\n";
-        return std::nullopt;
-    }
-
-    return *added;
 }
 
 int lex_command(const std::string& path) {
@@ -635,6 +617,22 @@ int main(int argc, char** argv) {
             paths = project->sources;
         }
         return check_command(paths, MirMode{.emit = true, .verify = verify_flag});
+    }
+    if (command == "vendor") {
+        std::string error;
+        if (!mosaic::driver::vendor_project(std::filesystem::current_path(), error)) {
+            std::cerr << "error: " << error << '\n';
+            return exit_failure;
+        }
+        return exit_ok;
+    }
+    if (command == "tree") {
+        std::string error;
+        if (!mosaic::driver::print_tree(std::filesystem::current_path(), std::cout, error)) {
+            std::cerr << "error: " << error << '\n';
+            return exit_failure;
+        }
+        return exit_ok;
     }
     if (command == "update") {
         std::string name;

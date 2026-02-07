@@ -578,6 +578,73 @@ void FunctionLowerer::lower_intrinsic(
         return;
     }
 
+    if (name.starts_with("atomic_") && !args.empty()) {
+        const sema::TypeRef pointer_type = type_of(args[0]);
+        const sema::TypeRef element = body_.types.inner(pointer_type);
+        const Operand pointer = lower_operand_as(args[0], pointer_type);
+
+        Atomic rvalue{
+            .op = AtomicOp::Load,
+            .pointer = pointer,
+            .value = {},
+            .expected = {},
+            .type = element,
+        };
+
+        if (name == "atomic_load") {
+            rvalue.op = AtomicOp::Load;
+        } else if (name == "atomic_store") {
+            rvalue.op = AtomicOp::Store;
+            if (args.size() > 1) {
+                rvalue.value = lower_operand_as(args[1], element);
+            }
+        } else if (name == "atomic_swap") {
+            rvalue.op = AtomicOp::Swap;
+            if (args.size() > 1) {
+                rvalue.value = lower_operand_as(args[1], element);
+            }
+        } else if (name == "atomic_compare_exchange") {
+            rvalue.op = AtomicOp::CompareExchange;
+            if (args.size() > 1) {
+                rvalue.expected = lower_operand_as(args[1], element);
+            }
+            if (args.size() > 2) {
+                rvalue.value = lower_operand_as(args[2], element);
+            }
+        } else if (name == "atomic_fetch_add") {
+            rvalue.op = AtomicOp::FetchAdd;
+            if (args.size() > 1) {
+                rvalue.value = lower_operand_as(args[1], element);
+            }
+        } else if (name == "atomic_fetch_sub") {
+            rvalue.op = AtomicOp::FetchSub;
+            if (args.size() > 1) {
+                rvalue.value = lower_operand_as(args[1], element);
+            }
+        } else if (name == "atomic_fetch_and") {
+            rvalue.op = AtomicOp::FetchAnd;
+            if (args.size() > 1) {
+                rvalue.value = lower_operand_as(args[1], element);
+            }
+        } else if (name == "atomic_fetch_or") {
+            rvalue.op = AtomicOp::FetchOr;
+            if (args.size() > 1) {
+                rvalue.value = lower_operand_as(args[1], element);
+            }
+        } else if (name == "atomic_fetch_xor") {
+            rvalue.op = AtomicOp::FetchXor;
+            if (args.size() > 1) {
+                rvalue.value = lower_operand_as(args[1], element);
+            }
+        } else {
+            assign_unsupported(dest, dest_type, id, "this intrinsic");
+            return;
+        }
+
+        assign(dest, dest_type, rvalue, type_of(id), span);
+        return;
+    }
+
     if (name == "print") {
         const std::size_t mark = operands_.size();
         for (const front::ExprId arg : args) {
@@ -593,6 +660,18 @@ void FunctionLowerer::lower_intrinsic(
         };
         operands_.resize(mark);
         emit_call(call, dest, dest_type, span);
+        return;
+    }
+
+    if (name == "trap_set_handler" && args.size() == 1) {
+        const Operand handler = lower_operand(args[0]);
+        assign(
+            dest,
+            dest_type,
+            SetTrapHandler{.handler = handler},
+            primitive(sema::TypeKind::Void),
+            span
+        );
         return;
     }
 

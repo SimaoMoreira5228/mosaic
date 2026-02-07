@@ -1,0 +1,53 @@
+module std.core.atomic;
+
+pub struct Atomic<T> {
+    value: T;
+}
+
+extend<T: Copy> Atomic<T> {
+    pub static fn new(value: T) -> Atomic<T> {
+        return Atomic { value: value };
+    }
+
+    pub fn load(&self) -> T {
+        return atomic_load(&self.value as raw<T>);
+    }
+
+    pub fn store(&mut self, value: T) {
+        atomic_store(&self.value as raw<T>, value);
+    }
+
+    pub fn swap(&mut self, value: T) -> T {
+        return atomic_swap(&self.value as raw<T>, value);
+    }
+
+    pub fn fetch_add(&mut self, value: T) -> T {
+        return atomic_fetch_add(&self.value as raw<T>, value);
+    }
+
+    pub fn fetch_sub(&mut self, value: T) -> T {
+        return atomic_fetch_sub(&self.value as raw<T>, value);
+    }
+
+    pub fn fetch_and(&mut self, value: T) -> T {
+        return atomic_fetch_and(&self.value as raw<T>, value);
+    }
+
+    pub fn fetch_or(&mut self, value: T) -> T {
+        return atomic_fetch_or(&self.value as raw<T>, value);
+    }
+
+    pub fn fetch_xor(&mut self, value: T) -> T {
+        return atomic_fetch_xor(&self.value as raw<T>, value);
+    }
+}
+
+extend<T: Copy + Eq> Atomic<T> {
+    pub fn compare_exchange(&mut self, expected: T, desired: T) -> Result<T, T> {
+        let old = atomic_compare_exchange(&self.value as raw<T>, expected, desired);
+        if old == expected {
+            return Ok(old);
+        }
+        return Err(old);
+    }
+}

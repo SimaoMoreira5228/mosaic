@@ -30,9 +30,12 @@ std::optional<sema::TypeRef> Verifier::rvalue_type(const Rvalue& value) const {
                 return boolean;
             } else if constexpr (
                 std::is_same_v<T, EarlySet> || std::is_same_v<T, EarlyEnter> ||
-                std::is_same_v<T, EarlyLeave>
+                std::is_same_v<T, EarlyLeave> || std::is_same_v<T, SetTrapHandler>
             ) {
                 return sema::TypeTable::primitive(sema::TypeKind::Void);
+            } else if constexpr (std::is_same_v<T, Atomic>) {
+                return data.op == AtomicOp::Store ? sema::TypeTable::primitive(sema::TypeKind::Void)
+                                                  : data.type;
             } else {
                 return std::nullopt;
             }
@@ -92,6 +95,16 @@ void Verifier::check_assign(const Assign& assign) {
             } else if constexpr (std::is_same_v<T, EarlyLeave>) {
                 check_place(data.previous_flag);
                 check_place(data.previous_slot);
+            } else if constexpr (std::is_same_v<T, SetTrapHandler>) {
+                check_operand(data.handler);
+            } else if constexpr (std::is_same_v<T, Atomic>) {
+                check_operand(data.pointer);
+                if (data.op == AtomicOp::CompareExchange) {
+                    check_operand(data.expected);
+                }
+                if (data.op != AtomicOp::Load) {
+                    check_operand(data.value);
+                }
             }
         },
         assign.value

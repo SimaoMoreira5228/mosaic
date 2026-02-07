@@ -1,0 +1,16 @@
+module trap_hook;
+
+import std.core.trap;
+
+fn handler(kind: string_view, message: string_view, file: string_view, line: u32) {
+    print("handled");
+    print(kind);
+    print(message);
+    print(line > 0);
+    unreachable();
+}
+
+fn main() {
+    trap.set_handler(handler);
+    assert(false);
+}

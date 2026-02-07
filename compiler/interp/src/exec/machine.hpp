@@ -217,6 +217,9 @@ class Machine {
     std::uint32_t body_index_ = 0;
     std::uint64_t early_flag_ = 0;
     std::uint64_t early_slot_ = 0;
+    sema::DefId trap_handler_def_;
+    std::vector<SubstEntry> trap_handler_subst_;
+    bool in_trap_handler_ = false;
 
     Status status_ = Status::Running;
     int exit_code_ = 0;

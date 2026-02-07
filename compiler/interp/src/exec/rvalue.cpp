@@ -74,6 +74,89 @@ void Machine::eval_rvalue(const mir::Rvalue& value, Loc dest) {
 
                 early_flag_ = memory_.load<std::uint64_t>(previous_flag.address);
                 early_slot_ = memory_.load<std::uint64_t>(previous_slot.address);
+            } else if constexpr (std::is_same_v<T, mir::SetTrapHandler>) {
+                const Loc handler = operand_loc(data.handler, 0);
+                if (!handler.ok) {
+                    return;
+                }
+
+                const std::uint64_t id = memory_.load<std::uint64_t>(handler.address);
+                if (id == 0 || id > fn_refs_.size()) {
+                    fault("E-INTERP-CALL", "the trap handler is not callable");
+                    return;
+                }
+
+                const FnRef reference = fn_refs_[id - 1];
+                trap_handler_def_ = reference.def;
+                trap_handler_subst_.assign(
+                    fn_substs_.begin() + reference.first,
+                    fn_substs_.begin() + reference.first + reference.count
+                );
+            } else if constexpr (std::is_same_v<T, mir::Atomic>) {
+                const Loc pointer = operand_loc(data.pointer, 0);
+                if (!pointer.ok) {
+                    return;
+                }
+
+                const RType element =
+                    types_.convert(body_->types, data.type, plans_.subst_of(plan()));
+                const std::uint64_t address = memory_.load<std::uint64_t>(pointer.address);
+                const std::uint32_t size = layouts_.size_of(element);
+
+                const auto load_value = [&] {
+                    return memory_.load_sized(address, size);
+                };
+                const auto store_value = [&](std::uint64_t next) {
+                    memory_.store_sized(address, size, next);
+                };
+
+                if (data.op == mir::AtomicOp::Store) {
+                    const Loc argument = operand_loc(data.value, 1);
+                    if (argument.ok) {
+                        memory_.copy(address, argument.address, size);
+                    }
+                    return;
+                }
+
+                const std::uint64_t old = load_value();
+                memory_.store_sized(dest.address, layouts_.size_of(dest.type), old);
+
+                if (data.op == mir::AtomicOp::Load) {
+                    return;
+                }
+
+                const Loc argument = operand_loc(data.value, 1);
+                if (!argument.ok) {
+                    return;
+                }
+
+                if (data.op == mir::AtomicOp::Swap) {
+                    memory_.copy(address, argument.address, size);
+                    return;
+                }
+
+                if (data.op == mir::AtomicOp::CompareExchange) {
+                    const Loc comparison = operand_loc(data.expected, 2);
+                    if (comparison.ok && equal(element, address, comparison.address)) {
+                        memory_.copy(address, argument.address, size);
+                    }
+                    return;
+                }
+
+                const std::uint64_t rhs = load_scalar(argument);
+                std::uint64_t next = old;
+                if (data.op == mir::AtomicOp::FetchAdd) {
+                    next = old + rhs;
+                } else if (data.op == mir::AtomicOp::FetchSub) {
+                    next = old - rhs;
+                } else if (data.op == mir::AtomicOp::FetchAnd) {
+                    next = old & rhs;
+                } else if (data.op == mir::AtomicOp::FetchOr) {
+                    next = old | rhs;
+                } else if (data.op == mir::AtomicOp::FetchXor) {
+                    next = old ^ rhs;
+                }
+                store_value(next);
             } else {
                 fault(
                     "E-INTERP-UNSUPPORTED",

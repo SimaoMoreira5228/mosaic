@@ -180,6 +180,39 @@ TypeRef BodyChecker::check_intrinsic(
         return primitive(TypeKind::F64);
     }
 
+    if (name == "trap_set_handler") {
+        if (args.size() != 1) {
+            error(type_error::arity, span, "`trap_set_handler` takes one handler");
+            return primitive(TypeKind::Void);
+        }
+
+        const TypeRef handler = types_.underlying(infer_.resolve(check_expr(args[0])));
+        const TypeNode node = types_.node(handler);
+        if (node.kind != TypeKind::Fn) {
+            error(
+                type_error::mismatch,
+                span_of(args[0]),
+                std::format("the trap handler must be a function, found `{}`", show(handler))
+            );
+            return primitive(TypeKind::Void);
+        }
+
+        const auto params = types_.args(handler);
+        const bool shape = params.size() == 4 && params[0] == primitive(TypeKind::StringView) &&
+            params[1] == primitive(TypeKind::StringView) &&
+            params[2] == primitive(TypeKind::StringView) && params[3] == primitive(TypeKind::U32) &&
+            (types_.ret(handler) == primitive(TypeKind::Void) ||
+             types_.ret(handler) == primitive(TypeKind::Never));
+        if (!shape) {
+            error(
+                type_error::mismatch,
+                span_of(args[0]),
+                "the trap handler must be `fn(string_view, string_view, string_view, u32)`"
+            );
+        }
+        return primitive(TypeKind::Void);
+    }
+
     if (name == "assert" && !args.empty()) {
         const TypeRef condition = check_expr(args[0]);
         static_cast<void>(coerce(condition, primitive(TypeKind::Bool), span_of(args[0])));
@@ -203,6 +236,96 @@ TypeRef BodyChecker::check_intrinsic(
 
     if (name.starts_with("wrapping_") && args.size() == 2) {
         return check_wrapping(args);
+    }
+
+    if (name.starts_with("atomic_")) {
+        if (args.empty()) {
+            error(type_error::arity, span, std::format("`{}` needs a pointer", name));
+            return primitive(TypeKind::Error);
+        }
+
+        const TypeRef pointer = types_.underlying(infer_.resolve(check_expr(args[0])));
+        const TypeNode node = types_.node(pointer);
+        if (node.kind != TypeKind::Raw) {
+            error(
+                type_error::mismatch,
+                span_of(args[0]),
+                std::format("`{}` needs a `raw<T>` pointer", name)
+            );
+            return primitive(TypeKind::Error);
+        }
+
+        const TypeRef element = TypeRef{node.a};
+        const TypeKind element_kind = kind(element);
+        const bool scalar = is_integer(element_kind) || element_kind == TypeKind::Bool ||
+            element_kind == TypeKind::Char || element_kind == TypeKind::Raw ||
+            element_kind == TypeKind::Ref || element_kind == TypeKind::RefMut ||
+            element_kind == TypeKind::Param;
+
+        if (!scalar) {
+            error(
+                type_error::mismatch,
+                span_of(args[0]),
+                std::format(
+                    "atomic operations need a scalar or pointer type, found `{}`",
+                    show(element)
+                )
+            );
+            return primitive(TypeKind::Error);
+        }
+
+        const auto coerce_arg = [&](std::size_t index) {
+            if (index < args.size()) {
+                static_cast<void>(coerce(check_expr(args[index]), element, span_of(args[index])));
+            }
+        };
+
+        if (name == "atomic_load") {
+            if (args.size() != 1) {
+                error(type_error::arity, span, "`atomic_load` takes one argument");
+            }
+            return element;
+        }
+
+        if (name == "atomic_store") {
+            if (args.size() != 2) {
+                error(type_error::arity, span, "`atomic_store` takes two arguments");
+            }
+            coerce_arg(1);
+            return primitive(TypeKind::Void);
+        }
+
+        if (name == "atomic_swap") {
+            if (args.size() != 2) {
+                error(type_error::arity, span, "`atomic_swap` takes two arguments");
+            }
+            coerce_arg(1);
+            return element;
+        }
+
+        if (name == "atomic_compare_exchange") {
+            if (args.size() != 3) {
+                error(type_error::arity, span, "`atomic_compare_exchange` takes three arguments");
+            }
+            coerce_arg(1);
+            coerce_arg(2);
+            return element;
+        }
+
+        if (name.starts_with("atomic_fetch_")) {
+            if (!is_integer(element_kind) && element_kind != TypeKind::Param) {
+                error(
+                    type_error::mismatch,
+                    span_of(args[0]),
+                    std::format("`{}` needs an integer pointer", name)
+                );
+            }
+            if (args.size() != 2) {
+                error(type_error::arity, span, std::format("`{}` takes two arguments", name));
+            }
+            coerce_arg(1);
+            return element;
+        }
     }
 
     check_args_only(args);

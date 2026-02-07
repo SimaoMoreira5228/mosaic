@@ -143,6 +143,30 @@ struct EarlyLeave {
     Place previous_slot;
 };
 
+enum class AtomicOp : std::uint8_t {
+    Load,
+    Store,
+    Swap,
+    CompareExchange,
+    FetchAdd,
+    FetchSub,
+    FetchAnd,
+    FetchOr,
+    FetchXor,
+};
+
+struct Atomic {
+    AtomicOp op = AtomicOp::Load;
+    Operand pointer;
+    Operand value;
+    Operand expected;
+    sema::TypeRef type;
+};
+
+struct SetTrapHandler {
+    Operand handler;
+};
+
 struct Unsupported {
     front::ExprId expr;
 };
@@ -165,6 +189,8 @@ using Rvalue = std::variant<
     EarlySet,
     EarlyEnter,
     EarlyLeave,
+    Atomic,
+    SetTrapHandler,
     Unsupported>;
 
 [[nodiscard]] constexpr bool is_comparison(BinaryOp op) {

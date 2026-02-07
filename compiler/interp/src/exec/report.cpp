@@ -1,4 +1,5 @@
 #include <format>
+#include <span>
 
 #include "exec/machine.hpp"
 
@@ -66,6 +67,57 @@ void Machine::raise(mir::TrapKind kind) {
 void Machine::raise_named(std::string_view name, std::string message) {
     if (!running()) {
         return;
+    }
+
+    if (trap_handler_def_.valid() && !in_trap_handler_) {
+        const std::uint32_t body = program_.body_of(trap_handler_def_);
+        if (body != no_body) {
+            in_trap_handler_ = true;
+            const std::size_t depth = frames_.size();
+            const bool pushed = push_frame(body, trap_handler_subst_, 0, mir::BlockId::none);
+            if (pushed) {
+                const Frame callee = frames_.back();
+                const Plan& plan = plans_.plan(callee.plan);
+                const base::SourceFile& source = program_.file_of(last_body_);
+                const std::string_view texts[] = {name, message, source.path()};
+
+                for (std::uint32_t i = 0; i < 3; ++i) {
+                    const LocalSlot& slot = plans_.local(plan, 1 + i);
+                    const std::uint64_t address = callee.base + slot.offset;
+                    const std::uint64_t data =
+                        memory_.add_static(std::as_bytes(std::span(texts[i])));
+                    memory_.store<std::uint64_t>(address, data);
+                    memory_.store<std::uint64_t>(address + 8, texts[i].size());
+                    states_[callee.states + 1 + i] = LocalState::Init;
+                }
+
+                const LocalSlot& line_slot = plans_.local(plan, 4);
+                const std::uint32_t line = source.line_column(last_span_.start).line;
+                memory_.store_sized(
+                    callee.base + line_slot.offset,
+                    layouts_.size_of(line_slot.type),
+                    line
+                );
+                states_[callee.states + 4] = LocalState::Init;
+
+                streams_.out.flush();
+                sync();
+                while (running() && frames_.size() > depth) {
+                    step();
+                }
+
+                in_trap_handler_ = false;
+                if (!running()) {
+                    return;
+                }
+
+                status_ = Status::Trapped;
+                exit_code_ = exit_trap;
+                streams_.err << "trap handler returned\n";
+                return;
+            }
+            in_trap_handler_ = false;
+        }
     }
 
     status_ = Status::Trapped;

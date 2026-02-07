@@ -1,0 +1,26 @@
+module atomics;
+
+import std.core.atomic;
+import std.core.result;
+
+fn main() {
+    var counter = atomic.Atomic.new(10u32);
+    print(counter.load());
+    counter.store(20);
+    print(counter.load());
+    print(counter.swap(30));
+    print(counter.fetch_add(5));
+    print(counter.load());
+    print(counter.fetch_sub(3));
+    print(counter.fetch_and(31));
+    print(counter.fetch_or(8));
+    print(counter.fetch_xor(3));
+
+    let ok = counter.compare_exchange(counter.load(), 40);
+    print(ok.is_ok());
+    print(counter.load());
+
+    let bad = counter.compare_exchange(1, 2);
+    print(bad.is_err());
+    print(counter.load());
+}

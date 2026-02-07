@@ -227,7 +227,9 @@ void Machine::exec_return() {
     }
 
     const LocalSlot& result = plans_.local(plans_.plan(done.plan), 0);
-    memory_.copy(done.dest, done.base + result.offset, layouts_.size_of(result.type));
+    if (done.dest != 0) {
+        memory_.copy(done.dest, done.base + result.offset, layouts_.size_of(result.type));
+    }
 
     memory_.release(done.mark);
     states_.resize(done.states);

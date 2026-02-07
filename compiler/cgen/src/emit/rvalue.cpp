@@ -93,6 +93,75 @@ void Generator::emit_rvalue(const mir::Rvalue& value, const Val& dest) {
                 const Val previous_slot = place_val(data.previous_slot, 2);
                 body_ << "    mo_early_leave(&" << text(previous_flag) << ", (void**)&"
                       << text(previous_slot) << ");\n";
+            } else if constexpr (std::is_same_v<T, mir::SetTrapHandler>) {
+                const Val handler = operand_val(data.handler, 1);
+                if (handler.ok) {
+                    body_ << "    mo_trap_handler = (uint8_t (*)(mo_str, mo_str, mo_str, "
+                             "uint32_t))"
+                          << text(handler) << ";\n";
+                }
+            } else if constexpr (std::is_same_v<T, mir::Atomic>) {
+                const Val pointer = operand_val(data.pointer, 1);
+                if (!pointer.ok) {
+                    return;
+                }
+
+                const Val argument =
+                    data.op == mir::AtomicOp::Load ? Val{} : operand_val(data.value, 2);
+                if (data.op != mir::AtomicOp::Load && !argument.ok) {
+                    return;
+                }
+
+                const RType element = convert(*frame_.body, data.type, frame_.subst);
+                const std::string_view name = ctypes_.name(element);
+
+                switch (data.op) {
+                case mir::AtomicOp::Load:
+                    body_ << "    " << text(dest) << " = __atomic_load_n(" << text(pointer)
+                          << ", __ATOMIC_SEQ_CST);\n";
+                    break;
+                case mir::AtomicOp::Store:
+                    body_ << "    __atomic_store_n(" << text(pointer) << ", " << text(argument)
+                          << ", __ATOMIC_SEQ_CST);\n";
+                    break;
+                case mir::AtomicOp::Swap:
+                    body_ << "    " << text(dest) << " = __atomic_exchange_n(" << text(pointer)
+                          << ", " << text(argument) << ", __ATOMIC_SEQ_CST);\n";
+                    break;
+                case mir::AtomicOp::CompareExchange: {
+                    const Val expected = operand_val(data.expected, 3);
+                    if (!expected.ok) {
+                        return;
+                    }
+
+                    body_ << "    {\n        " << name << " mo_expected = " << text(expected)
+                          << ";\n        __atomic_compare_exchange_n(" << text(pointer)
+                          << ", &mo_expected, " << text(argument)
+                          << ", 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);\n        " << text(dest)
+                          << " = mo_expected;\n    }\n";
+                    break;
+                }
+                case mir::AtomicOp::FetchAdd:
+                case mir::AtomicOp::FetchSub:
+                case mir::AtomicOp::FetchAnd:
+                case mir::AtomicOp::FetchOr:
+                case mir::AtomicOp::FetchXor: {
+                    std::string_view helper = "__atomic_fetch_add";
+                    if (data.op == mir::AtomicOp::FetchSub) {
+                        helper = "__atomic_fetch_sub";
+                    } else if (data.op == mir::AtomicOp::FetchAnd) {
+                        helper = "__atomic_fetch_and";
+                    } else if (data.op == mir::AtomicOp::FetchOr) {
+                        helper = "__atomic_fetch_or";
+                    } else if (data.op == mir::AtomicOp::FetchXor) {
+                        helper = "__atomic_fetch_xor";
+                    }
+
+                    body_ << "    " << text(dest) << " = " << helper << '(' << text(pointer) << ", "
+                          << text(argument) << ", __ATOMIC_SEQ_CST);\n";
+                    break;
+                }
+                }
             } else {
                 line_fault(
                     "E-INTERP-UNSUPPORTED",

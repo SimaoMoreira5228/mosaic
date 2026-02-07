@@ -1,5 +1,6 @@
 add_executable(mosaic
     src/main.cpp
+    src/source_io.cpp
     src/std_imports.cpp
     src/toolchain.cpp
     src/project/digest.cpp
@@ -7,6 +8,8 @@ add_executable(mosaic
     src/project/lock.cpp
     src/project/manifest.cpp
     src/project/resolve.cpp
+    src/project/tree.cpp
+    src/project/vendor.cpp
 )
 target_include_directories(mosaic PRIVATE src)
 target_link_libraries(mosaic PRIVATE mosaic::front mosaic::fmt mosaic::sema mosaic::mir mosaic::own mosaic::interp mosaic::cgen mosaic::stdlib)

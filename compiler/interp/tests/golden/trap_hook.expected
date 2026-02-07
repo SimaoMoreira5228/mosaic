@@ -1,0 +1,7 @@
+handled
+assert_failed
+assertion failed
+true
+@exit 134
+@stderr trap[unreachable]: entered unreachable code
+@stderr trap_hook.mos:10:5
