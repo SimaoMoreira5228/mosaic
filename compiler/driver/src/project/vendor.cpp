@@ -98,6 +98,7 @@ bool copy_package(
 bool rewrite_manifest(
     const std::filesystem::path& path,
     const std::set<std::string>& vendored,
+    std::string_view prefix,
     std::string& error
 ) {
     std::ifstream input(path, std::ios::binary);
@@ -147,7 +148,8 @@ bool rewrite_manifest(
         const std::size_t indent = text.find_first_not_of(" \t");
         std::string replacement = text.substr(0, indent);
         replacement += key;
-        replacement += " = { path = \"vendor/";
+        replacement += " = { path = \"";
+        replacement += prefix;
         replacement += key;
         replacement += "\" }";
         text = std::move(replacement);
@@ -213,47 +215,99 @@ bool vendor_project(const std::filesystem::path& start, std::string& error) {
         return false;
     }
 
+    struct Target {
+        std::filesystem::path manifest;
+        std::string prefix;
+    };
+
+    std::vector<Target> pending;
+    pending.push_back(Target{.manifest = *manifest, .prefix = "vendor/"});
+
+    std::set<std::string> visited;
     std::set<std::string> vendored;
-    for (const Dependency& dependency : parsed->dependencies) {
-        if (!dependency.git) {
+
+    while (!pending.empty()) {
+        const Target target = pending.back();
+        pending.pop_back();
+
+        std::error_code fs_error;
+        const std::filesystem::path canonical =
+            std::filesystem::weakly_canonical(target.manifest, fs_error);
+        if (!visited.insert((fs_error ? target.manifest : canonical).string()).second) {
             continue;
         }
 
-        if (!safe_name(dependency.name, error)) {
+        std::string target_error;
+        const std::optional<Manifest> target_manifest =
+            load_manifest(target.manifest, target_error);
+        if (!target_manifest) {
+            error = std::format("{}: {}", target.manifest.string(), target_error);
             return false;
         }
 
-        const LockEntry* entry = find_lock_entry(*lock, dependency.name);
-        if (entry == nullptr) {
-            error = std::format(
-                "dependency `{}` has no lockfile entry; run `mosaic check` first",
-                dependency.name
-            );
-            return false;
+        std::set<std::string> rewrite;
+
+        for (const Dependency& declared : target_manifest->dependencies) {
+            const Dependency* patch = nullptr;
+            if (target.manifest == *manifest) {
+                for (const Dependency& candidate : parsed->patches) {
+                    if (candidate.name == declared.name) {
+                        patch = &candidate;
+                    }
+                }
+            }
+
+            const Dependency& dependency = patch != nullptr ? *patch : declared;
+            if (!dependency.git) {
+                continue;
+            }
+
+            if (!safe_name(declared.name, error)) {
+                return false;
+            }
+
+            if (!vendored.contains(declared.name)) {
+                const LockEntry* entry = find_lock_entry(*lock, declared.name);
+                if (entry == nullptr) {
+                    error = std::format(
+                        "dependency `{}` has no lockfile entry; run `mosaic check` first",
+                        declared.name
+                    );
+                    return false;
+                }
+
+                std::string git_error;
+                const std::optional<GitPackage> package =
+                    fetch_git_package(dependency, entry->commit, git_error);
+                if (!package) {
+                    error = std::format("dependency `{}`: {}", declared.name, git_error);
+                    return false;
+                }
+
+                const std::filesystem::path destination =
+                    manifest->parent_path() / "vendor" / declared.name;
+                if (!copy_package(package->root, destination, error)) {
+                    return false;
+                }
+                vendored.insert(declared.name);
+                pending.push_back(
+                    Target{
+                        .manifest = destination / "mosaic.toml",
+                        .prefix = "../",
+                    }
+                );
+            }
+
+            rewrite.insert(declared.name);
         }
 
-        std::string git_error;
-        const std::optional<GitPackage> package =
-            fetch_git_package(dependency, entry->commit, git_error);
-        if (!package) {
-            error = std::format("dependency `{}`: {}", dependency.name, git_error);
+        if (!rewrite.empty() && !rewrite_manifest(target.manifest, rewrite, target.prefix, error)) {
             return false;
         }
-
-        const std::filesystem::path destination =
-            manifest->parent_path() / "vendor" / dependency.name;
-        if (!copy_package(package->root, destination, error)) {
-            return false;
-        }
-        vendored.insert(dependency.name);
     }
 
     if (vendored.empty()) {
         return true;
-    }
-
-    if (!rewrite_manifest(*manifest, vendored, error)) {
-        return false;
     }
 
     Lock updated = *lock;

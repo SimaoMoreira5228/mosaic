@@ -22,6 +22,7 @@ struct Manifest {
     std::string name;
     std::vector<std::string> sources{"src"};
     std::vector<Dependency> dependencies;
+    std::vector<Dependency> patches;
 };
 
 std::optional<Manifest> load_manifest(const std::filesystem::path& path, std::string& error);

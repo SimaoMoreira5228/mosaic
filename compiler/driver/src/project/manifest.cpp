@@ -316,6 +316,7 @@ std::optional<Manifest> load_manifest(const std::filesystem::path& path, std::st
         None,
         Package,
         Dependencies,
+        Patch,
     };
 
     Section section = Section::None;
@@ -343,6 +344,8 @@ std::optional<Manifest> load_manifest(const std::filesystem::path& path, std::st
                 section = Section::Package;
             } else if (name == "dependencies") {
                 section = Section::Dependencies;
+            } else if (name == "patch") {
+                section = Section::Patch;
             } else {
                 error = std::format("line {}: unknown section `{}`", line_number, name);
                 return std::nullopt;
@@ -372,14 +375,18 @@ std::optional<Manifest> load_manifest(const std::filesystem::path& path, std::st
             continue;
         }
 
-        if (section == Section::Dependencies) {
+        if (section == Section::Dependencies || section == Section::Patch) {
             Dependency dependency;
             dependency.name = key;
             if (!parse_dependency(value, error, dependency)) {
                 error = std::format("line {}: {}", line_number, error);
                 return std::nullopt;
             }
-            manifest.dependencies.push_back(std::move(dependency));
+            if (section == Section::Patch) {
+                manifest.patches.push_back(std::move(dependency));
+            } else {
+                manifest.dependencies.push_back(std::move(dependency));
+            }
             continue;
         }
 

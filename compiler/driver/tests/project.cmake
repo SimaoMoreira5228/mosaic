@@ -104,16 +104,36 @@ if(NOT GIT_EXECUTABLE)
     return()
 endif()
 
+file(MAKE_DIRECTORY "${WORK_DIR}/repo/libs/base/src")
 file(MAKE_DIRECTORY "${WORK_DIR}/repo/libs/util/src")
+file(WRITE "${WORK_DIR}/repo/libs/base/mosaic.toml" [=[
+[package]
+name = "base"
+]=])
+file(WRITE "${WORK_DIR}/repo/libs/base/src/lib.mos" [=[
+module base;
+
+pub fn value() -> i32 {
+    return 41;
+}
+]=])
 file(WRITE "${WORK_DIR}/repo/libs/util/mosaic.toml" [=[
 [package]
 name = "util"
+
+[dependencies]
+base = { git = "REPO", rev = "PLACEHOLDER", dir = "libs/base" }
 ]=])
+file(READ "${WORK_DIR}/repo/libs/util/mosaic.toml" util_manifest)
+string(REPLACE "REPO" "${WORK_DIR}/repo" util_manifest "${util_manifest}")
+file(WRITE "${WORK_DIR}/repo/libs/util/mosaic.toml" "${util_manifest}")
 file(WRITE "${WORK_DIR}/repo/libs/util/src/lib.mos" [=[
 module util;
 
+import base;
+
 pub fn answer() -> i32 {
-    return 42;
+    return base.value() + 1;
 }
 ]=])
 
@@ -135,7 +155,38 @@ endif()
 
 execute_process(
     COMMAND "${GIT_EXECUTABLE}" -C "${WORK_DIR}/repo"
-        -c "user.name=mosaic" -c "user.email=mosaic@example.com" commit -qm init
+        -c "user.name=mosaic" -c "user.email=mosaic@example.com" commit -qm base
+    RESULT_VARIABLE git_code
+)
+if(NOT git_code EQUAL 0)
+    message(FATAL_ERROR "git commit failed")
+endif()
+
+execute_process(
+    COMMAND "${GIT_EXECUTABLE}" -C "${WORK_DIR}/repo" rev-parse HEAD
+    OUTPUT_VARIABLE base_commit
+    RESULT_VARIABLE git_code
+)
+if(NOT git_code EQUAL 0)
+    message(FATAL_ERROR "git rev-parse failed")
+endif()
+string(STRIP "${base_commit}" base_commit)
+
+file(READ "${WORK_DIR}/repo/libs/util/mosaic.toml" util_manifest)
+string(REPLACE "PLACEHOLDER" "${base_commit}" util_manifest "${util_manifest}")
+file(WRITE "${WORK_DIR}/repo/libs/util/mosaic.toml" "${util_manifest}")
+
+execute_process(
+    COMMAND "${GIT_EXECUTABLE}" -C "${WORK_DIR}/repo" add -A
+    RESULT_VARIABLE git_code
+)
+if(NOT git_code EQUAL 0)
+    message(FATAL_ERROR "git add failed")
+endif()
+
+execute_process(
+    COMMAND "${GIT_EXECUTABLE}" -C "${WORK_DIR}/repo"
+        -c "user.name=mosaic" -c "user.email=mosaic@example.com" commit -qm util
     RESULT_VARIABLE git_code
 )
 if(NOT git_code EQUAL 0)
@@ -224,10 +275,18 @@ endif()
 if(NOT EXISTS "${WORK_DIR}/vendor/util/src/lib.mos")
     message(FATAL_ERROR "vendor did not copy the package")
 endif()
+if(NOT EXISTS "${WORK_DIR}/vendor/base/src/lib.mos")
+    message(FATAL_ERROR "vendor did not copy the transitive package")
+endif()
 
 file(READ "${WORK_DIR}/mosaic.toml" manifest)
 if(NOT manifest MATCHES "path = \"vendor/util\"")
     message(FATAL_ERROR "vendor did not rewrite the manifest")
+endif()
+
+file(READ "${WORK_DIR}/vendor/util/mosaic.toml" util_vendored)
+if(NOT util_vendored MATCHES "path = \"../base\"")
+    message(FATAL_ERROR "vendor did not rewrite the transitive dependency")
 endif()
 
 execute_process(
@@ -243,4 +302,91 @@ if(NOT vendored_code EQUAL 0)
 endif()
 if(NOT vendored_out STREQUAL "42\n")
     message(FATAL_ERROR "vendored project printed '${vendored_out}', expected '42\\n'")
+endif()
+
+file(MAKE_DIRECTORY "${WORK_DIR}/conflict/src")
+file(MAKE_DIRECTORY "${WORK_DIR}/conflict/vendor/util1/src")
+file(MAKE_DIRECTORY "${WORK_DIR}/conflict/vendor/util2/src")
+file(MAKE_DIRECTORY "${WORK_DIR}/conflict/vendor/a/src")
+file(MAKE_DIRECTORY "${WORK_DIR}/conflict/vendor/b/src")
+
+file(WRITE "${WORK_DIR}/conflict/vendor/util1/mosaic.toml" "[package]\nname = \"util\"\n")
+file(WRITE "${WORK_DIR}/conflict/vendor/util1/src/lib.mos" [=[
+module util;
+pub fn value() -> i32 { return 1; }
+]=])
+file(WRITE "${WORK_DIR}/conflict/vendor/util2/mosaic.toml" "[package]\nname = \"util\"\n")
+file(WRITE "${WORK_DIR}/conflict/vendor/util2/src/lib.mos" [=[
+module util;
+pub fn value() -> i32 { return 2; }
+]=])
+file(WRITE "${WORK_DIR}/conflict/vendor/a/mosaic.toml" [=[
+[package]
+name = "a"
+
+[dependencies]
+util = { path = "../util1" }
+]=])
+file(WRITE "${WORK_DIR}/conflict/vendor/a/src/lib.mos" [=[
+module a;
+import util;
+pub fn value() -> i32 { return util.value(); }
+]=])
+file(WRITE "${WORK_DIR}/conflict/vendor/b/mosaic.toml" [=[
+[package]
+name = "b"
+
+[dependencies]
+util = { path = "../util2" }
+]=])
+file(WRITE "${WORK_DIR}/conflict/vendor/b/src/lib.mos" [=[
+module b;
+import util;
+pub fn value() -> i32 { return util.value(); }
+]=])
+file(WRITE "${WORK_DIR}/conflict/mosaic.toml" [=[
+[package]
+name = "conflict"
+
+[dependencies]
+a = { path = "vendor/a" }
+b = { path = "vendor/b" }
+]=])
+file(WRITE "${WORK_DIR}/conflict/src/main.mos" [=[
+module main;
+import a;
+import b;
+fn main() { print(a.value()); print(b.value()); }
+]=])
+
+execute_process(
+    COMMAND "${MOSAIC}" check
+    WORKING_DIRECTORY "${WORK_DIR}/conflict"
+    OUTPUT_VARIABLE conflict_out
+    ERROR_VARIABLE conflict_err
+    RESULT_VARIABLE conflict_code
+)
+if(conflict_code EQUAL 0)
+    message(FATAL_ERROR "conflicting package sources should fail")
+endif()
+if(NOT conflict_err MATCHES "different sources")
+    message(FATAL_ERROR "conflict diagnostic missing: ${conflict_err}")
+endif()
+
+file(READ "${WORK_DIR}/conflict/mosaic.toml" conflict_manifest)
+string(APPEND conflict_manifest "\n[patch]\nutil = { path = \"vendor/util1\" }\n")
+file(WRITE "${WORK_DIR}/conflict/mosaic.toml" "${conflict_manifest}")
+
+execute_process(
+    COMMAND "${MOSAIC}" run
+    WORKING_DIRECTORY "${WORK_DIR}/conflict"
+    OUTPUT_VARIABLE patched_out
+    ERROR_VARIABLE patched_err
+    RESULT_VARIABLE patched_code
+)
+if(NOT patched_code EQUAL 0)
+    message(FATAL_ERROR "patched project failed: ${patched_err}")
+endif()
+if(NOT patched_out STREQUAL "1\n1\n")
+    message(FATAL_ERROR "patched project printed '${patched_out}', expected '1\\n1\\n'")
 endif()

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <format>
+#include <map>
 #include <set>
 #include <system_error>
 
@@ -120,10 +121,46 @@ struct Context {
     std::filesystem::path lock_path;
     std::set<std::string> visited;
     std::set<std::string> seen_sources;
+    std::set<std::string> used_patches;
+    std::map<std::string, std::string> identities;
+    std::map<std::string, std::string> requesters;
     std::vector<std::string> sources;
+    std::vector<Dependency> patches;
     Manifest root;
     bool lock_changed = false;
 };
+
+const Dependency* find_patch(const Context& context, const std::string& name) {
+    for (const Dependency& patch : context.patches) {
+        if (patch.name == name) {
+            return &patch;
+        }
+    }
+    return nullptr;
+}
+
+bool bind_identity(
+    Context& context,
+    const std::string& name,
+    const std::string& requester,
+    const std::string& identity,
+    std::string& error
+) {
+    const auto [found, inserted] = context.identities.try_emplace(name, identity);
+    if (!inserted && found->second != identity) {
+        const auto requester_found = context.requesters.find(name);
+        error = std::format(
+            "package `{}` is required by `{}` and `{}` with different sources",
+            name,
+            requester_found != context.requesters.end() ? requester_found->second : "?",
+            requester
+        );
+        return false;
+    }
+
+    context.requesters.try_emplace(name, requester);
+    return true;
+}
 
 bool collect_package(
     const std::filesystem::path& manifest_path,
@@ -148,41 +185,52 @@ bool collect_package(
 
     if (is_root) {
         context.root = *manifest;
+        context.patches = manifest->patches;
     }
 
     if (!collect_sources(*manifest, context.seen_sources, context.sources, error)) {
         return false;
     }
 
-    for (const Dependency& dependency : manifest->dependencies) {
+    for (const Dependency& declared : manifest->dependencies) {
+        const Dependency* patch = find_patch(context, declared.name);
+        const Dependency& dependency = patch != nullptr ? *patch : declared;
+        if (patch != nullptr) {
+            context.used_patches.insert(declared.name);
+        }
+
         std::filesystem::path dependency_root;
+        std::string identity;
 
         if (dependency.path) {
+            const std::filesystem::path base =
+                patch != nullptr ? context.root.root : manifest->root;
             const std::filesystem::path root =
-                std::filesystem::weakly_canonical(manifest->root / *dependency.path, fs_error);
+                std::filesystem::weakly_canonical(base / *dependency.path, fs_error);
             if (fs_error) {
                 error = std::format(
                     "{}: dependency `{}` has an invalid path `{}`",
                     manifest_path.string(),
-                    dependency.name,
+                    declared.name,
                     *dependency.path
                 );
                 return false;
             }
             dependency_root = root;
+            identity = "path|" + root.string();
         } else {
             if (!dependency.git) {
                 error = std::format(
                     "{}: dependency `{}` needs `path` or `git`",
                     manifest_path.string(),
-                    dependency.name
+                    declared.name
                 );
                 return false;
             }
 
             const std::string request = request_of(dependency);
             const std::string dir = dependency_dir(dependency);
-            const LockEntry* entry = find_lock_entry(context.lock, dependency.name);
+            const LockEntry* entry = find_lock_entry(context.lock, declared.name);
             std::string pinned;
             std::string expected;
 
@@ -193,8 +241,8 @@ bool collect_package(
                     error = std::format(
                         "{}: lockfile is out of date for `{}`; run `mosaic update {}`",
                         manifest_path.string(),
-                        dependency.name,
-                        dependency.name
+                        declared.name,
+                        declared.name
                     );
                     return false;
                 }
@@ -210,7 +258,7 @@ bool collect_package(
                 error = std::format(
                     "{}: dependency `{}`: {}",
                     manifest_path.string(),
-                    dependency.name,
+                    declared.name,
                     git_error
                 );
                 return false;
@@ -222,7 +270,7 @@ bool collect_package(
                 error = std::format(
                     "{}: dependency `{}`: {}",
                     manifest_path.string(),
-                    dependency.name,
+                    declared.name,
                     hash_error
                 );
                 return false;
@@ -232,8 +280,8 @@ bool collect_package(
                 error = std::format(
                     "{}: dependency `{}` does not match mosaic.lock; run `mosaic update {}`",
                     manifest_path.string(),
-                    dependency.name,
-                    dependency.name
+                    declared.name,
+                    declared.name
                 );
                 return false;
             }
@@ -241,7 +289,7 @@ bool collect_package(
             if (entry == nullptr) {
                 context.lock.entries.push_back(
                     LockEntry{
-                        .name = dependency.name,
+                        .name = declared.name,
                         .source = "git",
                         .url = *dependency.git,
                         .request = request,
@@ -254,6 +302,12 @@ bool collect_package(
             }
 
             dependency_root = package->root;
+            identity =
+                std::format("git|{}|{}|{}|{}", *dependency.git, request, dir, package->commit);
+        }
+
+        if (!bind_identity(context, declared.name, manifest->name, identity, error)) {
+            return false;
         }
 
         const std::filesystem::path child = dependency_root / "mosaic.toml";
@@ -290,6 +344,13 @@ std::optional<Project> resolve_manifest(const std::filesystem::path& manifest, s
 
     if (!collect_package(manifest, context, error, true)) {
         return std::nullopt;
+    }
+
+    for (const Dependency& patch : context.patches) {
+        if (!context.used_patches.contains(patch.name)) {
+            error = std::format("patch for `{}` is unused", patch.name);
+            return std::nullopt;
+        }
     }
 
     if (context.lock_changed && !save_lock(context.lock_path, context.lock, lock_error)) {
