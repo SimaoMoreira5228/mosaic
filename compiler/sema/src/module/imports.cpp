@@ -47,6 +47,27 @@ class ImportCollector {
             return;
         }
 
+        if (!import.header) {
+            diagnostics_.error(
+                resolve_error::c_alias,
+                package_.units[unit_].file,
+                import.span,
+                "a C import needs a header path"
+            );
+            return;
+        }
+
+        const base::Symbol module_path =
+            interner_.intern(std::format("c.h{}", import.header->value));
+        const ModuleId imported = package_.modules.find(module_path);
+        if (imported.valid()) {
+            bind(
+                *import.alias,
+                ImportBinding{.is_c = false, .id = imported.value, .span = import.span}
+            );
+            return;
+        }
+
         const DefId def = package_.defs.add(
             Def{
                 .kind = DefKind::CNamespace,
@@ -54,7 +75,7 @@ class ImportCollector {
                 .name = *import.alias,
                 .module = package_.unit_modules[unit_],
                 .unit = unit_,
-                .index = import.header ? import.header->value : 0,
+                .index = import.header->value,
                 .span = import.span,
             }
         );

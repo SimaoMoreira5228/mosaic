@@ -2,6 +2,7 @@
 
 #include <expected>
 #include <string>
+#include <vector>
 
 #include "ir/body.hpp"
 #include "ir/env.hpp"
@@ -11,6 +12,7 @@ namespace mosaic::cgen {
 
 struct Options {
     bool library = false;
+    std::vector<std::string> includes;
 };
 
 struct Error {

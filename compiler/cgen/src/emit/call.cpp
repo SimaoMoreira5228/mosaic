@@ -68,6 +68,32 @@ void Generator::close_call(const mir::Call& call) {
     }
 }
 
+void Generator::emit_extern_call(const mir::Call& call, sema::DefId def, const Val& dest) {
+    const sema::FnSig* sig = env_.typed.sigs.fn(def);
+    if (sig == nullptr) {
+        line_fault("E-INTERP-NO-BODY", "an external function has no signature");
+        return;
+    }
+
+    const RType result = types_.convert(env_.typed.types, env_.typed.types.ret(sig->type), {});
+    const sema::TypeKind kind = types_.kind(result);
+    const bool unit = kind == sema::TypeKind::Void || kind == sema::TypeKind::Never;
+
+    body_ << "    ";
+    if (!unit) {
+        body_ << text(dest) << " = ";
+    }
+    body_ << env_.interner.resolve(env_.package.defs[def].name) << '(';
+    for (std::size_t i = 0; i < vals_.size(); ++i) {
+        if (i > 0) {
+            body_ << ", ";
+        }
+        body_ << text(vals_[i]);
+    }
+    body_ << ");\n";
+    close_call(call);
+}
+
 void Generator::emit_direct_call(const mir::Call& call, const Val& dest) {
     static_cast<void>(dest);
     if (!emit_args(call, 2)) {
@@ -85,6 +111,11 @@ void Generator::emit_direct_call(const mir::Call& call, const Val& dest) {
     const std::span<const mir::Operand> args = frame_.body->operands_of(call.args);
     if (body == no_body && !args.empty() && args[0].kind != mir::OperandKind::Constant) {
         body = resolve_method(def, vals_[0].type);
+    }
+
+    if (body == no_body && is_c_function(def)) {
+        emit_extern_call(call, def, dest);
+        return;
     }
 
     if (body == no_body) {

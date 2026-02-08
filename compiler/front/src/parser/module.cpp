@@ -1,3 +1,4 @@
+#include "literal/text.hpp"
 #include "parser/parser.hpp"
 
 namespace mosaic::front {
@@ -66,7 +67,15 @@ Import Parser::parse_import() {
     if (is_c) {
         advance();
         import.is_c = true;
-        import.header = symbol_of(advance());
+
+        if (!at(TokenKind::String)) {
+            error_expected(parse_error::expected, "string literal");
+        } else {
+            std::string decoded;
+            decode_string(text_of(peek()), decoded);
+            import.header = interner_.intern(decoded);
+            advance();
+        }
     } else {
         import.path = parse_path();
     }

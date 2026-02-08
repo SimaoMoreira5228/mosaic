@@ -85,7 +85,10 @@ TEST(Emit, MissingMainIsAnError) {
 }
 
 TEST(Emit, LibraryModeEmitsConcreteFunctions) {
-    const Emitted emitted("fn helper() -> i32 { return 4; }\n", Options{.library = true});
+    const Emitted emitted(
+        "fn helper() -> i32 { return 4; }\n",
+        Options{.library = true, .includes = {}}
+    );
 
     ASSERT_TRUE(emitted.result.has_value());
     EXPECT_EQ(emitted.out.find("int main(void)"), std::string::npos);

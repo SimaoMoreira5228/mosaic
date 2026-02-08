@@ -1,5 +1,6 @@
 add_executable(mosaic
     src/main.cpp
+    src/c_imports.cpp
     src/source_io.cpp
     src/std_imports.cpp
     src/toolchain.cpp
@@ -12,7 +13,7 @@ add_executable(mosaic
     src/project/vendor.cpp
 )
 target_include_directories(mosaic PRIVATE src)
-target_link_libraries(mosaic PRIVATE mosaic::front mosaic::fmt mosaic::sema mosaic::mir mosaic::own mosaic::interp mosaic::cgen mosaic::stdlib)
+target_link_libraries(mosaic PRIVATE mosaic::front mosaic::fmt mosaic::sema mosaic::mir mosaic::own mosaic::interp mosaic::cgen mosaic::stdlib mosaic::c_import)
 mosaic_target_warnings(mosaic)
 
 if(MOSAIC_BUILD_TESTS)
@@ -43,6 +44,24 @@ if(MOSAIC_BUILD_TESTS)
             -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/fmt_in_place
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/fmt_in_place.cmake
     )
+
+    set(import_tests ${CMAKE_CURRENT_SOURCE_DIR}/../c-import/tests)
+    add_test(NAME import_c.check COMMAND mosaic check ${import_tests}/math.mos)
+
+    foreach(c_compiler IN ITEMS clang gcc)
+        find_program(c_compiler_path ${c_compiler})
+        if(c_compiler_path)
+            add_test(NAME import_c.${c_compiler}
+                COMMAND ${CMAKE_COMMAND}
+                    -DRUNNER=$<TARGET_FILE:mosaic>
+                    "-DRUNNER_ARGS=run --via-c --cc ${c_compiler_path}"
+                    -DPROGRAM=${import_tests}/math.mos
+                    -DEXPECTED=${import_tests}/math.expected
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/../interp/tests/run_golden.cmake
+            )
+        endif()
+        unset(c_compiler_path CACHE)
+    endforeach()
 
     add_test(NAME project.path_dependency
         COMMAND ${CMAKE_COMMAND}

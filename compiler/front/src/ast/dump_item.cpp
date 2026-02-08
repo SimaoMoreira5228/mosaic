@@ -28,8 +28,9 @@ void Dumper::emit(const Import& import) {
     open(import.is_pub ? "pub import" : "import");
 
     if (import.header) {
-        out_ += " c ";
+        out_ += " c \"";
         name(*import.header);
+        out_ += '"';
     } else {
         space();
         path(import.path);

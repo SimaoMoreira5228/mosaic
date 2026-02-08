@@ -309,6 +309,15 @@ void Generator::assemble(std::string& out) {
     runtime_numeric(numeric, int_mask_);
 
     out.clear();
+    for (const std::string& include : options_.includes) {
+        out += "#include \"";
+        out += include;
+        out += "\"\n";
+    }
+    if (!options_.includes.empty()) {
+        out += '\n';
+    }
+
     out += runtime_prelude();
     out += locations.view();
     out += runtime_core();
@@ -344,6 +353,32 @@ bool Generator::build_subst(mir::List<mir::TypeArg> args) {
 
     std::ranges::sort(call_subst_);
     return true;
+}
+
+bool Generator::is_c_function(sema::DefId def) const {
+    if (!def.valid() || def.value >= env_.package.defs.size()) {
+        return false;
+    }
+
+    const sema::Def& data = env_.package.defs[def];
+    if (data.kind != sema::DefKind::Fn && data.kind != sema::DefKind::Method) {
+        return false;
+    }
+    if (data.unit >= env_.package.unit_modules.size()) {
+        return false;
+    }
+
+    const sema::FnSig* sig = env_.typed.sigs.fn(def);
+    if (sig == nullptr || sig->has_body) {
+        return false;
+    }
+
+    const sema::ModuleId module = env_.package.unit_modules[data.unit];
+    if (module.value >= env_.package.modules.size()) {
+        return false;
+    }
+    return env_.package.modules[module].path.value != 0 &&
+        env_.interner.resolve(env_.package.modules[module].path).starts_with("c.h");
 }
 
 std::uint32_t Generator::resolve_method(sema::DefId def, RType receiver) {

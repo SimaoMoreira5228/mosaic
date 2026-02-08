@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <vector>
 
 #include "ast/ast.hpp"
@@ -12,6 +13,7 @@ namespace mosaic::driver {
 struct SourceSet {
     std::vector<base::FileId> files;
     std::vector<front::Ast> asts;
+    std::vector<std::string> includes;
 };
 
 void load_std_imports(

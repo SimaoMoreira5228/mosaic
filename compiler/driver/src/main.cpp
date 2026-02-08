@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "ast/dump.hpp"
+#include "c_imports.hpp"
 #include "check.hpp"
 #include "check/check.hpp"
 #include "diagnostics.hpp"
@@ -223,6 +224,16 @@ bool analyze(Compilation& compilation, const std::vector<std::string>& paths) {
         return true;
     }
 
+    mosaic::driver::load_c_imports(
+        compilation.set,
+        compilation.sources,
+        compilation.interner,
+        compilation.diagnostics
+    );
+    if (compilation.diagnostics.has_errors()) {
+        return true;
+    }
+
     std::vector<mosaic::sema::Unit> units;
     units.reserve(compilation.set.asts.size());
     for (std::size_t i = 0; i < compilation.set.asts.size(); ++i) {
@@ -388,8 +399,8 @@ std::optional<std::string> generate_c(const std::vector<std::string>& paths) {
     }
 
     std::string text;
-    const auto emitted =
-        mosaic::cgen::emit_c(mir, env, compilation.sources, mosaic::cgen::Options{}, text);
+    const mosaic::cgen::Options options{.includes = compilation.set.includes};
+    const auto emitted = mosaic::cgen::emit_c(mir, env, compilation.sources, options, text);
     if (!emitted) {
         std::cerr << "error[" << emitted.error().code << "]: " << emitted.error().message << '\n';
         return std::nullopt;

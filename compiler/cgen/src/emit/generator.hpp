@@ -93,6 +93,8 @@ class Generator {
     [[nodiscard]] std::uint32_t location(base::Span span);
     [[nodiscard]] bool build_subst(mir::List<mir::TypeArg> args);
     [[nodiscard]] std::uint32_t resolve_method(sema::DefId def, RType receiver);
+    [[nodiscard]] bool is_c_function(sema::DefId def) const;
+    void emit_extern_call(const mir::Call& call, sema::DefId def, const Val& dest);
     [[nodiscard]] std::uint32_t drop_body(RType type) const;
     void write_signature(Buffer& out, std::uint32_t id, bool named);
 

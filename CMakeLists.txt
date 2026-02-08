@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(mosaic VERSION 0.1.0 LANGUAGES CXX)
+project(mosaic VERSION 0.1.0 LANGUAGES C CXX)
 
 option(MOSAIC_WERROR "Treat warnings as errors" OFF)
 option(MOSAIC_LINK_COMPILE_COMMANDS "Link compile_commands.json into the source root" ON)
@@ -40,6 +40,7 @@ add_subdirectory(compiler/own)
 add_subdirectory(compiler/interp)
 add_subdirectory(compiler/cgen)
 add_subdirectory(compiler/stdlib)
+add_subdirectory(compiler/c-import)
 add_subdirectory(compiler/driver)
 
 if(MOSAIC_BUILD_BENCH)
