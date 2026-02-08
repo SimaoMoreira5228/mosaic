@@ -48,9 +48,20 @@ std::string label_of(const Dependency& dependency, const Lock& lock) {
     return label;
 }
 
+const Dependency* find_patch(const std::vector<Dependency>& patches, const std::string& name) {
+    for (const Dependency& patch : patches) {
+        if (patch.name == name) {
+            return &patch;
+        }
+    }
+    return nullptr;
+}
+
 bool print_manifest(
     const std::filesystem::path& manifest_path,
     const std::string& prefix,
+    const std::filesystem::path& project_root,
+    const std::vector<Dependency>& patches,
     const Lock& lock,
     std::set<std::string>& visited,
     std::ostream& out,
@@ -76,10 +87,15 @@ bool print_manifest(
     }
 
     for (std::size_t i = 0; i < manifest->dependencies.size(); ++i) {
-        const Dependency& dependency = manifest->dependencies[i];
+        const Dependency& declared = manifest->dependencies[i];
+        const Dependency* patch = find_patch(patches, declared.name);
+        const Dependency& dependency = patch != nullptr ? *patch : declared;
         const bool dependency_last = i + 1 == manifest->dependencies.size();
 
         out << prefix << (dependency_last ? "└── " : "├── ") << label_of(dependency, lock);
+        if (patch != nullptr) {
+            out << " [patched]";
+        }
         if (seen) {
             out << " (already shown)";
         }
@@ -89,13 +105,14 @@ bool print_manifest(
             continue;
         }
 
+        const std::filesystem::path base = patch != nullptr ? project_root : manifest->root;
         const std::filesystem::path child =
-            std::filesystem::weakly_canonical(manifest->root / *dependency.path, fs_error);
+            std::filesystem::weakly_canonical(base / *dependency.path, fs_error);
         if (fs_error) {
             error = std::format(
                 "{}: dependency `{}` has an invalid path",
                 manifest_path.string(),
-                dependency.name
+                declared.name
             );
             return false;
         }
@@ -104,6 +121,8 @@ bool print_manifest(
         if (!print_manifest(
                 child / "mosaic.toml",
                 child_prefix,
+                project_root,
+                patches,
                 lock,
                 visited,
                 out,
@@ -132,8 +151,25 @@ bool print_tree(const std::filesystem::path& start, std::ostream& out, std::stri
         return false;
     }
 
+    std::string manifest_error;
+    const std::optional<Manifest> root_manifest = load_manifest(*manifest, manifest_error);
+    if (!root_manifest) {
+        error = std::format("{}: {}", manifest->string(), manifest_error);
+        return false;
+    }
+
     std::set<std::string> visited;
-    return print_manifest(*manifest, "", *lock, visited, out, error, true);
+    return print_manifest(
+        *manifest,
+        "",
+        root_manifest->root,
+        root_manifest->patches,
+        *lock,
+        visited,
+        out,
+        error,
+        true
+    );
 }
 
 }

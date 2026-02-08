@@ -1,0 +1,182 @@
+#include <cstdint>
+#include <format>
+#include <string>
+#include <unordered_set>
+#include <vector>
+
+#include "translation.hpp"
+
+namespace mosaic::c_import {
+
+namespace {}
+
+std::string_view Translation::constant_type_name(ConstantType type) {
+    switch (type) {
+    case ConstantType::Int:
+        return "c_int";
+    case ConstantType::UInt:
+        return "c_uint";
+    case ConstantType::Long:
+        return "c_long";
+    case ConstantType::ULong:
+        return "c_ulong";
+    case ConstantType::LongLong:
+        return "c_longlong";
+    case ConstantType::ULongLong:
+        return "c_ulonglong";
+    }
+    return "c_int";
+}
+
+std::string Translation::constant_value(std::uint64_t bits, ConstantType type) {
+    if (type == ConstantType::UInt) {
+        return std::format("{}", bits & 0xFFFFFFFFULL);
+    }
+    if (type == ConstantType::ULong) {
+        const std::uint64_t mask = sizeof(unsigned long) >= 8 ? ~0ULL : 0xFFFFFFFFULL;
+        return std::format("{}", bits & mask);
+    }
+    if (type == ConstantType::ULongLong) {
+        return std::format("{}", bits);
+    }
+    return std::format("{}", static_cast<std::int64_t>(bits));
+}
+
+void Translation::emit() {
+    emit_records();
+    emit_aliases();
+    emit_constants();
+    emit_functions();
+    emit_macros();
+}
+
+void Translation::emit_records() {
+    for (const RecordEntry& record : records_) {
+        if (!record.emit) {
+            continue;
+        }
+
+        std::vector<std::pair<std::string, std::string>> fields;
+        if (record_emittable(record.decl)) {
+            std::unordered_set<std::string> names;
+            bool complete = true;
+
+            for (const clang::FieldDecl* field : record.decl->fields()) {
+                std::string name = field_name(field);
+                if (name.empty()) {
+                    complete = false;
+                    break;
+                }
+
+                std::size_t suffix = 0;
+                std::string unique = name;
+                while (!names.insert(unique).second) {
+                    ++suffix;
+                    unique = suffix == 1 ? name + "_" : std::format("{}_{}", name, suffix);
+                }
+
+                std::string type;
+                if (!map_type(field->getType(), type)) {
+                    complete = false;
+                    break;
+                }
+                fields.emplace_back(std::move(unique), std::move(type));
+            }
+
+            if (!complete) {
+                fields.clear();
+            }
+        }
+
+        out_ += "pub struct ";
+        out_ += record.name;
+        out_ += " {";
+        if (fields.empty()) {
+            out_ += "}\n\n";
+            continue;
+        }
+
+        out_ += '\n';
+        for (const auto& [name, type] : fields) {
+            out_ += "    pub ";
+            out_ += name;
+            out_ += ": ";
+            out_ += type;
+            out_ += ";\n";
+        }
+        out_ += "}\n\n";
+    }
+}
+
+void Translation::emit_aliases() {
+    for (const AliasEntry& alias : aliases_) {
+        if (!alias.emit) {
+            continue;
+        }
+
+        std::string target;
+        if (!map_type(alias.decl->getUnderlyingType(), target)) {
+            continue;
+        }
+
+        out_ += "pub type ";
+        out_ += alias.name;
+        out_ += " = ";
+        out_ += target;
+        out_ += ";\n\n";
+    }
+}
+
+void Translation::emit_constants() {
+    for (const ConstantEntry& entry : constants_) {
+        if (!entry.emit) {
+            continue;
+        }
+
+        out_ += "pub const ";
+        out_ += entry.name;
+        out_ += ": ";
+        out_ += constant_type_name(entry.type);
+        out_ += " = ";
+        out_ += constant_value(entry.bits, entry.type);
+        out_ += ";\n";
+    }
+    if (!constants_.empty()) {
+        out_ += '\n';
+    }
+}
+
+void Translation::emit_functions() {
+    for (const clang::FunctionDecl* function : functions_) {
+        if (!function_supported(function)) {
+            continue;
+        }
+
+        out_ += "pub fn ";
+        out_ += function->getNameAsString();
+        out_ += '(';
+
+        for (unsigned i = 0; i < function->getNumParams(); ++i) {
+            if (i > 0) {
+                out_ += ", ";
+            }
+
+            std::string type;
+            static_cast<void>(map_type(function->getParamDecl(i)->getType(), type));
+            out_ += std::format("a{}: {}", i, type);
+        }
+        out_ += ')';
+
+        std::string result;
+        if (map_type(function->getReturnType(), result) && result != "void") {
+            out_ += " -> ";
+            out_ += result;
+        }
+        out_ += ";\n";
+    }
+    if (!functions_.empty()) {
+        out_ += '\n';
+    }
+}
+
+}

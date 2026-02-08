@@ -33,11 +33,35 @@ std::string_view CTypes::scalar_name(sema::TypeKind kind) const {
     case TypeKind::Char:
         return "uint32_t";
     case TypeKind::F32:
-    case TypeKind::CFloat:
         return "float";
     case TypeKind::F64:
+        return "double";
+    case TypeKind::CChar:
+        return "char";
+    case TypeKind::CShort:
+        return "short";
+    case TypeKind::CInt:
+        return "int";
+    case TypeKind::CLong:
+        return "long";
+    case TypeKind::CLongLong:
+        return "long long";
+    case TypeKind::CUChar:
+        return "unsigned char";
+    case TypeKind::CUShort:
+        return "unsigned short";
+    case TypeKind::CUInt:
+        return "unsigned int";
+    case TypeKind::CULong:
+        return "unsigned long";
+    case TypeKind::CULongLong:
+        return "unsigned long long";
+    case TypeKind::CFloat:
+        return "float";
     case TypeKind::CDouble:
         return "double";
+    case TypeKind::CSize:
+        return "size_t";
     default:
         break;
     }
@@ -154,7 +178,11 @@ std::string_view CTypes::name_struct(RType type, sema::TypeKind kind) {
     }
 
     std::string line = "typedef ";
-    line += name(RType{store_.node(type).a});
+    const RType result{store_.node(type).a};
+    line +=
+        store_.kind(result) == sema::TypeKind::Void || store_.kind(result) == sema::TypeKind::Never
+        ? "void"
+        : name(result);
     line += " (*" + text + ")(";
 
     const std::span<const std::uint32_t> params = store_.words(type);

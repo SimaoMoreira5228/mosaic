@@ -1,0 +1,18 @@
+module import_time;
+
+import c "time.h" as c;
+
+fn main() {
+    let now = c.time(null);
+    print(now > 0);
+
+    let local = c.localtime(&raw mut now);
+    let year = unsafe { (*local).tm_year };
+    let month = unsafe { (*local).tm_mon };
+    let day = unsafe { (*local).tm_mday };
+
+    print(year > 100);
+    print(month >= 0 && month < 12);
+    print(day >= 1 && day <= 31);
+    print(c.CLOCKS_PER_SEC > 0);
+}

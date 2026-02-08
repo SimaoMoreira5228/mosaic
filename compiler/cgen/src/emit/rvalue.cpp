@@ -96,7 +96,7 @@ void Generator::emit_rvalue(const mir::Rvalue& value, const Val& dest) {
             } else if constexpr (std::is_same_v<T, mir::SetTrapHandler>) {
                 const Val handler = operand_val(data.handler, 1);
                 if (handler.ok) {
-                    body_ << "    mo_trap_handler = (uint8_t (*)(mo_str, mo_str, mo_str, "
+                    body_ << "    mo_trap_handler = (void (*)(mo_str, mo_str, mo_str, "
                              "uint32_t))"
                           << text(handler) << ";\n";
                 }

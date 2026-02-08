@@ -14,6 +14,7 @@ struct SourceSet {
     std::vector<base::FileId> files;
     std::vector<front::Ast> asts;
     std::vector<std::string> includes;
+    std::vector<std::string> include_dirs;
 };
 
 void load_std_imports(

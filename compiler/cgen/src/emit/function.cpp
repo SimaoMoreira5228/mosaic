@@ -279,7 +279,12 @@ void Generator::touch_terminator(const mir::Terminator& terminator) {
             } else if constexpr (std::is_same_v<T, mir::Switch>) {
                 touch_operand(data.discriminant);
             } else if constexpr (std::is_same_v<T, mir::Return>) {
-                frame_.read[0] = 1;
+                const RType result =
+                    convert(*frame_.body, frame_.body->locals[0].type, frame_.subst);
+                const sema::TypeKind kind = types_.kind(result);
+                if (kind != sema::TypeKind::Void && kind != sema::TypeKind::Never) {
+                    frame_.read[0] = 1;
+                }
             } else if constexpr (std::is_same_v<T, mir::Call>) {
                 if (data.callee.kind == mir::CalleeKind::Indirect) {
                     touch_operand(data.callee.value);
@@ -360,7 +365,14 @@ void Generator::emit_terminator(const mir::Terminator& terminator) {
             } else if constexpr (std::is_same_v<T, mir::Switch>) {
                 emit_switch(data);
             } else if constexpr (std::is_same_v<T, mir::Return>) {
-                body_ << "    return l0;\n";
+                const RType result =
+                    convert(*frame_.body, frame_.body->locals[0].type, frame_.subst);
+                const sema::TypeKind kind = types_.kind(result);
+                if (kind == sema::TypeKind::Void || kind == sema::TypeKind::Never) {
+                    body_ << "    return;\n";
+                } else {
+                    body_ << "    return l0;\n";
+                }
             } else if constexpr (std::is_same_v<T, mir::Call>) {
                 emit_call(data);
             } else if constexpr (std::is_same_v<T, mir::Checked>) {

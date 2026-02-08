@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <type_traits>
 
 #include "ast/ids.hpp"
 
@@ -86,12 +88,13 @@ struct TypeNode {
     case TypeKind::I32:
     case TypeKind::I64:
     case TypeKind::Isize:
-    case TypeKind::CChar:
     case TypeKind::CShort:
     case TypeKind::CInt:
     case TypeKind::CLong:
     case TypeKind::CLongLong:
         return true;
+    case TypeKind::CChar:
+        return std::is_signed_v<char>;
     default:
         return false;
     }
@@ -123,6 +126,13 @@ struct TypeNode {
     case TypeKind::CInt:
     case TypeKind::CUInt:
         return 32;
+    case TypeKind::CLong:
+    case TypeKind::CULong:
+        return sizeof(long) * 8;
+    case TypeKind::Isize:
+    case TypeKind::Usize:
+    case TypeKind::CSize:
+        return sizeof(std::size_t) * 8;
     default:
         return 64;
     }

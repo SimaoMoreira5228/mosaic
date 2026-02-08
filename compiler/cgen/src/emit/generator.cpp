@@ -196,7 +196,10 @@ void Generator::write_signature(Buffer& out, std::uint32_t id, bool named) {
         return;
     }
 
-    out << ctypes_.name(result) << ' ' << instance_name(id) << '(';
+    const sema::TypeKind result_kind = types_.kind(result);
+    const bool unit = result_kind == sema::TypeKind::Void || result_kind == sema::TypeKind::Never;
+    out << (unit ? std::string_view("void") : ctypes_.name(result)) << ' ' << instance_name(id)
+        << '(';
     for (std::uint32_t i = 1; i <= body.arg_count; ++i) {
         const RType type = convert(body, body.locals[i].type, entries);
         if (!type.valid()) {

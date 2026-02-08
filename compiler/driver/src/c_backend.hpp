@@ -1,0 +1,29 @@
+#pragma once
+
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace mosaic::driver {
+
+struct CArguments {
+    std::string output;
+    std::string compiler;
+    std::vector<std::string> flags;
+    std::vector<std::string> paths;
+    bool via_c = false;
+    bool valid = true;
+};
+
+struct GeneratedC {
+    std::string text;
+    std::vector<std::string> include_dirs;
+};
+
+std::optional<GeneratedC> generate_c(const std::vector<std::string>& paths);
+
+int emit_c_command(const CArguments& arguments);
+
+int build_command(const CArguments& arguments);
+
+}

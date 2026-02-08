@@ -17,10 +17,35 @@ list(APPEND CMAKE_PREFIX_PATH "${LLVM_CMAKE_DIR}")
 find_package(LLVM CONFIG REQUIRED)
 find_package(Clang CONFIG REQUIRED)
 
-add_library(mosaic_c_import src/importer.cpp)
+add_library(mosaic_c_import
+    src/importer.cpp
+    src/names.cpp
+    src/translation.cpp
+    src/types.cpp
+    src/emit.cpp
+    src/macro_expression.cpp
+    src/macros.cpp
+)
 add_library(mosaic::c_import ALIAS mosaic_c_import)
 target_include_directories(mosaic_c_import PUBLIC src)
 target_include_directories(mosaic_c_import SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS} ${CLANG_INCLUDE_DIRS})
 target_link_libraries(mosaic_c_import PRIVATE clang-cpp LLVM)
 target_compile_options(mosaic_c_import PRIVATE -Wno-error=nonnull)
+
+find_program(CLANG_EXECUTABLE NAMES clang)
+if(CLANG_EXECUTABLE)
+    execute_process(
+        COMMAND "${CLANG_EXECUTABLE}" -print-resource-dir
+        OUTPUT_VARIABLE MOSAIC_CLANG_RESOURCE_DIR
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        RESULT_VARIABLE CLANG_RESOURCE_RESULT
+    )
+    if(CLANG_RESOURCE_RESULT EQUAL 0 AND NOT MOSAIC_CLANG_RESOURCE_DIR STREQUAL "")
+        file(TO_CMAKE_PATH "${MOSAIC_CLANG_RESOURCE_DIR}" MOSAIC_CLANG_RESOURCE_DIR)
+        target_compile_definitions(
+            mosaic_c_import PRIVATE MOSAIC_CLANG_RESOURCE_DIR="${MOSAIC_CLANG_RESOURCE_DIR}"
+        )
+    endif()
+endif()
+
 mosaic_target_warnings(mosaic_c_import)

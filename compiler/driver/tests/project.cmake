@@ -390,3 +390,76 @@ endif()
 if(NOT patched_out STREQUAL "1\n1\n")
     message(FATAL_ERROR "patched project printed '${patched_out}', expected '1\\n1\\n'")
 endif()
+
+file(MAKE_DIRECTORY "${WORK_DIR}/pathproj/src")
+file(MAKE_DIRECTORY "${WORK_DIR}/pathproj/libs")
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory
+        "${WORK_DIR}/repo/libs/util" "${WORK_DIR}/pathproj/libs/util"
+    RESULT_VARIABLE copy_code
+)
+if(NOT copy_code EQUAL 0)
+    message(FATAL_ERROR "could not copy the path dependency")
+endif()
+
+file(WRITE "${WORK_DIR}/pathproj/mosaic.toml" [=[
+[package]
+name = "pathproj"
+
+[dependencies]
+util = { path = "libs/util" }
+]=])
+file(WRITE "${WORK_DIR}/pathproj/src/main.mos" [=[
+module main;
+import util;
+fn main() { print(util.answer()); }
+]=])
+
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" -E env "MOSAIC_CACHE_DIR=${WORK_DIR}/cache"
+        "${MOSAIC}" vendor
+    WORKING_DIRECTORY "${WORK_DIR}/pathproj"
+    ERROR_VARIABLE path_vendor_err
+    RESULT_VARIABLE path_vendor_code
+)
+if(NOT path_vendor_code EQUAL 0)
+    message(FATAL_ERROR "vendor of a path dependency failed: ${path_vendor_err}")
+endif()
+
+if(NOT EXISTS "${WORK_DIR}/pathproj/vendor/base/src/lib.mos")
+    message(FATAL_ERROR "vendor did not copy the git dependency of a path package")
+endif()
+
+file(READ "${WORK_DIR}/pathproj/libs/util/mosaic.toml" path_util)
+if(NOT path_util MATCHES "path = \"../../vendor/base\"")
+    message(FATAL_ERROR "vendor did not rewrite the path dependency manifest: ${path_util}")
+endif()
+
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" -E env "MOSAIC_CACHE_DIR=${WORK_DIR}/path-empty"
+        "${MOSAIC}" run
+    WORKING_DIRECTORY "${WORK_DIR}/pathproj"
+    OUTPUT_VARIABLE path_out
+    ERROR_VARIABLE path_err
+    RESULT_VARIABLE path_code
+)
+if(NOT path_code EQUAL 0)
+    message(FATAL_ERROR "vendored path project failed offline: ${path_err}")
+endif()
+if(NOT path_out STREQUAL "42\n")
+    message(FATAL_ERROR "vendored path project printed '${path_out}', expected '42\\n'")
+endif()
+
+execute_process(
+    COMMAND "${MOSAIC}" tree
+    WORKING_DIRECTORY "${WORK_DIR}/conflict"
+    OUTPUT_VARIABLE patched_tree
+    ERROR_VARIABLE patched_tree_err
+    RESULT_VARIABLE patched_tree_code
+)
+if(NOT patched_tree_code EQUAL 0)
+    message(FATAL_ERROR "patched tree failed: ${patched_tree_err}")
+endif()
+if(NOT patched_tree MATCHES "util \\(path vendor/util1\\) \\[patched\\]")
+    message(FATAL_ERROR "tree did not show the patch override: ${patched_tree}")
+endif()

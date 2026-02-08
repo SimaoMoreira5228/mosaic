@@ -1,0 +1,133 @@
+#include "c_backend.hpp"
+
+#include <filesystem>
+#include <iostream>
+#include <random>
+
+#include "check.hpp"
+#include "emit.hpp"
+#include "lower/lower.hpp"
+#include "pipeline.hpp"
+#include "toolchain.hpp"
+
+namespace mosaic::driver {
+
+std::optional<GeneratedC> generate_c(const std::vector<std::string>& paths) {
+    Compilation compilation;
+    if (!analyze(compilation, paths)) {
+        return std::nullopt;
+    }
+
+    mir::Mir mir;
+    const mir::Env env{
+        .package = compilation.resolved.package,
+        .typed = compilation.typed,
+        .interner = compilation.interner,
+    };
+
+    if (!compilation.diagnostics.has_errors()) {
+        mir = mir::lower_package(
+            compilation.resolved,
+            compilation.typed,
+            compilation.interner,
+            compilation.diagnostics,
+            compilation.sources
+        );
+    }
+
+    if (!compilation.diagnostics.has_errors()) {
+        static_cast<void>(own::check(mir, env, compilation.diagnostics, own::Options{}));
+    }
+
+    print_diagnostics(compilation);
+    if (compilation.diagnostics.has_errors()) {
+        return std::nullopt;
+    }
+
+    std::string text;
+    const cgen::Options options{.includes = compilation.set.includes};
+    const auto emitted = cgen::emit_c(mir, env, compilation.sources, options, text);
+    if (!emitted) {
+        std::cerr << "error[" << emitted.error().code << "]: " << emitted.error().message << '\n';
+        return std::nullopt;
+    }
+    return GeneratedC{.text = std::move(text), .include_dirs = compilation.set.include_dirs};
+}
+
+int emit_c_command(const CArguments& arguments) {
+    if (arguments.paths.empty() || !arguments.valid) {
+        return exit_usage;
+    }
+
+    const auto generated = generate_c(arguments.paths);
+    if (!generated) {
+        return exit_failure;
+    }
+
+    if (arguments.output.empty()) {
+        std::cout << generated->text;
+        return exit_ok;
+    }
+
+    if (!write_file(arguments.output, generated->text)) {
+        std::cerr << "error: cannot write " << arguments.output << '\n';
+        return exit_failure;
+    }
+    return exit_ok;
+}
+
+int build_command(const CArguments& arguments) {
+    const bool needs_output = !arguments.via_c && arguments.output.empty();
+    if (arguments.paths.empty() || !arguments.valid || needs_output) {
+        return exit_usage;
+    }
+
+    const auto compiler = find_c_compiler(arguments.compiler);
+    if (!compiler) {
+        std::cerr << "error: no C compiler found (set $CC or install cc, clang or gcc)\n";
+        return exit_failure;
+    }
+
+    const auto generated = generate_c(arguments.paths);
+    if (!generated) {
+        return exit_failure;
+    }
+
+    std::random_device entropy;
+    std::error_code error;
+    const std::filesystem::path scratch = std::filesystem::temp_directory_path(error) /
+        ("mosaic-" + std::to_string(entropy()) + std::to_string(entropy()));
+    std::filesystem::create_directories(scratch, error);
+    if (error) {
+        std::cerr << "error: cannot create a temporary directory\n";
+        return exit_failure;
+    }
+
+    const std::string source = (scratch / "program.c").string();
+    const std::string executable =
+        arguments.via_c ? (scratch / "program").string() : arguments.output;
+
+    int result = exit_failure;
+    if (!write_file(source, generated->text)) {
+        std::cerr << "error: cannot write " << source << '\n';
+    } else {
+        std::vector<std::string> flags = arguments.flags;
+        for (const std::string& directory : generated->include_dirs) {
+            flags.push_back("-I" + directory);
+        }
+
+        const auto command = compile_command(*compiler, source, executable, flags);
+        result = run_process(command);
+        if (result != 0) {
+            std::cerr << "error: the C compiler failed\n";
+            result = exit_failure;
+        } else if (arguments.via_c) {
+            result = run_process({executable});
+        }
+    }
+
+    std::filesystem::remove_all(scratch, error);
+    return result;
+}
+
+}

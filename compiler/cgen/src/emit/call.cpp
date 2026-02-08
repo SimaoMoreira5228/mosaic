@@ -49,7 +49,14 @@ void Generator::finish_call(const mir::Call& call, std::uint32_t target, std::st
     }
 
     const Val dest = place_val(call.dest, 0);
-    body_ << "    " << text(dest) << " = " << instance_name(target) << '(' << prefix;
+    const sema::TypeKind kind = types_.kind(dest.type);
+    const bool unit = kind == sema::TypeKind::Void || kind == sema::TypeKind::Never;
+
+    body_ << "    ";
+    if (!unit) {
+        body_ << text(dest) << " = ";
+    }
+    body_ << instance_name(target) << '(' << prefix;
     for (std::size_t i = 0; i < vals_.size(); ++i) {
         body_ << (i == 0 && extra == 0 ? "" : ", ") << text(vals_[i]);
     }
@@ -82,11 +89,22 @@ void Generator::emit_extern_call(const mir::Call& call, sema::DefId def, const V
     body_ << "    ";
     if (!unit) {
         body_ << text(dest) << " = ";
+        if (kind == sema::TypeKind::Raw) {
+            body_ << '(' << ctypes_.name(result) << ')';
+        }
     }
     body_ << env_.interner.resolve(env_.package.defs[def].name) << '(';
+
+    const std::span<const sema::TypeRef> params = env_.typed.types.args(sig->type);
     for (std::size_t i = 0; i < vals_.size(); ++i) {
         if (i > 0) {
             body_ << ", ";
+        }
+
+        const RType param =
+            i < params.size() ? types_.convert(env_.typed.types, params[i], {}) : RType{};
+        if (param.valid() && types_.kind(param) == sema::TypeKind::Raw) {
+            body_ << "(void*)";
         }
         body_ << text(vals_[i]);
     }
@@ -173,7 +191,14 @@ void Generator::emit_indirect_call(const mir::Call& call, const Val& dest) {
     }
 
     const Val target = place_val(call.dest, 0);
-    body_ << "    " << text(target) << " = " << pointer << '(';
+    const sema::TypeKind result = types_.kind(target.type);
+    const bool unit = result == sema::TypeKind::Void || result == sema::TypeKind::Never;
+
+    body_ << "    ";
+    if (!unit) {
+        body_ << text(target) << " = ";
+    }
+    body_ << pointer << '(';
     for (std::size_t i = 0; i < vals_.size(); ++i) {
         body_ << (i == 0 ? "" : ", ") << text(vals_[i]);
     }
@@ -218,6 +243,11 @@ void Generator::emit_entry(std::uint32_t body_index) {
     const mir::Body& body = mir_.bodies[body_index];
     const RType type = convert(body, body.locals[0].type, {});
     const sema::TypeKind kind = types_.kind(type);
+
+    if (kind == sema::TypeKind::Void || kind == sema::TypeKind::Never) {
+        functions_ << "int main(void) {\n    " << instance_name(id) << "();\n    return 0;\n}\n";
+        return;
+    }
 
     functions_ << "int main(void) {\n    " << ctypes_.name(type) << " r = " << instance_name(id)
                << "();\n";

@@ -1,6 +1,8 @@
 add_executable(mosaic
     src/main.cpp
+    src/c_backend.cpp
     src/c_imports.cpp
+    src/pipeline.cpp
     src/source_io.cpp
     src/std_imports.cpp
     src/toolchain.cpp
@@ -46,19 +48,23 @@ if(MOSAIC_BUILD_TESTS)
     )
 
     set(import_tests ${CMAKE_CURRENT_SOURCE_DIR}/../c-import/tests)
-    add_test(NAME import_c.check COMMAND mosaic check ${import_tests}/math.mos)
+    add_test(NAME import_c.check_math COMMAND mosaic check ${import_tests}/math.mos)
+    add_test(NAME import_c.check_records COMMAND mosaic check ${import_tests}/records.mos)
+    add_test(NAME import_c.check_time COMMAND mosaic check ${import_tests}/time.mos)
 
     foreach(c_compiler IN ITEMS clang gcc)
         find_program(c_compiler_path ${c_compiler})
         if(c_compiler_path)
-            add_test(NAME import_c.${c_compiler}
-                COMMAND ${CMAKE_COMMAND}
-                    -DRUNNER=$<TARGET_FILE:mosaic>
-                    "-DRUNNER_ARGS=run --via-c --cc ${c_compiler_path}"
-                    -DPROGRAM=${import_tests}/math.mos
-                    -DEXPECTED=${import_tests}/math.expected
-                    -P ${CMAKE_CURRENT_SOURCE_DIR}/../interp/tests/run_golden.cmake
-            )
+            foreach(import_name IN ITEMS math records time)
+                add_test(NAME import_c.${import_name}.${c_compiler}
+                    COMMAND ${CMAKE_COMMAND}
+                        -DRUNNER=$<TARGET_FILE:mosaic>
+                        "-DRUNNER_ARGS=run --via-c --cc ${c_compiler_path} --cflag -Wall --cflag -Wextra --cflag -Werror"
+                        -DPROGRAM=${import_tests}/${import_name}.mos
+                        -DEXPECTED=${import_tests}/${import_name}.expected
+                        -P ${CMAKE_CURRENT_SOURCE_DIR}/../interp/tests/run_golden.cmake
+                )
+            endforeach()
         endif()
         unset(c_compiler_path CACHE)
     endforeach()

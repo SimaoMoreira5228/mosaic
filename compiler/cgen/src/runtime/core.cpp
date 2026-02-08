@@ -5,6 +5,7 @@ namespace mosaic::cgen {
 std::string_view runtime_prelude() {
     return R"MOSAIC(#include <inttypes.h>
 #include <math.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -67,7 +68,7 @@ void mo_where(uint32_t loc) {
     fprintf(stderr, "  --> %s:%u:%u (in %s)\n", at->file, (unsigned)at->line, (unsigned)at->col, at->fn);
 }
 
-static uint8_t (*mo_trap_handler)(mo_str, mo_str, mo_str, uint32_t) = NULL;
+static void (*mo_trap_handler)(mo_str, mo_str, mo_str, uint32_t) = NULL;
 static int mo_in_trap = 0;
 
 _Noreturn void mo_trap(const char* name, const char* message, uint32_t loc) {

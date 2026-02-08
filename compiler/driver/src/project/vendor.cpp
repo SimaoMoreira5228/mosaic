@@ -4,6 +4,7 @@
 #include <cctype>
 #include <format>
 #include <fstream>
+#include <map>
 #include <optional>
 #include <set>
 #include <string_view>
@@ -97,8 +98,7 @@ bool copy_package(
 
 bool rewrite_manifest(
     const std::filesystem::path& path,
-    const std::set<std::string>& vendored,
-    std::string_view prefix,
+    const std::map<std::string, std::string>& replacements,
     std::string& error
 ) {
     std::ifstream input(path, std::ios::binary);
@@ -141,22 +141,22 @@ bool rewrite_manifest(
         }
 
         const std::string key = trim(std::string_view(stripped).substr(0, equals));
-        if (!vendored.contains(key)) {
+        const auto replacement = replacements.find(key);
+        if (replacement == replacements.end()) {
             continue;
         }
 
         const std::size_t indent = text.find_first_not_of(" \t");
-        std::string replacement = text.substr(0, indent);
-        replacement += key;
-        replacement += " = { path = \"";
-        replacement += prefix;
-        replacement += key;
-        replacement += "\" }";
-        text = std::move(replacement);
+        std::string replacement_line = text.substr(0, indent);
+        replacement_line += key;
+        replacement_line += " = { path = \"";
+        replacement_line += replacement->second;
+        replacement_line += "\" }";
+        text = std::move(replacement_line);
         found.insert(key);
     }
 
-    for (const std::string& name : vendored) {
+    for (const auto& [name, target] : replacements) {
         if (!found.contains(name)) {
             error =
                 std::format("cannot find the dependency line for `{}` in {}", name, path.string());
@@ -215,49 +215,58 @@ bool vendor_project(const std::filesystem::path& start, std::string& error) {
         return false;
     }
 
-    struct Target {
-        std::filesystem::path manifest;
-        std::string prefix;
-    };
-
-    std::vector<Target> pending;
-    pending.push_back(Target{.manifest = *manifest, .prefix = "vendor/"});
+    std::vector<std::filesystem::path> pending;
+    pending.push_back(*manifest);
 
     std::set<std::string> visited;
     std::set<std::string> vendored;
 
     while (!pending.empty()) {
-        const Target target = pending.back();
+        const std::filesystem::path target = pending.back();
         pending.pop_back();
 
         std::error_code fs_error;
-        const std::filesystem::path canonical =
-            std::filesystem::weakly_canonical(target.manifest, fs_error);
-        if (!visited.insert((fs_error ? target.manifest : canonical).string()).second) {
+        const std::filesystem::path canonical = std::filesystem::weakly_canonical(target, fs_error);
+        if (!visited.insert((fs_error ? target : canonical).string()).second) {
             continue;
         }
 
         std::string target_error;
-        const std::optional<Manifest> target_manifest =
-            load_manifest(target.manifest, target_error);
+        const std::optional<Manifest> target_manifest = load_manifest(target, target_error);
         if (!target_manifest) {
-            error = std::format("{}: {}", target.manifest.string(), target_error);
+            error = std::format("{}: {}", target.string(), target_error);
             return false;
         }
 
-        std::set<std::string> rewrite;
+        std::map<std::string, std::string> rewrite;
 
         for (const Dependency& declared : target_manifest->dependencies) {
             const Dependency* patch = nullptr;
-            if (target.manifest == *manifest) {
-                for (const Dependency& candidate : parsed->patches) {
-                    if (candidate.name == declared.name) {
-                        patch = &candidate;
-                    }
+            for (const Dependency& candidate : parsed->patches) {
+                if (candidate.name == declared.name) {
+                    patch = &candidate;
                 }
             }
 
             const Dependency& dependency = patch != nullptr ? *patch : declared;
+            if (dependency.path) {
+                const std::filesystem::path base =
+                    patch != nullptr ? parsed->root : target_manifest->root;
+                const std::filesystem::path child =
+                    std::filesystem::weakly_canonical(base / *dependency.path, fs_error);
+                if (fs_error) {
+                    error = std::format(
+                        "{}: dependency `{}` has an invalid path `{}`",
+                        target.string(),
+                        declared.name,
+                        *dependency.path
+                    );
+                    return false;
+                }
+                pending.push_back(child / "mosaic.toml");
+                continue;
+            }
+
             if (!dependency.git) {
                 continue;
             }
@@ -290,18 +299,17 @@ bool vendor_project(const std::filesystem::path& start, std::string& error) {
                     return false;
                 }
                 vendored.insert(declared.name);
-                pending.push_back(
-                    Target{
-                        .manifest = destination / "mosaic.toml",
-                        .prefix = "../",
-                    }
-                );
+                pending.push_back(destination / "mosaic.toml");
             }
 
-            rewrite.insert(declared.name);
+            const std::filesystem::path destination =
+                manifest->parent_path() / "vendor" / declared.name;
+            const std::filesystem::path relative =
+                destination.lexically_relative(target.parent_path());
+            rewrite.insert({declared.name, relative.generic_string()});
         }
 
-        if (!rewrite.empty() && !rewrite_manifest(target.manifest, rewrite, target.prefix, error)) {
+        if (!rewrite.empty() && !rewrite_manifest(target, rewrite, error)) {
             return false;
         }
     }

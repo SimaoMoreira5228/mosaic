@@ -1,0 +1,30 @@
+module import_records;
+
+import c "include/mosaic_import.h" as demo;
+
+fn twice(value: c_int) -> c_int {
+    return value * 2;
+}
+
+fn main() {
+    print(demo.demo_add(2, 3));
+    print(demo.DEMO_LIMIT);
+    print(demo.DEMO_SHIFT);
+    print(demo.DEMO_MASK);
+    print(demo.DEMO_FAILED);
+    print(demo.demo_state() == demo.DEMO_BUSY);
+
+    var point = demo.Point { x: 4, y: 5 };
+    print(point.x + point.y);
+
+    let point_pointer = &raw mut point;
+    let same = demo.demo_identity(point_pointer);
+    print(unsafe { (*same).y });
+
+    var blob = demo.Blob { bytes: [1, 2, 3, 4], origin: point };
+    let blob_pointer = &raw mut blob;
+    print(demo.demo_blob_sum(blob_pointer));
+    print(blob.origin.y);
+
+    print(demo.demo_apply(twice, 21));
+}

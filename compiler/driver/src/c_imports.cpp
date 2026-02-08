@@ -30,7 +30,7 @@ void load_c_imports(
 ) {
     std::vector<Request> requests;
     std::set<std::string> headers;
-    std::vector<std::string> include_dirs;
+    std::vector<std::string>& include_dirs = set.include_dirs;
     std::set<std::string> seen_dirs;
 
     for (std::size_t unit = 0; unit < set.asts.size(); ++unit) {
@@ -39,6 +39,27 @@ void load_c_imports(
         if (!directory.empty() && seen_dirs.insert(directory).second) {
             include_dirs.push_back(directory);
         }
+
+        std::error_code error;
+        std::filesystem::path current = source.parent_path();
+        while (!current.empty()) {
+            if (std::filesystem::is_regular_file(current / "mosaic.toml", error)) {
+                const std::string root = current.string();
+                if (seen_dirs.insert(root).second) {
+                    include_dirs.push_back(root);
+                }
+                break;
+            }
+
+            const std::filesystem::path parent = current.parent_path();
+            if (parent == current) {
+                break;
+            }
+            current = parent;
+        }
+    }
+    if (seen_dirs.insert(".").second) {
+        include_dirs.emplace_back(".");
     }
 
     for (std::size_t unit = 0; unit < set.asts.size(); ++unit) {
