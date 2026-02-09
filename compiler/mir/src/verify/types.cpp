@@ -145,15 +145,21 @@ void Verifier::check_call(const Call& call) {
     const auto params = env_.typed.types.args(sig->type);
     const std::size_t receiver = sig->receiver != front::Receiver::None ? 1 : 0;
     const auto args = body_.operands_of(call.args);
+    const std::size_t fixed = params.size() + receiver;
 
-    if (args.size() != params.size() + receiver) {
-        fail(
-            std::format(
-                "call passes {} arguments, expected {}",
-                args.size(),
-                params.size() + receiver
-            )
-        );
+    if (sig->is_c_variadic) {
+        if (args.size() < fixed) {
+            fail(
+                std::format(
+                    "a C variadic call passes {} arguments, expected at least {}",
+                    args.size(),
+                    fixed
+                )
+            );
+            return;
+        }
+    } else if (args.size() != fixed) {
+        fail(std::format("call passes {} arguments, expected {}", args.size(), fixed));
         return;
     }
 
@@ -164,6 +170,19 @@ void Verifier::check_call(const Call& call) {
     for (std::size_t i = 0; i < params.size(); ++i) {
         if (!same(operand_type(args[i + receiver]), params[i])) {
             fail(std::format("argument {} has the wrong type", i));
+        }
+    }
+
+    if (sig->is_c_variadic) {
+        for (std::size_t i = fixed; i < args.size(); ++i) {
+            const sema::TypeKind argument = kind(operand_type(args[i]));
+            const bool allowed = sema::is_numeric(argument) || argument == sema::TypeKind::Bool ||
+                argument == sema::TypeKind::Char || argument == sema::TypeKind::Raw ||
+                argument == sema::TypeKind::Ref || argument == sema::TypeKind::RefMut ||
+                argument == sema::TypeKind::Fn || argument == sema::TypeKind::Param;
+            if (!allowed) {
+                fail(std::format("C variadic argument {} is not a scalar or pointer", i));
+            }
         }
     }
     if (call.target.valid() && !same(place_type(call.dest), env_.typed.types.ret(sig->type))) {

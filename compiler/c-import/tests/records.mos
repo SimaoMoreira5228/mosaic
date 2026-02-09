@@ -1,6 +1,8 @@
 module import_records;
 
 import c "include/mosaic_import.h" as demo;
+import c "stdio.h" as stdio;
+import c "string.h" as text;
 
 fn twice(value: c_int) -> c_int {
     return value * 2;
@@ -42,4 +44,18 @@ fn main() {
 
     let origin = demo.demo_origin();
     print(unsafe { (*origin).x + (*origin).y });
+
+    let small: i16 = 4;
+    let tiny: u8 = 3;
+    print(unsafe { demo.demo_vararg_int(3, small, tiny, 5) });
+
+    let half: f32 = 1.5;
+    print(unsafe { demo.demo_vararg_double(2, half, 2.5) });
+
+    print(text.strlen(c"mosaic"));
+    print(c"mosaic" != null);
+
+    unsafe {
+        stdio.printf(c"count=%d\n", 12);
+    }
 }

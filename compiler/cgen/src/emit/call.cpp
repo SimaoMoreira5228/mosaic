@@ -2,6 +2,32 @@
 
 namespace mosaic::cgen {
 
+namespace {
+
+bool promotes_to_int(sema::TypeKind kind) {
+    switch (kind) {
+    case sema::TypeKind::Bool:
+    case sema::TypeKind::Byte:
+    case sema::TypeKind::I8:
+    case sema::TypeKind::U8:
+    case sema::TypeKind::I16:
+    case sema::TypeKind::U16:
+    case sema::TypeKind::CChar:
+    case sema::TypeKind::CUChar:
+    case sema::TypeKind::CShort:
+    case sema::TypeKind::CUShort:
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool promotes_to_double(sema::TypeKind kind) {
+    return kind == sema::TypeKind::F32 || kind == sema::TypeKind::CFloat;
+}
+
+}
+
 void Generator::emit_call(const mir::Call& call) {
     const bool direct = call.callee.kind == mir::CalleeKind::Direct;
 
@@ -110,8 +136,18 @@ void Generator::emit_extern_call(const mir::Call& call, sema::DefId def, const V
             body_ << ", ";
         }
 
-        const RType param =
-            i < params.size() ? types_.convert(env_.typed.types, params[i], {}) : RType{};
+        if (i >= params.size()) {
+            const sema::TypeKind argument = types_.kind(vals_[i].type);
+            if (promotes_to_double(argument)) {
+                body_ << "(double)";
+            } else if (promotes_to_int(argument)) {
+                body_ << "(int)";
+            }
+            body_ << text(vals_[i]);
+            continue;
+        }
+
+        const RType param = types_.convert(env_.typed.types, params[i], {});
         if (param.valid() && types_.kind(param) == sema::TypeKind::Raw) {
             body_ << "(void*)";
         }

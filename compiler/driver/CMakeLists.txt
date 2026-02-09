@@ -51,6 +51,7 @@ if(MOSAIC_BUILD_TESTS)
     add_test(NAME import_c.check_math COMMAND mosaic check ${import_tests}/math.mos)
     add_test(NAME import_c.check_records COMMAND mosaic check ${import_tests}/records.mos)
     add_test(NAME import_c.check_time COMMAND mosaic check ${import_tests}/time.mos)
+    add_test(NAME import_c.verify COMMAND mosaic check --verify-each ${import_tests}/records.mos)
 
     foreach(c_compiler IN ITEMS clang gcc)
         find_program(c_compiler_path ${c_compiler})

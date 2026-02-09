@@ -14,6 +14,8 @@ std::optional<LiteralKind> literal_kind(TokenKind kind) {
         return LiteralKind::Float;
     case TokenKind::String:
         return LiteralKind::String;
+    case TokenKind::CString:
+        return LiteralKind::CString;
     case TokenKind::Char:
         return LiteralKind::Char;
     case TokenKind::True:
@@ -46,6 +48,9 @@ Literal Parser::parse_literal() {
         break;
     case LiteralKind::String:
         decode_string_literal(token, literal);
+        break;
+    case LiteralKind::CString:
+        decode_c_string_literal(token, literal);
         break;
     case LiteralKind::Char:
         literal.set_bits(decode_char(text_of(token)));
@@ -96,6 +101,19 @@ void Parser::decode_float_literal(const Token& token, Literal& literal) {
 void Parser::decode_string_literal(const Token& token, Literal& literal) {
     const std::size_t mark = ast_.strings.size();
     decode_string(text_of(token), ast_.strings.buffer());
+    const ByteRange range = ast_.strings.since(mark);
+    literal.low = range.start;
+    literal.high = range.count;
+}
+
+void Parser::decode_c_string_literal(const Token& token, Literal& literal) {
+    std::string_view text = text_of(token);
+    if (text.starts_with('c')) {
+        text.remove_prefix(1);
+    }
+
+    const std::size_t mark = ast_.strings.size();
+    decode_string(text, ast_.strings.buffer());
     const ByteRange range = ast_.strings.since(mark);
     literal.low = range.start;
     literal.high = range.count;

@@ -88,6 +88,17 @@ std::uint32_t decode_escape(std::string_view text, std::size_t& pos) {
     const char kind = text[pos];
     ++pos;
 
+    if (kind >= '0' && kind <= '7') {
+        std::uint32_t value = static_cast<std::uint32_t>(kind - '0');
+        std::size_t digits = 1;
+        while (digits < 3 && pos < text.size() && text[pos] >= '0' && text[pos] <= '7') {
+            value = value * 8 + static_cast<std::uint32_t>(text[pos] - '0');
+            ++pos;
+            ++digits;
+        }
+        return value;
+    }
+
     switch (kind) {
     case 'n':
         return '\n';
@@ -95,8 +106,16 @@ std::uint32_t decode_escape(std::string_view text, std::size_t& pos) {
         return '\r';
     case 't':
         return '\t';
-    case '0':
-        return 0;
+    case 'a':
+        return '\a';
+    case 'b':
+        return '\b';
+    case 'f':
+        return '\f';
+    case 'v':
+        return '\v';
+    case '?':
+        return '?';
     case '\\':
         return '\\';
     case '"':

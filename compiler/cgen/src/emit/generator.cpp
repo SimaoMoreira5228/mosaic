@@ -299,7 +299,7 @@ std::uint32_t Generator::string_static(std::uint32_t body_index, mir::ConstId id
         for (const char byte : bytes) {
             data_ << static_cast<unsigned>(static_cast<unsigned char>(byte)) << ", ";
         }
-        data_ << '}';
+        data_ << "0 }";
     }
     data_ << ";\n";
     return number;

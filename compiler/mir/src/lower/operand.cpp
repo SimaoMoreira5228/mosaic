@@ -166,6 +166,7 @@ FunctionLowerer::literal_constant(const front::Literal& literal, sema::TypeRef t
         break;
     }
     case front::LiteralKind::String:
+    case front::LiteralKind::CString:
         constant.kind = ConstKind::Str;
         constant.text = builder_.add_text(ast_.strings[literal.bytes()]);
         break;

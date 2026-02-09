@@ -182,6 +182,14 @@ TEST(Lexer, LexesStringsWithEscapes) {
     EXPECT_FALSE(lexed.diagnostics.has_errors());
 }
 
+TEST(Lexer, LexesCStringLiterals) {
+    const auto lexed = lex("c\"hello\" c\"\"");
+
+    EXPECT_EQ(lexed.kinds(), (std::vector<K>{K::CString, K::CString, K::EndOfFile}));
+    EXPECT_EQ(lexed.spelling(0), "c\"hello\"");
+    EXPECT_FALSE(lexed.diagnostics.has_errors());
+}
+
 TEST(Lexer, ReportsStringProblems) {
     EXPECT_EQ(lex("\"open").first_error_code(), "E-LEX-UNTERMINATED-STRING");
     EXPECT_EQ(lex("\"line\nbreak\"").first_error_code(), "E-LEX-UNTERMINATED-STRING");

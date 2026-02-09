@@ -12,6 +12,7 @@ enum class LiteralKind : std::uint8_t {
     Integer,
     Float,
     String,
+    CString,
     Char,
     True,
     False,

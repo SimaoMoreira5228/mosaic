@@ -50,7 +50,9 @@ Loc Machine::constant_loc(mir::ConstId id, std::size_t slot) {
         break;
     case mir::ConstKind::Str:
         memory_.store<std::uint64_t>(address, program_.string_address(body_index_, id));
-        memory_.store<std::uint64_t>(address + 8, constant.text.count);
+        if (size > 8) {
+            memory_.store<std::uint64_t>(address + 8, constant.text.count);
+        }
         break;
     case mir::ConstKind::Null:
         memory_.store<std::uint64_t>(address, 0);

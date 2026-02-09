@@ -40,6 +40,7 @@ Coverage::Head Coverage::head_of(front::PatternId pattern) const {
         case front::LiteralKind::False:
             return Head::of(HeadKind::Bool, 0);
         case front::LiteralKind::String:
+        case front::LiteralKind::CString:
             return Head::of(
                 HeadKind::Literal,
                 static_cast<std::uint32_t>(value.kind),

@@ -107,6 +107,14 @@ TEST(LiteralNumbers, LongFloatsFallBackToHeap) {
     EXPECT_EQ(huge.error, NumberError::OutOfRange);
 }
 
+TEST(LiteralText, CStringLiterals) {
+    const Parsed parsed = parse_literal_expr(R"(c"a\tb")");
+    const Literal literal = first_literal(parsed);
+
+    EXPECT_EQ(literal.kind, LiteralKind::CString);
+    EXPECT_EQ(parsed.ast.strings[literal.bytes()], "a\tb");
+}
+
 TEST(LiteralText, PlainStringsAreCopied) {
     EXPECT_EQ(decoded_string("\"hello\""), "hello");
     EXPECT_EQ(decoded_string("\"\""), "");
@@ -125,6 +133,7 @@ TEST(LiteralText, HexEscapes) {
 
 TEST(LiteralText, UnicodeEscapesEncodeToUtf8) {
     EXPECT_EQ(decoded_string(R"("\u{41}")"), "A");
+    EXPECT_EQ(decoded_string(R"("\101\a")"), "A\a");
     EXPECT_EQ(decoded_string(R"("\u{e9}")"), "\xC3\xA9");
     EXPECT_EQ(decoded_string(R"("\u{20AC}")"), "\xE2\x82\xAC");
     EXPECT_EQ(decoded_string(R"("\u{1F600}")"), "\xF0\x9F\x98\x80");

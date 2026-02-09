@@ -189,6 +189,7 @@ class Parser {
     void decode_integer_literal(const Token& token, Literal& literal);
     void decode_float_literal(const Token& token, Literal& literal);
     void decode_string_literal(const Token& token, Literal& literal);
+    void decode_c_string_literal(const Token& token, Literal& literal);
     [[nodiscard]] bool at_generic_arguments() const;
     [[nodiscard]] bool at_block_parameters() const;
     [[nodiscard]] bool at_expression_start() const;

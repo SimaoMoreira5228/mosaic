@@ -321,10 +321,6 @@ bool Translation::boundary_supported(clang::QualType type) const {
 }
 
 bool Translation::function_supported(const clang::FunctionDecl* decl) const {
-    if (decl->isVariadic()) {
-        return false;
-    }
-
     std::string text;
     if (!boundary_supported(decl->getReturnType()) || !map_type(decl->getReturnType(), text)) {
         return false;

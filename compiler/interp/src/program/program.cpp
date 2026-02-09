@@ -1,6 +1,8 @@
 #include "program/program.hpp"
 
+#include <cstring>
 #include <span>
+#include <vector>
 
 namespace mosaic::interp {
 
@@ -30,8 +32,9 @@ Program::Program(
             }
 
             const std::string_view text = body.text_of(constant.text);
-            const auto* data = reinterpret_cast<const std::byte*>(text.data());
-            strings_.push_back(memory.add_static(std::span<const std::byte>(data, text.size())));
+            std::vector<std::byte> bytes(text.size() + 1);
+            std::memcpy(bytes.data(), text.data(), text.size());
+            strings_.push_back(memory.add_static(bytes));
         }
     }
 }

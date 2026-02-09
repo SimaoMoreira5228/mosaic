@@ -66,7 +66,22 @@ TypeRef BodyChecker::check_call(front::ExprId id, const front::CallExpr& expr) {
     const bool is_def = callee.kind == ResKind::Item || callee.kind == ResKind::Builtin;
     const bool constructor = is_def && variant_of(DefId{callee.id}).valid();
 
-    return apply_fn(callee_type, span_of(id), args, expr.block, constructor);
+    return apply_fn(callee_type, span_of(id), args, expr.block, constructor, sig);
+}
+
+bool BodyChecker::c_vararg_compatible(TypeRef type) {
+    const TypeRef resolved = infer_.resolve(type);
+    const TypeNode node = types_.node(types_.underlying(resolved));
+
+    if (node.kind == TypeKind::Error || node.kind == TypeKind::Infer ||
+        node.kind == TypeKind::Param) {
+        return true;
+    }
+    if (node.kind == TypeKind::Raw || node.kind == TypeKind::Ref || node.kind == TypeKind::RefMut ||
+        node.kind == TypeKind::Fn || node.kind == TypeKind::Bool || node.kind == TypeKind::Char) {
+        return true;
+    }
+    return is_numeric(node.kind);
 }
 
 TypeRef BodyChecker::apply_fn(
@@ -74,7 +89,8 @@ TypeRef BodyChecker::apply_fn(
     base::Span span,
     std::span<const front::ExprId> args,
     front::ExprId block,
-    bool variant_ctor
+    bool variant_ctor,
+    const FnSig* sig
 ) {
     const TypeRef resolved = infer_.resolve(callee);
     const TypeNode node = types_.node(resolved);
@@ -113,8 +129,19 @@ TypeRef BodyChecker::apply_fn(
         return ret;
     }
 
+    const bool variadic = sig != nullptr && sig->is_c_variadic;
     const std::size_t explicit_count = block.valid() ? count - 1 : count;
-    if (args.size() != explicit_count) {
+
+    if (variadic && block.valid()) {
+        error(type_error::arity, span, "a C variadic call cannot take a block argument");
+        check_args_only(args);
+        check_block_unhinted(block);
+        scratch_.resize(mark);
+        return ret;
+    }
+
+    const bool arity = variadic ? args.size() >= explicit_count : args.size() == explicit_count;
+    if (!arity) {
         if (variant_ctor && args.empty() && count == 1) {
             static_cast<void>(infer_.unify(scratch_[mark], primitive(TypeKind::Void)));
             scratch_.resize(mark);
@@ -124,7 +151,12 @@ TypeRef BodyChecker::apply_fn(
         error(
             type_error::arity,
             span,
-            std::format("expected {} argument(s), found {}", explicit_count, args.size())
+            variadic ? std::format(
+                           "expected at least {} argument(s), found {}",
+                           explicit_count,
+                           args.size()
+                       )
+                     : std::format("expected {} argument(s), found {}", explicit_count, args.size())
         );
         check_args_only(args);
         check_block_unhinted(block);
@@ -135,6 +167,39 @@ TypeRef BodyChecker::apply_fn(
     for (std::size_t i = 0; i < explicit_count; ++i) {
         const TypeRef actual = check_expr(args[i]);
         static_cast<void>(coerce(actual, scratch_[mark + i], span_of(args[i])));
+    }
+
+    if (variadic) {
+        for (std::size_t i = explicit_count; i < args.size(); ++i) {
+            const TypeRef actual = check_expr(args[i]);
+            const TypeRef argument = infer_.resolve(actual);
+
+            if (kind(argument) == TypeKind::Raw) {
+                const TypeRef inner = infer_.resolve(types_.inner(argument));
+                const TypeNode argument_node = types_.node(inner);
+                if (argument_node.kind == TypeKind::Infer &&
+                    infer_.kind_of(argument_node.a) == VarKind::General) {
+                    static_cast<void>(
+                        infer_.unify(types_.inner(argument), primitive(TypeKind::Void))
+                    );
+                }
+            }
+
+            if (!c_vararg_compatible(actual)) {
+                error(
+                    type_error::mismatch,
+                    span_of(args[i]),
+                    std::format(
+                        "a C variadic argument must be a scalar, pointer or function, found `{}`",
+                        show(actual)
+                    )
+                );
+            }
+        }
+
+        check_block_unhinted(block);
+        scratch_.resize(mark);
+        return ret;
     }
 
     if (block.valid()) {
@@ -395,7 +460,7 @@ TypeRef BodyChecker::check_path_call(front::ExprId id, const front::MethodCallEx
     const bool is_def = resolution.kind == ResKind::Item || resolution.kind == ResKind::Builtin;
     const bool constructor = is_def && variant_of(DefId{resolution.id}).valid();
 
-    return apply_fn(callee, span_of(id), args, expr.block, constructor);
+    return apply_fn(callee, span_of(id), args, expr.block, constructor, sig);
 }
 
 TypeRef BodyChecker::check_instance_call(front::ExprId id, const front::MethodCallExpr& expr) {
@@ -471,7 +536,7 @@ TypeRef BodyChecker::check_instance_call(front::ExprId id, const front::MethodCa
     out_.methods[id.value] = hit.def;
 
     const TypeRef fn_type = instantiate(sig, expr.generics, span, hit.receiver);
-    return apply_fn(fn_type, span, args, expr.block, false);
+    return apply_fn(fn_type, span, args, expr.block, false, nullptr);
 }
 
 MethodHit BodyChecker::find_method(TypeRef receiver, base::Symbol name, base::Span span) {

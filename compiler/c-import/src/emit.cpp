@@ -153,7 +153,11 @@ void Translation::emit_functions() {
             continue;
         }
 
-        out_ += "pub fn ";
+        if (function->isVariadic()) {
+            out_ += "@c_variadic\npub unsafe fn ";
+        } else {
+            out_ += "pub fn ";
+        }
         out_ += function->getNameAsString();
         out_ += '(';
 

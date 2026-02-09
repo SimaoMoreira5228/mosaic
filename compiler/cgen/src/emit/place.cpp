@@ -276,7 +276,11 @@ Val Generator::constant_val(mir::ConstId id, std::uint32_t slot_index) {
         return value;
     case mir::ConstKind::Str: {
         const std::uint32_t number = string_static(frame_.body_index, id);
-        out << "((mo_str){ mo_s" << number << ", UINT64_C(" << constant.text.count << ") })";
+        if (kind == sema::TypeKind::Raw) {
+            out << "((" << ctypes_.name(type) << ")mo_s" << number << ')';
+        } else {
+            out << "((mo_str){ mo_s" << number << ", UINT64_C(" << constant.text.count << ") })";
+        }
         return value;
     }
     case mir::ConstKind::Null:

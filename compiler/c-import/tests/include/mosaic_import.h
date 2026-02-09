@@ -1,6 +1,8 @@
 #ifndef MOSAIC_IMPORT_H
 #define MOSAIC_IMPORT_H
 
+#include <stdarg.h>
+
 #define DEMO_LIMIT 16
 #define DEMO_SHIFT (1 << 3)
 #define DEMO_MASK (DEMO_LIMIT - 1)
@@ -49,6 +51,32 @@ static inline int demo_pointer_bits(const void* pointer) {
 
 static inline DemoState demo_state(void) {
     return DEMO_BUSY;
+}
+
+static inline int demo_vararg_int(int count, ...) {
+    va_list args;
+    va_start(args, count);
+
+    int total = 0;
+    for (int i = 0; i < count; ++i) {
+        total += va_arg(args, int);
+    }
+
+    va_end(args);
+    return total;
+}
+
+static inline double demo_vararg_double(int count, ...) {
+    va_list args;
+    va_start(args, count);
+
+    double total = 0.0;
+    for (int i = 0; i < count; ++i) {
+        total += va_arg(args, double);
+    }
+
+    va_end(args);
+    return total;
 }
 
 #endif

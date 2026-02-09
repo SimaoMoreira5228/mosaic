@@ -276,4 +276,78 @@ fn main() {
     EXPECT_EQ(checked.codes(), errors({"E-RESOLVE-UNRESOLVED"}));
 }
 
+TEST(CheckPrograms, CVariadicCalls) {
+    expect_ok(R"(
+@c_variadic
+pub unsafe fn trace(value: c_int);
+
+fn main() {
+    unsafe {
+        trace(1);
+        trace(1, 2, 3);
+    }
+}
+)");
+}
+
+TEST(CheckPrograms, CVariadicRequiresUnsafe) {
+    expect_errors(
+        R"(
+@c_variadic
+pub unsafe fn trace(value: c_int);
+
+fn main() {
+    trace(1, 2);
+}
+)",
+        {"E-TYPE-UNSAFE"}
+    );
+}
+
+TEST(CheckPrograms, CVariadicRejectsAggregates) {
+    expect_errors(
+        R"(
+struct Point { x: i32; y: i32; }
+
+@c_variadic
+pub unsafe fn trace(value: c_int);
+
+fn main() {
+    unsafe {
+        trace(1, Point { x: 1, y: 2 });
+    }
+}
+)",
+        {"E-TYPE-MISMATCH"}
+    );
+}
+
+TEST(CheckPrograms, CVariadicNeedsFixedArguments) {
+    expect_errors(
+        R"(
+@c_variadic
+pub unsafe fn trace(value: c_int);
+
+fn main() {
+    unsafe {
+        trace();
+    }
+}
+)",
+        {"E-TYPE-ARITY"}
+    );
+}
+
+TEST(CheckPrograms, CStringLiterals) {
+    expect_ok(R"(
+fn takes(value: raw<c_char>) {}
+
+fn main() {
+    takes(c"mosaic");
+    let pointer = c"mosaic";
+    let present = pointer != null;
+}
+)");
+}
+
 }

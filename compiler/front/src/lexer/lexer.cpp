@@ -94,6 +94,12 @@ Token Lexer::next() {
     }
 
     const char c = peek();
+    if (c == 'c' && peek(1) == '"') {
+        ++pos_;
+        Token token = string(start);
+        token.kind = TokenKind::CString;
+        return token;
+    }
     if (is_identifier_start(c)) {
         return identifier(start);
     }

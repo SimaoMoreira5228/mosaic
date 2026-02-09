@@ -248,8 +248,10 @@ class BodyChecker {
         base::Span span,
         std::span<const front::ExprId> args,
         front::ExprId block,
-        bool variant_ctor
+        bool variant_ctor,
+        const FnSig* sig
     );
+    [[nodiscard]] bool c_vararg_compatible(TypeRef type);
     [[nodiscard]] TypeRef check_intrinsic(
         DefId def,
         base::Span span,
