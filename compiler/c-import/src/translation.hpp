@@ -53,11 +53,21 @@ class Translation {
         bool emit = false;
     };
 
+    enum class MacroKind : std::uint8_t {
+        Integer,
+        Float64,
+        Float32,
+        Text,
+    };
+
     struct MacroEntry {
         std::string name;
         const clang::MacroInfo* info = nullptr;
+        MacroKind kind = MacroKind::Integer;
         std::uint64_t bits = 0;
         ConstantType type = ConstantType::Int;
+        double number = 0.0;
+        std::string text;
         bool emit = false;
         bool resolved = false;
     };
@@ -67,10 +77,12 @@ class Translation {
     void register_enum(const clang::EnumDecl* decl);
     void register_alias(const clang::TypedefNameDecl* decl);
     void register_function(const clang::FunctionDecl* decl);
+    void register_variable(const clang::VarDecl* decl);
     void register_macros();
 
     void assign_names();
     void assign_functions();
+    void assign_variables();
     void assign_constants();
     void assign_records();
     void assign_aliases();
@@ -81,9 +93,11 @@ class Translation {
     void emit_aliases();
     void emit_constants();
     void emit_functions();
+    void emit_variables();
     void emit_macros();
 
     [[nodiscard]] bool map_type(clang::QualType type, std::string& out) const;
+    [[nodiscard]] bool map_global(clang::QualType type, std::string& out) const;
     [[nodiscard]] bool
     map_function_type(const clang::FunctionProtoType* type, std::string& out) const;
     [[nodiscard]] bool record_emittable(const clang::RecordDecl* decl) const;
@@ -104,6 +118,7 @@ class Translation {
     std::vector<AliasEntry> aliases_;
     std::unordered_map<const clang::TypedefNameDecl*, std::size_t> alias_index_;
     std::vector<const clang::FunctionDecl*> functions_;
+    std::vector<const clang::VarDecl*> variables_;
     std::vector<ConstantEntry> constants_;
     std::unordered_map<std::string, std::size_t> constant_index_;
     std::vector<MacroEntry> macros_;

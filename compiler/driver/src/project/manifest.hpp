@@ -17,12 +17,19 @@ struct Dependency {
     std::optional<std::string> dir;
 };
 
+struct CConfig {
+    std::vector<std::string> include_dirs;
+    std::vector<std::string> defines;
+    std::string standard = "c11";
+};
+
 struct Manifest {
     std::filesystem::path root;
     std::string name;
     std::vector<std::string> sources{"src"};
     std::vector<Dependency> dependencies;
     std::vector<Dependency> patches;
+    CConfig c;
 };
 
 std::optional<Manifest> load_manifest(const std::filesystem::path& path, std::string& error);

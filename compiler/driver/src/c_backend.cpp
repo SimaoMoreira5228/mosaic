@@ -51,7 +51,12 @@ std::optional<GeneratedC> generate_c(const std::vector<std::string>& paths) {
         std::cerr << "error[" << emitted.error().code << "]: " << emitted.error().message << '\n';
         return std::nullopt;
     }
-    return GeneratedC{.text = std::move(text), .include_dirs = compilation.set.include_dirs};
+    return GeneratedC{
+        .text = std::move(text),
+        .include_dirs = compilation.set.include_dirs,
+        .defines = compilation.set.defines,
+        .standard = compilation.set.standard,
+    };
 }
 
 int emit_c_command(const CArguments& arguments) {
@@ -112,11 +117,15 @@ int build_command(const CArguments& arguments) {
         std::cerr << "error: cannot write " << source << '\n';
     } else {
         std::vector<std::string> flags = arguments.flags;
+        for (const std::string& define : generated->defines) {
+            flags.push_back("-D" + define);
+        }
         for (const std::string& directory : generated->include_dirs) {
             flags.push_back("-I" + directory);
         }
 
-        const auto command = compile_command(*compiler, source, executable, flags);
+        const auto command =
+            compile_command(*compiler, source, executable, generated->standard, flags);
         result = run_process(command);
         if (result != 0) {
             std::cerr << "error: the C compiler failed\n";

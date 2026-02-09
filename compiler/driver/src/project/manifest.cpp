@@ -267,6 +267,46 @@ bool parse_dependency(const std::string& value, std::string& error, Dependency& 
     return true;
 }
 
+bool assign_c(
+    std::string_view key,
+    std::string_view value,
+    std::string& error,
+    Manifest& manifest
+) {
+    if (key == "include_dirs") {
+        return parse_array(std::string(value), error, manifest.c.include_dirs);
+    }
+    if (key == "defines") {
+        return parse_array(std::string(value), error, manifest.c.defines);
+    }
+    if (key == "standard") {
+        std::size_t cursor = 0;
+        std::string standard;
+        if (!read_string(value, cursor, standard)) {
+            error = "`c.standard` must be a string";
+            return false;
+        }
+        if (standard.empty()) {
+            error = "`c.standard` must not be empty";
+            return false;
+        }
+        for (const char character : standard) {
+            const bool valid = (character >= 'a' && character <= 'z') ||
+                (character >= 'A' && character <= 'Z') || (character >= '0' && character <= '9') ||
+                character == '+' || character == '-';
+            if (!valid) {
+                error = "`c.standard` contains a character a C compiler will not accept";
+                return false;
+            }
+        }
+        manifest.c.standard = std::move(standard);
+        return true;
+    }
+
+    error = std::format("unknown c key `{}`", key);
+    return false;
+}
+
 bool assign_package(
     std::string_view key,
     std::string_view value,
@@ -317,6 +357,7 @@ std::optional<Manifest> load_manifest(const std::filesystem::path& path, std::st
         Package,
         Dependencies,
         Patch,
+        C,
     };
 
     Section section = Section::None;
@@ -346,6 +387,8 @@ std::optional<Manifest> load_manifest(const std::filesystem::path& path, std::st
                 section = Section::Dependencies;
             } else if (name == "patch") {
                 section = Section::Patch;
+            } else if (name == "c") {
+                section = Section::C;
             } else {
                 error = std::format("line {}: unknown section `{}`", line_number, name);
                 return std::nullopt;
@@ -369,6 +412,14 @@ std::optional<Manifest> load_manifest(const std::filesystem::path& path, std::st
 
         if (section == Section::Package) {
             if (!assign_package(key, value, error, manifest)) {
+                error = std::format("line {}: {}", line_number, error);
+                return std::nullopt;
+            }
+            continue;
+        }
+
+        if (section == Section::C) {
+            if (!assign_c(key, value, error, manifest)) {
                 error = std::format("line {}: {}", line_number, error);
                 return std::nullopt;
             }

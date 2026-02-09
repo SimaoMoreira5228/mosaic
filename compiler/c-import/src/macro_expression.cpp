@@ -516,7 +516,7 @@ class Expression {
 
             while (index_ < info_->getNumTokens()) {
                 const clang::Token& token = info_->getReplacementToken(index_);
-                if (token.getKind() != clang::tok::identifier) {
+                if (token.getIdentifierInfo() == nullptr) {
                     break;
                 }
 

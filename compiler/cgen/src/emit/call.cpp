@@ -93,7 +93,16 @@ void Generator::emit_extern_call(const mir::Call& call, sema::DefId def, const V
             body_ << '(' << ctypes_.name(result) << ')';
         }
     }
-    body_ << env_.interner.resolve(env_.package.defs[def].name) << '(';
+    if (sig->is_c_global) {
+        if (used_globals_.size() <= def.value) {
+            used_globals_.resize(def.value + 1, 0);
+        }
+        used_globals_[def.value] = 1;
+        body_ << "mo_global_" << def.value;
+    } else {
+        body_ << env_.interner.resolve(env_.package.defs[def].name);
+    }
+    body_ << '(';
 
     const std::span<const sema::TypeRef> params = env_.typed.types.args(sig->type);
     for (std::size_t i = 0; i < vals_.size(); ++i) {

@@ -380,6 +380,13 @@ class Collector {
         const TypeRef type = typed_.types.fn(std::span<const TypeRef>(scratch_).subspan(mark), ret);
         scratch_.resize(mark);
 
+        bool is_c_global = false;
+        for (const front::Attr& attr : ast.attrs[item_of(def).attrs]) {
+            if (interner_.resolve(attr.name) == "c_global") {
+                is_c_global = true;
+            }
+        }
+
         const bool is_method = def.kind == DefKind::Method;
         typed_.sigs.add_fn(
             id,
@@ -390,6 +397,7 @@ class Collector {
                 .is_static = fn->is_static,
                 .is_unsafe = fn->is_unsafe,
                 .has_body = fn->body.valid(),
+                .is_c_global = is_c_global,
                 .unit = def.unit,
                 .generics = fn->generics,
                 .owner = is_method ? def.parent : DefId{},

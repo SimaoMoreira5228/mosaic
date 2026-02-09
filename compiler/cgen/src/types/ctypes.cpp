@@ -131,7 +131,12 @@ std::string_view CTypes::name(RType type) {
 }
 
 std::string_view CTypes::name_pointer(RType type) {
-    std::string text(name(store_.inner(type)));
+    const RType inner = store_.inner(type);
+    const sema::TypeKind kind = store_.kind(inner);
+
+    std::string text = kind == sema::TypeKind::Void || kind == sema::TypeKind::Never
+        ? std::string("void")
+        : std::string(name(inner));
     text += '*';
 
     assign(type, text, State::Defined);

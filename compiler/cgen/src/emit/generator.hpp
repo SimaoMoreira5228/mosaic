@@ -94,6 +94,7 @@ class Generator {
     [[nodiscard]] bool build_subst(mir::List<mir::TypeArg> args);
     [[nodiscard]] std::uint32_t resolve_method(sema::DefId def, RType receiver);
     [[nodiscard]] bool is_c_function(sema::DefId def) const;
+    void write_global(Buffer& out, sema::DefId def);
     void emit_extern_call(const mir::Call& call, sema::DefId def, const Val& dest);
     [[nodiscard]] std::uint32_t drop_body(RType type) const;
     void write_signature(Buffer& out, std::uint32_t id, bool named);
@@ -196,6 +197,7 @@ class Generator {
 
     std::vector<std::uint32_t> accessor_of_;
     std::uint32_t accessors_ = 0;
+    std::vector<std::uint8_t> used_globals_;
     std::vector<std::uint32_t> string_of_;
     std::uint32_t strings_ = 0;
     std::vector<SourceLoc> locations_;
@@ -212,6 +214,7 @@ class Generator {
     Buffer protos_;
     Buffer data_;
     Buffer helpers_;
+    Buffer globals_;
     Buffer functions_;
 
     std::uint32_t entry_body_ = no_body;

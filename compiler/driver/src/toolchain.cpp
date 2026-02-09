@@ -184,10 +184,11 @@ std::vector<std::string> compile_command(
     const std::vector<std::string>& compiler,
     const std::string& source,
     const std::string& output,
+    const std::string& standard,
     const std::vector<std::string>& flags
 ) {
     std::vector<std::string> argv = compiler;
-    argv.emplace_back("-std=c11");
+    argv.push_back("-std=" + standard);
     argv.emplace_back("-O2");
     argv.insert(argv.end(), flags.begin(), flags.end());
     argv.emplace_back("-o");

@@ -47,6 +47,7 @@ void Translation::emit() {
     emit_aliases();
     emit_constants();
     emit_functions();
+    emit_variables();
     emit_macros();
 }
 
@@ -175,6 +176,24 @@ void Translation::emit_functions() {
         out_ += ";\n";
     }
     if (!functions_.empty()) {
+        out_ += '\n';
+    }
+}
+
+void Translation::emit_variables() {
+    for (const clang::VarDecl* variable : variables_) {
+        std::string type;
+        if (!map_global(variable->getType(), type)) {
+            continue;
+        }
+
+        out_ += "@c_global\npub fn ";
+        out_ += variable->getNameAsString();
+        out_ += "() -> raw<";
+        out_ += type;
+        out_ += ">;\n";
+    }
+    if (!variables_.empty()) {
         out_ += '\n';
     }
 }

@@ -54,6 +54,8 @@ std::optional<std::string> generate(
     std::string_view header,
     std::string_view module,
     std::span<const std::string> include_dirs,
+    std::span<const std::string> defines,
+    std::string_view standard,
     std::string& error
 ) {
     if (header.empty() || header.find('"') != std::string_view::npos ||
@@ -63,10 +65,16 @@ std::optional<std::string> generate(
     }
 
     const std::string code = std::format("#include \"{}\"\n", header);
-    std::vector<std::string> arguments{"-std=c11", "-Wno-everything"};
+    std::vector<std::string> arguments{
+        std::format("-std={}", standard),
+        "-Wno-everything",
+    };
 #ifdef MOSAIC_CLANG_RESOURCE_DIR
     arguments.push_back(std::format("-resource-dir={}", MOSAIC_CLANG_RESOURCE_DIR));
 #endif
+    for (const std::string& define : defines) {
+        arguments.push_back(std::format("-D{}", define));
+    }
     for (const std::string& directory : include_dirs) {
         arguments.push_back(std::format("-I{}", directory));
     }

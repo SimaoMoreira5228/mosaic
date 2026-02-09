@@ -1,6 +1,9 @@
 #include "macro_expression.hpp"
+#include "macro_literals.hpp"
 
 #include <cstdint>
+#include <cstdio>
+#include <format>
 #include <limits>
 #include <string>
 #include <unordered_map>
@@ -67,22 +70,85 @@ void Translation::assign_macros() {
 
             std::uint64_t value = 0;
             ConstantType type = ConstantType::Int;
-            if (!evaluate_constant(macro.info, preprocessor_, known, types, value, type)) {
-                continue;
+
+            if (evaluate_constant(macro.info, preprocessor_, known, types, value, type)) {
+                macro.kind = MacroKind::Integer;
+                macro.bits = value;
+                macro.type = type;
+                known[macro.name] = value;
+            } else {
+                double number = 0.0;
+                bool single = false;
+                std::string text;
+
+                if (evaluate_float(macro.info, preprocessor_, number, single)) {
+                    macro.kind = single ? MacroKind::Float32 : MacroKind::Float64;
+                    macro.number = number;
+                } else if (evaluate_text(macro.info, preprocessor_, text)) {
+                    macro.kind = MacroKind::Text;
+                    macro.text = std::move(text);
+                } else {
+                    continue;
+                }
             }
 
             macro.resolved = true;
             if (listed(macro.name) || !identifier(macro.name) || !used_.insert(macro.name).second) {
+                progress = true;
                 continue;
             }
 
-            macro.bits = value;
-            macro.type = type;
             macro.emit = true;
-            known.emplace(macro.name, value);
             progress = true;
         }
     }
+}
+
+namespace {
+
+std::string escaped_text(const std::string& text) {
+    std::string out;
+    out.reserve(text.size() + 2);
+
+    for (const char character : text) {
+        switch (character) {
+        case '"':
+            out += "\\\"";
+            break;
+        case '\\':
+            out += "\\\\";
+            break;
+        case '\n':
+            out += "\\n";
+            break;
+        case '\r':
+            out += "\\r";
+            break;
+        case '\t':
+            out += "\\t";
+            break;
+        default: {
+            const auto byte = static_cast<unsigned char>(character);
+            if (byte >= 0x20 && byte <= 0x7E) {
+                out.push_back(character);
+            } else {
+                out += std::format("\\x{:02X}", byte);
+            }
+        }
+        }
+    }
+    return out;
+}
+
+std::string float_literal(double value, bool single) {
+    std::string text = single ? std::format("{:.9g}", value) : std::format("{:.17g}", value);
+    if (text.find('.') == std::string::npos && text.find('e') == std::string::npos &&
+        text.find('E') == std::string::npos) {
+        text += ".0";
+    }
+    return text;
+}
+
 }
 
 void Translation::emit_macros() {
@@ -93,18 +159,37 @@ void Translation::emit_macros() {
             continue;
         }
 
-        ConstantType type = macro.type;
-        if (type == ConstantType::Int &&
-            macro.bits > static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())) {
-            type = ConstantType::LongLong;
-        }
-
         out_ += "pub const ";
         out_ += macro.name;
         out_ += ": ";
-        out_ += constant_type_name(type);
-        out_ += " = ";
-        out_ += constant_value(macro.bits, type);
+
+        switch (macro.kind) {
+        case MacroKind::Integer: {
+            ConstantType type = macro.type;
+            if (type == ConstantType::Int &&
+                macro.bits > static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())) {
+                type = ConstantType::LongLong;
+            }
+            out_ += constant_type_name(type);
+            out_ += " = ";
+            out_ += constant_value(macro.bits, type);
+            break;
+        }
+        case MacroKind::Float64:
+            out_ += "f64 = ";
+            out_ += float_literal(macro.number, false);
+            break;
+        case MacroKind::Float32:
+            out_ += "f32 = ";
+            out_ += float_literal(macro.number, true);
+            break;
+        case MacroKind::Text:
+            out_ += "string_view = \"";
+            out_ += escaped_text(macro.text);
+            out_ += '"';
+            break;
+        }
+
         out_ += ";\n";
         emitted = true;
     }

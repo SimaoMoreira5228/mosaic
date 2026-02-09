@@ -155,7 +155,7 @@ bool Translation::map_type(clang::QualType type, std::string& out) const {
     if (const auto* pointer = raw->getAs<clang::PointerType>()) {
         const clang::QualType pointee = pointer->getPointeeType();
         if (pointee->isVoidType()) {
-            out = "raw<u8>";
+            out = "raw<void>";
             return true;
         }
         if (const auto* function = pointee->getAs<clang::FunctionProtoType>()) {
@@ -203,6 +203,34 @@ bool Translation::map_type(clang::QualType type, std::string& out) const {
         return false;
     }
     return builtin_name(builtin, out);
+}
+
+bool Translation::map_global(clang::QualType type, std::string& out) const {
+    type = type.getUnqualifiedType();
+    const clang::Type* raw = type.getTypePtr();
+    if (raw == nullptr) {
+        return false;
+    }
+
+    if (const auto* record = raw->getAs<clang::RecordType>()) {
+        out = record_name(record->getDecl());
+        return !out.empty();
+    }
+    if (const auto* array = llvm::dyn_cast<clang::ConstantArrayType>(raw)) {
+        std::string inner;
+        if (!map_global(array->getElementType(), inner)) {
+            return false;
+        }
+
+        const llvm::APInt& size = array->getSize();
+        if (size.isZero() || !size.isIntN(31)) {
+            return false;
+        }
+        out = std::format("{}[{}]", inner, size.getZExtValue());
+        return true;
+    }
+
+    return map_type(type, out);
 }
 
 bool Translation::record_emittable(const clang::RecordDecl* decl) const {

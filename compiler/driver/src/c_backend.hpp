@@ -18,6 +18,8 @@ struct CArguments {
 struct GeneratedC {
     std::string text;
     std::vector<std::string> include_dirs;
+    std::vector<std::string> defines;
+    std::string standard;
 };
 
 std::optional<GeneratedC> generate_c(const std::vector<std::string>& paths);

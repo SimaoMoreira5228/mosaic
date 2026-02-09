@@ -101,6 +101,7 @@ bool Generator::enqueue_roots() {
 
 std::expected<void, Error> Generator::run(std::string& out) {
     index_bodies();
+    used_globals_.assign(env_.package.defs.size(), 0);
 
     if (!enqueue_roots()) {
         return std::unexpected(error_);
@@ -112,6 +113,18 @@ std::expected<void, Error> Generator::run(std::string& out) {
 
     if (!failed_ && entry_body_ != no_body) {
         emit_entry(entry_body_);
+    }
+
+    for (std::uint32_t index = 0; index < env_.package.defs.size(); ++index) {
+        const sema::DefId def{index};
+        if (index >= used_globals_.size() || used_globals_[index] == 0) {
+            continue;
+        }
+
+        const sema::FnSig* sig = env_.typed.sigs.fn(def);
+        if (sig != nullptr && sig->is_c_global && is_c_function(def)) {
+            write_global(globals_, def);
+        }
     }
 
     ctypes_.define_all();
@@ -180,6 +193,35 @@ std::uint32_t Generator::instance(std::uint32_t body_index, std::span<const Subs
     write_signature(protos_, id, false);
     protos_ << ";\n";
     return id;
+}
+
+void Generator::write_global(Buffer& out, sema::DefId def) {
+    const sema::FnSig* sig = env_.typed.sigs.fn(def);
+    if (sig == nullptr) {
+        return;
+    }
+
+    if (!env_.typed.types.args(sig->type).empty()) {
+        return;
+    }
+
+    const RType result = types_.convert(env_.typed.types, env_.typed.types.ret(sig->type), {});
+    if (!result.valid() || types_.kind(result) != sema::TypeKind::Raw) {
+        return;
+    }
+
+    const RType inner = types_.inner(result);
+    const sema::TypeKind kind = types_.kind(inner);
+    if (kind == sema::TypeKind::Void || kind == sema::TypeKind::Never ||
+        kind == sema::TypeKind::Fn) {
+        return;
+    }
+
+    const std::string type(ctypes_.name(inner));
+    const std::string_view name = env_.interner.resolve(env_.package.defs[def].name);
+
+    out << "static " << type << "* mo_global_" << def.value << "(void) {\n    return (" << type
+        << "*)&" << name << ";\n}\n";
 }
 
 void Generator::write_signature(Buffer& out, std::uint32_t id, bool named) {
@@ -335,6 +377,7 @@ void Generator::assemble(std::string& out) {
     out += data_.view();
     out += '\n';
     out += helpers_.view();
+    out += globals_.view();
     out += functions_.view();
 }
 

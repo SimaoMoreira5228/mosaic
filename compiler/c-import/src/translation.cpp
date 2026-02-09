@@ -78,6 +78,10 @@ void Translation::collect(clang::DeclContext* context) {
             register_function(function);
             continue;
         }
+        if (auto* variable = llvm::dyn_cast<clang::VarDecl>(decl)) {
+            register_variable(variable);
+            continue;
+        }
         if (auto* linkage = llvm::dyn_cast<clang::LinkageSpecDecl>(decl)) {
             collect(linkage);
             continue;
@@ -156,6 +160,16 @@ void Translation::register_function(const clang::FunctionDecl* decl) {
     functions_.push_back(decl);
 }
 
+void Translation::register_variable(const clang::VarDecl* decl) {
+    const std::string name = decl->getNameAsString();
+    if (name.empty() || name.starts_with("_") || listed(name) || !identifier(name) ||
+        decl->isLocalVarDecl() || decl->getType().isNull()) {
+        return;
+    }
+
+    variables_.push_back(decl);
+}
+
 void Translation::register_macros() {
     for (const auto& [identifier_info, state] : preprocessor_.macros()) {
         const clang::MacroDirective* directive = state.getLatest();
@@ -172,7 +186,7 @@ void Translation::register_macros() {
         if (!macro_candidate(name)) {
             continue;
         }
-        macros_.push_back(MacroEntry{.name = name, .info = info});
+        macros_.push_back(MacroEntry{.name = name, .info = info, .text = {}});
     }
 }
 
@@ -182,6 +196,7 @@ void Translation::assign_names() {
     assign_constants();
     assign_records();
     assign_aliases();
+    assign_variables();
     assign_macros();
 }
 
@@ -198,6 +213,25 @@ void Translation::assign_functions() {
         used_.insert(name);
     }
     functions_ = std::move(accepted);
+}
+
+void Translation::assign_variables() {
+    std::vector<const clang::VarDecl*> accepted;
+    std::unordered_set<std::string> names;
+
+    for (const clang::VarDecl* variable : variables_) {
+        std::string type;
+        if (!map_global(variable->getType(), type)) {
+            continue;
+        }
+
+        const std::string name = variable->getNameAsString();
+        if (!names.insert(name).second || !used_.insert(name).second) {
+            continue;
+        }
+        accepted.push_back(variable);
+    }
+    variables_ = std::move(accepted);
 }
 
 void Translation::assign_constants() {

@@ -21,6 +21,7 @@ struct FnSig {
     bool is_static = false;
     bool is_unsafe = false;
     bool has_body = false;
+    bool is_c_global = false;
     std::uint32_t unit = 0;
     front::List<front::GenericParam> generics;
     DefId owner;

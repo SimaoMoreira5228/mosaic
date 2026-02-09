@@ -24,6 +24,7 @@ add_library(mosaic_c_import
     src/types.cpp
     src/emit.cpp
     src/macro_expression.cpp
+    src/macro_literals.cpp
     src/macros.cpp
 )
 add_library(mosaic::c_import ALIAS mosaic_c_import)

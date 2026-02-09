@@ -31,7 +31,7 @@ void load_c_imports(
     std::vector<Request> requests;
     std::set<std::string> headers;
     std::vector<std::string>& include_dirs = set.include_dirs;
-    std::set<std::string> seen_dirs;
+    std::set<std::string> seen_dirs(include_dirs.begin(), include_dirs.end());
 
     for (std::size_t unit = 0; unit < set.asts.size(); ++unit) {
         const std::filesystem::path source = sources.file(set.files[unit]).path();
@@ -88,8 +88,14 @@ void load_c_imports(
 
     for (const Request& request : requests) {
         std::string error;
-        const std::optional<std::string> text =
-            c_import::generate(request.header, request.module, include_dirs, error);
+        const std::optional<std::string> text = c_import::generate(
+            request.header,
+            request.module,
+            include_dirs,
+            set.defines,
+            set.standard,
+            error
+        );
         if (!text) {
             diagnostics.error("E-C-IMPORT", request.file, request.span, error);
             continue;

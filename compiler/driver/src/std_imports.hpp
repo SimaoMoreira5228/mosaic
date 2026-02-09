@@ -15,6 +15,8 @@ struct SourceSet {
     std::vector<front::Ast> asts;
     std::vector<std::string> includes;
     std::vector<std::string> include_dirs;
+    std::vector<std::string> defines;
+    std::string standard = "c11";
 };
 
 void load_std_imports(

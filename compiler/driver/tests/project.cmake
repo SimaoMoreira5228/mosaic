@@ -463,3 +463,58 @@ endif()
 if(NOT patched_tree MATCHES "util \\(path vendor/util1\\) \\[patched\\]")
     message(FATAL_ERROR "tree did not show the patch override: ${patched_tree}")
 endif()
+
+file(MAKE_DIRECTORY "${WORK_DIR}/cconfig/include")
+file(MAKE_DIRECTORY "${WORK_DIR}/cconfig/src")
+file(WRITE "${WORK_DIR}/cconfig/include/config.h" [=[
+#ifndef CONFIG_H
+#define CONFIG_H
+#define DEMO_VALUE DEMO_FLAG
+#endif
+]=])
+file(WRITE "${WORK_DIR}/cconfig/mosaic.toml" [=[
+[package]
+name = "cconfig"
+
+[c]
+include_dirs = ["include"]
+defines = ["DEMO_FLAG=7"]
+standard = "gnu11"
+]=])
+file(WRITE "${WORK_DIR}/cconfig/src/main.mos" [=[
+module main;
+import c "config.h" as c;
+import c "math.h" as math;
+fn main() {
+    print(c.DEMO_VALUE);
+    print(math.M_PI > 3.0);
+}
+]=])
+
+execute_process(
+    COMMAND "${MOSAIC}" run
+    WORKING_DIRECTORY "${WORK_DIR}/cconfig"
+    OUTPUT_VARIABLE cconfig_out
+    ERROR_VARIABLE cconfig_err
+    RESULT_VARIABLE cconfig_code
+)
+if(NOT cconfig_code EQUAL 0)
+    message(FATAL_ERROR "c import config run failed: ${cconfig_err}")
+endif()
+if(NOT cconfig_out STREQUAL "7\ntrue\n")
+    message(FATAL_ERROR "c import config printed '${cconfig_out}'")
+endif()
+
+execute_process(
+    COMMAND "${MOSAIC}" run --via-c
+    WORKING_DIRECTORY "${WORK_DIR}/cconfig"
+    OUTPUT_VARIABLE cconfig_c_out
+    ERROR_VARIABLE cconfig_c_err
+    RESULT_VARIABLE cconfig_c_code
+)
+if(NOT cconfig_c_code EQUAL 0)
+    message(FATAL_ERROR "c import config via-c run failed: ${cconfig_c_err}")
+endif()
+if(NOT cconfig_c_out STREQUAL "7\ntrue\n")
+    message(FATAL_ERROR "c import config via-c printed '${cconfig_c_out}'")
+endif()

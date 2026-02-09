@@ -4,6 +4,9 @@
 #define DEMO_LIMIT 16
 #define DEMO_SHIFT (1 << 3)
 #define DEMO_MASK (DEMO_LIMIT - 1)
+#define DEMO_PI 3.14159265358979323846
+#define DEMO_CAST ((double)2.25)
+#define DEMO_NAME "mosaic"
 
 typedef struct Point {
     int x;
@@ -21,6 +24,9 @@ typedef enum {
     DEMO_FAILED = -2,
 } DemoState;
 
+static int demo_counter = 5;
+static Point demo_origin = {7, 8};
+
 static inline int demo_add(int a, int b) {
     return a + b;
 }
@@ -35,6 +41,10 @@ static inline Point* demo_identity(Point* point) {
 
 static inline int demo_apply(int (*callback)(int), int value) {
     return callback(value);
+}
+
+static inline int demo_pointer_bits(const void* pointer) {
+    return pointer != 0;
 }
 
 static inline DemoState demo_state(void) {
