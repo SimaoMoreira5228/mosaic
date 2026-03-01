@@ -10,6 +10,14 @@
 
 namespace mosaic::driver {
 
+struct CImportUnit {
+    std::string name;
+    std::vector<std::string> include_dirs;
+    std::vector<std::string> defines;
+    std::string standard = "c11";
+    std::vector<std::string> sources;
+};
+
 struct SourceSet {
     std::vector<base::FileId> files;
     std::vector<front::Ast> asts;
@@ -17,6 +25,7 @@ struct SourceSet {
     std::vector<std::string> include_dirs;
     std::vector<std::string> defines;
     std::string standard = "c11";
+    std::vector<CImportUnit> c_units;
 };
 
 void load_std_imports(

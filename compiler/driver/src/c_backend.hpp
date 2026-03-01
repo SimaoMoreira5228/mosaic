@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+#include "std_imports.hpp"
+
 namespace mosaic::driver {
 
 struct CArguments {
@@ -20,6 +22,7 @@ struct GeneratedC {
     std::vector<std::string> include_dirs;
     std::vector<std::string> defines;
     std::string standard;
+    std::vector<CImportUnit> units;
 };
 
 std::optional<GeneratedC> generate_c(const std::vector<std::string>& paths);

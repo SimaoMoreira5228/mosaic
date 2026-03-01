@@ -10,7 +10,6 @@
 #include "check/check.hpp"
 #include "package/resolve.hpp"
 #include "parser/parser.hpp"
-#include "project/manifest.hpp"
 #include "project/resolve.hpp"
 #include "source_io.hpp"
 
@@ -48,35 +47,6 @@ std::optional<Project> current_project_or_report() {
     return project;
 }
 
-namespace {
-
-void load_c_config(Compilation& compilation) {
-    if (compilation.set.files.empty()) {
-        return;
-    }
-
-    const std::filesystem::path source =
-        compilation.sources.file(compilation.set.files.front()).path();
-    const std::optional<std::filesystem::path> manifest = find_project_manifest(source);
-    if (!manifest) {
-        return;
-    }
-
-    std::string error;
-    const std::optional<Manifest> loaded = load_manifest(*manifest, error);
-    if (!loaded) {
-        return;
-    }
-
-    compilation.set.standard = loaded->c.standard;
-    compilation.set.defines = loaded->c.defines;
-    for (const std::string& directory : loaded->c.include_dirs) {
-        compilation.set.include_dirs.push_back((loaded->root / directory).string());
-    }
-}
-
-}
-
 bool analyze(Compilation& compilation, const std::vector<std::string>& paths) {
     for (const std::string& path : paths) {
         const auto added = load_source(path, compilation.sources);
@@ -109,7 +79,6 @@ bool analyze(Compilation& compilation, const std::vector<std::string>& paths) {
         return true;
     }
 
-    load_c_config(compilation);
     load_c_imports(
         compilation.set,
         compilation.sources,

@@ -1,6 +1,7 @@
 add_executable(mosaic
     src/main.cpp
     src/c_backend.cpp
+    src/c_compdb.cpp
     src/c_imports.cpp
     src/pipeline.cpp
     src/source_io.cpp

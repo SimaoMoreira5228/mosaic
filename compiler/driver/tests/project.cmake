@@ -476,17 +476,22 @@ file(WRITE "${WORK_DIR}/cconfig/mosaic.toml" [=[
 [package]
 name = "cconfig"
 
-[c]
+[c.demo]
+headers = ["config.h"]
 include_dirs = ["include"]
 defines = ["DEMO_FLAG=7"]
+standard = "gnu11"
+
+[c.math]
+headers = ["math.h"]
 standard = "gnu11"
 ]=])
 file(WRITE "${WORK_DIR}/cconfig/src/main.mos" [=[
 module main;
-import c "config.h" as c;
+import c "config.h" as demo;
 import c "math.h" as math;
 fn main() {
-    print(c.DEMO_VALUE);
+    print(demo.DEMO_VALUE);
     print(math.M_PI > 3.0);
 }
 ]=])
@@ -517,4 +522,167 @@ if(NOT cconfig_c_code EQUAL 0)
 endif()
 if(NOT cconfig_c_out STREQUAL "7\ntrue\n")
     message(FATAL_ERROR "c import config via-c printed '${cconfig_c_out}'")
+endif()
+
+
+file(MAKE_DIRECTORY "${WORK_DIR}/csources/include")
+file(MAKE_DIRECTORY "${WORK_DIR}/csources/src")
+file(WRITE "${WORK_DIR}/csources/include/demo.h" [=[
+#ifndef DEMO_H
+#define DEMO_H
+int demo_answer(void);
+#endif
+]=])
+file(WRITE "${WORK_DIR}/csources/src/demo.c" [=[
+#include "demo.h"
+
+int demo_answer(void) {
+    return DEMO_FLAG + 41;
+}
+]=])
+file(WRITE "${WORK_DIR}/csources/mosaic.toml" [=[
+[package]
+name = "csources"
+
+[c.demo]
+headers = ["include/demo.h"]
+sources = ["src/demo.c"]
+include_dirs = ["include"]
+defines = ["DEMO_FLAG=1"]
+standard = "c11"
+]=])
+file(WRITE "${WORK_DIR}/csources/src/main.mos" [=[
+module main;
+import c "demo.h" as demo;
+fn main() { print(demo.demo_answer()); }
+]=])
+
+execute_process(
+    COMMAND "${MOSAIC}" run --via-c
+    WORKING_DIRECTORY "${WORK_DIR}/csources"
+    OUTPUT_VARIABLE csources_out
+    ERROR_VARIABLE csources_err
+    RESULT_VARIABLE csources_code
+)
+if(NOT csources_code EQUAL 0)
+    message(FATAL_ERROR "C source build failed: ${csources_err}")
+endif()
+if(NOT csources_out STREQUAL "42\n")
+    message(FATAL_ERROR "C source build printed '${csources_out}'")
+endif()
+
+execute_process(
+    COMMAND "${MOSAIC}" c-import compdb -o compile_commands.json
+    WORKING_DIRECTORY "${WORK_DIR}/csources"
+    ERROR_VARIABLE compdb_err
+    RESULT_VARIABLE compdb_code
+)
+if(NOT compdb_code EQUAL 0)
+    message(FATAL_ERROR "compdb failed: ${compdb_err}")
+endif()
+
+file(READ "${WORK_DIR}/csources/compile_commands.json" compdb_json)
+if(NOT compdb_json MATCHES "src/demo.c")
+    message(FATAL_ERROR "compdb did not list the C source: ${compdb_json}")
+endif()
+if(NOT compdb_json MATCHES "DEMO_FLAG=1")
+    message(FATAL_ERROR "compdb did not list the define: ${compdb_json}")
+endif()
+
+file(MAKE_DIRECTORY "${WORK_DIR}/cconflict/include")
+file(MAKE_DIRECTORY "${WORK_DIR}/cconflict/src")
+file(WRITE "${WORK_DIR}/cconflict/include/a.h" [=[
+#define CONFLICT_VALUE 1
+]=])
+file(WRITE "${WORK_DIR}/cconflict/mosaic.toml" [=[
+[package]
+name = "cconflict"
+
+[c.one]
+headers = ["a.h"]
+include_dirs = ["include"]
+defines = ["CONFLICT_VALUE=1"]
+
+[c.two]
+headers = ["a.h"]
+include_dirs = ["include"]
+defines = ["CONFLICT_VALUE=2"]
+]=])
+file(WRITE "${WORK_DIR}/cconflict/src/main.mos" [=[
+module main;
+import c "a.h" as one;
+import c "a.h" as two;
+fn main() { print(one.CONFLICT_VALUE); print(two.CONFLICT_VALUE); }
+]=])
+
+execute_process(
+    COMMAND "${MOSAIC}" check
+    WORKING_DIRECTORY "${WORK_DIR}/cconflict"
+    OUTPUT_VARIABLE cconflict_out
+    ERROR_VARIABLE cconflict_err
+    RESULT_VARIABLE cconflict_code
+)
+if(cconflict_code EQUAL 0)
+    message(FATAL_ERROR "the same header imported with two C configurations should fail")
+endif()
+if(NOT cconflict_err MATCHES "more than one C configuration")
+    message(FATAL_ERROR "C configuration conflict diagnostic missing: ${cconflict_err}")
+endif()
+
+file(MAKE_DIRECTORY "${WORK_DIR}/cdep/dep/include")
+file(MAKE_DIRECTORY "${WORK_DIR}/cdep/dep/src")
+file(MAKE_DIRECTORY "${WORK_DIR}/cdep/app/src")
+file(WRITE "${WORK_DIR}/cdep/dep/include/dep.h" [=[
+#ifndef DEP_H
+#define DEP_H
+int dep_answer(void);
+#endif
+]=])
+file(WRITE "${WORK_DIR}/cdep/dep/src/dep.c" [=[
+#include "dep.h"
+int dep_answer(void) {
+    return 9;
+}
+]=])
+file(WRITE "${WORK_DIR}/cdep/dep/mosaic.toml" [=[
+[package]
+name = "dep"
+
+[c.native]
+headers = ["include/dep.h"]
+sources = ["src/dep.c"]
+include_dirs = ["include"]
+]=])
+file(WRITE "${WORK_DIR}/cdep/dep/src/lib.mos" [=[
+module dep;
+import c "dep.h" as native;
+pub fn answer() -> c_int {
+    return native.dep_answer();
+}
+]=])
+file(WRITE "${WORK_DIR}/cdep/app/mosaic.toml" [=[
+[package]
+name = "app"
+
+[dependencies]
+dep = { path = "../dep" }
+]=])
+file(WRITE "${WORK_DIR}/cdep/app/src/main.mos" [=[
+module main;
+import dep;
+fn main() { print(dep.answer()); }
+]=])
+
+execute_process(
+    COMMAND "${MOSAIC}" run --via-c
+    WORKING_DIRECTORY "${WORK_DIR}/cdep/app"
+    OUTPUT_VARIABLE cdep_out
+    ERROR_VARIABLE cdep_err
+    RESULT_VARIABLE cdep_code
+)
+if(NOT cdep_code EQUAL 0)
+    message(FATAL_ERROR "dependency C configuration failed: ${cdep_err}")
+endif()
+if(NOT cdep_out STREQUAL "9\n")
+    message(FATAL_ERROR "dependency C configuration printed '${cdep_out}'")
 endif()

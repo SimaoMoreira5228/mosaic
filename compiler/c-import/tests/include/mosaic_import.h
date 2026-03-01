@@ -6,6 +6,7 @@
 #define DEMO_LIMIT 16
 #define DEMO_SHIFT (1 << 3)
 #define DEMO_MASK (DEMO_LIMIT - 1)
+#define DEMO_NEGATIVE (-7)
 #define DEMO_PI 3.14159265358979323846
 #define DEMO_CAST ((double)2.25)
 #define DEMO_NAME "mosaic"

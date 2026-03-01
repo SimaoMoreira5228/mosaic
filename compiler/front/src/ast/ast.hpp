@@ -21,6 +21,7 @@ struct Import {
     bool is_pub = false;
     List<base::Symbol> path;
     std::optional<base::Symbol> header;
+    std::optional<base::Symbol> module;
     std::optional<base::Symbol> alias;
     std::optional<base::Symbol> strip_prefix;
 };

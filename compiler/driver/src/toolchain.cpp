@@ -198,6 +198,37 @@ std::vector<std::string> compile_command(
     return argv;
 }
 
+std::vector<std::string> object_command(
+    const std::vector<std::string>& compiler,
+    const std::string& source,
+    const std::string& object,
+    const std::string& standard,
+    const std::vector<std::string>& flags
+) {
+    std::vector<std::string> argv = compiler;
+    argv.push_back("-std=" + standard);
+    argv.emplace_back("-O2");
+    argv.insert(argv.end(), flags.begin(), flags.end());
+    argv.emplace_back("-c");
+    argv.push_back(source);
+    argv.emplace_back("-o");
+    argv.push_back(object);
+    return argv;
+}
+
+std::vector<std::string> link_command(
+    const std::vector<std::string>& compiler,
+    const std::vector<std::string>& objects,
+    const std::string& output
+) {
+    std::vector<std::string> argv = compiler;
+    argv.emplace_back("-o");
+    argv.push_back(output);
+    argv.insert(argv.end(), objects.begin(), objects.end());
+    argv.emplace_back("-lm");
+    return argv;
+}
+
 int run_process(const std::vector<std::string>& argv) {
     std::vector<char*> pointers;
     pointers.reserve(argv.size() + 1);

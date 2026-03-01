@@ -17,7 +17,10 @@ struct Dependency {
     std::optional<std::string> dir;
 };
 
-struct CConfig {
+struct CLibrary {
+    std::string name;
+    std::vector<std::string> headers;
+    std::vector<std::string> sources;
     std::vector<std::string> include_dirs;
     std::vector<std::string> defines;
     std::string standard = "c11";
@@ -29,7 +32,7 @@ struct Manifest {
     std::vector<std::string> sources{"src"};
     std::vector<Dependency> dependencies;
     std::vector<Dependency> patches;
-    CConfig c;
+    std::vector<CLibrary> c_libraries;
 };
 
 std::optional<Manifest> load_manifest(const std::filesystem::path& path, std::string& error);

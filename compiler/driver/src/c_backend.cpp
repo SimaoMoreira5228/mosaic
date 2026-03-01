@@ -1,8 +1,10 @@
 #include "c_backend.hpp"
 
 #include <filesystem>
+#include <format>
 #include <iostream>
 #include <random>
+#include <set>
 
 #include "check.hpp"
 #include "emit.hpp"
@@ -56,6 +58,7 @@ std::optional<GeneratedC> generate_c(const std::vector<std::string>& paths) {
         .include_dirs = compilation.set.include_dirs,
         .defines = compilation.set.defines,
         .standard = compilation.set.standard,
+        .units = compilation.set.c_units,
     };
 }
 
@@ -113,6 +116,7 @@ int build_command(const CArguments& arguments) {
         arguments.via_c ? (scratch / "program").string() : arguments.output;
 
     int result = exit_failure;
+
     if (!write_file(source, generated->text)) {
         std::cerr << "error: cannot write " << source << '\n';
     } else {
@@ -124,9 +128,53 @@ int build_command(const CArguments& arguments) {
             flags.push_back("-I" + directory);
         }
 
-        const auto command =
-            compile_command(*compiler, source, executable, generated->standard, flags);
+        const bool has_c_sources = !generated->units.empty();
+        const std::string main_object = (scratch / "program.o").string();
+
+        auto command = has_c_sources
+            ? object_command(*compiler, source, main_object, generated->standard, flags)
+            : compile_command(*compiler, source, executable, generated->standard, flags);
         result = run_process(command);
+
+        if (result == 0 && has_c_sources) {
+            std::vector<std::string> objects{main_object};
+            std::set<std::string> compiled;
+            std::size_t index = 0;
+
+            for (const CImportUnit& unit : generated->units) {
+                std::vector<std::string> unit_flags = arguments.flags;
+                for (const std::string& define : unit.defines) {
+                    unit_flags.push_back("-D" + define);
+                }
+                for (const std::string& directory : unit.include_dirs) {
+                    unit_flags.push_back("-I" + directory);
+                }
+
+                for (const std::string& input : unit.sources) {
+                    if (!compiled.insert(input).second) {
+                        continue;
+                    }
+
+                    const std::string object =
+                        (scratch / std::format("unit_{}.o", index++)).string();
+                    const auto object_build =
+                        object_command(*compiler, input, object, unit.standard, unit_flags);
+                    result = run_process(object_build);
+                    if (result != 0) {
+                        break;
+                    }
+                    objects.push_back(object);
+                }
+                if (result != 0) {
+                    break;
+                }
+            }
+
+            if (result == 0) {
+                result = run_process(link_command(*compiler, objects, executable));
+            }
+        }
+
         if (result != 0) {
             std::cerr << "error: the C compiler failed\n";
             result = exit_failure;

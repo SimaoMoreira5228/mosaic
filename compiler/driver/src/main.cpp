@@ -10,6 +10,7 @@
 
 #include "ast/dump.hpp"
 #include "c_backend.hpp"
+#include "c_compdb.hpp"
 #include "check.hpp"
 #include "check/check.hpp"
 #include "diagnostics.hpp"
@@ -51,6 +52,7 @@ int usage() {
                  "[--cflag <flag>]\n"
               << "       mosaic tree\n"
               << "       mosaic vendor\n"
+              << "       mosaic c-import compdb [-o compile_commands.json]\n"
               << "       mosaic update [dependency]\n"
               << "       (with no paths, the nearest mosaic.toml is used)\n";
     return exit_usage;
@@ -377,6 +379,12 @@ int main(int argc, char** argv) {
             }
         }
         return check_command(paths, MirMode{.emit = true, .verify = verify_flag});
+    }
+    if (command == "c-import") {
+        if (argc >= 3 && std::string_view(argv[2]) == "compdb") {
+            return mosaic::driver::compdb_command(std::vector<std::string>(argv + 3, argv + argc));
+        }
+        return usage();
     }
     if (command == "vendor") {
         std::string error;

@@ -166,9 +166,12 @@ void Translation::emit_macros() {
         switch (macro.kind) {
         case MacroKind::Integer: {
             ConstantType type = macro.type;
-            if (type == ConstantType::Int &&
-                macro.bits > static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())) {
-                type = ConstantType::LongLong;
+            if (type == ConstantType::Int) {
+                const auto value = static_cast<std::int64_t>(macro.bits);
+                if (value < std::numeric_limits<std::int32_t>::min() ||
+                    value > std::numeric_limits<std::int32_t>::max()) {
+                    type = ConstantType::LongLong;
+                }
             }
             out_ += constant_type_name(type);
             out_ += " = ";

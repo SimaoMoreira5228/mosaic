@@ -14,6 +14,8 @@ fn main() {
     print(demo.DEMO_SHIFT);
     print(demo.DEMO_MASK);
     print(demo.DEMO_FAILED);
+    let negative: c_int = demo.DEMO_NEGATIVE;
+    print(negative);
     print(demo.demo_state() == demo.DEMO_BUSY);
 
     var point = demo.Point { x: 4, y: 5 };

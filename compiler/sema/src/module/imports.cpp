@@ -57,8 +57,9 @@ class ImportCollector {
             return;
         }
 
-        const base::Symbol module_path =
-            interner_.intern(std::format("c.h{}", import.header->value));
+        const base::Symbol module_path = import.module
+            ? *import.module
+            : interner_.intern(std::format("c.h{}", import.header->value));
         const ModuleId imported = package_.modules.find(module_path);
         if (imported.valid()) {
             bind(

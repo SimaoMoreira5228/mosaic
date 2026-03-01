@@ -59,6 +59,10 @@ template <typename T> class ListPool {
         return std::span<const T>(items_).subspan(list.start, list.count);
     }
 
+    [[nodiscard]] std::span<T> mutable_list(List<T> list) {
+        return std::span<T>(items_).subspan(list.start, list.count);
+    }
+
     [[nodiscard]] std::size_t size() const {
         return items_.size();
     }

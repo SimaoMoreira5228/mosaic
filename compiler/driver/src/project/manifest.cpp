@@ -267,27 +267,28 @@ bool parse_dependency(const std::string& value, std::string& error, Dependency& 
     return true;
 }
 
-bool assign_c(
-    std::string_view key,
-    std::string_view value,
-    std::string& error,
-    Manifest& manifest
-) {
+bool assign_c(std::string_view key, std::string_view value, std::string& error, CLibrary& library) {
+    if (key == "headers") {
+        return parse_array(std::string(value), error, library.headers);
+    }
+    if (key == "sources") {
+        return parse_array(std::string(value), error, library.sources);
+    }
     if (key == "include_dirs") {
-        return parse_array(std::string(value), error, manifest.c.include_dirs);
+        return parse_array(std::string(value), error, library.include_dirs);
     }
     if (key == "defines") {
-        return parse_array(std::string(value), error, manifest.c.defines);
+        return parse_array(std::string(value), error, library.defines);
     }
     if (key == "standard") {
         std::size_t cursor = 0;
         std::string standard;
         if (!read_string(value, cursor, standard)) {
-            error = "`c.standard` must be a string";
+            error = "`standard` must be a string";
             return false;
         }
         if (standard.empty()) {
-            error = "`c.standard` must not be empty";
+            error = "`standard` must not be empty";
             return false;
         }
         for (const char character : standard) {
@@ -295,16 +296,32 @@ bool assign_c(
                 (character >= 'A' && character <= 'Z') || (character >= '0' && character <= '9') ||
                 character == '+' || character == '-';
             if (!valid) {
-                error = "`c.standard` contains a character a C compiler will not accept";
+                error = "`standard` contains a character a C compiler will not accept";
                 return false;
             }
         }
-        manifest.c.standard = std::move(standard);
+        library.standard = std::move(standard);
         return true;
     }
 
-    error = std::format("unknown c key `{}`", key);
+    error = std::format("unknown C library key `{}`", key);
     return false;
+}
+
+bool c_library_name(std::string_view name) {
+    if (name.empty() || std::isdigit(static_cast<unsigned char>(name.front())) != 0) {
+        return false;
+    }
+
+    for (const char character : name) {
+        const bool valid = (character >= 'a' && character <= 'z') ||
+            (character >= 'A' && character <= 'Z') || (character >= '0' && character <= '9') ||
+            character == '_';
+        if (!valid) {
+            return false;
+        }
+    }
+    return true;
 }
 
 bool assign_package(
@@ -357,10 +374,11 @@ std::optional<Manifest> load_manifest(const std::filesystem::path& path, std::st
         Package,
         Dependencies,
         Patch,
-        C,
+        CLibrary,
     };
 
     Section section = Section::None;
+    std::size_t c_index = 0;
     std::string line;
     std::size_t line_number = 0;
 
@@ -388,7 +406,43 @@ std::optional<Manifest> load_manifest(const std::filesystem::path& path, std::st
             } else if (name == "patch") {
                 section = Section::Patch;
             } else if (name == "c") {
-                section = Section::C;
+                error = std::format(
+                    "line {}: a C configuration needs a name: `[c.<name>]`",
+                    line_number
+                );
+                return std::nullopt;
+            } else if (name.starts_with("c.")) {
+                const std::string library_name = name.substr(2);
+                if (!c_library_name(library_name)) {
+                    error = std::format(
+                        "line {}: invalid C library name `{}`",
+                        line_number,
+                        library_name
+                    );
+                    return std::nullopt;
+                }
+                for (const CLibrary& existing : manifest.c_libraries) {
+                    if (existing.name == library_name) {
+                        error = std::format(
+                            "line {}: duplicate C library `{}`",
+                            line_number,
+                            library_name
+                        );
+                        return std::nullopt;
+                    }
+                }
+                manifest.c_libraries.push_back(
+                    CLibrary{
+                        .name = library_name,
+                        .headers = {},
+                        .sources = {},
+                        .include_dirs = {},
+                        .defines = {},
+                        .standard = "c11",
+                    }
+                );
+                c_index = manifest.c_libraries.size() - 1;
+                section = Section::CLibrary;
             } else {
                 error = std::format("line {}: unknown section `{}`", line_number, name);
                 return std::nullopt;
@@ -418,8 +472,8 @@ std::optional<Manifest> load_manifest(const std::filesystem::path& path, std::st
             continue;
         }
 
-        if (section == Section::C) {
-            if (!assign_c(key, value, error, manifest)) {
+        if (section == Section::CLibrary) {
+            if (!assign_c(key, value, error, manifest.c_libraries[c_index])) {
                 error = std::format("line {}: {}", line_number, error);
                 return std::nullopt;
             }
