@@ -350,4 +350,51 @@ fn main() {
 )");
 }
 
+TEST(CheckPrograms, CVariadicFormatStrings) {
+    expect_ok(R"(
+@c_variadic
+pub unsafe fn printf(a0: raw<c_char>) -> c_int;
+
+fn main() {
+    unsafe {
+        printf(c"%d %f %s %p %zu", 1, 1.5, c"x", null, 2usize);
+        printf(c"%%");
+        printf(c"%*d", 4, 7);
+    }
+}
+)");
+}
+
+TEST(CheckPrograms, CVariadicFormatMismatch) {
+    expect_errors(
+        R"(
+@c_variadic
+pub unsafe fn printf(a0: raw<c_char>) -> c_int;
+
+fn main() {
+    unsafe {
+        printf(c"%d %s", 1.5, 2);
+    }
+}
+)",
+        {"E-FFI-FORMAT", "E-FFI-FORMAT"}
+    );
+}
+
+TEST(CheckPrograms, CVariadicFormatNeedsMoreArguments) {
+    expect_errors(
+        R"(
+@c_variadic
+pub unsafe fn printf(a0: raw<c_char>) -> c_int;
+
+fn main() {
+    unsafe {
+        printf(c"%d %d", 1);
+    }
+}
+)",
+        {"E-FFI-FORMAT"}
+    );
+}
+
 }

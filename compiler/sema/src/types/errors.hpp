@@ -27,6 +27,7 @@ inline constexpr std::string_view index = "E-TYPE-INDEX";
 inline constexpr std::string_view binary_op = "E-TYPE-BINARY-OP";
 inline constexpr std::string_view unary_op = "E-TYPE-UNARY-OP";
 inline constexpr std::string_view cast = "E-TYPE-CAST";
+inline constexpr std::string_view format = "E-FFI-FORMAT";
 inline constexpr std::string_view not_callable = "E-TYPE-NOT-CALLABLE";
 inline constexpr std::string_view infer = "E-TYPE-INFER";
 inline constexpr std::string_view block_param = "E-TYPE-BLOCK-PARAM";

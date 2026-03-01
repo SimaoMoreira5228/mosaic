@@ -3,10 +3,17 @@ add_executable(mosaic
     src/c_backend.cpp
     src/c_compdb.cpp
     src/c_imports.cpp
+    src/diagnostics_json.cpp
+    src/explain.cpp
     src/pipeline.cpp
     src/source_io.cpp
     src/std_imports.cpp
     src/toolchain.cpp
+    src/lsp/diagnostics.cpp
+    src/lsp/framing.cpp
+    src/lsp/json.cpp
+    src/lsp/server.cpp
+    src/lsp/uri.cpp
     src/project/digest.cpp
     src/project/git.cpp
     src/project/lock.cpp
@@ -76,6 +83,26 @@ if(MOSAIC_BUILD_TESTS)
             -DMOSAIC=$<TARGET_FILE:mosaic>
             -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/project_path
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/project.cmake
+    )
+
+    add_test(NAME driver.diagnostics_json
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/diagnostics_json
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/diagnostics_json.cmake
+    )
+
+    add_test(NAME driver.explain
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/explain.cmake
+    )
+
+    add_test(NAME lsp.diagnostics
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/lsp_diagnostics
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/lsp.cmake
     )
 
     add_test(NAME golden.own.cli_check_accepted

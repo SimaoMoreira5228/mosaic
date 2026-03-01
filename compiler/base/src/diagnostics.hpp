@@ -49,6 +49,8 @@ class Diagnostics {
     std::size_t error_count_ = 0;
 };
 
+[[nodiscard]] std::string_view severity_name(Severity severity);
+
 [[nodiscard]] std::string render(const Diagnostic& diagnostic, const SourceMap& sources);
 
 }

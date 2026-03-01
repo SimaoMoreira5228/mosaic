@@ -6,8 +6,6 @@
 
 namespace mosaic::base {
 
-namespace {
-
 std::string_view severity_name(Severity severity) {
     switch (severity) {
     case Severity::Error:
@@ -18,8 +16,6 @@ std::string_view severity_name(Severity severity) {
         return "note";
     }
     return "error";
-}
-
 }
 
 void Diagnostics::error(std::string_view code, FileId file, Span span, std::string message) {

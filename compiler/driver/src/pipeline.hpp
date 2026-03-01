@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -18,6 +19,11 @@ inline constexpr int exit_ok = 0;
 inline constexpr int exit_failure = 1;
 inline constexpr int exit_usage = 2;
 
+enum class DiagnosticFormat : std::uint8_t {
+    Human,
+    Json,
+};
+
 struct Compilation {
     base::SourceMap sources;
     base::Diagnostics diagnostics;
@@ -33,7 +39,14 @@ std::optional<Project> current_project_or_report();
 
 bool analyze(Compilation& compilation, const std::vector<std::string>& paths);
 
-void print_diagnostics(const Compilation& compilation);
+bool analyze_text(Compilation& compilation, std::string path, std::string text);
+
+void check_ownership(Compilation& compilation);
+
+void print_diagnostics(
+    const Compilation& compilation,
+    DiagnosticFormat format = DiagnosticFormat::Human
+);
 
 bool write_file(const std::string& path, const std::string& contents);
 

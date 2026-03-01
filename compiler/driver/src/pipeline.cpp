@@ -5,9 +5,13 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <utility>
 
 #include "c_imports.hpp"
+#include "check.hpp"
 #include "check/check.hpp"
+#include "diagnostics_json.hpp"
+#include "lower/lower.hpp"
 #include "package/resolve.hpp"
 #include "parser/parser.hpp"
 #include "project/resolve.hpp"
@@ -47,26 +51,23 @@ std::optional<Project> current_project_or_report() {
     return project;
 }
 
-bool analyze(Compilation& compilation, const std::vector<std::string>& paths) {
-    for (const std::string& path : paths) {
-        const auto added = load_source(path, compilation.sources);
-        if (!added) {
-            return false;
-        }
+namespace {
 
-        compilation.set.files.push_back(*added);
-        compilation.set.asts.push_back(
-            mosaic::front::parse(
-                *added,
-                compilation.sources.file(*added).text(),
-                compilation.interner,
-                compilation.diagnostics
-            )
-        );
-    }
+void add_parsed(Compilation& compilation, base::FileId file) {
+    compilation.set.files.push_back(file);
+    compilation.set.asts.push_back(
+        mosaic::front::parse(
+            file,
+            compilation.sources.file(file).text(),
+            compilation.interner,
+            compilation.diagnostics
+        )
+    );
+}
 
+void finish_analysis(Compilation& compilation) {
     if (compilation.diagnostics.has_errors()) {
-        return true;
+        return;
     }
 
     load_std_imports(
@@ -76,7 +77,7 @@ bool analyze(Compilation& compilation, const std::vector<std::string>& paths) {
         compilation.diagnostics
     );
     if (compilation.diagnostics.has_errors()) {
-        return true;
+        return;
     }
 
     load_c_imports(
@@ -86,7 +87,7 @@ bool analyze(Compilation& compilation, const std::vector<std::string>& paths) {
         compilation.diagnostics
     );
     if (compilation.diagnostics.has_errors()) {
-        return true;
+        return;
     }
 
     std::vector<sema::Unit> units;
@@ -104,15 +105,72 @@ bool analyze(Compilation& compilation, const std::vector<std::string>& paths) {
         compilation.diagnostics
     );
     if (compilation.diagnostics.has_errors()) {
-        return true;
+        return;
     }
 
     compilation.typed =
         sema::check_package(compilation.resolved, compilation.interner, compilation.diagnostics);
+}
+
+}
+
+bool analyze(Compilation& compilation, const std::vector<std::string>& paths) {
+    for (const std::string& path : paths) {
+        const auto added = load_source(path, compilation.sources);
+        if (!added) {
+            return false;
+        }
+
+        add_parsed(compilation, *added);
+    }
+
+    finish_analysis(compilation);
     return true;
 }
 
-void print_diagnostics(const Compilation& compilation) {
+bool analyze_text(Compilation& compilation, std::string path, std::string text) {
+    const auto added = compilation.sources.add(std::move(path), std::move(text));
+    if (!added) {
+        return false;
+    }
+
+    add_parsed(compilation, *added);
+    finish_analysis(compilation);
+    return true;
+}
+
+void check_ownership(Compilation& compilation) {
+    if (compilation.diagnostics.has_errors()) {
+        return;
+    }
+
+    const mosaic::mir::Mir mir = mosaic::mir::lower_package(
+        compilation.resolved,
+        compilation.typed,
+        compilation.interner,
+        compilation.diagnostics,
+        compilation.sources
+    );
+    if (compilation.diagnostics.has_errors()) {
+        return;
+    }
+
+    const mosaic::mir::Env env{
+        .package = compilation.resolved.package,
+        .typed = compilation.typed,
+        .interner = compilation.interner,
+    };
+    static_cast<void>(
+        mosaic::own::check(mir, env, compilation.diagnostics, mosaic::own::Options{})
+    );
+}
+
+void print_diagnostics(const Compilation& compilation, DiagnosticFormat format) {
+    if (format == DiagnosticFormat::Json) {
+        std::cout << diagnostics_json(compilation.diagnostics, compilation.sources);
+        return;
+    }
+
     for (const auto& diagnostic : compilation.diagnostics.all()) {
         std::cerr << base::render(diagnostic, compilation.sources);
     }

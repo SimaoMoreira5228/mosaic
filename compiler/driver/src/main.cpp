@@ -15,10 +15,12 @@
 #include "check/check.hpp"
 #include "diagnostics.hpp"
 #include "dump/dump.hpp"
+#include "explain.hpp"
 #include "format.hpp"
 #include "interner.hpp"
 #include "lexer/lexer.hpp"
 #include "lower/lower.hpp"
+#include "lsp/server.hpp"
 #include "package/resolve.hpp"
 #include "parser/parser.hpp"
 #include "pipeline.hpp"
@@ -42,8 +44,9 @@ bool verify_failed = false;
 
 int usage() {
     std::cerr << "usage: mosaic <lex|parse> <file.mos>\n       mosaic check [--verify-each] "
-                 "[file.mos...]\n"
+                 "[--format=json] [file.mos...]\n"
               << "       mosaic fmt [--check] <file.mos|->...\n"
+              << "       mosaic explain <CODE>\n"
               << "       mosaic emit-mir [--verify] [file.mos...]\n"
               << "       mosaic run [--trace] [--via-c] [--cc <compiler>] [--cflag <flag>] "
                  "[file.mos|directory...]\n"
@@ -54,6 +57,7 @@ int usage() {
               << "       mosaic vendor\n"
               << "       mosaic c-import compdb [-o compile_commands.json]\n"
               << "       mosaic update [dependency]\n"
+              << "       mosaic lsp\n"
               << "       (with no paths, the nearest mosaic.toml is used)\n";
     return exit_usage;
 }
@@ -147,9 +151,14 @@ void run_mir(
     }
 }
 
-int check_command(const std::vector<std::string>& paths, MirMode mode) {
+int check_command(
+    const std::vector<std::string>& paths,
+    MirMode mode,
+    mosaic::driver::DiagnosticFormat format
+) {
     Compilation compilation;
     if (!mosaic::driver::analyze(compilation, paths)) {
+        mosaic::driver::print_diagnostics(compilation, format);
         return exit_failure;
     }
 
@@ -164,7 +173,7 @@ int check_command(const std::vector<std::string>& paths, MirMode mode) {
         );
     }
 
-    mosaic::driver::print_diagnostics(compilation);
+    mosaic::driver::print_diagnostics(compilation, format);
     return compilation.diagnostics.has_errors() || verify_failed ? exit_failure : exit_ok;
 }
 
@@ -340,13 +349,29 @@ int main(int argc, char** argv) {
     }
 
     const std::string_view command = argv[1];
+    if (command == "lsp") {
+        if (argc != 2) {
+            return usage();
+        }
+        return mosaic::lsp::run_stdio();
+    }
     if (command == "check") {
         MirMode mode{.ownership = true};
+        mosaic::driver::DiagnosticFormat format = mosaic::driver::DiagnosticFormat::Human;
         std::vector<std::string> paths;
         for (int i = 2; i < argc; ++i) {
             const std::string_view argument = argv[i];
             if (argument == "--verify-each") {
                 mode.verify = true;
+            } else if (argument == "--format=json") {
+                format = mosaic::driver::DiagnosticFormat::Json;
+            } else if (argument == "--format=human") {
+                format = mosaic::driver::DiagnosticFormat::Human;
+            } else if (argument.starts_with("--format=")) {
+                // TODO: add SARIF 2.1.0 output for check and c-analyze.
+                std::cerr << "error: unsupported --format '" << argument.substr(9)
+                          << "'; supported formats: human, json\n";
+                return exit_usage;
             } else {
                 paths.emplace_back(argument);
             }
@@ -358,7 +383,7 @@ int main(int argc, char** argv) {
                 return exit_failure;
             }
         }
-        return check_command(paths, mode);
+        return check_command(paths, mode, format);
     }
     if (command == "emit-mir") {
         bool verify_flag = false;
@@ -378,7 +403,11 @@ int main(int argc, char** argv) {
                 return exit_failure;
             }
         }
-        return check_command(paths, MirMode{.emit = true, .verify = verify_flag});
+        return check_command(
+            paths,
+            MirMode{.emit = true, .verify = verify_flag},
+            mosaic::driver::DiagnosticFormat::Human
+        );
     }
     if (command == "c-import") {
         if (argc >= 3 && std::string_view(argv[2]) == "compdb") {
@@ -497,6 +526,12 @@ int main(int argc, char** argv) {
     }
     if (command == "fmt") {
         return fmt_command(std::vector<std::string>(argv + 2, argv + argc));
+    }
+    if (command == "explain") {
+        if (argc != 3) {
+            return usage();
+        }
+        return mosaic::driver::explain_command(argv[2]);
     }
 
     if (argc != 3) {

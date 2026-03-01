@@ -65,8 +65,11 @@ TypeRef BodyChecker::check_call(front::ExprId id, const front::CallExpr& expr) {
 
     const bool is_def = callee.kind == ResKind::Item || callee.kind == ResKind::Builtin;
     const bool constructor = is_def && variant_of(DefId{callee.id}).valid();
+    const std::string_view name = callee.kind == ResKind::Item
+        ? text(package_.defs[DefId{callee.id}].name)
+        : std::string_view{};
 
-    return apply_fn(callee_type, span_of(id), args, expr.block, constructor, sig);
+    return apply_fn(callee_type, span_of(id), args, expr.block, constructor, sig, name);
 }
 
 bool BodyChecker::c_vararg_compatible(TypeRef type) {
@@ -90,7 +93,8 @@ TypeRef BodyChecker::apply_fn(
     std::span<const front::ExprId> args,
     front::ExprId block,
     bool variant_ctor,
-    const FnSig* sig
+    const FnSig* sig,
+    std::string_view function_name
 ) {
     const TypeRef resolved = infer_.resolve(callee);
     const TypeNode node = types_.node(resolved);
@@ -197,6 +201,7 @@ TypeRef BodyChecker::apply_fn(
             }
         }
 
+        check_c_format(function_name, args, explicit_count, span);
         check_block_unhinted(block);
         scratch_.resize(mark);
         return ret;
@@ -459,8 +464,11 @@ TypeRef BodyChecker::check_path_call(front::ExprId id, const front::MethodCallEx
 
     const bool is_def = resolution.kind == ResKind::Item || resolution.kind == ResKind::Builtin;
     const bool constructor = is_def && variant_of(DefId{resolution.id}).valid();
+    const std::string_view name = resolution.kind == ResKind::Item
+        ? text(package_.defs[DefId{resolution.id}].name)
+        : std::string_view{};
 
-    return apply_fn(callee, span_of(id), args, expr.block, constructor, sig);
+    return apply_fn(callee, span_of(id), args, expr.block, constructor, sig, name);
 }
 
 TypeRef BodyChecker::check_instance_call(front::ExprId id, const front::MethodCallExpr& expr) {
@@ -536,7 +544,7 @@ TypeRef BodyChecker::check_instance_call(front::ExprId id, const front::MethodCa
     out_.methods[id.value] = hit.def;
 
     const TypeRef fn_type = instantiate(sig, expr.generics, span, hit.receiver);
-    return apply_fn(fn_type, span, args, expr.block, false, nullptr);
+    return apply_fn(fn_type, span, args, expr.block, false, nullptr, {});
 }
 
 MethodHit BodyChecker::find_method(TypeRef receiver, base::Symbol name, base::Span span) {

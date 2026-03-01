@@ -10,6 +10,7 @@ add_library(mosaic_sema
     src/check/entry.cpp
     src/check/exhaustive.cpp
     src/check/expr.cpp
+    src/check/format.cpp
     src/check/member.cpp
     src/check/name.cpp
     src/check/operator.cpp
