@@ -1,0 +1,204 @@
+foreach(required MOSAIC CC WORK_DIR)
+    if(NOT DEFINED ${required})
+        message(FATAL_ERROR "export_abi.cmake needs -D${required}=...")
+    endif()
+endforeach()
+
+file(REMOVE_RECURSE "${WORK_DIR}")
+file(MAKE_DIRECTORY "${WORK_DIR}/src")
+
+file(WRITE "${WORK_DIR}/src/lib.mos" [=[
+module main;
+
+@export("mosaic_add")
+pub fn add(a: i32, b: i32) -> i32 {
+    return a + b;
+}
+
+@export("mosaic_sum")
+pub fn sum(values: slice<i32>) -> i64 {
+    var total: i64 = 0;
+    for value in values {
+        total = total + (value as i64);
+    }
+    return total;
+}
+
+@export("mosaic_text_len")
+pub fn text_len(text: string_view) -> usize {
+    return text.len();
+}
+
+@export("mosaic_greet")
+pub fn greet(name: c_string_view) -> c_string_view {
+    return name;
+}
+
+@export("mosaic_deref_or")
+pub fn deref_or(value: Option<&i32>, fallback: i32) -> i32 {
+    match value {
+        Some(inner) => { return *inner; }
+        None => { return fallback; }
+    }
+}
+
+@export("mosaic_pick")
+pub fn pick(value: Option<&i32>) -> Option<&i32> {
+    return value;
+}
+
+pub enum Mode {
+    Off,
+    Slow,
+    Fast,
+}
+
+@export("mosaic_mode_next")
+pub fn mode_next(mode: Mode) -> Mode {
+    match mode {
+        Mode.Off => { return Mode.Slow; }
+        Mode.Slow => { return Mode.Fast; }
+        Mode.Fast => { return Mode.Off; }
+    }
+}
+
+@export("mosaic_is_fast")
+pub fn is_fast(mode: Mode) -> bool {
+    match mode {
+        Mode.Fast => { return true; }
+        _ => { return false; }
+    }
+}
+
+@export("mosaic_identity_raw")
+pub fn identity_raw(pointer: raw<void>) -> raw<void> {
+    return pointer;
+}
+]=])
+
+execute_process(
+    COMMAND "${MOSAIC}" emit-c --library "${WORK_DIR}/src/lib.mos" -o "${WORK_DIR}/lib.c"
+    RESULT_VARIABLE emit_c_code
+    ERROR_VARIABLE emit_c_err
+)
+if(NOT emit_c_code EQUAL 0)
+    message(FATAL_ERROR "emit-c --library failed: ${emit_c_err}")
+endif()
+
+execute_process(
+    COMMAND "${MOSAIC}" emit-header "${WORK_DIR}/src/lib.mos" -o "${WORK_DIR}/lib.h"
+    RESULT_VARIABLE emit_h_code
+    ERROR_VARIABLE emit_h_err
+)
+if(NOT emit_h_code EQUAL 0)
+    message(FATAL_ERROR "emit-header failed: ${emit_h_err}")
+endif()
+
+file(READ "${WORK_DIR}/lib.h" header)
+foreach(needle
+    "int32_t mosaic_add(int32_t, int32_t);"
+    "int64_t mosaic_sum(mosaic_slice_int32_t);"
+    "uint64_t mosaic_text_len(mosaic_string_view);"
+    "const char* mosaic_greet(const char*);"
+    "int32_t mosaic_deref_or(int32_t*, int32_t);"
+    "int32_t* mosaic_pick(int32_t*);"
+    "int32_t mosaic_mode_next(int32_t);"
+    "uint8_t mosaic_is_fast(int32_t);"
+    "void* mosaic_identity_raw(void*);"
+    "static_assert(sizeof(mosaic_string_view) == sizeof(void*) + sizeof(size_t),"
+)
+    string(FIND "${header}" "${needle}" found)
+    if(found EQUAL -1)
+        message(FATAL_ERROR "emit-header output lacks `${needle}`:\n${header}")
+    endif()
+endforeach()
+
+file(WRITE "${WORK_DIR}/consumer.c" [=[
+#include <stdio.h>
+
+#include "lib.h"
+
+int main(void) {
+    if (mosaic_add(2, 3) != 5) {
+        return 1;
+    }
+
+    int32_t values[] = {1, 2, 3, 4};
+    mosaic_slice_int32_t slice = {values, 4};
+    if (mosaic_sum(slice) != 10) {
+        return 2;
+    }
+
+    const char* text = "hello";
+    mosaic_string_view view = {(const uint8_t*)text, 5};
+    if (mosaic_text_len(view) != 5) {
+        return 3;
+    }
+    if (mosaic_greet(text) != text) {
+        return 4;
+    }
+
+    int32_t value = 7;
+    if (mosaic_deref_or(&value, 0) != 7) {
+        return 5;
+    }
+    if (mosaic_deref_or(NULL, 9) != 9) {
+        return 6;
+    }
+    if (mosaic_pick(&value) != &value) {
+        return 7;
+    }
+    if (mosaic_pick(NULL) != NULL) {
+        return 8;
+    }
+
+    if (mosaic_mode_next(0) != 1) {
+        return 9;
+    }
+    if (mosaic_mode_next(1) != 2) {
+        return 10;
+    }
+    if (mosaic_mode_next(2) != 0) {
+        return 11;
+    }
+    if (mosaic_is_fast(0) != 0) {
+        return 12;
+    }
+    if (mosaic_is_fast(2) != 1) {
+        return 13;
+    }
+
+    int32_t marker = 0;
+    if (mosaic_identity_raw(&marker) != &marker) {
+        return 14;
+    }
+    if (mosaic_identity_raw(NULL) != NULL) {
+        return 15;
+    }
+
+    printf("ok\n");
+    return 0;
+}
+]=])
+
+execute_process(
+    COMMAND "${CC}" -std=c11 -Wall -Wextra -Werror -pedantic
+        "${WORK_DIR}/lib.c" "${WORK_DIR}/consumer.c" -o "${WORK_DIR}/consumer"
+    RESULT_VARIABLE cc_code
+    ERROR_VARIABLE cc_err
+)
+if(NOT cc_code EQUAL 0)
+    message(FATAL_ERROR "the C consumer did not compile: ${cc_err}")
+endif()
+
+execute_process(
+    COMMAND "${WORK_DIR}/consumer"
+    OUTPUT_VARIABLE run_out
+    RESULT_VARIABLE run_code
+)
+if(NOT run_code EQUAL 0)
+    message(FATAL_ERROR "the C consumer exited with ${run_code}")
+endif()
+if(NOT run_out STREQUAL "ok\n")
+    message(FATAL_ERROR "the C consumer printed '${run_out}', expected 'ok\\n'")
+endif()

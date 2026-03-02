@@ -1,16 +1,29 @@
 #include "lsp/diagnostics.hpp"
 
+#include <filesystem>
+#include <optional>
+#include <string_view>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 #include "diagnostics.hpp"
 #include "lsp/uri.hpp"
 #include "pipeline.hpp"
+#include "project/resolve.hpp"
 #include "source_map.hpp"
 #include "utf8.hpp"
 
 namespace mosaic::lsp {
 
 namespace {
+
+std::string canonical_path(std::string_view path) {
+    std::error_code error;
+    const std::filesystem::path canonical =
+        std::filesystem::weakly_canonical(std::filesystem::path(std::string(path)), error);
+    return error ? std::string(path) : canonical.string();
+}
 
 Json make_position(const base::SourceFile& file, std::uint32_t offset) {
     const std::uint32_t size = static_cast<std::uint32_t>(file.text().size());
@@ -108,18 +121,29 @@ void add_item(std::vector<FileDiagnostics>& groups, std::string uri, Json item) 
     groups.push_back(std::move(group));
 }
 
-std::vector<FileDiagnostics> collect(const driver::Compilation& compilation, const Document& doc) {
+std::vector<FileDiagnostics>
+collect(const driver::Compilation& compilation, const std::vector<Document>& documents) {
     std::vector<FileDiagnostics> groups;
     if (compilation.set.files.empty()) {
         return groups;
     }
 
-    const base::FileId document_file = compilation.set.files.front();
-    const auto uri_of = [&compilation, &doc, document_file](base::FileId file) -> std::string {
-        if (file == document_file) {
-            return doc.uri;
+    std::unordered_map<std::string, std::string> open_paths;
+    std::unordered_set<std::string> open_uris;
+    open_paths.reserve(documents.size());
+    open_uris.reserve(documents.size());
+    for (const Document& document : documents) {
+        open_paths[canonical_path(uri_to_path(document.uri))] = document.uri;
+        open_uris.insert(document.uri);
+    }
+
+    const auto uri_of = [&compilation, &open_paths](base::FileId file) -> std::string {
+        const std::string_view path = compilation.sources.file(file).path();
+        const auto found = open_paths.find(canonical_path(path));
+        if (found != open_paths.end()) {
+            return found->second;
         }
-        return path_to_uri(compilation.sources.file(file).path());
+        return path_to_uri(path);
     };
 
     const std::vector<base::Diagnostic>& diagnostics = compilation.diagnostics.all();
@@ -150,27 +174,81 @@ std::vector<FileDiagnostics> collect(const driver::Compilation& compilation, con
         add_item(groups, uri, std::move(item));
         i = j - 1;
     }
-    return groups;
+
+    std::vector<FileDiagnostics> filtered;
+    filtered.reserve(groups.size());
+    for (FileDiagnostics& group : groups) {
+        if (open_uris.contains(group.uri)) {
+            filtered.push_back(std::move(group));
+        }
+    }
+    return filtered;
 }
 
 }
 
-DocumentAnalysis analyze_document(const Document& document) {
+std::string project_key(const Document& document) {
+    const std::string path = uri_to_path(document.uri);
+    const std::optional<std::filesystem::path> manifest =
+        driver::find_project_manifest(std::filesystem::path(path));
+    if (manifest) {
+        return "project:" + manifest->string();
+    }
+    return "document:" + canonical_path(path);
+}
+
+DocumentAnalysis analyze_documents(const std::vector<Document>& documents) {
     DocumentAnalysis result;
-    if (!base::is_valid_utf8(document.text)) {
-        result.error = "the document is not valid UTF-8";
+    if (documents.empty()) {
         return result;
+    }
+
+    const std::string key = project_key(documents.front());
+    for (std::size_t i = 1; i < documents.size(); ++i) {
+        if (project_key(documents[i]) != key) {
+            result.error = "documents from different projects must be analyzed separately";
+            return result;
+        }
+    }
+
+    for (const Document& document : documents) {
+        if (!base::is_valid_utf8(document.text)) {
+            result.error = "a document is not valid UTF-8";
+            return result;
+        }
+    }
+
+    std::vector<driver::SourceOverride> overrides;
+    overrides.reserve(documents.size());
+    for (const Document& document : documents) {
+        overrides.push_back(
+            driver::SourceOverride{.path = uri_to_path(document.uri), .text = document.text}
+        );
     }
 
     driver::Compilation compilation;
-    const std::string path = uri_to_path(document.uri);
-    if (!driver::analyze_text(compilation, path, document.text)) {
-        result.error = "the document is too large to analyze";
+    const std::string& first_path = overrides.front().path;
+    const driver::ProjectCheck checked =
+        driver::analyze_project(compilation, first_path, overrides);
+
+    if (checked.status == driver::ProjectStatus::Failed) {
+        result.error = checked.error;
         return result;
     }
 
+    if (checked.status == driver::ProjectStatus::NoProject) {
+        if (documents.size() != 1) {
+            result.error = "out-of-project documents must be analyzed separately";
+            return result;
+        }
+        if (!driver::analyze_text(compilation, first_path, documents.front().text)) {
+            result.error = "the document is too large to analyze";
+            return result;
+        }
+    }
+
     driver::check_ownership(compilation);
-    result.files = collect(compilation, document);
+    result.files = collect(compilation, documents);
     return result;
 }
 

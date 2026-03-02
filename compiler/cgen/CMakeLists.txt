@@ -1,8 +1,10 @@
 add_library(mosaic_cgen
+    src/abi/abi.cpp
     src/emit/arith.cpp
     src/emit/call.cpp
     src/emit/cast.cpp
     src/emit/equality.cpp
+    src/emit/export.cpp
     src/emit/function.cpp
     src/emit/generator.cpp
     src/emit/place.cpp

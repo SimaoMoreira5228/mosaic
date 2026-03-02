@@ -5,6 +5,9 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <string_view>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 #include "c_imports.hpp"
@@ -52,6 +55,13 @@ std::optional<Project> current_project_or_report() {
 }
 
 namespace {
+
+std::string canonical_path(std::string_view path) {
+    std::error_code error;
+    const std::filesystem::path canonical =
+        std::filesystem::weakly_canonical(std::filesystem::path(std::string(path)), error);
+    return error ? std::string(path) : canonical.string();
+}
 
 void add_parsed(Compilation& compilation, base::FileId file) {
     compilation.set.files.push_back(file);
@@ -137,6 +147,75 @@ bool analyze_text(Compilation& compilation, std::string path, std::string text) 
     add_parsed(compilation, *added);
     finish_analysis(compilation);
     return true;
+}
+
+ProjectCheck analyze_project(
+    Compilation& compilation,
+    const std::string& document_path,
+    const std::vector<SourceOverride>& overrides
+) {
+    const std::optional<std::filesystem::path> manifest =
+        find_project_manifest(std::filesystem::path(document_path));
+    if (!manifest) {
+        return ProjectCheck{.status = ProjectStatus::NoProject, .error = {}};
+    }
+
+    std::string error;
+    const std::optional<Project> project = resolve_manifest(*manifest, error);
+    if (!project) {
+        return ProjectCheck{.status = ProjectStatus::Failed, .error = std::move(error)};
+    }
+
+    std::unordered_map<std::string, const SourceOverride*> by_path;
+    by_path.reserve(overrides.size());
+    for (const SourceOverride& override : overrides) {
+        by_path[canonical_path(override.path)] = &override;
+    }
+
+    std::unordered_set<std::string> loaded;
+    loaded.reserve(project->sources.size());
+    for (const std::string& source : project->sources) {
+        const std::string key = canonical_path(source);
+        loaded.insert(key);
+
+        std::string text;
+        const auto override = by_path.find(key);
+        if (override != by_path.end()) {
+            text = override->second->text;
+        } else if (!read_file(source, text)) {
+            return ProjectCheck{
+                .status = ProjectStatus::Failed,
+                .error = "cannot read " + source,
+            };
+        }
+
+        const auto added = compilation.sources.add(source, std::move(text));
+        if (!added) {
+            return ProjectCheck{
+                .status = ProjectStatus::Failed,
+                .error = "cannot load " + source,
+            };
+        }
+        add_parsed(compilation, *added);
+    }
+
+    for (const SourceOverride& override : overrides) {
+        if (loaded.contains(canonical_path(override.path))) {
+            continue;
+        }
+
+        const auto added = compilation.sources.add(override.path, override.text);
+        if (!added) {
+            return ProjectCheck{
+                .status = ProjectStatus::Failed,
+                .error = "cannot load " + override.path,
+            };
+        }
+        add_parsed(compilation, *added);
+    }
+
+    finish_analysis(compilation);
+    return ProjectCheck{.status = ProjectStatus::Checked, .error = {}};
 }
 
 void check_ownership(Compilation& compilation) {

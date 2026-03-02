@@ -14,6 +14,7 @@ struct CArguments {
     std::vector<std::string> flags;
     std::vector<std::string> paths;
     bool via_c = false;
+    bool library = false;
     bool valid = true;
 };
 
@@ -25,9 +26,11 @@ struct GeneratedC {
     std::vector<CImportUnit> units;
 };
 
-std::optional<GeneratedC> generate_c(const std::vector<std::string>& paths);
+std::optional<GeneratedC> generate_c(const std::vector<std::string>& paths, bool library);
 
 int emit_c_command(const CArguments& arguments);
+
+int emit_header_command(const CArguments& arguments);
 
 int build_command(const CArguments& arguments);
 

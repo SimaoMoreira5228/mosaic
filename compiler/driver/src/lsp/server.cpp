@@ -171,7 +171,7 @@ void Server::did_open(const Json* params) {
     document.version = integer_field(text_document, "version");
     documents_[uri] = std::move(document);
 
-    analyze_and_publish(documents_[uri]);
+    analyze_project(project_key(documents_[uri]));
 }
 
 void Server::did_change(const Json* params) {
@@ -193,7 +193,7 @@ void Server::did_change(const Json* params) {
     }
 
     found->second.version = integer_field(text_document, "version", found->second.version);
-    analyze_and_publish(found->second);
+    analyze_project(project_key(found->second));
 }
 
 void Server::did_save(const Json* params) {
@@ -209,7 +209,7 @@ void Server::did_save(const Json* params) {
         found->second.text = text;
     }
 
-    analyze_and_publish(found->second);
+    analyze_project(project_key(found->second));
 }
 
 void Server::did_close(const Json* params) {
@@ -220,54 +220,73 @@ void Server::did_close(const Json* params) {
         return;
     }
 
-    const auto published = published_.find(uri);
-    if (published != published_.end()) {
-        for (const std::string& path : published->second) {
-            publish_diagnostics(path, Json::array(), nullptr);
-        }
-    }
-
-    published_.erase(uri);
+    const std::string key = project_key(found->second);
     documents_.erase(found);
+    analyze_project(key);
 }
 
-void Server::analyze_and_publish(const Document& document) {
+void Server::analyze_project(const std::string& key) {
+    const std::vector<Document> documents = gather_documents(key);
+    if (documents.empty()) {
+        clear_project(key);
+        return;
+    }
+
     DocumentAnalysis analysis;
     try {
-        analysis = analyze_document(document);
+        analysis = analyze_documents(documents);
     } catch (const std::exception& error) {
-        publish_internal_error(document, error.what());
-        return;
+        analysis.error = std::string("internal error: ") + error.what();
     } catch (...) {
-        publish_internal_error(document, "unknown internal error");
-        return;
+        analysis.error = "unknown internal error";
     }
 
     if (!analysis.error.empty()) {
-        publish_internal_error(document, analysis.error);
+        std::vector<FileDiagnostics> failures;
+        failures.reserve(documents.size());
+        for (const Document& document : documents) {
+            Json items = Json::array();
+            items.push(internal_diagnostic(analysis.error));
+            failures.push_back(FileDiagnostics{.uri = document.uri, .items = std::move(items)});
+        }
+        publish_project(key, documents, failures);
         return;
     }
 
-    publish(document, analysis.files);
+    publish_project(key, documents, analysis.files);
 }
 
-void Server::publish(const Document& document, const std::vector<FileDiagnostics>& files) {
-    std::vector<std::string> sent;
-    bool document_sent = false;
-
-    for (const FileDiagnostics& file : files) {
-        const bool is_document = file.uri == document.uri;
-        publish_diagnostics(file.uri, file.items, is_document ? &document.version : nullptr);
-        document_sent = document_sent || is_document;
-        sent.push_back(file.uri);
+std::vector<Document> Server::gather_documents(const std::string& key) const {
+    std::vector<Document> documents;
+    for (const auto& entry : documents_) {
+        if (project_key(entry.second) == key) {
+            documents.push_back(entry.second);
+        }
     }
+    return documents;
+}
 
-    if (!document_sent) {
-        publish_diagnostics(document.uri, Json::array(), &document.version);
+void Server::publish_project(
+    const std::string& key,
+    const std::vector<Document>& documents,
+    const std::vector<FileDiagnostics>& files
+) {
+    std::vector<std::string> sent;
+    sent.reserve(documents.size());
+
+    for (const Document& document : documents) {
+        Json items = Json::array();
+        for (const FileDiagnostics& file : files) {
+            if (file.uri == document.uri) {
+                items = file.items;
+                break;
+            }
+        }
+        publish_diagnostics(document.uri, std::move(items), &document.version);
         sent.push_back(document.uri);
     }
 
-    const auto previous = published_.find(document.uri);
+    const auto previous = published_.find(key);
     if (previous != published_.end()) {
         for (const std::string& uri : previous->second) {
             if (std::ranges::find(sent, uri) == sent.end()) {
@@ -276,10 +295,22 @@ void Server::publish(const Document& document, const std::vector<FileDiagnostics
         }
     }
 
-    published_[document.uri] = std::move(sent);
+    published_[key] = std::move(sent);
 }
 
-void Server::publish_internal_error(const Document& document, std::string_view message) {
+void Server::clear_project(const std::string& key) {
+    const auto published = published_.find(key);
+    if (published == published_.end()) {
+        return;
+    }
+
+    for (const std::string& uri : published->second) {
+        publish_diagnostics(uri, Json::array(), nullptr);
+    }
+    published_.erase(published);
+}
+
+Json Server::internal_diagnostic(std::string_view message) {
     Json position = Json::object();
     position.set("line", Json::integer(0));
     position.set("character", Json::integer(0));
@@ -294,13 +325,7 @@ void Server::publish_internal_error(const Document& document, std::string_view m
     item.set("code", Json::string("E-LSP-INTERNAL"));
     item.set("source", Json::string("mosaic"));
     item.set("message", Json::string(std::string(message)));
-
-    Json items = Json::array();
-    items.push(std::move(item));
-
-    std::vector<FileDiagnostics> files;
-    files.push_back(FileDiagnostics{.uri = document.uri, .items = std::move(items)});
-    publish(document, files);
+    return item;
 }
 
 void Server::publish_diagnostics(std::string_view uri, Json items, const std::int64_t* version) {

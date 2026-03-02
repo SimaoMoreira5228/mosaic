@@ -105,6 +105,29 @@ if(MOSAIC_BUILD_TESTS)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/lsp.cmake
     )
 
+    add_test(NAME export_abi.reject
+        COMMAND ${CMAKE_COMMAND}
+            -DRUNNER=$<TARGET_FILE:mosaic>
+            -DRUNNER_ARGS=check
+            -DPROGRAM=${CMAKE_CURRENT_SOURCE_DIR}/tests/export_reject.mos
+            -DEXPECTED=${CMAKE_CURRENT_SOURCE_DIR}/tests/export_reject.expected
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/../interp/tests/run_golden.cmake
+    )
+
+    foreach(c_compiler IN ITEMS clang gcc)
+        find_program(c_compiler_path ${c_compiler})
+        if(c_compiler_path)
+            add_test(NAME export_abi.${c_compiler}
+                COMMAND ${CMAKE_COMMAND}
+                    -DMOSAIC=$<TARGET_FILE:mosaic>
+                    -DCC=${c_compiler_path}
+                    -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/export_abi/${c_compiler}
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/export_abi.cmake
+            )
+        endif()
+        unset(c_compiler_path CACHE)
+    endforeach()
+
     add_test(NAME golden.own.cli_check_accepted
         COMMAND mosaic check --verify-each ${own_golden}/accepted.mos
     )

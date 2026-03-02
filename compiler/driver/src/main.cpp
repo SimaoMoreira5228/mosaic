@@ -50,7 +50,8 @@ int usage() {
               << "       mosaic emit-mir [--verify] [file.mos...]\n"
               << "       mosaic run [--trace] [--via-c] [--cc <compiler>] [--cflag <flag>] "
                  "[file.mos|directory...]\n"
-              << "       mosaic emit-c [file.mos|directory...] [-o out.c]\n"
+              << "       mosaic emit-c [--library] [file.mos|directory...] [-o out.c]\n"
+              << "       mosaic emit-header [file.mos|directory...] [-o out.h]\n"
               << "       mosaic build [file.mos|directory...] [-o <exe>] [--cc <compiler>] "
                  "[--cflag <flag>]\n"
               << "       mosaic tree\n"
@@ -315,6 +316,8 @@ mosaic::driver::CArguments parse_c_arguments(int argc, char** argv) {
 
         if (argument == "--via-c") {
             parsed.via_c = true;
+        } else if (argument == "--library") {
+            parsed.library = true;
         } else if (argument == "-o" && has_value) {
             parsed.output = argv[++i];
         } else if (argument == "--cc" && has_value) {
@@ -460,6 +463,16 @@ int main(int argc, char** argv) {
             }
         }
         return mosaic::driver::emit_c_command(arguments);
+    }
+    if (command == "emit-header") {
+        mosaic::driver::CArguments arguments = parse_c_arguments(argc, argv);
+        if (arguments.paths.empty()) {
+            arguments.paths = project_paths();
+            if (arguments.paths.empty()) {
+                return exit_failure;
+            }
+        }
+        return mosaic::driver::emit_header_command(arguments);
     }
     if (command == "build") {
         mosaic::driver::CArguments arguments = parse_c_arguments(argc, argv);

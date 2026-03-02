@@ -34,13 +34,21 @@ class Server {
 
     void did_close(const Json* params);
 
-    void analyze_and_publish(const Document& document);
+    void analyze_project(const std::string& key);
 
-    void publish(const Document& document, const std::vector<FileDiagnostics>& files);
+    [[nodiscard]] std::vector<Document> gather_documents(const std::string& key) const;
 
-    void publish_internal_error(const Document& document, std::string_view message);
+    void publish_project(
+        const std::string& key,
+        const std::vector<Document>& documents,
+        const std::vector<FileDiagnostics>& files
+    );
+
+    void clear_project(const std::string& key);
 
     void publish_diagnostics(std::string_view uri, Json items, const std::int64_t* version);
+
+    Json internal_diagnostic(std::string_view message);
 
     void notify(std::string_view method, Json params);
 

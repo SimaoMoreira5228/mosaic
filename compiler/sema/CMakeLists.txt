@@ -35,6 +35,7 @@ add_library(mosaic_sema
     src/symbols/extend.cpp
     src/types/collect.cpp
     src/types/const_eval.cpp
+    src/types/export.cpp
     src/types/finalize.cpp
     src/types/infer.cpp
     src/types/lower.cpp
@@ -54,6 +55,7 @@ if(MOSAIC_BUILD_TESTS)
         tests/check_closures.cpp
         tests/check_control.cpp
         tests/check_distinct.cpp
+        tests/check_export.cpp
         tests/check_generics.cpp
         tests/check_index.cpp
         tests/check_infer.cpp

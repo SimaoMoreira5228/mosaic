@@ -24,6 +24,8 @@ struct DocumentAnalysis {
     std::string error;
 };
 
-[[nodiscard]] DocumentAnalysis analyze_document(const Document& document);
+[[nodiscard]] std::string project_key(const Document& document);
+
+[[nodiscard]] DocumentAnalysis analyze_documents(const std::vector<Document>& documents);
 
 }

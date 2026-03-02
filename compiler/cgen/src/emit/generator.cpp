@@ -14,7 +14,7 @@ Generator::Generator(
     const Options& options
 ) :
     mir_(mir), env_(env), sources_(sources), options_(options), layouts_(types_, env.typed),
-    ctypes_(types_, layouts_, env) {
+    ctypes_(types_, layouts_, env), abi_(types_, layouts_, ctypes_, env) {
 }
 
 void Generator::fail(std::string_view code, std::string message) {
@@ -51,6 +51,22 @@ void Generator::index_bodies() {
 }
 
 bool Generator::enqueue_roots() {
+    for (std::uint32_t index = 0; index < env_.package.defs.size(); ++index) {
+        const sema::DefId def{index};
+        const sema::FnSig* sig = env_.typed.sigs.fn(def);
+        if (sig == nullptr || sig->export_name.empty()) {
+            continue;
+        }
+        if (index >= by_def_.size() || by_def_[index] == no_body) {
+            fail(
+                "E-CGEN-EXPORT",
+                "the exported function `" + sig->export_name + "` has no body to call"
+            );
+            return false;
+        }
+        static_cast<void>(instance(by_def_[index], {}));
+    }
+
     const auto main_name = env_.interner.find("main");
     std::uint32_t main_body = no_body;
 
@@ -111,6 +127,10 @@ std::expected<void, Error> Generator::run(std::string& out) {
         emit_instance(id);
     }
 
+    if (!failed_) {
+        emit_exports();
+    }
+
     if (!failed_ && entry_body_ != no_body) {
         emit_entry(entry_body_);
     }
@@ -128,6 +148,7 @@ std::expected<void, Error> Generator::run(std::string& out) {
     }
 
     ctypes_.define_all();
+    abi_.define_types();
     if (!failed_ && ctypes_.failed()) {
         fail("E-CGEN-TYPE", "a type has no concrete C representation");
     }
@@ -371,6 +392,7 @@ void Generator::assemble(std::string& out) {
     out += '\n';
     out += ctypes_.forwards().view();
     out += ctypes_.definitions().view();
+    out += abi_.definitions().view();
     out += '\n';
     out += protos_.view();
     out += '\n';
@@ -379,6 +401,7 @@ void Generator::assemble(std::string& out) {
     out += helpers_.view();
     out += globals_.view();
     out += functions_.view();
+    out += exports_.view();
 }
 
 bool Generator::build_subst(mir::List<mir::TypeArg> args) {

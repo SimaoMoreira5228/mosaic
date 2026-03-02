@@ -8,6 +8,7 @@
 #include <string_view>
 #include <vector>
 
+#include "abi/abi.hpp"
 #include "emit.hpp"
 #include "ir/body.hpp"
 #include "ir/env.hpp"
@@ -81,6 +82,8 @@ class Generator {
     void fail(std::string_view code, std::string message);
     void index_bodies();
     [[nodiscard]] bool enqueue_roots();
+    void emit_exports();
+    void emit_export(sema::DefId def);
     void assemble(std::string& out);
     void write_locations(Buffer& out) const;
 
@@ -186,6 +189,7 @@ class Generator {
     interp::TypeStore types_;
     interp::Layouts layouts_;
     CTypes ctypes_;
+    Abi abi_;
 
     std::vector<std::uint32_t> by_def_;
     std::vector<std::uint32_t> by_closure_;
@@ -216,6 +220,7 @@ class Generator {
     Buffer helpers_;
     Buffer globals_;
     Buffer functions_;
+    Buffer exports_;
 
     std::uint32_t entry_body_ = no_body;
     Error error_;

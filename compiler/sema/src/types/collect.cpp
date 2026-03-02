@@ -1,14 +1,20 @@
 #include "types/collect.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <format>
 #include <initializer_list>
 #include <limits>
+#include <optional>
 #include <span>
+#include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 
 #include "types/errors.hpp"
+#include "types/export.hpp"
+#include "types/print.hpp"
 
 namespace mosaic::sema {
 
@@ -48,6 +54,7 @@ class Collector {
             collect_def(DefId{i});
         }
         fill_builtin_adts();
+        validate_exports();
     }
 
   private:
@@ -354,6 +361,7 @@ class Collector {
                 .generics = {},
                 .owner = def.parent,
                 .item = {},
+                .export_name = {},
             }
         );
     }
@@ -382,19 +390,73 @@ class Collector {
 
         bool is_c_global = false;
         bool is_c_variadic = false;
+        bool has_export = false;
+        std::string export_name;
+
+        const base::FileId file = resolved_.package.units[def.unit].file;
+        const bool is_method = def.kind == DefKind::Method;
+
         for (const front::Attr& attr : ast.attrs[item_of(def).attrs]) {
             const std::string_view attr_name = interner_.resolve(attr.name);
             if (attr_name == "c_global") {
                 is_c_global = true;
             } else if (attr_name == "c_variadic") {
                 is_c_variadic = true;
+            } else if (attr_name == "export") {
+                if (has_export) {
+                    diagnostics_.error(
+                        type_error::export_abi,
+                        file,
+                        attr.span,
+                        "a function has more than one `@export` attribute"
+                    );
+                    continue;
+                }
+                has_export = true;
+
+                const std::optional<std::string> symbol =
+                    export_symbol(resolved_.package, diagnostics_, ast, attr, def);
+                if (!symbol) {
+                    continue;
+                }
+
+                if (is_method || fn->receiver != front::Receiver::None) {
+                    diagnostics_.error(
+                        type_error::export_abi,
+                        file,
+                        attr.span,
+                        "only free functions can be exported; a method needs an explicit "
+                        "receiver argument"
+                    );
+                    continue;
+                }
+                if (fn->generics.count != 0) {
+                    diagnostics_.error(
+                        type_error::export_abi,
+                        file,
+                        attr.span,
+                        "an exported function cannot be generic"
+                    );
+                    continue;
+                }
+                if (!fn->body.valid()) {
+                    diagnostics_.error(
+                        type_error::export_abi,
+                        file,
+                        attr.span,
+                        "an exported function needs a body to call from C"
+                    );
+                    continue;
+                }
+
+                export_name = *symbol;
+                export_sites_.push_back({id, attr.span});
             }
         }
 
         const bool has_body = fn->body.valid();
         const bool c_variadic = is_c_variadic && !has_body;
 
-        const bool is_method = def.kind == DefKind::Method;
         typed_.sigs.add_fn(
             id,
             FnSig{
@@ -410,8 +472,101 @@ class Collector {
                 .generics = fn->generics,
                 .owner = is_method ? def.parent : DefId{},
                 .item = def.item,
+                .export_name = std::move(export_name),
             }
         );
+    }
+
+    void validate_exports() {
+        for (std::uint32_t index = 0; index < resolved_.package.defs.size(); ++index) {
+            const DefId id{index};
+            const FnSig* sig = typed_.sigs.fn(id);
+            if (sig == nullptr || sig->export_name.empty()) {
+                continue;
+            }
+
+            const Def& def = resolved_.package.defs[id];
+            const base::FileId file = resolved_.package.units[def.unit].file;
+            const base::Span span = export_site(id);
+
+            bool ok = true;
+            std::string why;
+
+            const std::span<const TypeRef> params = typed_.types.args(sig->type);
+            for (std::size_t param = 0; param < params.size(); ++param) {
+                if (exportable_type(typed_, params[param], false, why)) {
+                    continue;
+                }
+
+                diagnostics_.error(
+                    type_error::export_abi,
+                    file,
+                    span,
+                    std::format(
+                        "cannot export `{}`: parameter {} has type `{}` and {}",
+                        sig->export_name,
+                        param + 1,
+                        type_name(typed_, resolved_.package, interner_, params[param]),
+                        why
+                    )
+                );
+                ok = false;
+            }
+
+            const TypeRef ret = typed_.types.ret(sig->type);
+            if (typed_.types.kind(ret) != TypeKind::Void &&
+                !exportable_type(typed_, ret, false, why)) {
+                diagnostics_.error(
+                    type_error::export_abi,
+                    file,
+                    span,
+                    std::format(
+                        "cannot export `{}`: the return type `{}` {}",
+                        sig->export_name,
+                        type_name(typed_, resolved_.package, interner_, ret),
+                        why
+                    )
+                );
+                ok = false;
+            }
+
+            if (!ok) {
+                continue;
+            }
+
+            const auto duplicate = std::ranges::find_if(export_names_, [&](const ExportName& name) {
+                return name.unit == def.unit && name.symbol == sig->export_name;
+            });
+            if (duplicate != export_names_.end()) {
+                diagnostics_.error(
+                    type_error::export_abi,
+                    file,
+                    span,
+                    std::format(
+                        "the C symbol `{}` is already exported by another function",
+                        sig->export_name
+                    )
+                );
+                continue;
+            }
+
+            export_names_.push_back(
+                ExportName{
+                    .symbol = sig->export_name,
+                    .unit = def.unit,
+                    .span = span,
+                }
+            );
+        }
+    }
+
+    [[nodiscard]] base::Span export_site(DefId def) const {
+        for (const auto& [site, span] : export_sites_) {
+            if (site == def) {
+                return span;
+            }
+        }
+        return {};
     }
 
     void collect_const(DefId id, const Def& def) {
@@ -482,6 +637,8 @@ class Collector {
     Typed& typed_;
     TypeLowerer lowerer_;
     std::vector<TypeRef> scratch_;
+    std::vector<ExportName> export_names_;
+    std::vector<std::pair<DefId, base::Span>> export_sites_;
 };
 
 }

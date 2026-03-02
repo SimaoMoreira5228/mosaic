@@ -1,0 +1,20 @@
+module main;
+
+struct Point {
+    x: i32;
+}
+
+@export("bad_point")
+fn bad_point(point: Point) -> i32 {
+    return point.x;
+}
+
+enum Shape {
+    Dot,
+    Circle(i32),
+}
+
+@export("bad_enum")
+fn bad_enum(shape: Shape) -> i32 {
+    return 0;
+}

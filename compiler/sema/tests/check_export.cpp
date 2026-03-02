@@ -1,0 +1,63 @@
+#include <gtest/gtest.h>
+
+#include "check_fixture.hpp"
+
+namespace mosaic::sema {
+
+TEST(Export, AcceptedSignatures) {
+    expect_ok(
+        "@export(\"f\") fn f(a: i32, b: f64, c: bool, d: char) -> i64 { return a as i64; }\n"
+        "@export(\"g\") fn g(a: usize, b: isize, c: u8) -> usize { return a; }\n"
+        "@export(\"h\") fn h(a: &i32, b: &mut i32, c: raw<i32>) {}\n"
+        "@export(\"i\") fn i(a: Option<&i32>, b: Option<&mut i32>) -> Option<&i32> { return a; }\n"
+        "@export(\"j\") fn j(a: c_string_view, b: string_view) -> c_string_view { return a; }\n"
+        "@export(\"k\") fn k(a: slice<i32>, b: slice_mut<u8>) -> slice<i32> { return a; }\n"
+        "@export(\"l\") fn l() {}\n"
+        "enum Mode { Off, Slow, Fast }\n"
+        "@export(\"m\") fn m(a: Mode, p: raw<void>) -> Mode { return a; }\n"
+    );
+}
+
+TEST(Export, RejectsUnsupportedTypes) {
+    expect_errors(
+        "struct Point { x: i32; }\n@export(\"f\") fn f(p: Point) -> i32 { return p.x; }",
+        {"E-TYPE-EXPORT"}
+    );
+    expect_errors("@export(\"f\") fn f(s: string) {}", {"E-TYPE-EXPORT"});
+    expect_errors("@export(\"f\") fn f(v: Option<i32>) {}", {"E-TYPE-EXPORT"});
+    expect_errors(
+        "enum Shape { Dot, Circle(i32) }\n@export(\"f\") fn f(v: Shape) {}",
+        {"E-TYPE-EXPORT"}
+    );
+    expect_errors(
+        "enum Holder<T> { Empty }\n@export(\"f\") fn f(v: Holder<i32>) {}",
+        {"E-TYPE-EXPORT"}
+    );
+    expect_errors("@export(\"f\") fn f(v: &c_string_view) {}", {"E-TYPE-EXPORT"});
+    expect_errors("@export(\"f\") fn f(v: &Option<&i32>) {}", {"E-TYPE-EXPORT"});
+    expect_errors("@export(\"f\") fn f(v: fn(i32) -> i32) {}", {"E-TYPE-EXPORT"});
+    expect_errors(
+        "struct Point { x: i32; }\n@export(\"f\") fn f(v: slice<Point>) {}",
+        {"E-TYPE-EXPORT"}
+    );
+}
+
+TEST(Export, RejectsGenericAndMethod) {
+    expect_errors("@export(\"f\") fn f<T>(v: T) {}", {"E-TYPE-EXPORT"});
+    expect_errors(
+        "struct S { x: i32; }\nextend S { @export(\"f\") fn f(&self) {} }",
+        {"E-TYPE-EXPORT"}
+    );
+}
+
+TEST(Export, RejectsMalformedAttributes) {
+    expect_errors("@export fn f() {}", {"E-TYPE-EXPORT"});
+    expect_errors("@export() fn f() {}", {"E-TYPE-EXPORT"});
+    expect_errors("@export(1) fn f() {}", {"E-TYPE-EXPORT"});
+    expect_errors("@export(\"9bad\") fn f() {}", {"E-TYPE-EXPORT"});
+    expect_errors("@export(\"a\") @export(\"b\") fn f() {}", {"E-TYPE-EXPORT"});
+    expect_errors("@export(\"same\") fn f() {}\n@export(\"same\") fn g() {}", {"E-TYPE-EXPORT"});
+    expect_errors("@export(\"f\") fn f();", {"E-TYPE-EXPORT"});
+}
+
+}

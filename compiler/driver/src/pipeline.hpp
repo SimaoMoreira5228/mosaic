@@ -41,6 +41,28 @@ bool analyze(Compilation& compilation, const std::vector<std::string>& paths);
 
 bool analyze_text(Compilation& compilation, std::string path, std::string text);
 
+struct SourceOverride {
+    std::string path;
+    std::string text;
+};
+
+enum class ProjectStatus : std::uint8_t {
+    NoProject,
+    Checked,
+    Failed,
+};
+
+struct ProjectCheck {
+    ProjectStatus status = ProjectStatus::NoProject;
+    std::string error;
+};
+
+ProjectCheck analyze_project(
+    Compilation& compilation,
+    const std::string& document_path,
+    const std::vector<SourceOverride>& overrides
+);
+
 void check_ownership(Compilation& compilation);
 
 void print_diagnostics(

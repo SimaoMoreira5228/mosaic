@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <limits>
 #include <span>
+#include <string>
 #include <unordered_set>
 #include <vector>
 
@@ -27,6 +28,7 @@ struct FnSig {
     front::List<front::GenericParam> generics;
     DefId owner;
     front::ItemId item;
+    std::string export_name;
 };
 
 struct FromImpl {

@@ -1,0 +1,3 @@
+@stderr E-TYPE-EXPORT
+@stderr payload
+@exit 1

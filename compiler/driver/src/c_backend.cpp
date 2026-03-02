@@ -6,6 +6,7 @@
 #include <random>
 #include <set>
 
+#include "abi/abi.hpp"
 #include "check.hpp"
 #include "emit.hpp"
 #include "lower/lower.hpp"
@@ -14,13 +15,13 @@
 
 namespace mosaic::driver {
 
-std::optional<GeneratedC> generate_c(const std::vector<std::string>& paths) {
-    Compilation compilation;
+namespace {
+
+bool prepare_mir(Compilation& compilation, const std::vector<std::string>& paths, mir::Mir& mir) {
     if (!analyze(compilation, paths)) {
-        return std::nullopt;
+        return false;
     }
 
-    mir::Mir mir;
     const mir::Env env{
         .package = compilation.resolved.package,
         .typed = compilation.typed,
@@ -42,12 +43,26 @@ std::optional<GeneratedC> generate_c(const std::vector<std::string>& paths) {
     }
 
     print_diagnostics(compilation);
-    if (compilation.diagnostics.has_errors()) {
+    return !compilation.diagnostics.has_errors();
+}
+
+}
+
+std::optional<GeneratedC> generate_c(const std::vector<std::string>& paths, bool library) {
+    Compilation compilation;
+    mir::Mir mir;
+    if (!prepare_mir(compilation, paths, mir)) {
         return std::nullopt;
     }
 
+    const mir::Env env{
+        .package = compilation.resolved.package,
+        .typed = compilation.typed,
+        .interner = compilation.interner,
+    };
+
     std::string text;
-    const cgen::Options options{.includes = compilation.set.includes};
+    const cgen::Options options{.library = library, .includes = compilation.set.includes};
     const auto emitted = cgen::emit_c(mir, env, compilation.sources, options, text);
     if (!emitted) {
         std::cerr << "error[" << emitted.error().code << "]: " << emitted.error().message << '\n';
@@ -67,7 +82,7 @@ int emit_c_command(const CArguments& arguments) {
         return exit_usage;
     }
 
-    const auto generated = generate_c(arguments.paths);
+    const auto generated = generate_c(arguments.paths, arguments.library);
     if (!generated) {
         return exit_failure;
     }
@@ -78,6 +93,42 @@ int emit_c_command(const CArguments& arguments) {
     }
 
     if (!write_file(arguments.output, generated->text)) {
+        std::cerr << "error: cannot write " << arguments.output << '\n';
+        return exit_failure;
+    }
+    return exit_ok;
+}
+
+int emit_header_command(const CArguments& arguments) {
+    if (arguments.paths.empty() || !arguments.valid) {
+        return exit_usage;
+    }
+
+    Compilation compilation;
+    mir::Mir mir;
+    if (!prepare_mir(compilation, arguments.paths, mir)) {
+        return exit_failure;
+    }
+
+    const mir::Env env{
+        .package = compilation.resolved.package,
+        .typed = compilation.typed,
+        .interner = compilation.interner,
+    };
+
+    std::string text;
+    const auto emitted = cgen::emit_header(mir, env, text);
+    if (!emitted) {
+        std::cerr << "error[" << emitted.error().code << "]: " << emitted.error().message << '\n';
+        return exit_failure;
+    }
+
+    if (arguments.output.empty()) {
+        std::cout << text;
+        return exit_ok;
+    }
+
+    if (!write_file(arguments.output, text)) {
         std::cerr << "error: cannot write " << arguments.output << '\n';
         return exit_failure;
     }
@@ -96,7 +147,7 @@ int build_command(const CArguments& arguments) {
         return exit_failure;
     }
 
-    const auto generated = generate_c(arguments.paths);
+    const auto generated = generate_c(arguments.paths, false);
     if (!generated) {
         return exit_failure;
     }

@@ -7,46 +7,89 @@ endif()
 
 file(MAKE_DIRECTORY "${WORK_DIR}")
 
-set(source_path "${WORK_DIR}/bad.mos")
-file(WRITE "${source_path}" "fn f() -> i32 {\n    return true;\n}\n")
-file(READ "${source_path}" source_text)
+function(escape_json value out)
+    string(REPLACE "\\" "\\\\" escaped "${value}")
+    string(REPLACE "\"" "\\\"" escaped "${escaped}")
+    string(REPLACE "\n" "\\n" escaped "${escaped}")
+    string(REPLACE "\r" "\\r" escaped "${escaped}")
+    string(REPLACE "\t" "\\t" escaped "${escaped}")
+    set(${out} "${escaped}" PARENT_SCOPE)
+endfunction()
 
-string(REPLACE "\\" "\\\\" source_json "${source_text}")
-string(REPLACE "\"" "\\\"" source_json "${source_json}")
-string(REPLACE "\n" "\\n" source_json "${source_json}")
-string(REPLACE "\r" "\\r" source_json "${source_json}")
-string(REPLACE "\t" "\\t" source_json "${source_json}")
+function(append_frame payload)
+    string(LENGTH "${payload}" payload_length)
+    set(input "${input}Content-Length: ${payload_length}\r\n\r\n${payload}" PARENT_SCOPE)
+endfunction()
 
-set(uri "file://${source_path}")
+function(did_open_payload uri source out)
+    escape_json("${source}" escaped)
+    set(${out}
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\",\"languageId\":\"mosaic\",\"version\":1,\"text\":\"${escaped}\"}}}"
+        PARENT_SCOPE
+    )
+endfunction()
+
+function(did_change_payload uri version source out)
+    escape_json("${source}" escaped)
+    set(${out}
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\",\"version\":${version}},\"contentChanges\":[{\"text\":\"${escaped}\"}]}}"
+        PARENT_SCOPE
+    )
+endfunction()
+
+function(run_lsp input_text out)
+    file(WRITE "${WORK_DIR}/input.jsonrpc" "${input_text}")
+    execute_process(
+        COMMAND "${MOSAIC}" lsp
+        INPUT_FILE "${WORK_DIR}/input.jsonrpc"
+        OUTPUT_VARIABLE output
+        ERROR_VARIABLE error_output
+        RESULT_VARIABLE result
+        TIMEOUT 60
+    )
+
+    if(NOT result EQUAL 0)
+        message(FATAL_ERROR "mosaic lsp exited with ${result}\nstderr:\n${error_output}")
+    endif()
+
+    set(${out} "${output}" PARENT_SCOPE)
+endfunction()
+
+function(expect_contains haystack needle)
+    string(FIND "${haystack}" "${needle}" found)
+    if(found EQUAL -1)
+        message(FATAL_ERROR "missing ${needle} in mosaic lsp output:\n${haystack}")
+    endif()
+endfunction()
+
+function(expect_absent haystack needle)
+    string(FIND "${haystack}" "${needle}" found)
+    if(NOT found EQUAL -1)
+        message(FATAL_ERROR "unexpected ${needle} in mosaic lsp output:\n${haystack}")
+    endif()
+endfunction()
 
 set(malformed [=[{"jsonrpc":]=])
 set(unknown [=[{"jsonrpc":"2.0","id":9,"method":"mosaic/nope"}]=])
 set(initialize [=[{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{}}}]=])
 set(initialized [=[{"jsonrpc":"2.0","method":"initialized","params":{}}]=])
-set(did_open "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\",\"languageId\":\"mosaic\",\"version\":1,\"text\":\"${source_json}\"}}}")
 set(shutdown [=[{"jsonrpc":"2.0","id":2,"method":"shutdown"}]=])
 set(exit_message [=[{"jsonrpc":"2.0","method":"exit"}]=])
 
+set(source_path "${WORK_DIR}/bad.mos")
+file(WRITE "${source_path}" "fn f() -> i32 {\n    return true;\n}\n")
+file(READ "${source_path}" source_text)
+did_open_payload("file://${source_path}" "${source_text}" source_open)
+
 set(input "")
-foreach(payload IN ITEMS "${malformed}" "${unknown}" "${initialize}" "${initialized}" "${did_open}" "${shutdown}" "${exit_message}")
-    string(LENGTH "${payload}" payload_length)
-    string(APPEND input "Content-Length: ${payload_length}\r\n\r\n${payload}")
-endforeach()
-
-file(WRITE "${WORK_DIR}/input.jsonrpc" "${input}")
-
-execute_process(
-    COMMAND "${MOSAIC}" lsp
-    INPUT_FILE "${WORK_DIR}/input.jsonrpc"
-    OUTPUT_VARIABLE output
-    ERROR_VARIABLE error_output
-    RESULT_VARIABLE result
-    TIMEOUT 60
-)
-
-if(NOT result EQUAL 0)
-    message(FATAL_ERROR "mosaic lsp exited with ${result}\nstderr:\n${error_output}")
-endif()
+append_frame("${malformed}")
+append_frame("${unknown}")
+append_frame("${initialize}")
+append_frame("${initialized}")
+append_frame("${source_open}")
+append_frame("${shutdown}")
+append_frame("${exit_message}")
+run_lsp("${input}" output)
 
 foreach(needle IN ITEMS
     "\"code\":-32700"
@@ -59,8 +102,126 @@ foreach(needle IN ITEMS
     "\"line\":1"
     "\"character\":11"
 )
-    string(FIND "${output}" "${needle}" found)
-    if(found EQUAL -1)
-        message(FATAL_ERROR "missing ${needle} in mosaic lsp output:\n${output}\nstderr:\n${error_output}")
-    endif()
+    expect_contains("${output}" "${needle}")
 endforeach()
+
+set(clean_root "${WORK_DIR}/clean_project")
+file(MAKE_DIRECTORY "${clean_root}/src")
+file(WRITE "${clean_root}/mosaic.toml" [=[
+[package]
+name = "clean"
+sources = ["src"]
+]=])
+file(WRITE "${clean_root}/src/util.mos" [=[
+module util;
+
+pub fn answer() -> i32 {
+    return 42;
+}
+]=])
+file(WRITE "${clean_root}/src/main.mos" [=[
+module main;
+
+import util;
+
+fn main() -> i32 {
+    return util.answer();
+}
+]=])
+file(READ "${clean_root}/src/main.mos" clean_main_text)
+set(clean_main_uri "file://${clean_root}/src/main.mos")
+
+set(input "")
+append_frame("${initialize}")
+append_frame("${initialized}")
+did_open_payload("${clean_main_uri}" "${clean_main_text}" clean_open)
+append_frame("${clean_open}")
+append_frame("${shutdown}")
+append_frame("${exit_message}")
+run_lsp("${input}" clean_output)
+
+expect_absent("${clean_output}" "E-RESOLVE-UNKNOWN-MODULE")
+expect_absent("${clean_output}" "\"code\":\"E-")
+expect_absent("${clean_output}" "src/util.mos")
+expect_contains("${clean_output}" "\"uri\":\"${clean_main_uri}\",\"diagnostics\":[]")
+
+set(error_root "${WORK_DIR}/error_project")
+file(MAKE_DIRECTORY "${error_root}/src")
+file(WRITE "${error_root}/mosaic.toml" [=[
+[package]
+name = "errors"
+sources = ["src"]
+]=])
+file(WRITE "${error_root}/src/util.mos" [=[
+module util;
+
+pub fn answer() -> i32 {
+    return true;
+}
+]=])
+file(WRITE "${error_root}/src/main.mos" [=[
+module main;
+
+import util;
+
+fn main() -> i32 {
+    return util.answer();
+}
+]=])
+file(READ "${error_root}/src/main.mos" error_main_text)
+file(READ "${error_root}/src/util.mos" error_util_text)
+set(error_main_uri "file://${error_root}/src/main.mos")
+set(error_util_uri "file://${error_root}/src/util.mos")
+
+set(input "")
+append_frame("${initialize}")
+append_frame("${initialized}")
+did_open_payload("${error_main_uri}" "${error_main_text}" error_main_open)
+append_frame("${error_main_open}")
+append_frame("${shutdown}")
+append_frame("${exit_message}")
+run_lsp("${input}" error_main_output)
+
+expect_absent("${error_main_output}" "E-RESOLVE-UNKNOWN-MODULE")
+expect_absent("${error_main_output}" "src/util.mos")
+expect_contains("${error_main_output}" "\"uri\":\"${error_main_uri}\",\"diagnostics\":[]")
+
+set(good_util_text [=[
+module util;
+
+pub fn answer() -> i32 {
+    return 42;
+}
+]=])
+
+set(input "")
+append_frame("${initialize}")
+append_frame("${initialized}")
+did_open_payload("${error_main_uri}" "${error_main_text}" error_main_open)
+append_frame("${error_main_open}")
+did_open_payload("${error_util_uri}" "${error_util_text}" error_util_open)
+append_frame("${error_util_open}")
+did_change_payload("${error_util_uri}" 2 "${good_util_text}" error_util_change)
+append_frame("${error_util_change}")
+append_frame("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didSave\",\"params\":{\"textDocument\":{\"uri\":\"${error_util_uri}\"}}}")
+append_frame("${shutdown}")
+append_frame("${exit_message}")
+run_lsp("${input}" error_util_output)
+
+expect_absent("${error_util_output}" "E-RESOLVE-UNKNOWN-MODULE")
+expect_contains("${error_util_output}" "\"code\":\"E-TYPE-MISMATCH\"")
+string(FIND "${error_util_output}" "\"uri\":\"${error_util_uri}\"" util_publish)
+if(util_publish EQUAL -1)
+    message(FATAL_ERROR "no diagnostics were published for the imported file:\n${error_util_output}")
+endif()
+string(SUBSTRING "${error_util_output}" ${util_publish} 700 util_chunk)
+expect_contains("${util_chunk}" "\"code\":\"E-TYPE-MISMATCH\"")
+
+string(FIND "${error_util_output}" "\"code\":\"E-TYPE-MISMATCH\"" error_index)
+string(FIND "${error_util_output}" "\"uri\":\"${error_util_uri}\",\"diagnostics\":[]" cleared_index)
+if(cleared_index EQUAL -1)
+    message(FATAL_ERROR "editing the imported file did not clear its diagnostics:\n${error_util_output}")
+endif()
+if(cleared_index LESS error_index)
+    message(FATAL_ERROR "the imported file was cleared before the error was published:\n${error_util_output}")
+endif()

@@ -4,6 +4,7 @@
 #include <utility>
 #include <vector>
 
+#include "abi/abi.hpp"
 #include "check.hpp"
 #include "check/check.hpp"
 #include "diagnostics.hpp"
@@ -103,6 +104,88 @@ TEST(Emit, GenericsGetDistinctSymbols) {
     ASSERT_TRUE(emitted.result.has_value());
     EXPECT_NE(emitted.out.find("_id("), std::string::npos);
     EXPECT_NE(emitted.out.find("mo_f2_id"), std::string::npos);
+}
+
+TEST(Emit, ExportsCallTheInternalFunction) {
+    const Emitted emitted(
+        "@export(\"c_add\") pub fn add(a: i32, b: i32) -> i32 { return a + b; }\n",
+        Options{.library = true, .includes = {}}
+    );
+
+    ASSERT_TRUE(emitted.result.has_value());
+    EXPECT_NE(emitted.out.find("int32_t c_add(int32_t a1, int32_t a2)"), std::string::npos);
+    EXPECT_NE(emitted.out.find("mo_f0_add(mo_a1, mo_a2);"), std::string::npos);
+}
+
+TEST(Emit, ExportsLowerSlicesAndStrings) {
+    const Emitted emitted(
+        "@export(\"c_len\") pub fn len(s: string_view) -> usize { return s.len(); }\n"
+        "@export(\"c_total\") pub fn total(s: slice<i32>) -> i64 { return 0; }\n",
+        Options{.library = true, .includes = {}}
+    );
+
+    ASSERT_TRUE(emitted.result.has_value());
+    EXPECT_NE(emitted.out.find("typedef struct mosaic_string_view"), std::string::npos);
+    EXPECT_NE(emitted.out.find("typedef struct mosaic_slice_int32_t"), std::string::npos);
+    EXPECT_NE(emitted.out.find("uint64_t c_len(mosaic_string_view a1)"), std::string::npos);
+    EXPECT_NE(emitted.out.find("int64_t c_total(mosaic_slice_int32_t a1)"), std::string::npos);
+    EXPECT_NE(emitted.out.find("_Static_assert(sizeof(mosaic_string_view)"), std::string::npos);
+}
+
+TEST(Emit, ExportsOptionReferencesAsNullPointers) {
+    const Emitted emitted(
+        "@export(\"c_pick\") pub fn pick(v: Option<&i32>) -> Option<&i32> { return v; }\n",
+        Options{.library = true, .includes = {}}
+    );
+
+    ASSERT_TRUE(emitted.result.has_value());
+    EXPECT_NE(emitted.out.find("int32_t* c_pick(int32_t* a1)"), std::string::npos);
+    EXPECT_NE(emitted.out.find("mo_a1.tag = 1;"), std::string::npos);
+    EXPECT_NE(
+        emitted.out.find("mo_ret.tag == 0 ? (int32_t*)mo_ret.u.v0.f0 : NULL"),
+        std::string::npos
+    );
+}
+
+TEST(Emit, ExportsPayloadFreeEnumsAndVoidPointers) {
+    const Emitted emitted(
+        "pub enum Mode { Off, On }\n"
+        "@export(\"c_next\") pub fn next(mode: Mode) -> Mode { return mode; }\n"
+        "@export(\"c_ptr\") pub fn ptr(p: raw<void>) -> raw<void> { return p; }\n",
+        Options{.library = true, .includes = {}}
+    );
+
+    ASSERT_TRUE(emitted.result.has_value());
+    EXPECT_NE(emitted.out.find("int32_t c_next(int32_t a1)"), std::string::npos);
+    EXPECT_NE(emitted.out.find("mo_a1.tag = (uint32_t)a1;"), std::string::npos);
+    EXPECT_NE(emitted.out.find("return (int32_t)mo_ret.tag;"), std::string::npos);
+    EXPECT_NE(emitted.out.find("void* c_ptr(void* a1)"), std::string::npos);
+    EXPECT_NE(emitted.out.find("_Static_assert(sizeof(mo_t"), std::string::npos);
+}
+
+TEST(Emit, HeaderDescribesExports) {
+    const Emitted emitted(
+        "@export(\"c_add\") pub fn add(a: i32, b: i32) -> i32 { return a + b; }\n"
+        "@export(\"c_text\") pub fn text(s: string_view) -> usize { return s.len(); }\n"
+        "@export(\"c_name\") pub fn name(s: c_string_view) -> c_string_view { return s; }\n",
+        Options{.library = true, .includes = {}}
+    );
+
+    ASSERT_TRUE(emitted.result.has_value());
+
+    const mir::Env env{
+        .package = emitted.resolved.package,
+        .typed = emitted.typed,
+        .interner = emitted.interner
+    };
+    std::string header;
+    const auto result = emit_header(emitted.mir, env, header);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_NE(header.find("int32_t c_add(int32_t, int32_t);"), std::string::npos);
+    EXPECT_NE(header.find("uint64_t c_text(mosaic_string_view);"), std::string::npos);
+    EXPECT_NE(header.find("const char* c_name(const char*);"), std::string::npos);
+    EXPECT_NE(header.find("typedef struct mosaic_string_view"), std::string::npos);
+    EXPECT_NE(header.find("static_assert(offsetof(mosaic_string_view, len)"), std::string::npos);
 }
 
 }

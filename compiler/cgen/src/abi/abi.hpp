@@ -1,0 +1,98 @@
+#pragma once
+
+#include <cstdint>
+#include <expected>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "emit.hpp"
+#include "ir/env.hpp"
+#include "text/buffer.hpp"
+#include "types/ctypes.hpp"
+#include "types/layout.hpp"
+#include "types/store.hpp"
+
+namespace mosaic::cgen {
+
+enum class AbiKind : std::uint8_t {
+    Void,
+    Scalar,
+    Pointer,
+    StringView,
+    Slice,
+    CString,
+    OptionRef,
+    Enum,
+};
+
+struct AbiType {
+    AbiKind kind = AbiKind::Void;
+    std::string name;
+    RType type;
+    RType inner;
+};
+
+class Abi {
+  public:
+    struct SliceInfo {
+        RType type;
+        RType element;
+        std::string name;
+    };
+
+    struct EnumInfo {
+        RType type;
+    };
+
+    Abi(interp::TypeStore& types, interp::Layouts& layouts, CTypes& ctypes, const mir::Env& env) :
+        types_(types), layouts_(layouts), ctypes_(ctypes), env_(env) {
+    }
+
+    [[nodiscard]] std::optional<AbiType> lower(RType type);
+
+    void define_types();
+
+    [[nodiscard]] const Buffer& definitions() const {
+        return definitions_;
+    }
+
+    [[nodiscard]] bool uses_string_view() const {
+        return string_view_;
+    }
+
+    [[nodiscard]] const std::vector<SliceInfo>& slices() const {
+        return slices_;
+    }
+
+    [[nodiscard]] const std::vector<EnumInfo>& enums() const {
+        return enums_;
+    }
+
+    [[nodiscard]] std::uint32_t option_some() const {
+        return option_variant("Some");
+    }
+
+    [[nodiscard]] std::uint32_t option_none() const {
+        return option_variant("None");
+    }
+
+  private:
+    [[nodiscard]] std::uint32_t option_variant(std::string_view name) const;
+    [[nodiscard]] std::optional<AbiType> lower_pointee(RType type);
+    [[nodiscard]] std::string slice_name(RType element);
+
+    interp::TypeStore& types_;
+    interp::Layouts& layouts_;
+    CTypes& ctypes_;
+    const mir::Env& env_;
+    bool string_view_ = false;
+    std::vector<SliceInfo> slices_;
+    std::vector<EnumInfo> enums_;
+    Buffer definitions_;
+};
+
+[[nodiscard]] std::expected<void, Error>
+emit_header(const mir::Mir& mir, const mir::Env& env, std::string& out);
+
+}
