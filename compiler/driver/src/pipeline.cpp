@@ -77,6 +77,9 @@ void add_parsed(Compilation& compilation, base::FileId file) {
 }
 
 void finish_analysis(Compilation& compilation) {
+    compilation.set.target = compilation.target;
+    compilation.set.sysroot = compilation.sysroot;
+
     if (compilation.diagnostics.has_errors()) {
         return;
     }

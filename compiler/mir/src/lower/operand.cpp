@@ -72,6 +72,9 @@ bool FunctionLowerer::needs_coercion(sema::TypeRef from, sema::TypeRef to) const
     if (source == sema::TypeKind::RefMut && target == sema::TypeKind::Ref) {
         return true;
     }
+    if (source == sema::TypeKind::CStringView && target == sema::TypeKind::Raw) {
+        return kind(body_.types.inner(to)) == sema::TypeKind::CChar;
+    }
     if (is_unsized_target(target)) {
         return source == sema::TypeKind::SliceMut || source == sema::TypeKind::Array ||
             sema::is_reference(source);

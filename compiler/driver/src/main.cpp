@@ -43,17 +43,20 @@ using mosaic::driver::exit_usage;
 bool verify_failed = false;
 
 int usage() {
-    std::cerr << "usage: mosaic <lex|parse> <file.mos>\n       mosaic check [--verify-each] "
-                 "[--format=json] [file.mos...]\n"
+    std::cerr << "usage: mosaic <lex|parse> <file.mos>\n"
               << "       mosaic fmt [--check] <file.mos|->...\n"
               << "       mosaic explain <CODE>\n"
               << "       mosaic emit-mir [--verify] [file.mos...]\n"
+              << "       mosaic check [--verify-each] [--format=json|sarif] [--target <triple>] "
+                 "[--sysroot <dir>] [file.mos...]\n"
               << "       mosaic run [--trace] [--via-c] [--cc <compiler>] [--cflag <flag>] "
-                 "[file.mos|directory...]\n"
-              << "       mosaic emit-c [--library] [file.mos|directory...] [-o out.c]\n"
-              << "       mosaic emit-header [file.mos|directory...] [-o out.h]\n"
+                 "[--target <triple>] [--sysroot <dir>] [file.mos|directory...]\n"
+              << "       mosaic emit-c [--library] [--target <triple>] [--sysroot <dir>] "
+                 "[file.mos|directory...] [-o out.c]\n"
+              << "       mosaic emit-header [--target <triple>] [--sysroot <dir>] "
+                 "[file.mos|directory...] [-o out.h]\n"
               << "       mosaic build [file.mos|directory...] [-o <exe>] [--cc <compiler>] "
-                 "[--cflag <flag>]\n"
+                 "[--cflag <flag>] [--target <triple>] [--sysroot <dir>]\n"
               << "       mosaic tree\n"
               << "       mosaic vendor\n"
               << "       mosaic c-import compdb [-o compile_commands.json]\n"
@@ -155,9 +158,13 @@ void run_mir(
 int check_command(
     const std::vector<std::string>& paths,
     MirMode mode,
-    mosaic::driver::DiagnosticFormat format
+    mosaic::driver::DiagnosticFormat format,
+    std::string_view target,
+    std::string_view sysroot
 ) {
     Compilation compilation;
+    compilation.target = std::string(target);
+    compilation.sysroot = std::string(sysroot);
     if (!mosaic::driver::analyze(compilation, paths)) {
         mosaic::driver::print_diagnostics(compilation, format);
         return exit_failure;
@@ -178,8 +185,15 @@ int check_command(
     return compilation.diagnostics.has_errors() || verify_failed ? exit_failure : exit_ok;
 }
 
-int run_command(const std::vector<std::string>& paths, bool trace) {
+int run_command(
+    const std::vector<std::string>& paths,
+    bool trace,
+    std::string_view target,
+    std::string_view sysroot
+) {
     Compilation compilation;
+    compilation.target = std::string(target);
+    compilation.sysroot = std::string(sysroot);
     if (!mosaic::driver::analyze(compilation, paths)) {
         return exit_failure;
     }
@@ -322,6 +336,14 @@ mosaic::driver::CArguments parse_c_arguments(int argc, char** argv) {
             parsed.output = argv[++i];
         } else if (argument == "--cc" && has_value) {
             parsed.compiler = argv[++i];
+        } else if (argument == "--target" && has_value) {
+            parsed.target = argv[++i];
+        } else if (argument.starts_with("--target=")) {
+            parsed.target = std::string(argument.substr(9));
+        } else if (argument == "--sysroot" && has_value) {
+            parsed.sysroot = argv[++i];
+        } else if (argument.starts_with("--sysroot=")) {
+            parsed.sysroot = std::string(argument.substr(10));
         } else if (argument == "--cflag" && has_value) {
             parsed.flags.emplace_back(argv[++i]);
         } else if (argument.starts_with("-")) {
@@ -361,11 +383,21 @@ int main(int argc, char** argv) {
     if (command == "check") {
         MirMode mode{.ownership = true};
         mosaic::driver::DiagnosticFormat format = mosaic::driver::DiagnosticFormat::Human;
+        std::string target;
+        std::string sysroot;
         std::vector<std::string> paths;
         for (int i = 2; i < argc; ++i) {
             const std::string_view argument = argv[i];
             if (argument == "--verify-each") {
                 mode.verify = true;
+            } else if (argument == "--target" && i + 1 < argc) {
+                target = argv[++i];
+            } else if (argument.starts_with("--target=")) {
+                target = std::string(argument.substr(9));
+            } else if (argument == "--sysroot" && i + 1 < argc) {
+                sysroot = argv[++i];
+            } else if (argument.starts_with("--sysroot=")) {
+                sysroot = std::string(argument.substr(10));
             } else if (argument == "--format=json") {
                 format = mosaic::driver::DiagnosticFormat::Json;
             } else if (argument == "--format=sarif") {
@@ -387,7 +419,7 @@ int main(int argc, char** argv) {
                 return exit_failure;
             }
         }
-        return check_command(paths, mode, format);
+        return check_command(paths, mode, format, target, sysroot);
     }
     if (command == "emit-mir") {
         bool verify_flag = false;
@@ -410,7 +442,9 @@ int main(int argc, char** argv) {
         return check_command(
             paths,
             MirMode{.emit = true, .verify = verify_flag},
-            mosaic::driver::DiagnosticFormat::Human
+            mosaic::driver::DiagnosticFormat::Human,
+            {},
+            {}
         );
     }
     if (command == "c-import") {
@@ -518,11 +552,21 @@ int main(int argc, char** argv) {
     }
     if (command == "run") {
         bool trace = false;
+        std::string target;
+        std::string sysroot;
         std::vector<std::string> paths;
         for (int i = 2; i < argc; ++i) {
             const std::string_view argument = argv[i];
             if (argument == "--trace") {
                 trace = true;
+            } else if (argument == "--target" && i + 1 < argc) {
+                target = argv[++i];
+            } else if (argument.starts_with("--target=")) {
+                target = std::string(argument.substr(9));
+            } else if (argument == "--sysroot" && i + 1 < argc) {
+                sysroot = argv[++i];
+            } else if (argument.starts_with("--sysroot=")) {
+                sysroot = std::string(argument.substr(10));
             } else {
                 paths.emplace_back(argument);
             }
@@ -536,7 +580,7 @@ int main(int argc, char** argv) {
         }
 
         paths = mosaic::driver::expand_paths(paths);
-        return paths.empty() ? usage() : run_command(paths, trace);
+        return paths.empty() ? usage() : run_command(paths, trace, target, sysroot);
     }
     if (command == "fmt") {
         return fmt_command(std::vector<std::string>(argv + 2, argv + argc));

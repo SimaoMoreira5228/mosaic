@@ -99,26 +99,6 @@ std::string config_identity(const CLibrary& library) {
     return identity;
 }
 
-std::string resolve_header(std::string_view header, const std::vector<std::string>& include_dirs) {
-    std::error_code error;
-    const std::filesystem::path direct(header);
-    if (direct.is_absolute()) {
-        const std::filesystem::path canonical = std::filesystem::weakly_canonical(direct, error);
-        return (error ? direct : canonical).string();
-    }
-
-    for (const std::string& directory : include_dirs) {
-        const std::filesystem::path candidate = std::filesystem::path(directory) / direct;
-        if (!std::filesystem::is_regular_file(candidate, error)) {
-            continue;
-        }
-
-        const std::filesystem::path canonical = std::filesystem::weakly_canonical(candidate, error);
-        return (error ? candidate : canonical).string();
-    }
-    return std::string(header);
-}
-
 std::string header_identity(const std::string& resolved) {
     std::ifstream stream(resolved, std::ios::binary);
     if (!stream) {
@@ -154,6 +134,27 @@ std::string define_value(std::string_view define) {
     return std::string(equals == std::string_view::npos ? "1" : define.substr(equals + 1));
 }
 
+}
+
+std::string
+resolve_c_header(std::string_view header, const std::vector<std::string>& include_dirs) {
+    std::error_code error;
+    const std::filesystem::path direct(header);
+    if (direct.is_absolute()) {
+        const std::filesystem::path canonical = std::filesystem::weakly_canonical(direct, error);
+        return (error ? direct : canonical).string();
+    }
+
+    for (const std::string& directory : include_dirs) {
+        const std::filesystem::path candidate = std::filesystem::path(directory) / direct;
+        if (!std::filesystem::is_regular_file(candidate, error)) {
+            continue;
+        }
+
+        const std::filesystem::path canonical = std::filesystem::weakly_canonical(candidate, error);
+        return (error ? candidate : canonical).string();
+    }
+    return std::string(header);
 }
 
 void load_c_imports(
@@ -218,11 +219,17 @@ void load_c_imports(
                 add_unique(request.include_dirs, dir_seen, directory);
             }
 
-            const std::string resolved = resolve_header(header, request.include_dirs);
+            const std::string resolved = resolve_c_header(header, request.include_dirs);
             std::string identity = library != nullptr ? config_identity(*library) : "default";
             identity += '\n';
             identity += 'P';
             identity += manifest != nullptr ? manifest->name : source.parent_path().string();
+            identity += '\n';
+            identity += 'T';
+            identity += set.target;
+            identity += '\n';
+            identity += 'S';
+            identity += set.sysroot;
             identity += '\n';
             identity += 'H';
             identity += header_identity(resolved);
@@ -335,6 +342,8 @@ void load_c_imports(
             request.include_dirs,
             request.defines,
             request.standard,
+            set.target,
+            set.sysroot,
             error
         );
         if (!text) {

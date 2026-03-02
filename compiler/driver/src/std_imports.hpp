@@ -25,6 +25,8 @@ struct SourceSet {
     std::vector<std::string> include_dirs;
     std::vector<std::string> defines;
     std::string standard = "c11";
+    std::string target;
+    std::string sysroot;
     std::vector<CImportUnit> c_units;
 };
 

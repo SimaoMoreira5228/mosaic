@@ -3,6 +3,7 @@ add_executable(mosaic
     src/c_backend.cpp
     src/c_compdb.cpp
     src/c_imports.cpp
+    src/cache.cpp
     src/diagnostics_json.cpp
     src/diagnostics_sarif.cpp
     src/explain.cpp
@@ -24,6 +25,7 @@ add_executable(mosaic
     src/project/vendor.cpp
 )
 target_include_directories(mosaic PRIVATE src)
+target_compile_definitions(mosaic PRIVATE MOSAIC_VERSION="${PROJECT_VERSION}")
 target_link_libraries(mosaic PRIVATE mosaic::front mosaic::fmt mosaic::sema mosaic::mir mosaic::own mosaic::interp mosaic::cgen mosaic::stdlib mosaic::c_import)
 mosaic_target_warnings(mosaic)
 
@@ -79,6 +81,33 @@ if(MOSAIC_BUILD_TESTS)
         unset(c_compiler_path CACHE)
     endforeach()
 
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        find_program(clang_target_path clang)
+        if(clang_target_path)
+            execute_process(
+                COMMAND "${clang_target_path}" -dumpmachine
+                OUTPUT_VARIABLE host_triple
+                OUTPUT_STRIP_TRAILING_WHITESPACE
+                RESULT_VARIABLE triple_result
+            )
+            if(triple_result EQUAL 0 AND NOT host_triple STREQUAL "")
+                add_test(NAME import_c.target_check
+                    COMMAND mosaic check "--target=${host_triple}" --sysroot=/ ${import_tests}/math.mos
+                )
+                add_test(NAME import_c.target
+                    COMMAND ${CMAKE_COMMAND}
+                        -DRUNNER=$<TARGET_FILE:mosaic>
+                        "-DRUNNER_ARGS=run --via-c --cc ${clang_target_path} --target=${host_triple} --sysroot=/"
+                        -DPROGRAM=${import_tests}/math.mos
+                        -DEXPECTED=${import_tests}/math.expected
+                        -P ${CMAKE_CURRENT_SOURCE_DIR}/../interp/tests/run_golden.cmake
+                )
+            endif()
+            unset(host_triple)
+        endif()
+        unset(clang_target_path CACHE)
+    endif()
+
     add_test(NAME project.path_dependency
         COMMAND ${CMAKE_COMMAND}
             -DMOSAIC=$<TARGET_FILE:mosaic>
@@ -104,6 +133,13 @@ if(MOSAIC_BUILD_TESTS)
         COMMAND ${CMAKE_COMMAND}
             -DMOSAIC=$<TARGET_FILE:mosaic>
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/explain.cmake
+    )
+
+    add_test(NAME driver.cache
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_cache
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cache.cmake
     )
 
     add_test(NAME lsp.diagnostics

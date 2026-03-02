@@ -31,6 +31,8 @@ bool BodyChecker::coerce(TypeRef actual, TypeRef expected, base::Span span) {
         (from_kind == TypeKind::SliceMut || from_kind == TypeKind::Array)
     ) {
         ok = infer_.unify(types_.element(from), types_.element(to));
+    } else if (from_kind == TypeKind::CStringView && to_kind == TypeKind::Raw) {
+        ok = types_.kind(types_.inner(to)) == TypeKind::CChar;
     } else if (is_reference(from_kind) && is_slice(to_kind)) {
         const TypeRef target = infer_.resolve(types_.inner(from));
         const bool matches = types_.kind(target) == TypeKind::Array &&

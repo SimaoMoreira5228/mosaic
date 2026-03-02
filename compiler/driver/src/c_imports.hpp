@@ -1,5 +1,9 @@
 #pragma once
 
+#include <string>
+#include <string_view>
+#include <vector>
+
 #include "diagnostics.hpp"
 #include "interner.hpp"
 #include "source_map.hpp"
@@ -7,6 +11,8 @@
 #include "std_imports.hpp"
 
 namespace mosaic::driver {
+
+std::string resolve_c_header(std::string_view header, const std::vector<std::string>& include_dirs);
 
 void load_c_imports(
     SourceSet& set,

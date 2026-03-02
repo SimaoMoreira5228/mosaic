@@ -26,6 +26,8 @@ enum class AbiKind : std::uint8_t {
     OptionRef,
     Enum,
     Struct,
+    OptionValue,
+    ResultValue,
 };
 
 struct AbiType {
@@ -44,6 +46,25 @@ struct StructInfo {
     RType type;
     std::string name;
     std::vector<StructField> fields;
+};
+
+struct PayloadInfo {
+    RType type;
+    AbiKind kind = AbiKind::Scalar;
+    std::string name;
+};
+
+struct OptionInfo {
+    RType type;
+    std::string name;
+    PayloadInfo payload;
+};
+
+struct ResultInfo {
+    RType type;
+    std::string name;
+    PayloadInfo ok;
+    PayloadInfo err;
 };
 
 class Abi {
@@ -86,6 +107,17 @@ class Abi {
         return structs_;
     }
 
+    [[nodiscard]] const std::vector<OptionInfo>& options() const {
+        return options_;
+    }
+
+    [[nodiscard]] const std::vector<ResultInfo>& results() const {
+        return results_;
+    }
+
+    [[nodiscard]] const OptionInfo* option_info(RType type) const;
+    [[nodiscard]] const ResultInfo* result_info(RType type) const;
+
     [[nodiscard]] std::uint32_t option_some() const {
         return option_variant("Some");
     }
@@ -94,10 +126,24 @@ class Abi {
         return option_variant("None");
     }
 
+    [[nodiscard]] std::uint32_t result_ok() const {
+        return result_variant("Ok");
+    }
+
+    [[nodiscard]] std::uint32_t result_err() const {
+        return result_variant("Err");
+    }
+
   private:
+    [[nodiscard]] std::uint32_t variant_index(sema::DefId def, std::string_view name) const;
     [[nodiscard]] std::uint32_t option_variant(std::string_view name) const;
+    [[nodiscard]] std::uint32_t result_variant(std::string_view name) const;
     [[nodiscard]] std::optional<AbiType> lower_pointee(RType type);
     [[nodiscard]] std::optional<AbiType> lower_struct(RType type);
+    [[nodiscard]] std::optional<PayloadInfo> lower_payload(RType type);
+    [[nodiscard]] std::optional<AbiType> lower_option(RType type, RType payload);
+    [[nodiscard]] std::optional<AbiType> lower_result(RType type, RType ok, RType err);
+    [[nodiscard]] std::string container_component(std::string_view name) const;
     [[nodiscard]] std::string struct_name(sema::DefId def);
     [[nodiscard]] bool
     field_type(RType type, std::string& base, std::string& suffix, std::size_t depth);
@@ -111,6 +157,8 @@ class Abi {
     std::vector<SliceInfo> slices_;
     std::vector<EnumInfo> enums_;
     std::vector<StructInfo> structs_;
+    std::vector<OptionInfo> options_;
+    std::vector<ResultInfo> results_;
     std::vector<std::string> struct_names_;
     std::vector<std::uint8_t> struct_state_;
     Buffer definitions_;

@@ -19,10 +19,10 @@ std::string pointer_name(std::string_view inner) {
 
 }
 
-std::uint32_t Abi::option_variant(std::string_view name) const {
-    const sema::AdtInfo* info = env_.typed.adts.find(env_.typed.prelude.option);
+std::uint32_t Abi::variant_index(sema::DefId def, std::string_view name) const {
+    const sema::AdtInfo* info = env_.typed.adts.find(def);
     if (info == nullptr) {
-        return name == "None" ? 1 : 0;
+        return name == "None" || name == "Err" ? 1 : 0;
     }
 
     const std::span<const sema::VariantInfo> variants = env_.typed.adts.variants_of(*info);
@@ -31,7 +31,44 @@ std::uint32_t Abi::option_variant(std::string_view name) const {
             return index;
         }
     }
-    return name == "None" ? 1 : 0;
+    return name == "None" || name == "Err" ? 1 : 0;
+}
+
+std::uint32_t Abi::option_variant(std::string_view name) const {
+    return variant_index(env_.typed.prelude.option, name);
+}
+
+std::uint32_t Abi::result_variant(std::string_view name) const {
+    return variant_index(env_.typed.prelude.result, name);
+}
+
+const OptionInfo* Abi::option_info(RType type) const {
+    const auto found = std::ranges::find_if(options_, [&](const OptionInfo& info) {
+        return info.type == type;
+    });
+    return found == options_.end() ? nullptr : &*found;
+}
+
+const ResultInfo* Abi::result_info(RType type) const {
+    const auto found = std::ranges::find_if(results_, [&](const ResultInfo& info) {
+        return info.type == type;
+    });
+    return found == results_.end() ? nullptr : &*found;
+}
+
+std::string Abi::container_component(std::string_view name) const {
+    constexpr std::string_view prefix = "mosaic_";
+    if (name.starts_with(prefix)) {
+        name.remove_prefix(prefix.size());
+    }
+
+    std::string text;
+    for (const char byte : name) {
+        const bool word = (byte >= '0' && byte <= '9') || (byte >= 'a' && byte <= 'z') ||
+            (byte >= 'A' && byte <= 'Z') || byte == '_';
+        text += word ? byte : '_';
+    }
+    return text.empty() ? "unnamed" : text;
 }
 
 std::string Abi::slice_name(RType element) {
@@ -185,6 +222,94 @@ std::optional<AbiType> Abi::lower_struct(RType type) {
     };
 }
 
+std::optional<PayloadInfo> Abi::lower_payload(RType type) {
+    const std::optional<AbiType> lowered = lower(type);
+    if (!lowered || (lowered->kind != AbiKind::Scalar && lowered->kind != AbiKind::Struct)) {
+        return std::nullopt;
+    }
+    return PayloadInfo{
+        .type = type,
+        .kind = lowered->kind,
+        .name = lowered->name,
+    };
+}
+
+std::optional<AbiType> Abi::lower_option(RType type, RType payload_type) {
+    const auto known = std::ranges::find_if(options_, [&](const OptionInfo& info) {
+        return info.type == type;
+    });
+    if (known != options_.end()) {
+        return AbiType{
+            .kind = AbiKind::OptionValue,
+            .name = known->name,
+            .type = type,
+            .inner = payload_type,
+        };
+    }
+
+    const std::optional<PayloadInfo> payload = lower_payload(payload_type);
+    if (!payload) {
+        return std::nullopt;
+    }
+
+    std::string name = "mosaic_option_";
+    name += container_component(payload->name);
+
+    options_.push_back(
+        OptionInfo{
+            .type = type,
+            .name = name,
+            .payload = *payload,
+        }
+    );
+    return AbiType{
+        .kind = AbiKind::OptionValue,
+        .name = std::move(name),
+        .type = type,
+        .inner = payload_type,
+    };
+}
+
+std::optional<AbiType> Abi::lower_result(RType type, RType ok_type, RType err_type) {
+    const auto known = std::ranges::find_if(results_, [&](const ResultInfo& info) {
+        return info.type == type;
+    });
+    if (known != results_.end()) {
+        return AbiType{
+            .kind = AbiKind::ResultValue,
+            .name = known->name,
+            .type = type,
+            .inner = {},
+        };
+    }
+
+    const std::optional<PayloadInfo> ok = lower_payload(ok_type);
+    const std::optional<PayloadInfo> err = lower_payload(err_type);
+    if (!ok || !err) {
+        return std::nullopt;
+    }
+
+    std::string name = "mosaic_result_";
+    name += container_component(ok->name);
+    name += '_';
+    name += container_component(err->name);
+
+    results_.push_back(
+        ResultInfo{
+            .type = type,
+            .name = name,
+            .ok = *ok,
+            .err = *err,
+        }
+    );
+    return AbiType{
+        .kind = AbiKind::ResultValue,
+        .name = std::move(name),
+        .type = type,
+        .inner = {},
+    };
+}
+
 std::optional<AbiType> Abi::lower_pointee(RType type) {
     const sema::TypeKind kind = types_.kind(type);
     if (kind == sema::TypeKind::Void || kind == sema::TypeKind::Never) {
@@ -196,6 +321,7 @@ std::optional<AbiType> Abi::lower_pointee(RType type) {
         return std::nullopt;
     }
     if (lowered->kind == AbiKind::CString || lowered->kind == AbiKind::OptionRef ||
+        lowered->kind == AbiKind::OptionValue || lowered->kind == AbiKind::ResultValue ||
         lowered->kind == AbiKind::Void) {
         return std::nullopt;
     }
@@ -281,21 +407,28 @@ std::optional<AbiType> Abi::lower(RType type) {
 
             const RType option_arg{args[0]};
             const sema::TypeKind arg_kind = types_.kind(option_arg);
-            if (arg_kind != sema::TypeKind::Ref && arg_kind != sema::TypeKind::RefMut) {
-                return std::nullopt;
+            if (arg_kind == sema::TypeKind::Ref || arg_kind == sema::TypeKind::RefMut) {
+                const RType inner = types_.inner(option_arg);
+                const std::optional<AbiType> pointee = lower_pointee(inner);
+                if (!pointee) {
+                    return std::nullopt;
+                }
+                return AbiType{
+                    .kind = AbiKind::OptionRef,
+                    .name = pointer_name(pointee->name),
+                    .type = type,
+                    .inner = inner,
+                };
             }
 
-            const RType inner = types_.inner(option_arg);
-            const std::optional<AbiType> pointee = lower_pointee(inner);
-            if (!pointee) {
+            return lower_option(type, option_arg);
+        }
+
+        if (def == env_.typed.prelude.result) {
+            if (args.size() != 2) {
                 return std::nullopt;
             }
-            return AbiType{
-                .kind = AbiKind::OptionRef,
-                .name = pointer_name(pointee->name),
-                .type = type,
-                .inner = inner,
-            };
+            return lower_result(type, RType{args[0]}, RType{args[1]});
         }
 
         const sema::AdtInfo* info = env_.typed.adts.find(def);
@@ -364,6 +497,21 @@ void Abi::define_types() {
         definitions_ << "};\n";
     }
 
+    for (const OptionInfo& info : options_) {
+        definitions_ << "typedef struct " << info.name
+                     << " {\n"
+                        "    uint8_t tag;\n    "
+                     << info.payload.name << " value;\n} " << info.name << ";\n";
+    }
+    for (const ResultInfo& info : results_) {
+        definitions_ << "typedef struct " << info.name
+                     << " {\n"
+                        "    uint8_t tag;\n"
+                        "    union {\n        "
+                     << info.ok.name << " ok;\n        " << info.err.name << " err;\n    };\n} "
+                     << info.name << ";\n";
+    }
+
     if (string_view_) {
         definitions_ << "_Static_assert(sizeof(mosaic_string_view) == sizeof(mo_str), "
                         "\"string_view ABI size does not match its Mosaic representation\");\n";
@@ -413,147 +561,82 @@ void Abi::define_types() {
                          << index << "), \"struct ABI field offset is wrong\");\n";
         }
     }
-}
 
-std::expected<void, Error> emit_header(const mir::Mir& mir, const mir::Env& env, std::string& out) {
-    interp::TypeStore types;
-    interp::Layouts layouts(types, env.typed);
-    CTypes ctypes(types, layouts, env);
-    Abi abi(types, layouts, ctypes, env);
+    for (const OptionInfo& info : options_) {
+        const interp::Layout layout = layouts_.of(info.type);
+        const sema::DefId option_def = env_.typed.prelude.option;
+        const std::uint32_t some = variant_index(option_def, "Some");
+        const std::string internal_payload(
+            layout.ok() && layouts_.field_count(layout, some) != 0
+                ? ctypes_.name(layouts_.field(layout, some, 0).type)
+                : std::string_view()
+        );
 
-    std::vector<std::string> prototypes;
-
-    for (const mir::Body& body : mir.bodies) {
-        if (body.kind != mir::BodyKind::Function || !body.def.valid()) {
-            continue;
+        definitions_ << "_Static_assert(offsetof(" << info.name
+                     << ", tag) == 0, \"option ABI tag is not first\");\n";
+        definitions_ << "_Static_assert(offsetof(" << info.name
+                     << ", value) >= sizeof(uint8_t), \"option ABI value overlaps the tag\");\n";
+        definitions_ << "_Static_assert(sizeof(" << info.name << ") >= sizeof(uint8_t) + sizeof("
+                     << info.payload.name << "), \"option ABI size is too small\");\n";
+        definitions_ << "_Static_assert(_Alignof(" << info.name << ") >= _Alignof("
+                     << info.payload.name << "), \"option ABI alignment is too small\");\n";
+        if (!internal_payload.empty()) {
+            definitions_ << "_Static_assert(sizeof(" << info.payload.name << ") == sizeof("
+                         << internal_payload
+                         << "), \"option payload ABI size does not match its Mosaic "
+                            "representation\");\n";
+            definitions_ << "_Static_assert(_Alignof(" << info.payload.name << ") == _Alignof("
+                         << internal_payload << "), \"option payload ABI alignment is wrong\");\n";
         }
+    }
 
-        const sema::FnSig* sig = env.typed.sigs.fn(body.def);
-        if (sig == nullptr || sig->export_name.empty()) {
-            continue;
+    for (const ResultInfo& info : results_) {
+        const interp::Layout layout = layouts_.of(info.type);
+        const sema::DefId result_def = env_.typed.prelude.result;
+        const std::uint32_t ok = variant_index(result_def, "Ok");
+        const std::uint32_t err = variant_index(result_def, "Err");
+        const std::string internal_ok(
+            layout.ok() && layouts_.field_count(layout, ok) != 0
+                ? ctypes_.name(layouts_.field(layout, ok, 0).type)
+                : std::string_view()
+        );
+        const std::string internal_err(
+            layout.ok() && layouts_.field_count(layout, err) != 0
+                ? ctypes_.name(layouts_.field(layout, err, 0).type)
+                : std::string_view()
+        );
+
+        definitions_ << "_Static_assert(offsetof(" << info.name
+                     << ", tag) == 0, \"result ABI tag is not first\");\n";
+        definitions_ << "_Static_assert(offsetof(" << info.name << ", ok) == offsetof(" << info.name
+                     << ", err), \"result ABI payloads are not a union\");\n";
+        definitions_ << "_Static_assert(offsetof(" << info.name
+                     << ", ok) >= sizeof(uint8_t), \"result ABI payload overlaps the tag\");\n";
+        definitions_ << "_Static_assert(sizeof(" << info.name << ") >= sizeof(uint8_t) + sizeof("
+                     << info.ok.name << "), \"result ABI size is too small for its payload\");\n";
+        definitions_ << "_Static_assert(sizeof(" << info.name << ") >= sizeof(uint8_t) + sizeof("
+                     << info.err.name << "), \"result ABI size is too small for its payload\");\n";
+        definitions_ << "_Static_assert(_Alignof(" << info.name << ") >= _Alignof(" << info.ok.name
+                     << "), \"result ABI alignment is too small\");\n";
+        definitions_ << "_Static_assert(_Alignof(" << info.name << ") >= _Alignof(" << info.err.name
+                     << "), \"result ABI alignment is too small\");\n";
+        if (!internal_ok.empty()) {
+            definitions_ << "_Static_assert(sizeof(" << info.ok.name << ") == sizeof("
+                         << internal_ok
+                         << "), \"result ok ABI size does not match its Mosaic "
+                            "representation\");\n";
+            definitions_ << "_Static_assert(_Alignof(" << info.ok.name << ") == _Alignof("
+                         << internal_ok << "), \"result ok ABI alignment is wrong\");\n";
         }
-
-        const RType result = types.convert(body.types, body.locals[0].type, {});
-        const std::optional<AbiType> ret = abi.lower(result);
-        if (!ret) {
-            return std::unexpected(
-                Error{
-                    .code = "E-CGEN-EXPORT",
-                    .message =
-                        "the return type of `" + sig->export_name + "` has no C ABI lowering",
-                }
-            );
+        if (!internal_err.empty()) {
+            definitions_ << "_Static_assert(sizeof(" << info.err.name << ") == sizeof("
+                         << internal_err
+                         << "), \"result err ABI size does not match its Mosaic "
+                            "representation\");\n";
+            definitions_ << "_Static_assert(_Alignof(" << info.err.name << ") == _Alignof("
+                         << internal_err << "), \"result err ABI alignment is wrong\");\n";
         }
-
-        std::string prototype = ret->name + " " + sig->export_name + "(";
-
-        for (std::uint32_t i = 1; i <= body.arg_count; ++i) {
-            const RType param = types.convert(body.types, body.locals[i].type, {});
-            const std::optional<AbiType> lowered = abi.lower(param);
-            if (!lowered) {
-                return std::unexpected(
-                    Error{
-                        .code = "E-CGEN-EXPORT",
-                        .message =
-                            "an argument of `" + sig->export_name + "` has no C ABI lowering",
-                    }
-                );
-            }
-
-            prototype += (i == 1 ? "" : ", ");
-            prototype += lowered->name;
-        }
-
-        prototype += body.arg_count == 0 ? "void)" : ")";
-        prototypes.push_back(std::move(prototype));
     }
-
-    out = "#ifndef MOSAIC_EXPORTED_ABI_H\n"
-          "#define MOSAIC_EXPORTED_ABI_H\n"
-          "\n"
-          "#include <assert.h>\n"
-          "#include <stdalign.h>\n"
-          "#include <stddef.h>\n"
-          "#include <stdint.h>\n"
-          "\n"
-          "#ifdef __cplusplus\n"
-          "extern \"C\" {\n"
-          "#endif\n"
-          "\n";
-
-    if (abi.uses_string_view()) {
-        out += "typedef struct mosaic_string_view {\n"
-               "    const uint8_t* ptr;\n"
-               "    size_t len;\n"
-               "} mosaic_string_view;\n"
-               "\n";
-    }
-
-    for (const Abi::SliceInfo& slice : abi.slices()) {
-        out += "typedef struct " + slice.name + " {\n    " +
-            std::string(ctypes.name(slice.element)) + "* ptr;\n    size_t len;\n} " + slice.name +
-            ";\n\n";
-    }
-
-    for (const StructInfo& info : abi.structs()) {
-        out += "typedef struct " + info.name + " " + info.name + ";\n";
-    }
-    if (!abi.structs().empty()) {
-        out += '\n';
-    }
-    for (const StructInfo& info : abi.structs()) {
-        out += "struct " + info.name + " {\n";
-        for (const StructField& field : info.fields) {
-            out += "    " + field.declaration + ";\n";
-        }
-        out += "};\n\n";
-    }
-
-    if (abi.uses_string_view()) {
-        out += "static_assert(offsetof(mosaic_string_view, ptr) == 0,\n"
-               "    \"string_view ABI pointer is not first\");\n"
-               "static_assert(offsetof(mosaic_string_view, len) == sizeof(void*),\n"
-               "    \"string_view ABI length has unexpected padding\");\n"
-               "static_assert(sizeof(mosaic_string_view) == sizeof(void*) + sizeof(size_t),\n"
-               "    \"string_view ABI size is wrong for this target\");\n"
-               "static_assert(alignof(mosaic_string_view) == alignof(void*),\n"
-               "    \"string_view ABI alignment is wrong for this target\");\n"
-               "\n";
-    }
-
-    for (const Abi::SliceInfo& slice : abi.slices()) {
-        out += "static_assert(offsetof(" + slice.name +
-            ", ptr) == 0,\n"
-            "    \"slice ABI pointer is not first\");\n"
-            "static_assert(offsetof(" +
-            slice.name +
-            ", len) == sizeof(void*),\n"
-            "    \"slice ABI length has unexpected padding\");\n"
-            "static_assert(sizeof(" +
-            slice.name +
-            ") == sizeof(void*) + sizeof(size_t),\n"
-            "    \"slice ABI size is wrong for this target\");\n"
-            "static_assert(alignof(" +
-            slice.name +
-            ") == alignof(void*),\n"
-            "    \"slice ABI alignment is wrong for this target\");\n"
-            "\n";
-    }
-
-    for (const std::string& prototype : prototypes) {
-        out += prototype;
-        out += ";\n";
-    }
-    if (!prototypes.empty()) {
-        out += '\n';
-    }
-
-    out += "#ifdef __cplusplus\n"
-           "}\n"
-           "#endif\n"
-           "\n"
-           "#endif\n";
-    return {};
 }
 
 }

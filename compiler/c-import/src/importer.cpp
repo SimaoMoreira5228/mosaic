@@ -56,6 +56,8 @@ std::optional<std::string> generate(
     std::span<const std::string> include_dirs,
     std::span<const std::string> defines,
     std::string_view standard,
+    std::string_view target,
+    std::string_view sysroot,
     std::string& error
 ) {
     if (header.empty() || header.find('"') != std::string_view::npos ||
@@ -72,6 +74,12 @@ std::optional<std::string> generate(
 #ifdef MOSAIC_CLANG_RESOURCE_DIR
     arguments.push_back(std::format("-resource-dir={}", MOSAIC_CLANG_RESOURCE_DIR));
 #endif
+    if (!target.empty()) {
+        arguments.push_back(std::format("--target={}", target));
+    }
+    if (!sysroot.empty()) {
+        arguments.push_back(std::format("--sysroot={}", sysroot));
+    }
     for (const std::string& define : defines) {
         arguments.push_back(std::format("-D{}", define));
     }

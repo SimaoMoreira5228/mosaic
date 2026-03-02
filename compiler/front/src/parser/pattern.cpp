@@ -43,6 +43,7 @@ PatternId Parser::parse_pattern_atom() {
     case TokenKind::Integer:
     case TokenKind::Float:
     case TokenKind::String:
+    case TokenKind::CString:
     case TokenKind::Char:
     case TokenKind::True:
     case TokenKind::False:

@@ -1,5 +1,6 @@
 add_library(mosaic_cgen
     src/abi/abi.cpp
+    src/abi/header.cpp
     src/emit/arith.cpp
     src/emit/call.cpp
     src/emit/cast.cpp

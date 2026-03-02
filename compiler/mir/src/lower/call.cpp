@@ -192,9 +192,17 @@ bool FunctionLowerer::build_direct_call(
         }
     }
 
-    for (std::size_t i = 0; i < args.size() && i < params.size(); ++i) {
+    for (std::size_t i = 0; i < args.size(); ++i) {
         Operand& operand = operands_[mark + first + i];
-        operand = coerce_operand(operand, given[i], params[i], span);
+        if (i < params.size()) {
+            operand = coerce_operand(operand, given[i], params[i], span);
+            continue;
+        }
+
+        if (kind(given[i]) == sema::TypeKind::CStringView) {
+            const sema::TypeRef pointer = body_.types.raw(primitive(sema::TypeKind::CChar));
+            operand = coerce_operand(operand, given[i], pointer, span);
+        }
     }
 
     out.callee = Callee{.kind = CalleeKind::Direct, .def = def, .type_args = type_args};

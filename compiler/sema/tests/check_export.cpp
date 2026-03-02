@@ -18,6 +18,9 @@ TEST(Export, AcceptedSignatures) {
         "@repr(C) struct P { x: i32; y: f64; }\n"
         "@repr(C) struct Q { p: P; values: i32[2]; link: raw<P>; }\n"
         "@export(\"n\") fn n(q: Q, p: &P) -> P { return P { x: p.x, y: p.y }; }\n"
+        "@export(\"o\") fn o(a: Option<i32>, b: Result<i32, i32>) -> Result<i32, i32> { return b; "
+        "}\n"
+        "@export(\"p\") fn p(a: Option<P>, b: Result<P, i32>) -> Option<P> { return a; }\n"
     );
 }
 
@@ -27,7 +30,12 @@ TEST(Export, RejectsUnsupportedTypes) {
         {"E-TYPE-EXPORT"}
     );
     expect_errors("@export(\"f\") fn f(s: string) {}", {"E-TYPE-EXPORT"});
-    expect_errors("@export(\"f\") fn f(v: Option<i32>) {}", {"E-TYPE-EXPORT"});
+    expect_errors("@export(\"f\") fn f(v: Option<string>) {}", {"E-TYPE-EXPORT"});
+    expect_errors("@export(\"f\") fn f(v: Result<i32, string>) {}", {"E-TYPE-EXPORT"});
+    expect_errors("@export(\"f\") fn f(v: Result<i32, slice<i32>>) {}", {"E-TYPE-EXPORT"});
+    expect_errors("@export(\"f\") fn f(v: Option<raw<i32>>) {}", {"E-TYPE-EXPORT"});
+    expect_errors("@export(\"f\") fn f(v: &Option<i32>) {}", {"E-TYPE-EXPORT"});
+    expect_errors("@export(\"f\") fn f(v: &Result<i32, i32>) {}", {"E-TYPE-EXPORT"});
     expect_errors(
         "enum Shape { Dot, Circle(i32) }\n@export(\"f\") fn f(v: Shape) {}",
         {"E-TYPE-EXPORT"}

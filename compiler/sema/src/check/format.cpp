@@ -322,8 +322,9 @@ void BodyChecker::check_c_format(
                 kind == TypeKind::U32 || kind == TypeKind::CUInt || small_integer(kind);
             break;
         case FormatArg::CString:
-            matches = kind == TypeKind::Raw &&
-                types_.kind(types_.inner(types_.underlying(resolved))) == TypeKind::CChar;
+            matches = kind == TypeKind::CStringView ||
+                (kind == TypeKind::Raw &&
+                 types_.kind(types_.inner(types_.underlying(resolved))) == TypeKind::CChar);
             break;
         case FormatArg::Pointer:
             matches = kind == TypeKind::Raw || kind == TypeKind::Ref || kind == TypeKind::RefMut ||

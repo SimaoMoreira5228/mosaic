@@ -13,8 +13,8 @@ namespace {
 constexpr std::size_t max_deref_steps = 8;
 
 bool is_len_receiver(TypeKind kind) {
-    return kind == TypeKind::String || kind == TypeKind::StringView || is_slice(kind) ||
-        kind == TypeKind::Array;
+    return kind == TypeKind::String || kind == TypeKind::StringView ||
+        kind == TypeKind::CStringView || is_slice(kind) || kind == TypeKind::Array;
 }
 
 bool is_printable(TypeKind kind) {
@@ -81,7 +81,8 @@ bool BodyChecker::c_vararg_compatible(TypeRef type) {
         return true;
     }
     if (node.kind == TypeKind::Raw || node.kind == TypeKind::Ref || node.kind == TypeKind::RefMut ||
-        node.kind == TypeKind::Fn || node.kind == TypeKind::Bool || node.kind == TypeKind::Char) {
+        node.kind == TypeKind::Fn || node.kind == TypeKind::Bool || node.kind == TypeKind::Char ||
+        node.kind == TypeKind::CStringView) {
         return true;
     }
     return is_numeric(node.kind);

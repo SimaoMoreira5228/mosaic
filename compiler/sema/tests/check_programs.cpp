@@ -342,10 +342,16 @@ TEST(CheckPrograms, CStringLiterals) {
     expect_ok(R"(
 fn takes(value: raw<c_char>) {}
 
+fn pointer_value() -> raw<c_char> {
+    return c"mosaic";
+}
+
 fn main() {
     takes(c"mosaic");
-    let pointer = c"mosaic";
+    let pointer: raw<c_char> = c"mosaic";
     let present = pointer != null;
+    let length = c"mosaic".len();
+    let returned = pointer_value() != null;
 }
 )");
 }

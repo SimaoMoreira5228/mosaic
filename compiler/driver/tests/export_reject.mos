@@ -31,3 +31,9 @@ fn bad_field(value: BadField) {}
 struct Packed {
     x: i32;
 }
+
+@export("bad_option_payload")
+fn bad_option_payload(value: Option<string>) {}
+
+@export("bad_result_payload")
+fn bad_result_payload(value: Result<i32, slice<i32>>) {}

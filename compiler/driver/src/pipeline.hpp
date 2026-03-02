@@ -32,6 +32,8 @@ struct Compilation {
     SourceSet set;
     sema::Resolved resolved;
     sema::Typed typed;
+    std::string target;
+    std::string sysroot;
 };
 
 std::vector<std::string> expand_paths(const std::vector<std::string>& paths);

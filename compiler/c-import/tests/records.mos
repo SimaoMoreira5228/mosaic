@@ -55,7 +55,8 @@ fn main() {
     print(unsafe { demo.demo_vararg_double(2, half, 2.5) });
 
     print(text.strlen(c"mosaic"));
-    print(c"mosaic" != null);
+    let c_text: raw<c_char> = c"mosaic";
+    print(c_text != null);
 
     unsafe {
         stdio.printf(c"count=%d\n", 12);

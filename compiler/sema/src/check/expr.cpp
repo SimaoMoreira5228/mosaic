@@ -201,7 +201,7 @@ TypeRef BodyChecker::literal_type(const front::Literal& literal, bool negated, b
     case front::LiteralKind::String:
         return primitive(TypeKind::StringView);
     case front::LiteralKind::CString:
-        return types_.raw(primitive(TypeKind::CChar));
+        return primitive(TypeKind::CStringView);
     case front::LiteralKind::Char:
         return primitive(TypeKind::Char);
     case front::LiteralKind::True:

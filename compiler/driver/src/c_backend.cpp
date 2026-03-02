@@ -7,6 +7,7 @@
 #include <set>
 
 #include "abi/abi.hpp"
+#include "cache.hpp"
 #include "check.hpp"
 #include "emit.hpp"
 #include "lower/lower.hpp"
@@ -17,11 +18,7 @@ namespace mosaic::driver {
 
 namespace {
 
-bool prepare_mir(Compilation& compilation, const std::vector<std::string>& paths, mir::Mir& mir) {
-    if (!analyze(compilation, paths)) {
-        return false;
-    }
-
+bool lower_and_check(Compilation& compilation, mir::Mir& mir) {
     const mir::Env env{
         .package = compilation.resolved.package,
         .typed = compilation.typed,
@@ -46,12 +43,71 @@ bool prepare_mir(Compilation& compilation, const std::vector<std::string>& paths
     return !compilation.diagnostics.has_errors();
 }
 
+bool prepare_mir(
+    Compilation& compilation,
+    const std::vector<std::string>& paths,
+    mir::Mir& mir,
+    std::string_view target,
+    std::string_view sysroot
+) {
+    compilation.target = std::string(target);
+    compilation.sysroot = std::string(sysroot);
+
+    if (!analyze(compilation, paths)) {
+        return false;
+    }
+
+    return lower_and_check(compilation, mir);
 }
 
-std::optional<GeneratedC> generate_c(const std::vector<std::string>& paths, bool library) {
+std::vector<std::string> target_flags(const CArguments& arguments) {
+    std::vector<std::string> flags;
+
+    if (!arguments.target.empty()) {
+        flags.push_back("--target=" + arguments.target);
+    }
+    if (!arguments.sysroot.empty()) {
+        flags.push_back("--sysroot=" + arguments.sysroot);
+    }
+    return flags;
+}
+
+}
+
+std::optional<GeneratedC> generate_c(
+    const std::vector<std::string>& paths,
+    bool library,
+    std::string_view target,
+    std::string_view sysroot
+) {
     Compilation compilation;
+    compilation.target = std::string(target);
+    compilation.sysroot = std::string(sysroot);
+
+    if (!analyze(compilation, paths)) {
+        return std::nullopt;
+    }
+
+    std::optional<DriverCache> cache;
+    std::string key;
+    if (!compilation.diagnostics.has_errors()) {
+        cache = DriverCache::open();
+        if (cache) {
+            key = generated_c_key(compilation, library);
+            if (std::optional<std::string> cached = cache->load(key)) {
+                return GeneratedC{
+                    .text = std::move(*cached),
+                    .include_dirs = compilation.set.include_dirs,
+                    .defines = compilation.set.defines,
+                    .standard = compilation.set.standard,
+                    .units = compilation.set.c_units,
+                };
+            }
+        }
+    }
+
     mir::Mir mir;
-    if (!prepare_mir(compilation, paths, mir)) {
+    if (!lower_and_check(compilation, mir)) {
         return std::nullopt;
     }
 
@@ -68,6 +124,11 @@ std::optional<GeneratedC> generate_c(const std::vector<std::string>& paths, bool
         std::cerr << "error[" << emitted.error().code << "]: " << emitted.error().message << '\n';
         return std::nullopt;
     }
+
+    if (cache) {
+        static_cast<void>(cache->store(key, text));
+    }
+
     return GeneratedC{
         .text = std::move(text),
         .include_dirs = compilation.set.include_dirs,
@@ -82,7 +143,8 @@ int emit_c_command(const CArguments& arguments) {
         return exit_usage;
     }
 
-    const auto generated = generate_c(arguments.paths, arguments.library);
+    const auto generated =
+        generate_c(arguments.paths, arguments.library, arguments.target, arguments.sysroot);
     if (!generated) {
         return exit_failure;
     }
@@ -106,7 +168,7 @@ int emit_header_command(const CArguments& arguments) {
 
     Compilation compilation;
     mir::Mir mir;
-    if (!prepare_mir(compilation, arguments.paths, mir)) {
+    if (!prepare_mir(compilation, arguments.paths, mir, arguments.target, arguments.sysroot)) {
         return exit_failure;
     }
 
@@ -147,7 +209,7 @@ int build_command(const CArguments& arguments) {
         return exit_failure;
     }
 
-    const auto generated = generate_c(arguments.paths, false);
+    const auto generated = generate_c(arguments.paths, false, arguments.target, arguments.sysroot);
     if (!generated) {
         return exit_failure;
     }
@@ -172,6 +234,8 @@ int build_command(const CArguments& arguments) {
         std::cerr << "error: cannot write " << source << '\n';
     } else {
         std::vector<std::string> flags = arguments.flags;
+        const std::vector<std::string> target_options = target_flags(arguments);
+        flags.insert(flags.end(), target_options.begin(), target_options.end());
         for (const std::string& define : generated->defines) {
             flags.push_back("-D" + define);
         }
@@ -194,6 +258,7 @@ int build_command(const CArguments& arguments) {
 
             for (const CImportUnit& unit : generated->units) {
                 std::vector<std::string> unit_flags = arguments.flags;
+                unit_flags.insert(unit_flags.end(), target_options.begin(), target_options.end());
                 for (const std::string& define : unit.defines) {
                     unit_flags.push_back("-D" + define);
                 }
@@ -222,7 +287,7 @@ int build_command(const CArguments& arguments) {
             }
 
             if (result == 0) {
-                result = run_process(link_command(*compiler, objects, executable));
+                result = run_process(link_command(*compiler, objects, executable, target_options));
             }
         }
 

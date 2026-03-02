@@ -99,6 +99,12 @@ void Machine::eval_coerce(const Loc& source, Loc dest) {
     const sema::TypeKind to = types_.kind(dest.type);
     const bool to_slice = to == sema::TypeKind::Slice || to == sema::TypeKind::SliceMut;
 
+    if (from == sema::TypeKind::CStringView && to == sema::TypeKind::Raw) {
+        const auto pointer = memory_.load<std::uint64_t>(source.address);
+        memory_.store_sized(dest.address, layouts_.size_of(dest.type), pointer);
+        return;
+    }
+
     if (!to_slice) {
         copy_value(dest, source);
         return;

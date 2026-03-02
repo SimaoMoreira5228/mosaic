@@ -56,6 +56,18 @@ void Generator::emit_export(sema::DefId def) {
     }
     exports_ << (lowered_params.empty() ? "void)" : ")") << " {\n";
 
+    const auto assign_payload = [&](std::string_view target,
+                                    std::string_view source,
+                                    const PayloadInfo& payload,
+                                    int indent) {
+        exports_ << std::string(static_cast<std::size_t>(indent), ' ');
+        if (payload.kind == AbiKind::Scalar) {
+            exports_ << target << " = " << source << ";\n";
+        } else {
+            exports_ << "memcpy(&" << target << ", &" << source << ", sizeof(" << target << "));\n";
+        }
+    };
+
     for (std::size_t i = 0; i < lowered_params.size(); ++i) {
         const std::string_view internal = ctypes_.name(params[i]);
         const std::string argument = "a" + std::to_string(i + 1);
@@ -89,6 +101,60 @@ void Generator::emit_export(sema::DefId def) {
             exports_ << "    memcpy(&" << local << ", &" << argument << ", sizeof(" << local
                      << "));\n";
             break;
+        case AbiKind::OptionValue: {
+            const OptionInfo* info = abi_.option_info(params[i]);
+            if (info == nullptr) {
+                fail(
+                    "E-CGEN-EXPORT",
+                    "`Option<T>` in `" + sig->export_name + "` has no payload description"
+                );
+                return;
+            }
+
+            const std::uint32_t some = abi_.option_some();
+            exports_ << "    " << internal << ' ' << local << " = { 0 };\n";
+            exports_ << "    " << local << ".tag = (uint32_t)" << argument << ".tag;\n";
+            exports_ << "    if (" << local << ".tag == " << some << ") {\n";
+            assign_payload(
+                local + ".u.v" + std::to_string(some) + ".f0",
+                std::string(argument) + ".value",
+                info->payload,
+                8
+            );
+            exports_ << "    }\n";
+            break;
+        }
+        case AbiKind::ResultValue: {
+            const ResultInfo* info = abi_.result_info(params[i]);
+            if (info == nullptr) {
+                fail(
+                    "E-CGEN-EXPORT",
+                    "`Result<T, E>` in `" + sig->export_name + "` has no payload description"
+                );
+                return;
+            }
+
+            const std::uint32_t ok = abi_.result_ok();
+            const std::uint32_t err = abi_.result_err();
+            exports_ << "    " << internal << ' ' << local << " = { 0 };\n";
+            exports_ << "    " << local << ".tag = (uint32_t)" << argument << ".tag;\n";
+            exports_ << "    if (" << local << ".tag == " << ok << ") {\n";
+            assign_payload(
+                local + ".u.v" + std::to_string(ok) + ".f0",
+                std::string(argument) + ".ok",
+                info->ok,
+                8
+            );
+            exports_ << "    } else if (" << local << ".tag == " << err << ") {\n";
+            assign_payload(
+                local + ".u.v" + std::to_string(err) + ".f0",
+                std::string(argument) + ".err",
+                info->err,
+                8
+            );
+            exports_ << "    }\n";
+            break;
+        }
         case AbiKind::OptionRef: {
             const std::uint32_t some = abi_.option_some();
             const std::uint32_t none = abi_.option_none();
@@ -159,6 +225,56 @@ void Generator::emit_export(sema::DefId def) {
             exports_ << "        return mo_out;\n";
             exports_ << "    }\n";
             break;
+        case AbiKind::OptionValue: {
+            const OptionInfo* info = abi_.option_info(result);
+            if (info == nullptr) {
+                fail(
+                    "E-CGEN-EXPORT",
+                    "`Option<T>` in `" + sig->export_name + "` has no payload description"
+                );
+                return;
+            }
+
+            const std::uint32_t some = abi_.option_some();
+            exports_ << "{\n";
+            exports_ << "        " << ret->name << " mo_out = { 0 };\n";
+            exports_ << "        mo_out.tag = (uint8_t)mo_ret.tag;\n";
+            exports_ << "        if (mo_ret.tag == " << some << ") {\n";
+            assign_payload(
+                "mo_out.value",
+                "mo_ret.u.v" + std::to_string(some) + ".f0",
+                info->payload,
+                12
+            );
+            exports_ << "        }\n";
+            exports_ << "        return mo_out;\n";
+            exports_ << "    }\n";
+            break;
+        }
+        case AbiKind::ResultValue: {
+            const ResultInfo* info = abi_.result_info(result);
+            if (info == nullptr) {
+                fail(
+                    "E-CGEN-EXPORT",
+                    "`Result<T, E>` in `" + sig->export_name + "` has no payload description"
+                );
+                return;
+            }
+
+            const std::uint32_t ok = abi_.result_ok();
+            const std::uint32_t err = abi_.result_err();
+            exports_ << "{\n";
+            exports_ << "        " << ret->name << " mo_out = { 0 };\n";
+            exports_ << "        mo_out.tag = (uint8_t)mo_ret.tag;\n";
+            exports_ << "        if (mo_ret.tag == " << ok << ") {\n";
+            assign_payload("mo_out.ok", "mo_ret.u.v" + std::to_string(ok) + ".f0", info->ok, 12);
+            exports_ << "        } else if (mo_ret.tag == " << err << ") {\n";
+            assign_payload("mo_out.err", "mo_ret.u.v" + std::to_string(err) + ".f0", info->err, 12);
+            exports_ << "        }\n";
+            exports_ << "        return mo_out;\n";
+            exports_ << "    }\n";
+            break;
+        }
         case AbiKind::OptionRef: {
             const std::uint32_t some = abi_.option_some();
             exports_ << "return mo_ret.tag == " << some << " ? (" << ret->name << ")mo_ret.u.v"

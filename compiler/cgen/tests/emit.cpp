@@ -204,6 +204,55 @@ TEST(Emit, ExportsReprCStructs) {
     EXPECT_NE(header.find("mosaic_Point c_add(mosaic_Point, mosaic_Point);"), std::string::npos);
 }
 
+TEST(Emit, ExportsOptionAndResultValues) {
+    const Emitted emitted(
+        "@repr(C) pub struct Point { x: i32; y: i32; }\n"
+        "@export(\"c_option\") pub fn option_inc(v: Option<i32>) -> Option<i32> {\n"
+        "    return v;\n"
+        "}\n"
+        "@export(\"c_result\") pub fn result_map(v: Result<i32, i32>) -> Result<i32, i32> {\n"
+        "    return v;\n"
+        "}\n"
+        "@export(\"c_point\") pub fn point(v: Option<Point>) -> Option<Point> {\n"
+        "    return v;\n"
+        "}\n",
+        Options{.library = true, .includes = {}}
+    );
+
+    ASSERT_TRUE(emitted.result.has_value());
+    EXPECT_NE(emitted.out.find("typedef struct mosaic_option_int32_t"), std::string::npos);
+    EXPECT_NE(emitted.out.find("typedef struct mosaic_result_int32_t_int32_t"), std::string::npos);
+    EXPECT_NE(emitted.out.find("typedef struct mosaic_option_Point"), std::string::npos);
+    EXPECT_NE(emitted.out.find("uint8_t tag;"), std::string::npos);
+    EXPECT_NE(
+        emitted.out.find("mosaic_option_int32_t c_option(mosaic_option_int32_t a1)"),
+        std::string::npos
+    );
+    EXPECT_NE(emitted.out.find("mo_a1.u.v0.f0 = a1.value;"), std::string::npos);
+    EXPECT_NE(emitted.out.find("mo_out.value = mo_ret.u.v0.f0;"), std::string::npos);
+    EXPECT_NE(emitted.out.find("mo_a1.u.v0.f0 = a1.ok;"), std::string::npos);
+    EXPECT_NE(emitted.out.find("mo_a1.u.v1.f0 = a1.err;"), std::string::npos);
+    EXPECT_NE(emitted.out.find("memcpy(&mo_a1.u.v0.f0, &a1.value"), std::string::npos);
+
+    const mir::Env env{
+        .package = emitted.resolved.package,
+        .typed = emitted.typed,
+        .interner = emitted.interner,
+    };
+    std::string header;
+    const auto result = emit_header(emitted.mir, env, header);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_NE(
+        header.find("mosaic_option_int32_t c_option(mosaic_option_int32_t);"),
+        std::string::npos
+    );
+    EXPECT_NE(
+        header.find("mosaic_result_int32_t_int32_t c_result(mosaic_result_int32_t_int32_t);"),
+        std::string::npos
+    );
+    EXPECT_NE(header.find("mosaic_option_Point c_point(mosaic_option_Point);"), std::string::npos);
+}
+
 TEST(Emit, HeaderDescribesExports) {
     const Emitted emitted(
         "@export(\"c_add\") pub fn add(a: i32, b: i32) -> i32 { return a + b; }\n"

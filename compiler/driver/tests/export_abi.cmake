@@ -97,6 +97,22 @@ pub fn point_add(a: Point, b: Point) -> Point {
 pub fn pair_sum(pair: Pair) -> i32 {
     return pair.first.x + pair.first.y + pair.values[0] + pair.values[1] + (pair.tag as i32);
 }
+
+@export("mosaic_option_inc")
+pub fn option_inc(value: Option<i32>) -> Option<i32> {
+    match value {
+        Some(inner) => { return Some(inner + 1); }
+        None => { return None; }
+    }
+}
+
+@export("mosaic_result_map")
+pub fn result_map(value: Result<i32, i32>) -> Result<i32, i32> {
+    match value {
+        Ok(inner) => { return Ok(inner + 1); }
+        Err(code) => { return Err(code - 1); }
+    }
+}
 ]=])
 
 execute_process(
@@ -134,6 +150,10 @@ foreach(needle
     "struct mosaic_Pair {"
     "int32_t values[2];"
     "int32_t mosaic_pair_sum(mosaic_Pair);"
+    "typedef struct mosaic_option_int32_t"
+    "mosaic_option_int32_t mosaic_option_inc(mosaic_option_int32_t);"
+    "typedef struct mosaic_result_int32_t_int32_t"
+    "mosaic_result_int32_t_int32_t mosaic_result_map(mosaic_result_int32_t_int32_t);"
     "static_assert(sizeof(mosaic_string_view) == sizeof(void*) + sizeof(size_t),"
 )
     string(FIND "${header}" "${needle}" found)
@@ -215,6 +235,38 @@ int main(void) {
     mosaic_Pair pair = {{3, 4}, {5, 6}, 7};
     if (mosaic_pair_sum(pair) != 25) {
         return 17;
+    }
+
+    mosaic_option_int32_t some;
+    some.tag = 0;
+    some.value = 5;
+    mosaic_option_int32_t option_out = mosaic_option_inc(some);
+    if (option_out.tag != 0 || option_out.value != 6) {
+        return 18;
+    }
+
+    mosaic_option_int32_t none;
+    none.tag = 1;
+    none.value = 0;
+    option_out = mosaic_option_inc(none);
+    if (option_out.tag != 1) {
+        return 19;
+    }
+
+    mosaic_result_int32_t_int32_t ok;
+    ok.tag = 0;
+    ok.ok = 10;
+    mosaic_result_int32_t_int32_t result_out = mosaic_result_map(ok);
+    if (result_out.tag != 0 || result_out.ok != 11) {
+        return 20;
+    }
+
+    mosaic_result_int32_t_int32_t err;
+    err.tag = 1;
+    err.err = 7;
+    result_out = mosaic_result_map(err);
+    if (result_out.tag != 1 || result_out.err != 6) {
+        return 21;
     }
 
     printf("ok\n");

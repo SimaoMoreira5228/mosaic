@@ -2,6 +2,7 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "std_imports.hpp"
@@ -11,6 +12,8 @@ namespace mosaic::driver {
 struct CArguments {
     std::string output;
     std::string compiler;
+    std::string target;
+    std::string sysroot;
     std::vector<std::string> flags;
     std::vector<std::string> paths;
     bool via_c = false;
@@ -26,7 +29,12 @@ struct GeneratedC {
     std::vector<CImportUnit> units;
 };
 
-std::optional<GeneratedC> generate_c(const std::vector<std::string>& paths, bool library);
+std::optional<GeneratedC> generate_c(
+    const std::vector<std::string>& paths,
+    bool library,
+    std::string_view target = {},
+    std::string_view sysroot = {}
+);
 
 int emit_c_command(const CArguments& arguments);
 

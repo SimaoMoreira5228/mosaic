@@ -2,4 +2,5 @@
 @stderr payload
 @stderr string fields
 @stderr E-TYPE-REPR
+@stderr only scalars
 @exit 1

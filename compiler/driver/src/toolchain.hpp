@@ -32,7 +32,8 @@ namespace mosaic::driver {
 [[nodiscard]] std::vector<std::string> link_command(
     const std::vector<std::string>& compiler,
     const std::vector<std::string>& objects,
-    const std::string& output
+    const std::string& output,
+    const std::vector<std::string>& flags
 );
 
 }

@@ -13,6 +13,8 @@ std::optional<std::string> generate(
     std::span<const std::string> include_dirs,
     std::span<const std::string> defines,
     std::string_view standard,
+    std::string_view target,
+    std::string_view sysroot,
     std::string& error
 );
 

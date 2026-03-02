@@ -219,12 +219,14 @@ std::vector<std::string> object_command(
 std::vector<std::string> link_command(
     const std::vector<std::string>& compiler,
     const std::vector<std::string>& objects,
-    const std::string& output
+    const std::string& output,
+    const std::vector<std::string>& flags
 ) {
     std::vector<std::string> argv = compiler;
     argv.emplace_back("-o");
     argv.push_back(output);
     argv.insert(argv.end(), objects.begin(), objects.end());
+    argv.insert(argv.end(), flags.begin(), flags.end());
     argv.emplace_back("-lm");
     return argv;
 }

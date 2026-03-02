@@ -23,6 +23,42 @@ constexpr std::size_t max_export_depth = 64;
 
 bool exportable_field(const Typed& typed, TypeRef type, std::string& why, std::size_t depth);
 
+bool exportable_repr_struct(const Typed& typed, TypeRef type, std::string& why, std::size_t depth);
+
+bool exportable_payload(const Typed& typed, TypeRef type, std::string& why, std::size_t depth) {
+    if (depth > max_export_depth) {
+        why = "the type nests too deeply or is recursive";
+        return false;
+    }
+    if (!type.valid()) {
+        why = "the payload type is unresolved";
+        return false;
+    }
+
+    const TypeKind kind = typed.types.kind(type);
+    if (scalar_kind(kind)) {
+        return true;
+    }
+
+    if (kind != TypeKind::Adt) {
+        why = "only scalars and `@repr(C)` structs are supported as `Option`/`Result` payloads";
+        return false;
+    }
+
+    const DefId def = typed.types.adt_def(type);
+    if (def == typed.prelude.option || def == typed.prelude.result) {
+        why = "nested `Option`/`Result` payloads have no exported ABI lowering";
+        return false;
+    }
+
+    const AdtInfo* info = typed.adts.find(def);
+    if (info == nullptr || info->is_enum) {
+        why = "only scalars and `@repr(C)` structs are supported as `Option`/`Result` payloads";
+        return false;
+    }
+    return exportable_repr_struct(typed, type, why, depth + 1);
+}
+
 bool exportable_repr_struct(const Typed& typed, TypeRef type, std::string& why, std::size_t depth) {
     const DefId def = typed.types.adt_def(type);
     const AdtInfo* info = typed.adts.find(def);
@@ -199,16 +235,41 @@ bool exportable_value(
         const DefId def = typed.types.adt_def(type);
         if (def == typed.prelude.option) {
             const std::span<const TypeRef> args = typed.types.args(type);
-            if (args.size() != 1 || !is_reference(typed.types.kind(args[0]))) {
-                why = "only `Option<&T>` and `Option<&mut T>` lower to C (the null niche)";
+            if (args.size() != 1) {
+                why = "`Option` needs exactly one type argument";
+                return false;
+            }
+
+            if (is_reference(typed.types.kind(args[0]))) {
+                if (behind_pointer) {
+                    why = "a pointer to `Option<&T>` cannot be lowered: the internal value is "
+                          "a tagged struct, not a pointer";
+                    return false;
+                }
+                return exportable_value(typed, args[0], true, why, depth + 1);
+            }
+
+            if (behind_pointer) {
+                why = "a pointer to `Option<T>` cannot be lowered: the exported tag layout "
+                      "differs from the internal layout";
+                return false;
+            }
+            return exportable_payload(typed, args[0], why, depth + 1);
+        }
+
+        if (def == typed.prelude.result) {
+            const std::span<const TypeRef> args = typed.types.args(type);
+            if (args.size() != 2) {
+                why = "`Result` needs exactly two type arguments";
                 return false;
             }
             if (behind_pointer) {
-                why = "a pointer to `Option<&T>` cannot be lowered: the internal value is a "
-                      "tagged struct, not a pointer";
+                why = "a pointer to `Result<T, E>` cannot be lowered: the exported tag layout "
+                      "differs from the internal layout";
                 return false;
             }
-            return exportable_value(typed, args[0], true, why, depth + 1);
+            return exportable_payload(typed, args[0], why, depth + 1) &&
+                exportable_payload(typed, args[1], why, depth + 1);
         }
 
         const AdtInfo* info = typed.adts.find(def);
