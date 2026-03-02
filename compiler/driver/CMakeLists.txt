@@ -4,6 +4,7 @@ add_executable(mosaic
     src/c_compdb.cpp
     src/c_imports.cpp
     src/diagnostics_json.cpp
+    src/diagnostics_sarif.cpp
     src/explain.cpp
     src/pipeline.cpp
     src/source_io.cpp
@@ -90,6 +91,13 @@ if(MOSAIC_BUILD_TESTS)
             -DMOSAIC=$<TARGET_FILE:mosaic>
             -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/diagnostics_json
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/diagnostics_json.cmake
+    )
+
+    add_test(NAME driver.diagnostics_sarif
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/diagnostics_sarif
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/diagnostics_sarif.cmake
     )
 
     add_test(NAME driver.explain

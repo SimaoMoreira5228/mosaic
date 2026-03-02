@@ -18,3 +18,16 @@ enum Shape {
 fn bad_enum(shape: Shape) -> i32 {
     return 0;
 }
+
+@repr(C)
+struct BadField {
+    name: string_view;
+}
+
+@export("bad_field")
+fn bad_field(value: BadField) {}
+
+@repr(packed)
+struct Packed {
+    x: i32;
+}

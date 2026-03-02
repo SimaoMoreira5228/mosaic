@@ -368,12 +368,13 @@ int main(int argc, char** argv) {
                 mode.verify = true;
             } else if (argument == "--format=json") {
                 format = mosaic::driver::DiagnosticFormat::Json;
+            } else if (argument == "--format=sarif") {
+                format = mosaic::driver::DiagnosticFormat::Sarif;
             } else if (argument == "--format=human") {
                 format = mosaic::driver::DiagnosticFormat::Human;
             } else if (argument.starts_with("--format=")) {
-                // TODO: add SARIF 2.1.0 output for check and c-analyze.
                 std::cerr << "error: unsupported --format '" << argument.substr(9)
-                          << "'; supported formats: human, json\n";
+                          << "'; supported formats: human, json, sarif\n";
                 return exit_usage;
             } else {
                 paths.emplace_back(argument);

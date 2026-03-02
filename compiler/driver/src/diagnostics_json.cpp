@@ -8,9 +8,7 @@
 
 namespace mosaic::driver {
 
-namespace {
-
-void append_escaped(std::string& out, std::string_view text) {
+void append_json_string(std::string& out, std::string_view text) {
     constexpr std::string_view hex = "0123456789abcdef";
 
     out += '"';
@@ -52,6 +50,8 @@ void append_escaped(std::string& out, std::string_view text) {
     out += '"';
 }
 
+namespace {
+
 void append_position(
     std::string& out,
     std::string_view indent,
@@ -85,7 +85,7 @@ void write_diagnostic(
 
     out += inner;
     out += "\"file\": ";
-    append_escaped(out, file.path());
+    append_json_string(out, file.path());
     out += ",\n";
 
     out += inner;
@@ -105,17 +105,17 @@ void write_diagnostic(
 
     out += inner;
     out += "\"severity\": ";
-    append_escaped(out, base::severity_name(diagnostic.severity));
+    append_json_string(out, base::severity_name(diagnostic.severity));
     out += ",\n";
 
     out += inner;
     out += "\"code\": ";
-    append_escaped(out, diagnostic.code);
+    append_json_string(out, diagnostic.code);
     out += ",\n";
 
     out += inner;
     out += "\"message\": ";
-    append_escaped(out, diagnostic.message);
+    append_json_string(out, diagnostic.message);
     out += ",\n";
 
     out += inner;

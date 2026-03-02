@@ -14,6 +14,7 @@
 #include "check.hpp"
 #include "check/check.hpp"
 #include "diagnostics_json.hpp"
+#include "diagnostics_sarif.hpp"
 #include "lower/lower.hpp"
 #include "package/resolve.hpp"
 #include "parser/parser.hpp"
@@ -247,6 +248,11 @@ void check_ownership(Compilation& compilation) {
 void print_diagnostics(const Compilation& compilation, DiagnosticFormat format) {
     if (format == DiagnosticFormat::Json) {
         std::cout << diagnostics_json(compilation.diagnostics, compilation.sources);
+        return;
+    }
+
+    if (format == DiagnosticFormat::Sarif) {
+        std::cout << diagnostics_sarif(compilation.diagnostics, compilation.sources);
         return;
     }
 

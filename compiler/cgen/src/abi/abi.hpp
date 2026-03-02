@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <optional>
@@ -24,6 +25,7 @@ enum class AbiKind : std::uint8_t {
     CString,
     OptionRef,
     Enum,
+    Struct,
 };
 
 struct AbiType {
@@ -31,6 +33,17 @@ struct AbiType {
     std::string name;
     RType type;
     RType inner;
+};
+
+struct StructField {
+    std::string name;
+    std::string declaration;
+};
+
+struct StructInfo {
+    RType type;
+    std::string name;
+    std::vector<StructField> fields;
 };
 
 class Abi {
@@ -69,6 +82,10 @@ class Abi {
         return enums_;
     }
 
+    [[nodiscard]] const std::vector<StructInfo>& structs() const {
+        return structs_;
+    }
+
     [[nodiscard]] std::uint32_t option_some() const {
         return option_variant("Some");
     }
@@ -80,6 +97,10 @@ class Abi {
   private:
     [[nodiscard]] std::uint32_t option_variant(std::string_view name) const;
     [[nodiscard]] std::optional<AbiType> lower_pointee(RType type);
+    [[nodiscard]] std::optional<AbiType> lower_struct(RType type);
+    [[nodiscard]] std::string struct_name(sema::DefId def);
+    [[nodiscard]] bool
+    field_type(RType type, std::string& base, std::string& suffix, std::size_t depth);
     [[nodiscard]] std::string slice_name(RType element);
 
     interp::TypeStore& types_;
@@ -89,6 +110,9 @@ class Abi {
     bool string_view_ = false;
     std::vector<SliceInfo> slices_;
     std::vector<EnumInfo> enums_;
+    std::vector<StructInfo> structs_;
+    std::vector<std::string> struct_names_;
+    std::vector<std::uint8_t> struct_state_;
     Buffer definitions_;
 };
 

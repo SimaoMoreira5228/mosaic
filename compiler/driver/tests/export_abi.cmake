@@ -74,6 +74,29 @@ pub fn is_fast(mode: Mode) -> bool {
 pub fn identity_raw(pointer: raw<void>) -> raw<void> {
     return pointer;
 }
+
+@repr(C)
+pub struct Point {
+    x: i32;
+    y: i32;
+}
+
+@repr(C)
+pub struct Pair {
+    first: Point;
+    values: i32[2];
+    tag: u8;
+}
+
+@export("mosaic_point_add")
+pub fn point_add(a: Point, b: Point) -> Point {
+    return Point { x: a.x + b.x, y: a.y + b.y };
+}
+
+@export("mosaic_pair_sum")
+pub fn pair_sum(pair: Pair) -> i32 {
+    return pair.first.x + pair.first.y + pair.values[0] + pair.values[1] + (pair.tag as i32);
+}
 ]=])
 
 execute_process(
@@ -105,6 +128,12 @@ foreach(needle
     "int32_t mosaic_mode_next(int32_t);"
     "uint8_t mosaic_is_fast(int32_t);"
     "void* mosaic_identity_raw(void*);"
+    "typedef struct mosaic_Point mosaic_Point;"
+    "mosaic_Point mosaic_point_add(mosaic_Point, mosaic_Point);"
+    "typedef struct mosaic_Pair mosaic_Pair;"
+    "struct mosaic_Pair {"
+    "int32_t values[2];"
+    "int32_t mosaic_pair_sum(mosaic_Pair);"
     "static_assert(sizeof(mosaic_string_view) == sizeof(void*) + sizeof(size_t),"
 )
     string(FIND "${header}" "${needle}" found)
@@ -174,6 +203,18 @@ int main(void) {
     }
     if (mosaic_identity_raw(NULL) != NULL) {
         return 15;
+    }
+
+    mosaic_Point a = {1, 2};
+    mosaic_Point b = {10, 20};
+    mosaic_Point sum = mosaic_point_add(a, b);
+    if (sum.x != 11 || sum.y != 22) {
+        return 16;
+    }
+
+    mosaic_Pair pair = {{3, 4}, {5, 6}, 7};
+    if (mosaic_pair_sum(pair) != 25) {
+        return 17;
     }
 
     printf("ok\n");

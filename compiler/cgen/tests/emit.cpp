@@ -163,6 +163,47 @@ TEST(Emit, ExportsPayloadFreeEnumsAndVoidPointers) {
     EXPECT_NE(emitted.out.find("_Static_assert(sizeof(mo_t"), std::string::npos);
 }
 
+TEST(Emit, ExportsReprCStructs) {
+    const Emitted emitted(
+        "@repr(C) pub struct Point { x: i32; y: i32; }\n"
+        "@repr(C) pub struct Pair { first: Point; values: i32[2]; cells: i32[2][3]; }\n"
+        "@export(\"c_add\") pub fn add(a: Point, b: Point) -> Point {\n"
+        "    return Point { x: a.x + b.x, y: a.y + b.y };\n"
+        "}\n"
+        "@export(\"c_sum\") pub fn sum(p: Pair) -> i32 {\n"
+        "    return p.first.x + p.values[0];\n"
+        "}\n",
+        Options{.library = true, .includes = {}}
+    );
+
+    ASSERT_TRUE(emitted.result.has_value());
+    EXPECT_NE(emitted.out.find("typedef struct mosaic_Point mosaic_Point;"), std::string::npos);
+    EXPECT_NE(emitted.out.find("int32_t x;"), std::string::npos);
+    EXPECT_NE(emitted.out.find("mosaic_Point first;"), std::string::npos);
+    EXPECT_NE(emitted.out.find("int32_t values[2];"), std::string::npos);
+    EXPECT_NE(emitted.out.find("int32_t cells[3][2];"), std::string::npos);
+    EXPECT_NE(
+        emitted.out.find("mosaic_Point c_add(mosaic_Point a1, mosaic_Point a2)"),
+        std::string::npos
+    );
+    EXPECT_NE(emitted.out.find("memcpy(&mo_out, &mo_ret, sizeof(mo_out));"), std::string::npos);
+    EXPECT_NE(emitted.out.find("offsetof(mosaic_Point, x) == offsetof(mo_t"), std::string::npos);
+
+    const mir::Env env{
+        .package = emitted.resolved.package,
+        .typed = emitted.typed,
+        .interner = emitted.interner,
+    };
+    std::string header;
+    const auto result = emit_header(emitted.mir, env, header);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_NE(
+        header.find("struct mosaic_Point {\n    int32_t x;\n    int32_t y;\n};"),
+        std::string::npos
+    );
+    EXPECT_NE(header.find("mosaic_Point c_add(mosaic_Point, mosaic_Point);"), std::string::npos);
+}
+
 TEST(Emit, HeaderDescribesExports) {
     const Emitted emitted(
         "@export(\"c_add\") pub fn add(a: i32, b: i32) -> i32 { return a + b; }\n"

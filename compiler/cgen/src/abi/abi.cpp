@@ -44,6 +44,147 @@ std::string Abi::slice_name(RType element) {
     return text;
 }
 
+std::string Abi::struct_name(sema::DefId def) {
+    if (struct_names_.size() < env_.package.defs.size()) {
+        struct_names_.resize(env_.package.defs.size());
+    }
+    if (!struct_names_[def.value].empty()) {
+        return struct_names_[def.value];
+    }
+
+    const std::string_view name = env_.interner.resolve(env_.package.defs[def].name);
+    std::string base = "mosaic_";
+    for (const char byte : name) {
+        const bool word = (byte >= '0' && byte <= '9') || (byte >= 'a' && byte <= 'z') ||
+            (byte >= 'A' && byte <= 'Z') || byte == '_';
+        base += word ? byte : '_';
+    }
+
+    std::size_t same_name = 0;
+    for (std::uint32_t index = 0; index < env_.package.defs.size(); ++index) {
+        const sema::Def& other = env_.package.defs[sema::DefId{index}];
+        if (other.kind == sema::DefKind::Struct && env_.interner.resolve(other.name) == name) {
+            ++same_name;
+        }
+    }
+
+    std::string candidate = same_name > 1 ? base + "_" + std::to_string(def.value) : base;
+
+    for (std::uint32_t index = 0; index < struct_names_.size(); ++index) {
+        if (index != def.value && struct_names_[index] == candidate) {
+            candidate += "_" + std::to_string(def.value);
+            break;
+        }
+    }
+
+    struct_names_[def.value] = candidate;
+    return candidate;
+}
+
+bool Abi::field_type(RType type, std::string& base, std::string& suffix, std::size_t depth) {
+    if (depth > 64) {
+        return false;
+    }
+
+    if (types_.kind(type) == sema::TypeKind::Array) {
+        std::string inner_suffix;
+        if (!field_type(types_.inner(type), base, inner_suffix, depth + 1)) {
+            return false;
+        }
+        suffix = "[" + std::to_string(types_.array_length(type)) + "]" + inner_suffix;
+        return true;
+    }
+
+    const std::optional<AbiType> lowered = lower(type);
+    if (!lowered) {
+        return false;
+    }
+
+    switch (lowered->kind) {
+    case AbiKind::Scalar:
+    case AbiKind::Pointer:
+    case AbiKind::Struct:
+        base = lowered->name;
+        suffix.clear();
+        return true;
+    default:
+        return false;
+    }
+}
+
+std::optional<AbiType> Abi::lower_struct(RType type) {
+    const sema::DefId def{types_.node(type).a};
+    const sema::AdtInfo* info = env_.typed.adts.find(def);
+    if (info == nullptr || info->is_enum || !info->repr_c || !types_.words(type).empty()) {
+        return std::nullopt;
+    }
+
+    if (struct_state_.size() < env_.package.defs.size()) {
+        struct_state_.resize(env_.package.defs.size(), 0);
+    }
+    if (struct_state_[def.value] == 1) {
+        return std::nullopt;
+    }
+
+    const std::string name = struct_name(def);
+    if (struct_state_[def.value] == 2) {
+        return AbiType{
+            .kind = AbiKind::Struct,
+            .name = name,
+            .type = type,
+            .inner = {},
+        };
+    }
+
+    struct_state_[def.value] = 1;
+
+    StructInfo result{.type = type, .name = name, .fields = {}};
+    const std::span<const sema::Payload> fields = env_.typed.adts.fields(*info);
+    if (fields.empty()) {
+        struct_state_[def.value] = 0;
+        return std::nullopt;
+    }
+
+    for (const sema::Payload& field : fields) {
+        const RType field_rtype =
+            types_.convert(env_.typed.types, field.type, std::span<const interp::SubstEntry>());
+        if (!field_rtype.valid()) {
+            struct_state_[def.value] = 0;
+            return std::nullopt;
+        }
+
+        std::string base;
+        std::string suffix;
+        if (!field_type(field_rtype, base, suffix, 0)) {
+            struct_state_[def.value] = 0;
+            return std::nullopt;
+        }
+
+        const std::string field_name(env_.interner.resolve(field.name));
+        std::string declaration = base;
+        declaration += ' ';
+        declaration += field_name;
+        declaration += suffix;
+
+        result.fields.push_back(
+            StructField{
+                .name = field_name,
+                .declaration = std::move(declaration),
+            }
+        );
+    }
+
+    structs_.push_back(std::move(result));
+    struct_state_[def.value] = 2;
+
+    return AbiType{
+        .kind = AbiKind::Struct,
+        .name = name,
+        .type = type,
+        .inner = {},
+    };
+}
+
 std::optional<AbiType> Abi::lower_pointee(RType type) {
     const sema::TypeKind kind = types_.kind(type);
     if (kind == sema::TypeKind::Void || kind == sema::TypeKind::Never) {
@@ -158,6 +299,9 @@ std::optional<AbiType> Abi::lower(RType type) {
         }
 
         const sema::AdtInfo* info = env_.typed.adts.find(def);
+        if (info != nullptr && info->repr_c && !info->is_enum) {
+            return lower_struct(type);
+        }
         if (info == nullptr || !info->is_enum || !args.empty()) {
             return std::nullopt;
         }
@@ -209,6 +353,17 @@ void Abi::define_types() {
                      << "* ptr;\n    size_t len;\n} " << slice.name << ";\n";
     }
 
+    for (const StructInfo& info : structs_) {
+        definitions_ << "typedef struct " << info.name << ' ' << info.name << ";\n";
+    }
+    for (const StructInfo& info : structs_) {
+        definitions_ << "struct " << info.name << " {\n";
+        for (const StructField& field : info.fields) {
+            definitions_ << "    " << field.declaration << ";\n";
+        }
+        definitions_ << "};\n";
+    }
+
     if (string_view_) {
         definitions_ << "_Static_assert(sizeof(mosaic_string_view) == sizeof(mo_str), "
                         "\"string_view ABI size does not match its Mosaic representation\");\n";
@@ -242,6 +397,21 @@ void Abi::define_types() {
                      << ", tag) == 0, \"enum ABI tag is not first\");\n";
         definitions_ << "_Static_assert(_Alignof(" << internal
                      << ") == _Alignof(int32_t), \"enum ABI alignment is wrong\");\n";
+    }
+
+    for (const StructInfo& info : structs_) {
+        const std::string internal(ctypes_.name(info.type));
+
+        definitions_ << "_Static_assert(sizeof(" << info.name << ") == sizeof(" << internal
+                     << "), \"struct ABI size does not match its Mosaic representation\");\n";
+        definitions_ << "_Static_assert(_Alignof(" << info.name << ") == _Alignof(" << internal
+                     << "), \"struct ABI alignment is wrong\");\n";
+
+        for (std::size_t index = 0; index < info.fields.size(); ++index) {
+            definitions_ << "_Static_assert(offsetof(" << info.name << ", "
+                         << info.fields[index].name << ") == offsetof(" << internal << ", f"
+                         << index << "), \"struct ABI field offset is wrong\");\n";
+        }
     }
 }
 
@@ -323,6 +493,20 @@ std::expected<void, Error> emit_header(const mir::Mir& mir, const mir::Env& env,
         out += "typedef struct " + slice.name + " {\n    " +
             std::string(ctypes.name(slice.element)) + "* ptr;\n    size_t len;\n} " + slice.name +
             ";\n\n";
+    }
+
+    for (const StructInfo& info : abi.structs()) {
+        out += "typedef struct " + info.name + " " + info.name + ";\n";
+    }
+    if (!abi.structs().empty()) {
+        out += '\n';
+    }
+    for (const StructInfo& info : abi.structs()) {
+        out += "struct " + info.name + " {\n";
+        for (const StructField& field : info.fields) {
+            out += "    " + field.declaration + ";\n";
+        }
+        out += "};\n\n";
     }
 
     if (abi.uses_string_view()) {

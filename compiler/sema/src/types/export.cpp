@@ -17,7 +17,139 @@ bool scalar_kind(TypeKind kind) {
 
 }
 
-bool exportable_type(const Typed& typed, TypeRef type, bool behind_pointer, std::string& why) {
+namespace {
+
+constexpr std::size_t max_export_depth = 64;
+
+bool exportable_field(const Typed& typed, TypeRef type, std::string& why, std::size_t depth);
+
+bool exportable_repr_struct(const Typed& typed, TypeRef type, std::string& why, std::size_t depth) {
+    const DefId def = typed.types.adt_def(type);
+    const AdtInfo* info = typed.adts.find(def);
+    if (info == nullptr || info->is_enum) {
+        why = "the struct layout is not available";
+        return false;
+    }
+    if (!info->repr_c) {
+        why = "a plain struct has no exported ABI lowering; add `@repr(C)`";
+        return false;
+    }
+    if (!typed.types.args(type).empty()) {
+        why = "generic structs have no exported ABI lowering";
+        return false;
+    }
+
+    const std::span<const Payload> fields = typed.adts.fields(*info);
+    if (fields.empty()) {
+        why = "an empty `@repr(C)` struct has no exported ABI lowering";
+        return false;
+    }
+
+    for (const Payload& field : fields) {
+        if (!exportable_field(typed, field.type, why, depth + 1)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool exportable_field(const Typed& typed, TypeRef type, std::string& why, std::size_t depth) {
+    if (depth > max_export_depth) {
+        why = "the struct nests too deeply or is recursive";
+        return false;
+    }
+    if (!type.valid()) {
+        why = "a field type is unresolved";
+        return false;
+    }
+
+    const TypeKind kind = typed.types.kind(type);
+
+    switch (kind) {
+    case TypeKind::Array:
+        return exportable_field(typed, typed.types.element(type), why, depth + 1);
+    case TypeKind::Raw:
+    case TypeKind::Ref:
+    case TypeKind::RefMut: {
+        const TypeRef inner = typed.types.inner(type);
+        if (kind == TypeKind::Raw && typed.types.kind(inner) == TypeKind::Void) {
+            return true;
+        }
+        if (typed.types.kind(inner) == TypeKind::Array) {
+            why = "pointers to arrays have no exported ABI lowering";
+            return false;
+        }
+        return exportable_field(typed, inner, why, depth + 1);
+    }
+    case TypeKind::String:
+    case TypeKind::StringView:
+    case TypeKind::CStringView:
+        why = "string fields have no exported ABI lowering; store a `raw<...>` pointer instead";
+        return false;
+    case TypeKind::Slice:
+    case TypeKind::SliceMut:
+        why = "slice fields have no exported ABI lowering";
+        return false;
+    case TypeKind::Adt: {
+        const DefId def = typed.types.adt_def(type);
+        if (def == typed.prelude.option) {
+            why = "`Option` fields have no exported ABI lowering";
+            return false;
+        }
+
+        const AdtInfo* info = typed.adts.find(def);
+        if (info == nullptr) {
+            why = "the struct layout is not available";
+            return false;
+        }
+        if (info->is_enum) {
+            why = "enum fields have no exported ABI lowering yet";
+            return false;
+        }
+        return exportable_repr_struct(typed, type, why, depth + 1);
+    }
+    case TypeKind::Void:
+    case TypeKind::Never:
+        why = "a field cannot have type `void`";
+        return false;
+    case TypeKind::Fn:
+    case TypeKind::Closure:
+        why = "function pointer fields have no exported ABI lowering";
+        return false;
+    case TypeKind::Distinct:
+        why = "distinct fields have no exported ABI lowering";
+        return false;
+    case TypeKind::Param:
+    case TypeKind::SelfParam:
+        why = "exported structs cannot be generic";
+        return false;
+    case TypeKind::Error:
+    case TypeKind::Infer:
+        why = "a field type is unresolved";
+        return false;
+    default:
+        break;
+    }
+
+    if (scalar_kind(kind)) {
+        return true;
+    }
+
+    why = "the field type has no C representation";
+    return false;
+}
+
+bool exportable_value(
+    const Typed& typed,
+    TypeRef type,
+    bool behind_pointer,
+    std::string& why,
+    std::size_t depth
+) {
+    if (depth > max_export_depth) {
+        why = "the type nests too deeply or is recursive";
+        return false;
+    }
     if (!type.valid()) {
         why = "the type is unresolved";
         return false;
@@ -46,13 +178,13 @@ bool exportable_type(const Typed& typed, TypeRef type, bool behind_pointer, std:
         return true;
     case TypeKind::Ref:
     case TypeKind::RefMut:
-        return exportable_type(typed, typed.types.inner(type), true, why);
+        return exportable_value(typed, typed.types.inner(type), true, why, depth + 1);
     case TypeKind::Raw: {
         const TypeRef inner = typed.types.inner(type);
         if (typed.types.kind(inner) == TypeKind::Void) {
             return true;
         }
-        return exportable_type(typed, inner, true, why);
+        return exportable_value(typed, inner, true, why, depth + 1);
     }
     case TypeKind::Slice:
     case TypeKind::SliceMut: {
@@ -76,26 +208,31 @@ bool exportable_type(const Typed& typed, TypeRef type, bool behind_pointer, std:
                       "tagged struct, not a pointer";
                 return false;
             }
-            return exportable_type(typed, args[0], true, why);
+            return exportable_value(typed, args[0], true, why, depth + 1);
         }
 
         const AdtInfo* info = typed.adts.find(def);
-        if (info == nullptr || !info->is_enum) {
-            why = "structs have no exported ABI lowering";
+        if (info == nullptr) {
+            why = "the type layout is not available";
             return false;
         }
-        if (!typed.types.args(type).empty()) {
-            why = "generic enums have no exported ABI lowering";
-            return false;
-        }
-        for (const VariantInfo& variant : typed.adts.variants_of(*info)) {
-            if (variant.count != 0) {
-                why = "enums with payload variants have no exported ABI lowering; only "
-                      "payload-free enums cross the boundary";
+
+        if (info->is_enum) {
+            if (!typed.types.args(type).empty()) {
+                why = "generic enums have no exported ABI lowering";
                 return false;
             }
+            for (const VariantInfo& variant : typed.adts.variants_of(*info)) {
+                if (variant.count != 0) {
+                    why = "enums with payload variants have no exported ABI lowering; only "
+                          "payload-free enums cross the boundary";
+                    return false;
+                }
+            }
+            return true;
         }
-        return true;
+
+        return exportable_repr_struct(typed, type, why, depth + 1);
     }
     case TypeKind::Array:
         why = "arrays have no exported ABI lowering; use a slice";
@@ -125,6 +262,12 @@ bool exportable_type(const Typed& typed, TypeRef type, bool behind_pointer, std:
 
     why = "the type has no C representation";
     return false;
+}
+
+}
+
+bool exportable_type(const Typed& typed, TypeRef type, bool behind_pointer, std::string& why) {
+    return exportable_value(typed, type, behind_pointer, why, 0);
 }
 
 std::optional<std::string> export_symbol(

@@ -35,6 +35,7 @@ struct AdtInfo {
     std::uint32_t field_base = 0;
     std::uint32_t first = 0;
     std::uint32_t count = 0;
+    bool repr_c = false;
 };
 
 struct VariantRef {

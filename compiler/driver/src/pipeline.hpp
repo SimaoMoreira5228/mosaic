@@ -22,6 +22,7 @@ inline constexpr int exit_usage = 2;
 enum class DiagnosticFormat : std::uint8_t {
     Human,
     Json,
+    Sarif,
 };
 
 struct Compilation {

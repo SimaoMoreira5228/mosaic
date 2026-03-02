@@ -2,6 +2,8 @@
 
 #include <filesystem>
 #include <format>
+#include <fstream>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <set>
@@ -117,6 +119,23 @@ std::string resolve_header(std::string_view header, const std::vector<std::strin
     return std::string(header);
 }
 
+std::string header_identity(const std::string& resolved) {
+    std::ifstream stream(resolved, std::ios::binary);
+    if (!stream) {
+        return "P" + resolved;
+    }
+
+    const std::string contents{
+        std::istreambuf_iterator<char>(stream),
+        std::istreambuf_iterator<char>(),
+    };
+    const std::span<const std::byte> bytes(
+        reinterpret_cast<const std::byte*>(contents.data()),
+        contents.size()
+    );
+    return "C" + sha256_hex(bytes);
+}
+
 std::string config_hash(std::string_view identity) {
     const std::span<const std::byte> bytes(
         reinterpret_cast<const std::byte*>(identity.data()),
@@ -202,8 +221,11 @@ void load_c_imports(
             const std::string resolved = resolve_header(header, request.include_dirs);
             std::string identity = library != nullptr ? config_identity(*library) : "default";
             identity += '\n';
+            identity += 'P';
+            identity += manifest != nullptr ? manifest->name : source.parent_path().string();
+            identity += '\n';
             identity += 'H';
-            identity += resolved;
+            identity += header_identity(resolved);
             const std::string hash = config_hash(identity);
             const std::string module = std::format("c.h{}_{}", import.header->value, hash);
             request.module = module;

@@ -15,6 +15,9 @@ TEST(Export, AcceptedSignatures) {
         "@export(\"l\") fn l() {}\n"
         "enum Mode { Off, Slow, Fast }\n"
         "@export(\"m\") fn m(a: Mode, p: raw<void>) -> Mode { return a; }\n"
+        "@repr(C) struct P { x: i32; y: f64; }\n"
+        "@repr(C) struct Q { p: P; values: i32[2]; link: raw<P>; }\n"
+        "@export(\"n\") fn n(q: Q, p: &P) -> P { return P { x: p.x, y: p.y }; }\n"
     );
 }
 
@@ -37,7 +40,34 @@ TEST(Export, RejectsUnsupportedTypes) {
     expect_errors("@export(\"f\") fn f(v: &Option<&i32>) {}", {"E-TYPE-EXPORT"});
     expect_errors("@export(\"f\") fn f(v: fn(i32) -> i32) {}", {"E-TYPE-EXPORT"});
     expect_errors(
+        "@repr(C) struct Bad { name: string_view; }\n@export(\"f\") fn f(v: Bad) {}",
+        {"E-TYPE-EXPORT"}
+    );
+    expect_errors(
+        "@repr(C) struct Bad { values: slice<i32>; }\n@export(\"f\") fn f(v: Bad) {}",
+        {"E-TYPE-EXPORT"}
+    );
+    expect_errors(
+        "@repr(C) struct Bad { value: Option<&i32>; }\n@export(\"f\") fn f(v: Bad) {}",
+        {"E-TYPE-EXPORT"}
+    );
+    expect_errors(
         "struct Point { x: i32; }\n@export(\"f\") fn f(v: slice<Point>) {}",
+        {"E-TYPE-EXPORT"}
+    );
+}
+
+TEST(Export, RejectsBadReprArguments) {
+    expect_errors("@repr(packed)\nstruct S { x: i32; }", {"E-TYPE-REPR"});
+    expect_errors("@repr()\nstruct S { x: i32; }", {"E-TYPE-REPR"});
+    expect_errors("@repr(C, C)\nstruct S { x: i32; }", {"E-TYPE-REPR"});
+    expect_errors("@repr(C)\nenum E { A }", {"E-TYPE-REPR"});
+}
+
+TEST(Export, PlainStructsStayRejected) {
+    expect_errors(
+        "@repr(C) struct Good { x: i32; }\nstruct Plain { x: i32; }\n"
+        "@export(\"f\") fn f(v: Plain) {}",
         {"E-TYPE-EXPORT"}
     );
 }

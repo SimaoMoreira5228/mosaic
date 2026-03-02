@@ -159,14 +159,14 @@ if(human_pos EQUAL -1)
 endif()
 
 execute_process(
-    COMMAND "${MOSAIC}" check --format=sarif "${WORK_DIR}/good.mos"
+    COMMAND "${MOSAIC}" check --format=xml "${WORK_DIR}/good.mos"
     ERROR_VARIABLE sarif_err
     RESULT_VARIABLE sarif_code
 )
 if(sarif_code EQUAL 0)
-    message(FATAL_ERROR "unsupported --format=sarif was accepted")
+    message(FATAL_ERROR "unsupported --format=xml was accepted")
 endif()
-string(FIND "${sarif_err}" "supported formats: human, json" sarif_pos)
+string(FIND "${sarif_err}" "supported formats: human, json, sarif" sarif_pos)
 if(sarif_pos EQUAL -1)
     message(FATAL_ERROR "missing format error: ${sarif_err}")
 endif()

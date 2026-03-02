@@ -84,6 +84,11 @@ void Generator::emit_export(sema::DefId def) {
             exports_ << "    " << internal << ' ' << local << " = { 0 };\n";
             exports_ << "    " << local << ".tag = (uint32_t)" << argument << ";\n";
             break;
+        case AbiKind::Struct:
+            exports_ << "    " << internal << ' ' << local << " = { 0 };\n";
+            exports_ << "    memcpy(&" << local << ", &" << argument << ", sizeof(" << local
+                     << "));\n";
+            break;
         case AbiKind::OptionRef: {
             const std::uint32_t some = abi_.option_some();
             const std::uint32_t none = abi_.option_none();
@@ -146,6 +151,13 @@ void Generator::emit_export(sema::DefId def) {
             break;
         case AbiKind::Enum:
             exports_ << "return (int32_t)mo_ret.tag;\n";
+            break;
+        case AbiKind::Struct:
+            exports_ << "{\n";
+            exports_ << "        " << ret->name << " mo_out;\n";
+            exports_ << "        memcpy(&mo_out, &mo_ret, sizeof(mo_out));\n";
+            exports_ << "        return mo_out;\n";
+            exports_ << "    }\n";
             break;
         case AbiKind::OptionRef: {
             const std::uint32_t some = abi_.option_some();

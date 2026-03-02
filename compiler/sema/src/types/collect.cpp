@@ -83,6 +83,7 @@ class Collector {
                         .param_base = decl.generics.start,
                         .param_count = decl.generics.count,
                         .field_base = decl.fields.start,
+                        .repr_c = false,
                     }
                 );
             } else if (def.kind == DefKind::Enum) {
@@ -94,6 +95,7 @@ class Collector {
                         .unit = def.unit,
                         .param_base = decl.generics.start,
                         .param_count = decl.generics.count,
+                        .repr_c = false,
                     }
                 );
             }
@@ -107,6 +109,7 @@ class Collector {
                     .is_enum = true,
                     .unit = builtin_unit,
                     .param_count = 1,
+                    .repr_c = false,
                 }
             );
         }
@@ -117,6 +120,7 @@ class Collector {
                     .is_enum = true,
                     .unit = builtin_unit,
                     .param_count = 2,
+                    .repr_c = false,
                 }
             );
         }
@@ -269,11 +273,55 @@ class Collector {
         }
     }
 
+    void apply_repr(AdtInfo* info, const Def& def, bool is_enum) {
+        const front::Ast& ast = resolved_.package.ast(def.unit);
+        const base::FileId file = resolved_.package.units[def.unit].file;
+
+        for (const front::Attr& attr : ast.attrs[item_of(def).attrs]) {
+            if (interner_.resolve(attr.name) != "repr") {
+                continue;
+            }
+
+            if (is_enum) {
+                diagnostics_.error(
+                    type_error::repr,
+                    file,
+                    attr.span,
+                    "`@repr` is only supported on structs"
+                );
+                continue;
+            }
+
+            const std::span<const front::ExprId> args = ast.expr_lists[attr.args];
+            if (args.size() != 1) {
+                diagnostics_
+                    .error(type_error::repr, file, attr.span, "`@repr` needs exactly one argument");
+                continue;
+            }
+
+            const auto* name = std::get_if<front::NameExpr>(&ast.exprs[args[0]].data);
+            if (name == nullptr || interner_.resolve(name->name) != "C") {
+                diagnostics_.error(
+                    type_error::repr,
+                    file,
+                    ast.exprs[args[0]].span,
+                    "only `@repr(C)` is supported"
+                );
+                continue;
+            }
+
+            if (info != nullptr) {
+                info->repr_c = true;
+            }
+        }
+    }
+
     void collect_struct(DefId id, const Def& def) {
         const auto& decl = std::get<front::StructItem>(item_of(def).data);
         const front::Ast& ast = resolved_.package.ast(def.unit);
         AdtInfo* info = typed_.adts.find(id);
 
+        apply_repr(info, def, false);
         info->first = static_cast<std::uint32_t>(typed_.adts.payloads.size());
         info->count = decl.fields.count;
 
@@ -299,6 +347,7 @@ class Collector {
         const front::Ast& ast = resolved_.package.ast(def.unit);
         AdtInfo* info = typed_.adts.find(id);
 
+        apply_repr(info, def, true);
         info->first = static_cast<std::uint32_t>(typed_.adts.variants.size());
         info->count = decl.variants.count;
 

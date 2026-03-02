@@ -1,3 +1,5 @@
 @stderr E-TYPE-EXPORT
 @stderr payload
+@stderr string fields
+@stderr E-TYPE-REPR
 @exit 1
