@@ -69,10 +69,20 @@ std::string argument_list(const std::vector<std::string>& arguments) {
 
 int compdb_command(const std::vector<std::string>& arguments) {
     std::string output = "compile_commands.json";
+    std::string target;
+    std::string sysroot;
 
     for (std::size_t i = 0; i < arguments.size(); ++i) {
         if (arguments[i] == "-o" && i + 1 < arguments.size()) {
             output = arguments[++i];
+        } else if (arguments[i] == "--target" && i + 1 < arguments.size()) {
+            target = arguments[++i];
+        } else if (arguments[i].starts_with("--target=")) {
+            target = arguments[i].substr(9);
+        } else if (arguments[i] == "--sysroot" && i + 1 < arguments.size()) {
+            sysroot = arguments[++i];
+        } else if (arguments[i].starts_with("--sysroot=")) {
+            sysroot = arguments[i].substr(10);
         } else {
             std::cerr << "error: unknown c-import compdb argument `" << arguments[i] << "`\n";
             return exit_usage;
@@ -107,6 +117,12 @@ int compdb_command(const std::vector<std::string>& arguments) {
         for (const std::string& source : library.sources) {
             std::vector<std::string> command = *compiler;
             command.push_back("-std=" + library.standard);
+            if (!target.empty()) {
+                command.push_back("--target=" + target);
+            }
+            if (!sysroot.empty()) {
+                command.push_back("--sysroot=" + sysroot);
+            }
             for (const std::string& define : library.defines) {
                 command.push_back("-D" + define);
             }

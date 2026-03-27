@@ -46,7 +46,8 @@ int usage() {
     std::cerr << "usage: mosaic <lex|parse> <file.mos>\n"
               << "       mosaic fmt [--check] <file.mos|->...\n"
               << "       mosaic explain <CODE>\n"
-              << "       mosaic emit-mir [--verify] [file.mos...]\n"
+              << "       mosaic emit-mir [--verify] [--target <triple>] [--sysroot <dir>] "
+                 "[file.mos...]\n"
               << "       mosaic check [--verify-each] [--format=json|sarif] [--target <triple>] "
                  "[--sysroot <dir>] [file.mos...]\n"
               << "       mosaic run [--trace] [--via-c] [--cc <compiler>] [--cflag <flag>] "
@@ -423,11 +424,21 @@ int main(int argc, char** argv) {
     }
     if (command == "emit-mir") {
         bool verify_flag = false;
+        std::string target;
+        std::string sysroot;
         std::vector<std::string> paths;
         for (int i = 2; i < argc; ++i) {
             const std::string_view argument = argv[i];
             if (argument == "--verify") {
                 verify_flag = true;
+            } else if (argument == "--target" && i + 1 < argc) {
+                target = argv[++i];
+            } else if (argument.starts_with("--target=")) {
+                target = std::string(argument.substr(9));
+            } else if (argument == "--sysroot" && i + 1 < argc) {
+                sysroot = argv[++i];
+            } else if (argument.starts_with("--sysroot=")) {
+                sysroot = std::string(argument.substr(10));
             } else {
                 paths.emplace_back(argument);
             }
@@ -443,8 +454,8 @@ int main(int argc, char** argv) {
             paths,
             MirMode{.emit = true, .verify = verify_flag},
             mosaic::driver::DiagnosticFormat::Human,
-            {},
-            {}
+            target,
+            sysroot
         );
     }
     if (command == "c-import") {

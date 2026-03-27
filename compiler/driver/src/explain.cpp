@@ -19,7 +19,7 @@ struct Explanation {
     std::string_view rejected;
 };
 
-constexpr std::array<Explanation, 8> explanations = {{
+constexpr std::array<Explanation, 10> explanations = {{
     Explanation{
         .code = "E-CLEANUP-PENDING-MOVE",
         .summary = "moving a value that a defer or errdefer still has to release",
@@ -214,6 +214,51 @@ fn main() {
         .rejected = R"(module main;
 
 import c "mosaic-missing-header.h" as missing;
+)",
+    },
+    Explanation{
+        .code = "E-TYPE-EXPORT",
+        .summary = "an exported function uses a type the C ABI lowering does not support",
+        .detail =
+            "Only the D53 table may cross an `@export` boundary. Scalars, pointers, slices, "
+            "`string_view`, `c_string_view`, `Option<&T>`, payload-free enums, `@repr(C)` structs "
+            "and non-pointer `Option`/`Result` are supported. Plain structs, owning types, "
+            "closures and generics need a raw pointer plus explicit create/destroy exports.",
+        .accepted = R"(
+@export("add")
+pub fn add(a: i32, b: i32) -> i32 {
+    return a + b;
+}
+)",
+        .rejected = R"(
+pub struct Plain {
+    x: i32;
+}
+
+@export("takes")
+pub fn takes(value: Plain) {
+}
+)",
+    },
+    Explanation{
+        .code = "E-TYPE-REPR",
+        .summary = "a `@repr` attribute is malformed or used on the wrong item",
+        .detail =
+            "`@repr(C)` marks a struct for the C layout and exported ABI. `@repr(union)` marks "
+            "overlapping fields. There is no packed repr. `@repr` on an enum or with any other "
+            "argument is rejected.",
+        .accepted = R"(
+@repr(C)
+pub struct Point {
+    x: i32;
+    y: i32;
+}
+)",
+        .rejected = R"(
+@repr(packed)
+pub struct Bad {
+    x: i32;
+}
 )",
     },
     Explanation{

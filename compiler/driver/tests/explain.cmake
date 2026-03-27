@@ -7,6 +7,8 @@ set(codes
     E-TYPE-UNSAFE
     E-C-IMPORT
     E-FFI-FORMAT
+    E-TYPE-EXPORT
+    E-TYPE-REPR
 )
 
 foreach(code IN LISTS codes)
