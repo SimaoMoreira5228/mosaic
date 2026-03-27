@@ -1,0 +1,164 @@
+===================
+Statements and flow
+===================
+
+module flow;
+
+fn work(flag: bool, fail: bool) -> Result<i32, IoError> {
+    var count = 0;
+    let a = try open(true);
+    defer log("outer");
+    defer { log("block"); }
+    errdefer log("undo");
+    'outer: for i in 0..10 {
+        loop {
+            if i > 3 { break 'outer; }
+            continue;
+        }
+    }
+    while let Some(x) = it.next() {
+        use(x);
+    }
+    while count < 4 {
+        count += 1;
+        if count == 2 { continue; }
+        if count == 3 { break; }
+    }
+    unsafe {
+        let raw = &raw mut count;
+        *raw = count;
+    }
+    return Ok(a + count);
+}
+
+---
+
+(source_file
+  (module_declaration
+    (module_path
+      (identifier)))
+  (function_item
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (path_type
+          (module_path
+            (identifier))))
+      (parameter
+        (identifier)
+        (path_type
+          (module_path
+            (identifier)))))
+    (path_type
+      (module_path
+        (identifier))
+      (generic_arguments
+        (path_type
+          (module_path
+            (identifier)))
+        (path_type
+          (module_path
+            (identifier)))))
+    (block
+      (var_declaration
+        (binding_pattern
+          (identifier))
+        (integer_literal))
+      (let_declaration
+        (binding_pattern
+          (identifier))
+        (try_expression
+          (call_expression
+            (identifier)
+            (arguments
+              (boolean_literal)))))
+      (defer_statement
+        (call_expression
+          (identifier)
+          (arguments
+            (string_literal))))
+      (defer_statement
+        (block
+          (call_expression
+            (identifier)
+            (arguments
+              (string_literal)))))
+      (errdefer_statement
+        (call_expression
+          (identifier)
+          (arguments
+            (string_literal))))
+      (labeled_expression
+        (label)
+        (for_expression
+          (binding_pattern
+            (identifier))
+          (range_expression
+            (integer_literal)
+            (integer_literal))
+          (block
+            (loop_expression
+              (block
+                (if_expression
+                  (binary_expression
+                    (identifier)
+                    (integer_literal))
+                  (block
+                    (break_expression
+                      (label))))
+                (continue_expression))))))
+      (while_expression
+        (variant_pattern
+          (module_path
+            (identifier))
+          (binding_pattern
+            (identifier)))
+        (call_expression
+          (field_expression
+            (identifier)
+            (identifier))
+          (arguments))
+        (block
+          (call_expression
+            (identifier)
+            (arguments
+              (identifier)))))
+      (while_expression
+        (binary_expression
+          (identifier)
+          (integer_literal))
+        (block
+          (assignment_expression
+            (identifier)
+            (integer_literal))
+          (if_expression
+            (binary_expression
+              (identifier)
+              (integer_literal))
+            (block
+              (continue_expression)))
+          (if_expression
+            (binary_expression
+              (identifier)
+              (integer_literal))
+            (block
+              (break_expression)))))
+      (unsafe_block
+        (block
+          (let_declaration
+            (binding_pattern
+              (identifier))
+            (unary_expression
+              (identifier)))
+          (assignment_expression
+            (unary_expression
+              (identifier))
+            (identifier))))
+      (return_expression
+        (call_expression
+          (identifier)
+          (arguments
+            (binary_expression
+              (identifier)
+              (identifier))))))))

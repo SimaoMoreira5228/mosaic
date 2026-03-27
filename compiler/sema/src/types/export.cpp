@@ -66,6 +66,10 @@ bool exportable_repr_struct(const Typed& typed, TypeRef type, std::string& why, 
         why = "the struct layout is not available";
         return false;
     }
+    if (info->is_union) {
+        why = "a union has no exported ABI lowering; pass a `raw<T>` instead";
+        return false;
+    }
     if (!info->repr_c) {
         why = "a plain struct has no exported ABI lowering; add `@repr(C)`";
         return false;

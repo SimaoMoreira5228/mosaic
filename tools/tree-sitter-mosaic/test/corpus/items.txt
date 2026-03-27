@@ -1,0 +1,236 @@
+================
+Module and items
+================
+
+module shapes;
+
+import c "stdio.h" as stdio strip_prefix("mos_");
+import c.math;
+import std.core.option;
+
+@derive(Copy, Eq)
+distinct type Id = u32;
+
+@repr(C)
+pub struct Point<T: Copy + Eq> : Drawable, Add {
+    pub x: T;
+    y: i32;
+
+    pub static fn origin() -> Point<T>;
+    pub fn len(&self, scale: &mut f32) -> usize { return 1; }
+}
+
+enum Shape<T> {
+    Circle(T),
+    Rect { w: f32, h: f32 },
+    Empty,
+}
+
+interface Drawable {
+    fn draw(&self, canvas: &mut Canvas) -> Result<void, DrawError>;
+}
+
+extend Point<i32> : Add {
+    fn add(self, other: Point<i32>) -> Point<i32> { return self; }
+}
+
+const LIMIT: usize = 1_000u64;
+type Alias = &mut i32[4];
+
+test "works" {
+    assert(true);
+}
+
+---
+
+(source_file
+  (module_declaration
+    (module_path
+      (identifier)))
+  (import_declaration
+    (identifier)
+    (string_literal)
+    (identifier)
+    (strip_prefix_clause
+      (identifier)
+      (string_literal)))
+  (import_declaration
+    (module_path
+      (identifier)
+      (identifier)))
+  (import_declaration
+    (module_path
+      (identifier)
+      (identifier)
+      (identifier)))
+  (type_alias_declaration
+    (attribute
+      (identifier)
+      (attribute_arguments
+        (identifier)
+        (identifier)))
+    (identifier)
+    (path_type
+      (module_path
+        (identifier))))
+  (struct_item
+    (attribute
+      (identifier)
+      (attribute_arguments
+        (identifier)))
+    (identifier)
+    (generic_parameters
+      (generic_parameter
+        (identifier)
+        (bounds
+          (path_type
+            (module_path
+              (identifier)))
+          (path_type
+            (module_path
+              (identifier))))))
+    (conformance
+      (path_type
+        (module_path
+          (identifier)))
+      (path_type
+        (module_path
+          (identifier))))
+    (field_declaration
+      (identifier)
+      (path_type
+        (module_path
+          (identifier))))
+    (field_declaration
+      (identifier)
+      (path_type
+        (module_path
+          (identifier))))
+    (function_item
+      (identifier)
+      (parameters)
+      (path_type
+        (module_path
+          (identifier))
+        (generic_arguments
+          (path_type
+            (module_path
+              (identifier))))))
+    (function_item
+      (identifier)
+      (parameters
+        (self_parameter)
+        (parameter
+          (identifier)
+          (reference_type
+            (path_type
+              (module_path
+                (identifier))))))
+      (path_type
+        (module_path
+          (identifier)))
+      (block
+        (return_expression
+          (integer_literal)))))
+  (enum_item
+    (identifier)
+    (generic_parameters
+      (generic_parameter
+        (identifier)))
+    (enum_variant
+      (identifier)
+      (variant_parameters
+        (path_type
+          (module_path
+            (identifier)))))
+    (enum_variant
+      (identifier)
+      (variant_fields
+        (identifier)
+        (path_type
+          (module_path
+            (identifier)))
+        (identifier)
+        (path_type
+          (module_path
+            (identifier)))))
+    (enum_variant
+      (identifier)))
+  (interface_item
+    (identifier)
+    (function_item
+      (identifier)
+      (parameters
+        (self_parameter)
+        (parameter
+          (identifier)
+          (reference_type
+            (path_type
+              (module_path
+                (identifier))))))
+      (path_type
+        (module_path
+          (identifier))
+        (generic_arguments
+          (path_type
+            (module_path
+              (identifier)))
+          (path_type
+            (module_path
+              (identifier)))))))
+  (extend_item
+    (path_type
+      (module_path
+        (identifier))
+      (generic_arguments
+        (path_type
+          (module_path
+            (identifier)))))
+    (conformance
+      (path_type
+        (module_path
+          (identifier))))
+    (function_item
+      (identifier)
+      (parameters
+        (self_parameter)
+        (parameter
+          (identifier)
+          (path_type
+            (module_path
+              (identifier))
+            (generic_arguments
+              (path_type
+                (module_path
+                  (identifier)))))))
+      (path_type
+        (module_path
+          (identifier))
+        (generic_arguments
+          (path_type
+            (module_path
+              (identifier)))))
+      (block
+        (return_expression
+          (self_expression)))))
+  (const_declaration
+    (identifier)
+    (path_type
+      (module_path
+        (identifier)))
+    (integer_literal))
+  (type_alias_declaration
+    (identifier)
+    (reference_type
+      (array_type
+        (path_type
+          (module_path
+            (identifier)))
+        (integer_literal))))
+  (test_item
+    (string_literal)
+    (block
+      (call_expression
+        (identifier)
+        (arguments
+          (boolean_literal))))))

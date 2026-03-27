@@ -43,6 +43,21 @@ add_subdirectory(compiler/stdlib)
 add_subdirectory(compiler/c-import)
 add_subdirectory(compiler/driver)
 
+if(MOSAIC_BUILD_TESTS)
+    find_program(MOSAIC_TREE_SITTER_EXECUTABLE tree-sitter)
+    if(MOSAIC_TREE_SITTER_EXECUTABLE)
+        add_test(
+            NAME grammar.tree-sitter
+            COMMAND ${CMAKE_COMMAND}
+                -DTREE_SITTER=${MOSAIC_TREE_SITTER_EXECUTABLE}
+                -DGRAMMAR_DIR=${CMAKE_SOURCE_DIR}/tools/tree-sitter-mosaic
+                -DSOURCE_DIR=${CMAKE_SOURCE_DIR}
+                -DWORK_DIR=${CMAKE_BINARY_DIR}/tree-sitter-mosaic
+                -P ${CMAKE_SOURCE_DIR}/tools/tree-sitter-mosaic/tests/parse_all.cmake
+        )
+    endif()
+endif()
+
 if(MOSAIC_BUILD_BENCH)
     add_subdirectory(tools/bench)
 endif()

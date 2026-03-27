@@ -23,7 +23,7 @@ namespace mosaic::driver {
 
 namespace {
 
-constexpr std::uint64_t cache_format_version = 1;
+constexpr std::uint64_t cache_format_version = 2;
 
 constexpr std::string_view compiler_version = MOSAIC_VERSION;
 
@@ -89,12 +89,14 @@ std::filesystem::path DriverCache::entry_path(std::string_view key) const {
     return root_ / "gen-c" / std::string(key.substr(0, 2)) / (std::string(key) + ".c");
 }
 
-std::optional<std::string> DriverCache::load(std::string_view key) const {
-    if (key.size() < 2) {
-        return std::nullopt;
-    }
+std::filesystem::path DriverCache::object_path(std::string_view key) const {
+    return root_ / "obj" / std::string(key.substr(0, 2)) / (std::string(key) + ".o");
+}
 
-    std::ifstream stream(entry_path(key), std::ios::binary);
+namespace {
+
+std::optional<std::string> read_entry(const std::filesystem::path& path) {
+    std::ifstream stream(path, std::ios::binary);
     if (!stream) {
         return std::nullopt;
     }
@@ -107,12 +109,7 @@ std::optional<std::string> DriverCache::load(std::string_view key) const {
     return text;
 }
 
-bool DriverCache::store(std::string_view key, std::string_view text) const {
-    if (key.size() < 2) {
-        return false;
-    }
-
-    const std::filesystem::path path = entry_path(key);
+bool write_entry(const std::filesystem::path& path, std::string_view key, std::string_view text) {
     std::error_code error;
     std::filesystem::create_directories(path.parent_path(), error);
     if (error) {
@@ -145,6 +142,36 @@ bool DriverCache::store(std::string_view key, std::string_view text) const {
         return false;
     }
     return true;
+}
+
+}
+
+std::optional<std::string> DriverCache::load(std::string_view key) const {
+    if (key.size() < 2) {
+        return std::nullopt;
+    }
+    return read_entry(entry_path(key));
+}
+
+bool DriverCache::store(std::string_view key, std::string_view text) const {
+    if (key.size() < 2) {
+        return false;
+    }
+    return write_entry(entry_path(key), key, text);
+}
+
+std::optional<std::string> DriverCache::load_object(std::string_view key) const {
+    if (key.size() < 2) {
+        return std::nullopt;
+    }
+    return read_entry(object_path(key));
+}
+
+bool DriverCache::store_object(std::string_view key, std::string_view bytes) const {
+    if (key.size() < 2) {
+        return false;
+    }
+    return write_entry(object_path(key), key, bytes);
 }
 
 std::string generated_c_key(const Compilation& compilation, bool library) {
@@ -188,6 +215,32 @@ std::string generated_c_key(const Compilation& compilation, bool library) {
         key.file(source.path(), source.text());
     }
 
+    return key.finish();
+}
+
+namespace {
+
+void add_strings(CacheKey& key, const std::vector<std::string>& values) {
+    key.field(std::to_string(values.size()));
+    for (const std::string& value : values) {
+        key.field(value);
+    }
+}
+
+}
+
+std::string object_key(const ObjectKey& inputs) {
+    CacheKey key;
+    key.field("object");
+    key.field(std::to_string(cache_format_version));
+    key.field(inputs.standard);
+    key.field(inputs.target);
+    key.field(inputs.sysroot);
+    add_strings(key, inputs.compiler);
+    add_strings(key, inputs.flags);
+    add_strings(key, inputs.defines);
+    add_strings(key, inputs.include_dirs);
+    key.file(inputs.source_path, inputs.source_contents);
     return key.finish();
 }
 

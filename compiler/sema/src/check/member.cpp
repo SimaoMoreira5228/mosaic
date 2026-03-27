@@ -143,23 +143,37 @@ TypeRef BodyChecker::check_struct_literal(front::ExprId id, const front::StructL
         static_cast<void>(coerce(value, subst.apply(payload[index].type), where));
     }
 
-    std::string missing;
-    for (std::size_t i = 0; i < payload.size(); ++i) {
-        if (seen[i]) {
-            continue;
+    if (info->is_union && !variant.valid()) {
+        std::size_t chosen = 0;
+        for (const bool value : seen) {
+            chosen += value ? 1 : 0;
         }
-        missing += missing.empty() ? "" : ", ";
-        missing += '`';
-        missing += text(payload[i].name);
-        missing += '`';
-    }
+        if (chosen != 1) {
+            error(
+                type_error::mismatch,
+                span_of(id),
+                std::format("a union initializer of `{}` must set exactly one field", show(result))
+            );
+        }
+    } else {
+        std::string missing;
+        for (std::size_t i = 0; i < payload.size(); ++i) {
+            if (seen[i]) {
+                continue;
+            }
+            missing += missing.empty() ? "" : ", ";
+            missing += '`';
+            missing += text(payload[i].name);
+            missing += '`';
+        }
 
-    if (!missing.empty()) {
-        error(
-            type_error::missing_field,
-            span_of(id),
-            std::format("missing field(s) {} in initializer of `{}`", missing, show(result))
-        );
+        if (!missing.empty()) {
+            error(
+                type_error::missing_field,
+                span_of(id),
+                std::format("missing field(s) {} in initializer of `{}`", missing, show(result))
+            );
+        }
     }
 
     record(expr.path, result);

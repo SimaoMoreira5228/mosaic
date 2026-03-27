@@ -1,0 +1,18 @@
+module import_unions;
+
+import c "include/unions.h" as demo;
+
+fn main() {
+    print(size_of<demo.Sample>());
+    print(align_of<demo.Sample>());
+
+    var sample = demo.Sample { word: 65 };
+    print(demo.sample_word(&raw mut sample));
+    print(sample.word);
+
+    sample.wide = 1.5;
+    print(sample.wide);
+
+    print(demo.bitfield_value());
+    print(demo.packed_value());
+}

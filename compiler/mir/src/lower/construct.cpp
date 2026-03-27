@@ -77,7 +77,11 @@ void FunctionLowerer::lower_struct_literal_into(
     const auto payloads = payloads_of(typed_, *info, variant.valid(), variant.index);
     const auto inits = ast_.field_inits[expr.fields];
     const std::size_t mark = operands_.size();
-    operands_.resize(mark + payloads.size());
+    const bool union_literal = info->is_union && !variant.valid();
+    operands_.resize(mark + (union_literal ? 1 : payloads.size()));
+
+    std::uint32_t union_field = 0;
+    std::size_t written = 0;
 
     for (std::uint32_t i = 0; i < inits.size(); ++i) {
         std::size_t index = payloads.size();
@@ -106,11 +110,25 @@ void FunctionLowerer::lower_struct_literal_into(
             operand = operand_of(source, held);
             operand = coerce_operand(operand, held, expected, inits[i].span);
         }
-        operands_[mark + index] = operand;
+
+        if (union_literal) {
+            union_field = static_cast<std::uint32_t>(index);
+            operands_[mark] = operand;
+            ++written;
+        } else {
+            operands_[mark + index] = operand;
+        }
     }
 
+    if (union_literal && written != 1) {
+        operands_.resize(mark);
+        assign_unsupported(dest, dest_type, id, "this union initializer");
+        return;
+    }
+
+    const std::size_t count = union_literal ? 1 : payloads.size();
     const List<Operand> list =
-        builder_.add_operands(std::span<const Operand>(operands_).subspan(mark, payloads.size()));
+        builder_.add_operands(std::span<const Operand>(operands_).subspan(mark, count));
     operands_.resize(mark);
 
     assign(
@@ -120,6 +138,7 @@ void FunctionLowerer::lower_struct_literal_into(
             .kind = variant.valid() ? AggregateKind::Variant : AggregateKind::Struct,
             .type = type,
             .variant = variant.index,
+            .field = union_field,
             .operands = list,
         },
         type,

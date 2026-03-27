@@ -23,6 +23,7 @@ struct Layout {
     std::uint32_t shape = 0;
     std::uint32_t variants = 0;
     bool is_enum = false;
+    bool is_union = false;
     LayoutState state = LayoutState::Unset;
 
     [[nodiscard]] bool ok() const {
@@ -69,6 +70,8 @@ class Layouts {
         Layout& layout,
         std::vector<Field>& out
     );
+    [[nodiscard]] bool
+    place_union_fields(std::span<const RType> types, Layout& layout, std::vector<Field>& out);
 
     void commit(Layout& layout, const std::vector<std::vector<Field>>& groups);
 

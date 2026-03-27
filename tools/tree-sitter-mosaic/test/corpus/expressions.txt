@@ -1,0 +1,213 @@
+===================
+Expressions
+===================
+
+module exprs;
+
+fn main() {
+    let mask = 0xF0_u8;
+    let scaled = 5f32;
+    let a = 1 & mask == 0;
+    let b = 1 | 2 ^ 3 & 4;
+    let c = -1 * 2 + 3 << 1;
+    let d = a as u64 + 1;
+    let slice = items[1:3];
+    let whole = items[:];
+    let point = Point { x: 1, y: 2 };
+    apply(1) { it + 1 };
+    apply(1) move { it };
+    apply(1) { acc, it => acc + it };
+    let chosen = match point {
+        Point { x: 0, .. } => 0,
+        Point { x, y: &v } => x,
+        Shape.Circle(v) | Shape.Empty => 1,
+        _ => 2,
+    };
+    let value = if let Some(v) = chosen { v } else { 0 };
+    let fallback = match value {
+        k if k > 100 => 3,
+        _ => 0,
+    };
+    return try compute(fallback);
+}
+
+---
+
+(source_file
+  (module_declaration
+    (module_path
+      (identifier)))
+  (function_item
+    (identifier)
+    (parameters)
+    (block
+      (let_declaration
+        (binding_pattern
+          (identifier))
+        (integer_literal))
+      (let_declaration
+        (binding_pattern
+          (identifier))
+        (float_literal))
+      (let_declaration
+        (binding_pattern
+          (identifier))
+        (binary_expression
+          (binary_expression
+            (integer_literal)
+            (identifier))
+          (integer_literal)))
+      (let_declaration
+        (binding_pattern
+          (identifier))
+        (binary_expression
+          (integer_literal)
+          (binary_expression
+            (integer_literal)
+            (binary_expression
+              (integer_literal)
+              (integer_literal)))))
+      (let_declaration
+        (binding_pattern
+          (identifier))
+        (binary_expression
+          (binary_expression
+            (binary_expression
+              (unary_expression
+                (integer_literal))
+              (integer_literal))
+            (integer_literal))
+          (integer_literal)))
+      (let_declaration
+        (binding_pattern
+          (identifier))
+        (binary_expression
+          (cast_expression
+            (identifier)
+            (path_type
+              (module_path
+                (identifier))))
+          (integer_literal)))
+      (let_declaration
+        (binding_pattern
+          (identifier))
+        (index_expression
+          (identifier)
+          (integer_literal)
+          (integer_literal)))
+      (let_declaration
+        (binding_pattern
+          (identifier))
+        (index_expression
+          (identifier)))
+      (let_declaration
+        (binding_pattern
+          (identifier))
+        (struct_expression
+          (module_path
+            (identifier))
+          (field_initializer
+            (identifier)
+            (integer_literal))
+          (field_initializer
+            (identifier)
+            (integer_literal))))
+      (call_expression
+        (identifier)
+        (arguments
+          (integer_literal))
+        (trailing_block_argument
+          (binary_expression
+            (identifier)
+            (integer_literal))))
+      (call_expression
+        (identifier)
+        (arguments
+          (integer_literal))
+        (trailing_block_argument
+          (identifier)))
+      (call_expression
+        (identifier)
+        (arguments
+          (integer_literal))
+        (trailing_block_argument
+          (identifier)
+          (identifier)
+          (binary_expression
+            (identifier)
+            (identifier))))
+      (let_declaration
+        (binding_pattern
+          (identifier))
+        (match_expression
+          (identifier)
+          (match_arm
+            (struct_pattern
+              (module_path
+                (identifier))
+              (field_pattern
+                (identifier)
+                (literal_pattern
+                  (integer_literal))))
+            (integer_literal))
+          (match_arm
+            (struct_pattern
+              (module_path
+                (identifier))
+              (field_pattern
+                (identifier))
+              (field_pattern
+                (identifier)
+                (reference_pattern
+                  (identifier))))
+            (identifier))
+          (match_arm
+            (or_pattern
+              (variant_pattern
+                (module_path
+                  (identifier)
+                  (identifier))
+                (binding_pattern
+                  (identifier)))
+              (path_pattern
+                (identifier)
+                (identifier)))
+            (integer_literal))
+          (match_arm
+            (wildcard_pattern)
+            (integer_literal))))
+      (let_declaration
+        (binding_pattern
+          (identifier))
+        (if_expression
+          (variant_pattern
+            (module_path
+              (identifier))
+            (binding_pattern
+              (identifier)))
+          (identifier)
+          (block
+            (identifier))
+          (block
+            (integer_literal))))
+      (let_declaration
+        (binding_pattern
+          (identifier))
+        (match_expression
+          (identifier)
+          (match_arm
+            (binding_pattern
+              (identifier))
+            (binary_expression
+              (identifier)
+              (integer_literal))
+            (integer_literal))
+          (match_arm
+            (wildcard_pattern)
+            (integer_literal))))
+      (return_expression
+        (try_expression
+          (call_expression
+            (identifier)
+            (arguments
+              (identifier))))))))

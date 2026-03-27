@@ -1,0 +1,11 @@
+module import_opaque_unions;
+
+import c "include/unions.h" as demo;
+
+fn main() {
+    let packed = demo.PackedWord { value: 1 };
+    print(packed.value);
+
+    let bits = demo.BitfieldWord { value: 1 };
+    print(bits.value);
+}

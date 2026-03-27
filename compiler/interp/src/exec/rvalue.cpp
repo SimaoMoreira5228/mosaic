@@ -213,20 +213,36 @@ void Machine::eval_aggregate(const mir::Aggregate& aggregate, Loc dest) {
             return;
         }
 
-        if (layout.is_enum) {
-            memory_.store<std::uint32_t>(scratch, variant);
-        }
+        if (layout.is_union) {
+            if (operands.size() != 1 || aggregate.field >= layouts_.field_count(layout, variant)) {
+                fault("E-INTERP-TYPE", "a union initializer must name exactly one field");
+                memory_.release(mark);
+                return;
+            }
 
-        const std::size_t count =
-            std::min<std::size_t>(operands.size(), layouts_.field_count(layout, variant));
-        for (std::size_t i = 0; i < count; ++i) {
-            const Field field = layouts_.field(layout, variant, static_cast<std::uint32_t>(i));
-            const Loc source = operand_loc(operands[i], 0);
+            const Field field = layouts_.field(layout, variant, aggregate.field);
+            const Loc source = operand_loc(operands[0], 0);
             if (!source.ok) {
                 memory_.release(mark);
                 return;
             }
             memory_.copy(scratch + field.offset, source.address, layouts_.size_of(field.type));
+        } else {
+            if (layout.is_enum) {
+                memory_.store<std::uint32_t>(scratch, variant);
+            }
+
+            const std::size_t count =
+                std::min<std::size_t>(operands.size(), layouts_.field_count(layout, variant));
+            for (std::size_t i = 0; i < count; ++i) {
+                const Field field = layouts_.field(layout, variant, static_cast<std::uint32_t>(i));
+                const Loc source = operand_loc(operands[i], 0);
+                if (!source.ok) {
+                    memory_.release(mark);
+                    return;
+                }
+                memory_.copy(scratch + field.offset, source.address, layouts_.size_of(field.type));
+            }
         }
     }
 

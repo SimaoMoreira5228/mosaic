@@ -139,6 +139,25 @@ bool Layouts::place_fields(
     return true;
 }
 
+bool Layouts::place_union_fields(
+    std::span<const RType> types,
+    Layout& layout,
+    std::vector<Field>& out
+) {
+    for (const RType type : types) {
+        const Layout part = of(type);
+        if (!part.ok()) {
+            return false;
+        }
+
+        out.push_back(Field{.offset = 0, .type = type});
+        layout.size = std::max(layout.size, part.size);
+        layout.align = std::max(layout.align, part.align);
+    }
+
+    return true;
+}
+
 void Layouts::compute_adt(RType type, Layout& layout) {
     const RNode node = types_.node(type);
     const sema::AdtInfo* info = typed_.adts.find(sema::DefId{node.a});
@@ -173,8 +192,15 @@ void Layouts::compute_adt(RType type, Layout& layout) {
     if (!info->is_enum) {
         std::vector<RType> types;
         groups.emplace_back();
-        if (!payload_types(typed_.adts.fields(*info), types) ||
-            !place_fields(types, 0, built, groups.back())) {
+        if (!payload_types(typed_.adts.fields(*info), types)) {
+            return;
+        }
+        if (info->is_union) {
+            built.is_union = true;
+            if (!place_union_fields(types, built, groups.back())) {
+                return;
+            }
+        } else if (!place_fields(types, 0, built, groups.back())) {
             return;
         }
     } else {

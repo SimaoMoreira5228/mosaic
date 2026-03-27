@@ -1,0 +1,4 @@
+@stderr E-TYPE-UNKNOWN-FIELD
+@stderr PackedWord
+@stderr BitfieldWord
+@exit 1

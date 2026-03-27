@@ -1,0 +1,25 @@
+{
+  "$schema": "https://tree-sitter.github.io/tree-sitter/assets/schemas/config.schema.json",
+  "grammars": [
+    {
+      "name": "mosaic",
+      "camelcase": "Mosaic",
+      "title": "Mosaic",
+      "scope": "source.mosaic",
+      "file-types": [
+        "mos"
+      ],
+      "injection-regex": "^mosaic$"
+    }
+  ],
+  "metadata": {
+    "version": "0.1.0",
+    "license": "MIT",
+    "description": "Mosaic grammar for tree-sitter",
+    "authors": [
+      {
+        "name": "Mosaic"
+      }
+    ]
+  }
+}

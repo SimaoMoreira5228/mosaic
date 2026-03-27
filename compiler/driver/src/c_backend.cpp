@@ -1,5 +1,6 @@
 #include "c_backend.hpp"
 
+#include <cstdint>
 #include <filesystem>
 #include <format>
 #include <iostream>
@@ -12,6 +13,7 @@
 #include "emit.hpp"
 #include "lower/lower.hpp"
 #include "pipeline.hpp"
+#include "source_io.hpp"
 #include "toolchain.hpp"
 
 namespace mosaic::driver {
@@ -70,6 +72,28 @@ std::vector<std::string> target_flags(const CArguments& arguments) {
         flags.push_back("--sysroot=" + arguments.sysroot);
     }
     return flags;
+}
+
+enum class ObjectLookup : std::uint8_t {
+    Hit,
+    Miss,
+    Failed,
+};
+
+ObjectLookup
+load_object(const DriverCache& cache, std::string_view key, const std::string& object) {
+    const std::optional<std::string> bytes = cache.load_object(key);
+    if (!bytes) {
+        return ObjectLookup::Miss;
+    }
+    return write_file(object, *bytes) ? ObjectLookup::Hit : ObjectLookup::Failed;
+}
+
+void remember_object(const DriverCache& cache, std::string_view key, const std::string& object) {
+    std::string bytes;
+    if (read_file(object, bytes)) {
+        static_cast<void>(cache.store_object(key, bytes));
+    }
 }
 
 }
@@ -229,29 +253,104 @@ int build_command(const CArguments& arguments) {
         arguments.via_c ? (scratch / "program").string() : arguments.output;
 
     int result = exit_failure;
+    const std::optional<DriverCache> cache = DriverCache::open();
 
-    if (!write_file(source, generated->text)) {
-        std::cerr << "error: cannot write " << source << '\n';
+    std::vector<std::string> flags = arguments.flags;
+    const std::vector<std::string> target_options = target_flags(arguments);
+    flags.insert(flags.end(), target_options.begin(), target_options.end());
+    for (const std::string& define : generated->defines) {
+        flags.push_back("-D" + define);
+    }
+    for (const std::string& directory : generated->include_dirs) {
+        flags.push_back("-I" + directory);
+    }
+
+    const bool has_c_sources = !generated->units.empty();
+    const std::string main_object = (scratch / "program.o").string();
+
+    if (!cache) {
+        if (!write_file(source, generated->text)) {
+            std::cerr << "error: cannot write " << source << '\n';
+        } else {
+            auto command = has_c_sources
+                ? object_command(*compiler, source, main_object, generated->standard, flags)
+                : compile_command(*compiler, source, executable, generated->standard, flags);
+            result = run_process(command);
+
+            if (result == 0 && has_c_sources) {
+                std::vector<std::string> objects{main_object};
+                std::set<std::string> compiled;
+                std::size_t index = 0;
+
+                for (const CImportUnit& unit : generated->units) {
+                    std::vector<std::string> unit_flags = arguments.flags;
+                    unit_flags
+                        .insert(unit_flags.end(), target_options.begin(), target_options.end());
+                    for (const std::string& define : unit.defines) {
+                        unit_flags.push_back("-D" + define);
+                    }
+                    for (const std::string& directory : unit.include_dirs) {
+                        unit_flags.push_back("-I" + directory);
+                    }
+
+                    for (const std::string& input : unit.sources) {
+                        if (!compiled.insert(input).second) {
+                            continue;
+                        }
+
+                        const std::string object =
+                            (scratch / std::format("unit_{}.o", index++)).string();
+                        const auto object_build =
+                            object_command(*compiler, input, object, unit.standard, unit_flags);
+                        result = run_process(object_build);
+                        if (result != 0) {
+                            break;
+                        }
+                        objects.push_back(object);
+                    }
+                    if (result != 0) {
+                        break;
+                    }
+                }
+
+                if (result == 0) {
+                    result =
+                        run_process(link_command(*compiler, objects, executable, target_options));
+                }
+            }
+        }
     } else {
-        std::vector<std::string> flags = arguments.flags;
-        const std::vector<std::string> target_options = target_flags(arguments);
-        flags.insert(flags.end(), target_options.begin(), target_options.end());
-        for (const std::string& define : generated->defines) {
-            flags.push_back("-D" + define);
+        const std::string main_key = object_key(
+            ObjectKey{
+                .compiler = *compiler,
+                .flags = arguments.flags,
+                .standard = generated->standard,
+                .defines = generated->defines,
+                .include_dirs = generated->include_dirs,
+                .target = arguments.target,
+                .sysroot = arguments.sysroot,
+                .source_path = "program.c",
+                .source_contents = generated->text,
+            }
+        );
+
+        const ObjectLookup lookup = load_object(*cache, main_key, main_object);
+        if (lookup == ObjectLookup::Hit) {
+            result = exit_ok;
+        } else if (lookup == ObjectLookup::Failed) {
+            std::cerr << "error: cannot write " << main_object << '\n';
+        } else if (!write_file(source, generated->text)) {
+            std::cerr << "error: cannot write " << source << '\n';
+        } else {
+            result = run_process(
+                object_command(*compiler, source, main_object, generated->standard, flags)
+            );
+            if (result == 0) {
+                remember_object(*cache, main_key, main_object);
+            }
         }
-        for (const std::string& directory : generated->include_dirs) {
-            flags.push_back("-I" + directory);
-        }
 
-        const bool has_c_sources = !generated->units.empty();
-        const std::string main_object = (scratch / "program.o").string();
-
-        auto command = has_c_sources
-            ? object_command(*compiler, source, main_object, generated->standard, flags)
-            : compile_command(*compiler, source, executable, generated->standard, flags);
-        result = run_process(command);
-
-        if (result == 0 && has_c_sources) {
+        if (result == 0) {
             std::vector<std::string> objects{main_object};
             std::set<std::string> compiled;
             std::size_t index = 0;
@@ -271,11 +370,47 @@ int build_command(const CArguments& arguments) {
                         continue;
                     }
 
+                    std::string contents;
+                    const bool readable = read_file(input, contents);
                     const std::string object =
                         (scratch / std::format("unit_{}.o", index++)).string();
-                    const auto object_build =
-                        object_command(*compiler, input, object, unit.standard, unit_flags);
-                    result = run_process(object_build);
+
+                    int unit_result = exit_failure;
+                    if (!readable) {
+                        unit_result = run_process(
+                            object_command(*compiler, input, object, unit.standard, unit_flags)
+                        );
+                    } else {
+                        const std::string unit_key = object_key(
+                            ObjectKey{
+                                .compiler = *compiler,
+                                .flags = arguments.flags,
+                                .standard = unit.standard,
+                                .defines = unit.defines,
+                                .include_dirs = unit.include_dirs,
+                                .target = arguments.target,
+                                .sysroot = arguments.sysroot,
+                                .source_path = input,
+                                .source_contents = std::move(contents),
+                            }
+                        );
+
+                        const ObjectLookup unit_lookup = load_object(*cache, unit_key, object);
+                        if (unit_lookup == ObjectLookup::Hit) {
+                            unit_result = exit_ok;
+                        } else if (unit_lookup == ObjectLookup::Failed) {
+                            std::cerr << "error: cannot write " << object << '\n';
+                        } else {
+                            unit_result = run_process(
+                                object_command(*compiler, input, object, unit.standard, unit_flags)
+                            );
+                            if (unit_result == 0) {
+                                remember_object(*cache, unit_key, object);
+                            }
+                        }
+                    }
+
+                    result = unit_result;
                     if (result != 0) {
                         break;
                     }
@@ -290,13 +425,13 @@ int build_command(const CArguments& arguments) {
                 result = run_process(link_command(*compiler, objects, executable, target_options));
             }
         }
+    }
 
-        if (result != 0) {
-            std::cerr << "error: the C compiler failed\n";
-            result = exit_failure;
-        } else if (arguments.via_c) {
-            result = run_process({executable});
-        }
+    if (result != 0) {
+        std::cerr << "error: the C compiler failed\n";
+        result = exit_failure;
+    } else if (arguments.via_c) {
+        result = run_process({executable});
     }
 
     std::filesystem::remove_all(scratch, error);

@@ -90,6 +90,7 @@ struct Aggregate {
     AggregateKind kind = AggregateKind::Struct;
     sema::TypeRef type;
     std::uint32_t variant = 0;
+    std::uint32_t field = 0;
     List<Operand> operands;
 };
 

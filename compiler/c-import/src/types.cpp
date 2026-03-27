@@ -249,8 +249,8 @@ bool Translation::record_emittable(const clang::RecordDecl* decl) const {
         ok = false;
     } else {
         const clang::RecordDecl* definition = records_[index->second].decl;
-        ok = definition->isCompleteDefinition() && !definition->isUnion() &&
-            !definition->hasAttr<clang::PackedAttr>() && !definition->hasAttr<clang::AlignedAttr>();
+        ok = definition->isCompleteDefinition() && !definition->hasAttr<clang::PackedAttr>() &&
+            !definition->hasAttr<clang::AlignedAttr>();
 
         for (const clang::FieldDecl* field : definition->fields()) {
             if (!ok) {

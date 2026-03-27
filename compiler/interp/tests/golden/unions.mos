@@ -1,0 +1,43 @@
+module unions;
+
+@repr(union)
+struct Wide {
+    small: i32;
+    large: f64;
+}
+
+@repr(union)
+struct Odd {
+    bytes: u8[3];
+    half: u16;
+}
+
+struct Holder {
+    tag: u8;
+    value: Wide;
+}
+
+fn main() {
+    print(size_of<Wide>());
+    print(align_of<Wide>());
+    print(size_of<Odd>());
+    print(align_of<Odd>());
+    print(size_of<Holder>());
+    print(align_of<Holder>());
+
+    var value = Wide { small: 7 };
+    print(value.small);
+    value.large = 2.5;
+    print(value.large);
+
+    var odd = Odd { half: 513 };
+    print(odd.half);
+    odd.bytes[0] = 9;
+    print(odd.bytes[0]);
+
+    var holder = Holder { tag: 3, value: Wide { small: 11 } };
+    print(holder.tag);
+    print(holder.value.small);
+    holder.value.large = 4.5;
+    print(holder.value.large);
+}

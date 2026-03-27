@@ -216,6 +216,21 @@ void Generator::emit_aggregate(const mir::Aggregate& aggregate, const Val& dest)
         return;
     }
 
+    if (!array && layout.is_union) {
+        if (operands.size() != 1 || aggregate.field >= layouts_.field_count(layout, variant)) {
+            line_fault("E-INTERP-TYPE", "a union initializer must name exactly one field");
+            return;
+        }
+
+        if (!operand_val(operands[0], 1).ok) {
+            return;
+        }
+
+        body_ << "    " << text(dest) << " = (" << ctypes_.name(dest.type) << "){ .f"
+              << aggregate.field << " = " << slots_[1].view() << " };\n";
+        return;
+    }
+
     if (array && operands.empty()) {
         return;
     }

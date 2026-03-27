@@ -63,6 +63,14 @@ TEST(Export, RejectsUnsupportedTypes) {
         "struct Point { x: i32; }\n@export(\"f\") fn f(v: slice<Point>) {}",
         {"E-TYPE-EXPORT"}
     );
+    expect_errors(
+        "@repr(union) struct U { x: i32; y: f64; }\n@export(\"f\") fn f(v: U) {}",
+        {"E-TYPE-EXPORT"}
+    );
+    expect_errors(
+        "@repr(union) struct U { x: i32; y: f64; }\n@export(\"f\") fn f(v: raw<U>) {}",
+        {"E-TYPE-EXPORT"}
+    );
 }
 
 TEST(Export, RejectsBadReprArguments) {
@@ -70,6 +78,10 @@ TEST(Export, RejectsBadReprArguments) {
     expect_errors("@repr()\nstruct S { x: i32; }", {"E-TYPE-REPR"});
     expect_errors("@repr(C, C)\nstruct S { x: i32; }", {"E-TYPE-REPR"});
     expect_errors("@repr(C)\nenum E { A }", {"E-TYPE-REPR"});
+    expect_errors("@repr(union)\nenum E { A }", {"E-TYPE-REPR"});
+    expect_errors("@repr(union) @repr(union)\nstruct S { x: i32; }", {"E-TYPE-REPR"});
+    expect_errors("@repr(C) @repr(union)\nstruct S { x: i32; }", {"E-TYPE-REPR"});
+    expect_errors("@repr(union, C)\nstruct S { x: i32; }", {"E-TYPE-REPR"});
 }
 
 TEST(Export, PlainStructsStayRejected) {

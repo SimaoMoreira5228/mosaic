@@ -165,6 +165,7 @@ std::string_view CTypes::name_slice(RType type) {
 std::string_view CTypes::name_struct(RType type, sema::TypeKind kind) {
     std::string text = "mo_t" + std::to_string(structs_++);
 
+    bool is_union = false;
     if (kind == sema::TypeKind::Adt) {
         const sema::DefId def{store_.node(type).a};
         text += '_';
@@ -173,11 +174,15 @@ std::string_view CTypes::name_struct(RType type, sema::TypeKind kind) {
                 (byte >= 'A' && byte <= 'Z') || byte == '_';
             text += word ? byte : '_';
         }
+
+        const sema::AdtInfo* info = env_.typed.adts.find(def);
+        is_union = info != nullptr && info->is_union;
     }
 
     if (kind != sema::TypeKind::Fn) {
         assign(type, text, State::Named);
-        forwards_ << "typedef struct " << text << ' ' << text << ";\n";
+        forwards_ << "typedef " << (is_union ? "union " : "struct ") << text << ' ' << text
+                  << ";\n";
         pending_.push_back(type);
         return view(type);
     }
@@ -285,7 +290,7 @@ void CTypes::define_record(RType type) {
         body << "        } v" << variant << ";\n";
     }
 
-    definitions_ << "struct " << self << " {\n";
+    definitions_ << (layout.is_union ? "union " : "struct ") << self << " {\n";
     if (layout.is_enum) {
         definitions_ << "    uint32_t tag;\n";
         if (payload) {

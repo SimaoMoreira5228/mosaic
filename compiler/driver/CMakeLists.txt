@@ -62,12 +62,21 @@ if(MOSAIC_BUILD_TESTS)
     add_test(NAME import_c.check_math COMMAND mosaic check ${import_tests}/math.mos)
     add_test(NAME import_c.check_records COMMAND mosaic check ${import_tests}/records.mos)
     add_test(NAME import_c.check_time COMMAND mosaic check ${import_tests}/time.mos)
+    add_test(NAME import_c.check_unions COMMAND mosaic check ${import_tests}/unions.mos)
     add_test(NAME import_c.verify COMMAND mosaic check --verify-each ${import_tests}/records.mos)
+    add_test(NAME import_c.unions_opaque
+        COMMAND ${CMAKE_COMMAND}
+            -DRUNNER=$<TARGET_FILE:mosaic>
+            -DRUNNER_ARGS=check
+            -DPROGRAM=${import_tests}/unions_opaque.mos
+            -DEXPECTED=${import_tests}/unions_opaque.expected
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/../interp/tests/run_golden.cmake
+    )
 
     foreach(c_compiler IN ITEMS clang gcc)
         find_program(c_compiler_path ${c_compiler})
         if(c_compiler_path)
-            foreach(import_name IN ITEMS math records time)
+            foreach(import_name IN ITEMS math records time unions)
                 add_test(NAME import_c.${import_name}.${c_compiler}
                     COMMAND ${CMAKE_COMMAND}
                         -DRUNNER=$<TARGET_FILE:mosaic>

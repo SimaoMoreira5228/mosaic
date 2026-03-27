@@ -9,25 +9,14 @@ file(MAKE_DIRECTORY "${WORK_DIR}")
 
 set(cache_dir "${WORK_DIR}/cache")
 set(source "${WORK_DIR}/program.mos")
+set(c_project "${WORK_DIR}/csources")
 
 function(write_program text)
     file(WRITE "${source}" "module cache_test;\n\nfn main() -> i32 {\n    print(\"${text}\");\n    return 0;\n}\n")
 endfunction()
 
-function(build_and_run name expected)
+function(run_executable name expected)
     set(executable "${WORK_DIR}/${name}")
-
-    execute_process(
-        COMMAND ${CMAKE_COMMAND} -E env "MOSAIC_CACHE=${cache_dir}"
-            "${MOSAIC}" build "${source}" -o "${executable}"
-        OUTPUT_VARIABLE build_out
-        ERROR_VARIABLE build_err
-        RESULT_VARIABLE build_code
-    )
-    if(NOT build_code EQUAL 0)
-        message(FATAL_ERROR "build '${name}' failed (${build_code}): ${build_err}${build_out}")
-    endif()
-
     execute_process(
         COMMAND "${executable}"
         OUTPUT_VARIABLE run_out
@@ -42,36 +31,154 @@ function(build_and_run name expected)
     endif()
 endfunction()
 
+function(build_cached name expected)
+    set(executable "${WORK_DIR}/${name}")
+
+    execute_process(
+        COMMAND ${CMAKE_COMMAND} -E env "MOSAIC_CACHE=${cache_dir}"
+            "${MOSAIC}" build "${source}" -o "${executable}"
+        OUTPUT_VARIABLE build_out
+        ERROR_VARIABLE build_err
+        RESULT_VARIABLE build_code
+    )
+    if(NOT build_code EQUAL 0)
+        message(FATAL_ERROR "build '${name}' failed (${build_code}): ${build_err}${build_out}")
+    endif()
+
+    run_executable("${name}" "${expected}")
+endfunction()
+
+function(build_c_project name expected)
+    set(executable "${WORK_DIR}/${name}")
+
+    execute_process(
+        COMMAND ${CMAKE_COMMAND} -E env "MOSAIC_CACHE=${cache_dir}"
+            "${MOSAIC}" build -o "${executable}"
+        WORKING_DIRECTORY "${c_project}"
+        OUTPUT_VARIABLE build_out
+        ERROR_VARIABLE build_err
+        RESULT_VARIABLE build_code
+    )
+    if(NOT build_code EQUAL 0)
+        message(FATAL_ERROR "C project build '${name}' failed (${build_code}): ${build_err}${build_out}")
+    endif()
+
+    run_executable("${name}" "${expected}")
+endfunction()
+
 function(cache_entries out)
     file(GLOB entries "${cache_dir}/gen-c/*/*.c")
     set(${out} "${entries}" PARENT_SCOPE)
 endfunction()
 
-write_program("first")
-build_and_run(first "first")
+function(object_entries out)
+    file(GLOB entries "${cache_dir}/obj/*/*.o")
+    set(${out} "${entries}" PARENT_SCOPE)
+endfunction()
 
-cache_entries(entries)
-list(LENGTH entries count)
-if(count EQUAL 0)
-    message(FATAL_ERROR "the build cache is empty after a successful build")
+function(count_entries kind out)
+    if(kind STREQUAL "cache")
+        cache_entries(entries)
+    else()
+        object_entries(entries)
+    endif()
+    list(LENGTH entries count)
+    set(${out} "${count}" PARENT_SCOPE)
+endfunction()
+
+function(write_c_project answer)
+    file(MAKE_DIRECTORY "${c_project}/include")
+    file(MAKE_DIRECTORY "${c_project}/src")
+
+    file(WRITE "${c_project}/include/native.h" [=[
+#ifndef NATIVE_H
+#define NATIVE_H
+int native_answer(void);
+#endif
+]=])
+
+    file(WRITE "${c_project}/src/native.c"
+        "#include \"native.h\"\n\nint native_answer(void) {\n    return ${answer};\n}\n"
+    )
+
+    file(WRITE "${c_project}/mosaic.toml" [=[
+[package]
+name = "csources"
+
+[c.native]
+headers = ["include/native.h"]
+sources = ["src/native.c"]
+include_dirs = ["include"]
+standard = "c11"
+]=])
+
+    file(WRITE "${c_project}/src/main.mos" [=[
+module main;
+import c "native.h" as native;
+fn main() {
+    print(native.native_answer());
+}
+]=])
+endfunction()
+
+write_program("first")
+build_cached(first "first")
+
+count_entries(cache gen_count)
+if(gen_count EQUAL 0)
+    message(FATAL_ERROR "the generated-C cache is empty after a successful build")
 endif()
 
-build_and_run(second "first")
+count_entries(object object_count)
+if(object_count EQUAL 0)
+    message(FATAL_ERROR "the object cache is empty after a successful build")
+endif()
 
-cache_entries(entries)
-list(LENGTH entries count)
-if(NOT count EQUAL 1)
-    message(FATAL_ERROR "a cached rebuild added entries (${count} files, expected 1)")
+build_cached(second "first")
+
+count_entries(cache gen_count)
+if(NOT gen_count EQUAL 1)
+    message(FATAL_ERROR "a cached rebuild added generated C (${gen_count} files, expected 1)")
+endif()
+
+count_entries(object new_object_count)
+if(NOT new_object_count EQUAL object_count)
+    message(FATAL_ERROR "a cached rebuild added objects (${new_object_count} files, expected ${object_count})")
 endif()
 
 write_program("second")
-build_and_run(third "second")
+build_cached(third "second")
 
-cache_entries(entries)
-list(LENGTH entries count)
-if(NOT count EQUAL 2)
-    message(FATAL_ERROR "an edited source did not create a new entry (${count} files, expected 2)")
+count_entries(cache gen_count)
+if(NOT gen_count EQUAL 2)
+    message(FATAL_ERROR "an edited source did not create new generated C (${gen_count} files, expected 2)")
 endif()
+
+count_entries(object new_object_count)
+if(NOT new_object_count GREATER object_count)
+    message(FATAL_ERROR "an edited source did not create a new object (${new_object_count} files, was ${object_count})")
+endif()
+
+set(object_count "${new_object_count}")
+
+write_c_project(41)
+build_c_project(c_first "41")
+
+count_entries(object c_object_count)
+if(NOT c_object_count GREATER object_count)
+    message(FATAL_ERROR "a C build did not create objects (${c_object_count} files, was ${object_count})")
+endif()
+
+write_c_project(42)
+build_c_project(c_second "42")
+
+count_entries(object new_c_object_count)
+if(NOT new_c_object_count GREATER c_object_count)
+    message(FATAL_ERROR "an edited C source did not create a new object (${new_c_object_count} files, was ${c_object_count})")
+endif()
+
+set(object_count "${new_c_object_count}")
+count_entries(cache gen_count)
 
 set(executable "${WORK_DIR}/no_cache")
 execute_process(
@@ -85,21 +192,14 @@ if(NOT build_code EQUAL 0)
     message(FATAL_ERROR "MOSAIC_CACHE=off build failed (${build_code}): ${build_err}${build_out}")
 endif()
 
-execute_process(
-    COMMAND "${executable}"
-    OUTPUT_VARIABLE run_out
-    ERROR_VARIABLE run_err
-    RESULT_VARIABLE run_code
-)
-if(NOT run_code EQUAL 0)
-    message(FATAL_ERROR "the MOSAIC_CACHE=off binary exited with ${run_code}: ${run_err}")
-endif()
-if(NOT run_out STREQUAL "second\n")
-    message(FATAL_ERROR "the MOSAIC_CACHE=off binary printed '${run_out}', expected 'second\\n'")
+run_executable(no_cache "second")
+
+count_entries(cache new_gen_count)
+if(NOT new_gen_count EQUAL gen_count)
+    message(FATAL_ERROR "MOSAIC_CACHE=off wrote generated C (${new_gen_count} files, expected ${gen_count})")
 endif()
 
-cache_entries(entries)
-list(LENGTH entries count)
-if(NOT count EQUAL 2)
-    message(FATAL_ERROR "MOSAIC_CACHE=off wrote to the cache (${count} files, expected 2)")
+count_entries(object new_object_count)
+if(NOT new_object_count EQUAL object_count)
+    message(FATAL_ERROR "MOSAIC_CACHE=off wrote objects (${new_object_count} files, expected ${object_count})")
 endif()

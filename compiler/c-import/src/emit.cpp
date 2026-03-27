@@ -89,6 +89,9 @@ void Translation::emit_records() {
             }
         }
 
+        if (!fields.empty() && record.decl->isUnion()) {
+            out_ += "@repr(union)\n";
+        }
         out_ += "pub struct ";
         out_ += record.name;
         out_ += " {";

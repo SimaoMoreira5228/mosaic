@@ -532,4 +532,24 @@ TEST(Derives, UnknownDeriveIsRejected) {
     expect_errors("@derive(Ordered) struct P { x: i32; }", {"E-TYPE-DERIVE"});
 }
 
+TEST(Derives, EqIsRejectedOnUnions) {
+    expect_errors("@repr(union) @derive(Eq) struct U { x: i32; y: f64; }", {"E-TYPE-DERIVE"});
+    expect_errors("@repr(union) struct U: Eq { x: i32; y: f64; }", {"E-TYPE-DERIVE"});
+}
+
+TEST(Unions, InitializerSetsOneField) {
+    expect_ok(
+        "@repr(union) struct U { x: i32; y: f64; }\n"
+        "fn f() -> f64 { let u = U { y: 1.0 }; return u.y; }"
+    );
+    expect_errors(
+        "@repr(union) struct U { x: i32; y: i32; }\nfn f() { let u = U { x: 1, y: 2 }; }",
+        {"E-TYPE-MISMATCH"}
+    );
+    expect_errors(
+        "@repr(union) struct U { x: i32; y: i32; }\nfn f() { let u = U {}; }",
+        {"E-TYPE-MISMATCH"}
+    );
+}
+
 }

@@ -74,6 +74,12 @@ void Generator::write_equality(RType type, const std::string& name) {
 
     const interp::Layout layout = layouts_.of(type);
 
+    if (layout.is_union) {
+        out << "    return memcmp(&a, &b, " << layout.size << ") == 0;\n}\n\n";
+        helpers_ << out.view();
+        return;
+    }
+
     if (layout.is_enum) {
         out << "    if (a.tag != b.tag) {\n        return 0;\n    }\n    switch (a.tag) {\n";
     }

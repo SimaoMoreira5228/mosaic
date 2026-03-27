@@ -300,19 +300,37 @@ class Collector {
             }
 
             const auto* name = std::get_if<front::NameExpr>(&ast.exprs[args[0]].data);
-            if (name == nullptr || interner_.resolve(name->name) != "C") {
+            const std::string_view layout =
+                name != nullptr ? interner_.resolve(name->name) : std::string_view{};
+            if (layout != "C" && layout != "union") {
                 diagnostics_.error(
                     type_error::repr,
                     file,
                     ast.exprs[args[0]].span,
-                    "only `@repr(C)` is supported"
+                    "only `@repr(C)` and `@repr(union)` are supported"
                 );
                 continue;
             }
 
-            if (info != nullptr) {
-                info->repr_c = true;
+            if (info == nullptr) {
+                continue;
             }
+
+            if (info->repr_c || info->is_union) {
+                const bool duplicate =
+                    (layout == "C" && info->repr_c) || (layout == "union" && info->is_union);
+                diagnostics_.error(
+                    type_error::repr,
+                    file,
+                    attr.span,
+                    duplicate ? std::format("duplicate `@repr({})`", layout)
+                              : "`@repr(C)` and `@repr(union)` are mutually exclusive"
+                );
+                continue;
+            }
+
+            info->is_union = layout == "union";
+            info->repr_c = layout == "C";
         }
     }
 
@@ -339,6 +357,22 @@ class Collector {
         }
 
         apply_derives(id, def);
+
+        if (info->is_union) {
+            for (const DefId eq : typed_.prelude.defs_of(InterfaceClass::Eq)) {
+                if (!typed_.sigs.conforms(id, eq)) {
+                    continue;
+                }
+                diagnostics_.error(
+                    type_error::derive,
+                    resolved_.package.units[def.unit].file,
+                    item_of(def).span,
+                    "a union cannot implement `Eq`: the active field is not tracked"
+                );
+                break;
+            }
+        }
+
         record_from(def, id, decl.conforms, decl.methods);
     }
 

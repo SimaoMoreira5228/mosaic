@@ -5,6 +5,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "project/digest.hpp"
 
@@ -32,6 +33,10 @@ class DriverCache {
 
     bool store(std::string_view key, std::string_view text) const;
 
+    [[nodiscard]] std::optional<std::string> load_object(std::string_view key) const;
+
+    bool store_object(std::string_view key, std::string_view bytes) const;
+
     [[nodiscard]] const std::filesystem::path& root() const {
         return root_;
     }
@@ -42,9 +47,25 @@ class DriverCache {
 
     [[nodiscard]] std::filesystem::path entry_path(std::string_view key) const;
 
+    [[nodiscard]] std::filesystem::path object_path(std::string_view key) const;
+
     std::filesystem::path root_;
 };
 
 std::string generated_c_key(const Compilation& compilation, bool library);
+
+struct ObjectKey {
+    std::vector<std::string> compiler;
+    std::vector<std::string> flags;
+    std::string standard;
+    std::vector<std::string> defines;
+    std::vector<std::string> include_dirs;
+    std::string target;
+    std::string sysroot;
+    std::string source_path;
+    std::string source_contents;
+};
+
+std::string object_key(const ObjectKey& inputs);
 
 }
