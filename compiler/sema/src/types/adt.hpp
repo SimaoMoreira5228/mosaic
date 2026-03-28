@@ -17,6 +17,7 @@ inline constexpr std::uint32_t builtin_unit = std::numeric_limits<std::uint32_t>
 struct Payload {
     base::Symbol name;
     TypeRef type;
+    base::Span span;
 };
 
 struct VariantInfo {

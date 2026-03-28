@@ -12,8 +12,10 @@ add_executable(mosaic
     src/std_imports.cpp
     src/toolchain.cpp
     src/lsp/diagnostics.cpp
+    src/lsp/features.cpp
     src/lsp/framing.cpp
     src/lsp/json.cpp
+    src/lsp/position.cpp
     src/lsp/server.cpp
     src/lsp/uri.cpp
     src/project/digest.cpp

@@ -37,6 +37,20 @@ function(did_change_payload uri version source out)
     )
 endfunction()
 
+function(hover_payload id uri line character out)
+    set(${out}
+        "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"},\"position\":{\"line\":${line},\"character\":${character}}}}"
+        PARENT_SCOPE
+    )
+endfunction()
+
+function(definition_payload id uri line character out)
+    set(${out}
+        "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"textDocument/definition\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"},\"position\":{\"line\":${line},\"character\":${character}}}}"
+        PARENT_SCOPE
+    )
+endfunction()
+
 function(run_lsp input_text out)
     file(WRITE "${WORK_DIR}/input.jsonrpc" "${input_text}")
     execute_process(
@@ -96,6 +110,8 @@ foreach(needle IN ITEMS
     "\"code\":-32601"
     "\"id\":1"
     "\"textDocumentSync\""
+    "\"hoverProvider\":true"
+    "\"definitionProvider\":true"
     "\"method\":\"textDocument/publishDiagnostics\""
     "\"code\":\"E-TYPE-MISMATCH\""
     "\"source\":\"mosaic\""
@@ -225,3 +241,49 @@ endif()
 if(cleared_index LESS error_index)
     message(FATAL_ERROR "the imported file was cleared before the error was published:\n${error_util_output}")
 endif()
+
+set(features_root "${WORK_DIR}/features_project")
+file(MAKE_DIRECTORY "${features_root}/src")
+file(WRITE "${features_root}/mosaic.toml" [=[
+[package]
+name = "features"
+sources = ["src"]
+]=])
+file(WRITE "${features_root}/src/util.mos" "module util;\n\npub fn answer() -> i32 {\n    return 42;\n}\n")
+file(WRITE "${features_root}/src/main.mos" "module main;\n\nimport util;\n\nstruct Point {\n    x: i32;\n    y: i32;\n}\n\nfn make(value: i32) -> Point {\n    let tmp: i32 = value;\n    return Point { x: tmp, y: value };\n}\n\nfn main() -> i32 {\n    let local: i32 = 7;\n    let p = make(local);\n    return p.x + util.answer();\n}\n")
+file(READ "${features_root}/src/main.mos" features_main_text)
+set(features_main_uri "file://${features_root}/src/main.mos")
+set(features_util_uri "file://${features_root}/src/util.mos")
+
+set(input "")
+append_frame("${initialize}")
+append_frame("${initialized}")
+did_open_payload("${features_main_uri}" "${features_main_text}" features_open)
+append_frame("${features_open}")
+hover_payload(10 "${features_main_uri}" 16 17 features_hover_local)
+hover_payload(11 "${features_main_uri}" 16 13 features_hover_call)
+definition_payload(12 "${features_main_uri}" 16 17 features_definition_local)
+definition_payload(13 "${features_main_uri}" 17 23 features_definition_cross_module)
+hover_payload(14 "${features_main_uri}" 13 0 features_hover_whitespace)
+definition_payload(15 "${features_main_uri}" 13 0 features_definition_whitespace)
+foreach(payload IN ITEMS
+    "${features_hover_local}"
+    "${features_hover_call}"
+    "${features_definition_local}"
+    "${features_definition_cross_module}"
+    "${features_hover_whitespace}"
+    "${features_definition_whitespace}"
+    "${shutdown}"
+    "${exit_message}"
+)
+    append_frame("${payload}")
+endforeach()
+run_lsp("${input}" features_output)
+
+expect_contains("${features_output}" "\"id\":10,\"result\":{\"contents\":{\"kind\":\"markdown\"")
+expect_contains("${features_output}" "let local: i32")
+expect_contains("${features_output}" "fn make(value: i32) -> Point")
+expect_contains("${features_output}" "\"id\":12,\"result\":{\"uri\":\"${features_main_uri}\",\"range\":{\"start\":{\"line\":15,\"character\":8}")
+expect_contains("${features_output}" "\"id\":13,\"result\":{\"uri\":\"${features_util_uri}\"")
+expect_contains("${features_output}" "\"id\":14,\"result\":null")
+expect_contains("${features_output}" "\"id\":15,\"result\":null")

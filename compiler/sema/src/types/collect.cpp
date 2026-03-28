@@ -182,7 +182,9 @@ class Collector {
             const auto first = static_cast<std::uint32_t>(typed_.adts.payloads.size());
             const bool has_payload = spec.payload.valid();
             if (has_payload) {
-                typed_.adts.payloads.push_back(Payload{.name = {}, .type = spec.payload});
+                typed_.adts.payloads.push_back(
+                    Payload{.name = {}, .type = spec.payload, .span = {}}
+                );
             }
 
             typed_.adts.variants.push_back(
@@ -345,7 +347,11 @@ class Collector {
 
         for (const front::Field& field : ast.fields[decl.fields]) {
             typed_.adts.payloads.push_back(
-                Payload{.name = field.name, .type = lowered(def, field.type)}
+                Payload{
+                    .name = field.name,
+                    .type = lowered(def, field.type),
+                    .span = field.span,
+                }
             );
         }
 
@@ -389,11 +395,17 @@ class Collector {
             const auto first = static_cast<std::uint32_t>(typed_.adts.payloads.size());
 
             for (const front::TypeId element : ast.type_lists[variant.elements]) {
-                typed_.adts.payloads.push_back(Payload{.name = {}, .type = lowered(def, element)});
+                typed_.adts.payloads.push_back(
+                    Payload{.name = {}, .type = lowered(def, element), .span = {}}
+                );
             }
             for (const front::Field& field : ast.fields[variant.fields]) {
                 typed_.adts.payloads.push_back(
-                    Payload{.name = field.name, .type = lowered(def, field.type)}
+                    Payload{
+                        .name = field.name,
+                        .type = lowered(def, field.type),
+                        .span = field.span,
+                    }
                 );
             }
 

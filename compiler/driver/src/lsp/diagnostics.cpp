@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "diagnostics.hpp"
+#include "lsp/position.hpp"
 #include "lsp/uri.hpp"
 #include "pipeline.hpp"
 #include "project/resolve.hpp"
@@ -25,48 +26,21 @@ std::string canonical_path(std::string_view path) {
     return error ? std::string(path) : canonical.string();
 }
 
-Json make_position(const base::SourceFile& file, std::uint32_t offset) {
-    const std::uint32_t size = static_cast<std::uint32_t>(file.text().size());
-    if (offset > size) {
-        offset = size;
-    }
-
-    const base::LineColumn where = file.line_column(offset);
-    const std::string_view line = file.line_text(where.line);
-    const std::size_t byte_column = where.byte_column > 0 ? where.byte_column - 1 : 0;
-
-    std::uint32_t character = 0;
-    std::size_t index = 0;
-    while (index < byte_column && index < line.size()) {
-        const auto lead = static_cast<unsigned char>(line[index]);
-        const std::size_t length = base::utf8_sequence_length(lead);
-        if (length == 0 || index + length > line.size()) {
-            ++index;
-            ++character;
-            continue;
-        }
-        character += lead >= 0xF0U ? 2U : 1U;
-        index += length;
-    }
-
-    Json position = Json::object();
-    position.set("line", Json::integer(static_cast<std::int64_t>(where.line - 1)));
-    position.set("character", Json::integer(static_cast<std::int64_t>(character)));
-    return position;
-}
-
 Json make_range(const base::SourceFile& file, base::Span span) {
-    std::uint32_t end = span.end < span.start ? span.start : span.end;
-    const std::uint32_t size = static_cast<std::uint32_t>(file.text().size());
-    if (end > size) {
-        end = size;
-    }
-    const std::uint32_t start = span.start > size ? size : span.start;
+    const Range range = range_of(file, span);
 
-    Json range = Json::object();
-    range.set("start", make_position(file, start));
-    range.set("end", make_position(file, end));
-    return range;
+    Json start = Json::object();
+    start.set("line", Json::integer(static_cast<std::int64_t>(range.start.line)));
+    start.set("character", Json::integer(static_cast<std::int64_t>(range.start.character)));
+
+    Json end = Json::object();
+    end.set("line", Json::integer(static_cast<std::int64_t>(range.end.line)));
+    end.set("character", Json::integer(static_cast<std::int64_t>(range.end.character)));
+
+    Json json = Json::object();
+    json.set("start", std::move(start));
+    json.set("end", std::move(end));
+    return json;
 }
 
 std::int64_t severity_number(base::Severity severity) {
@@ -197,8 +171,8 @@ std::string project_key(const Document& document) {
     return "document:" + canonical_path(path);
 }
 
-DocumentAnalysis analyze_documents(const std::vector<Document>& documents) {
-    DocumentAnalysis result;
+AnalysisSnapshot analyze_snapshot(const std::vector<Document>& documents) {
+    AnalysisSnapshot result;
     if (documents.empty()) {
         return result;
     }
@@ -226,10 +200,9 @@ DocumentAnalysis analyze_documents(const std::vector<Document>& documents) {
         );
     }
 
-    driver::Compilation compilation;
     const std::string& first_path = overrides.front().path;
     const driver::ProjectCheck checked =
-        driver::analyze_project(compilation, first_path, overrides);
+        driver::analyze_project(result.compilation, first_path, overrides);
 
     if (checked.status == driver::ProjectStatus::Failed) {
         result.error = checked.error;
@@ -241,14 +214,28 @@ DocumentAnalysis analyze_documents(const std::vector<Document>& documents) {
             result.error = "out-of-project documents must be analyzed separately";
             return result;
         }
-        if (!driver::analyze_text(compilation, first_path, documents.front().text)) {
+        if (!driver::analyze_text(result.compilation, first_path, documents.front().text)) {
             result.error = "the document is too large to analyze";
             return result;
         }
     }
 
-    driver::check_ownership(compilation);
-    result.files = collect(compilation, documents);
+    return result;
+}
+
+DocumentAnalysis analyze_documents(const std::vector<Document>& documents) {
+    AnalysisSnapshot snapshot = analyze_snapshot(documents);
+    DocumentAnalysis result;
+    result.error = std::move(snapshot.error);
+    if (!result.error.empty()) {
+        return result;
+    }
+    if (documents.empty()) {
+        return result;
+    }
+
+    driver::check_ownership(snapshot.compilation);
+    result.files = collect(snapshot.compilation, documents);
     return result;
 }
 

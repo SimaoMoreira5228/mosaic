@@ -8,7 +8,9 @@
 #include <vector>
 
 #include "lsp/diagnostics.hpp"
+#include "lsp/features.hpp"
 #include "lsp/json.hpp"
+#include "lsp/position.hpp"
 
 namespace mosaic::lsp {
 
@@ -21,10 +23,14 @@ class Server {
   private:
     void handle_message(const Json& message);
 
-    void handle_request(std::string_view method, const Json& id, const Json*);
+    void handle_request(std::string_view method, const Json& id, const Json* params);
     void handle_notification(std::string_view method, const Json* params);
 
     void initialize(const Json& id);
+
+    void hover_request(const Json& id, const Json* params);
+
+    void definition_request(const Json& id, const Json* params);
 
     void did_open(const Json* params);
 

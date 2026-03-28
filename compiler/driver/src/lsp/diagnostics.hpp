@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "lsp/json.hpp"
+#include "pipeline.hpp"
 
 namespace mosaic::lsp {
 
@@ -24,7 +25,14 @@ struct DocumentAnalysis {
     std::string error;
 };
 
+struct AnalysisSnapshot {
+    driver::Compilation compilation;
+    std::string error;
+};
+
 [[nodiscard]] std::string project_key(const Document& document);
+
+[[nodiscard]] AnalysisSnapshot analyze_snapshot(const std::vector<Document>& documents);
 
 [[nodiscard]] DocumentAnalysis analyze_documents(const std::vector<Document>& documents);
 

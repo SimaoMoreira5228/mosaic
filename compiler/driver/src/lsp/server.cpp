@@ -31,6 +31,31 @@ std::int64_t integer_field(const Json* object, std::string_view name, std::int64
     return value->as_integer(fallback);
 }
 
+Position position_field(const Json* params) {
+    const Json* position = field(params, "position");
+    const std::int64_t line = std::max<std::int64_t>(0, integer_field(position, "line"));
+    const std::int64_t character = std::max<std::int64_t>(0, integer_field(position, "character"));
+    return Position{
+        .line = static_cast<std::uint32_t>(line),
+        .character = static_cast<std::uint32_t>(character),
+    };
+}
+
+Json range_json(const Range& range) {
+    Json start = Json::object();
+    start.set("line", Json::integer(static_cast<std::int64_t>(range.start.line)));
+    start.set("character", Json::integer(static_cast<std::int64_t>(range.start.character)));
+
+    Json end = Json::object();
+    end.set("line", Json::integer(static_cast<std::int64_t>(range.end.line)));
+    end.set("character", Json::integer(static_cast<std::int64_t>(range.end.character)));
+
+    Json json = Json::object();
+    json.set("start", std::move(start));
+    json.set("end", std::move(end));
+    return json;
+}
+
 }
 
 Server::Server(std::istream& input, std::ostream& output) : input_(input), output_(output) {
@@ -96,9 +121,17 @@ void Server::handle_message(const Json& message) {
     }
 }
 
-void Server::handle_request(std::string_view method, const Json& id, const Json*) {
+void Server::handle_request(std::string_view method, const Json& id, const Json* params) {
     if (method == "initialize") {
         initialize(id);
+        return;
+    }
+    if (method == "textDocument/hover") {
+        hover_request(id, params);
+        return;
+    }
+    if (method == "textDocument/definition") {
+        definition_request(id, params);
         return;
     }
     if (method == "shutdown") {
@@ -146,6 +179,8 @@ void Server::initialize(const Json& id) {
     Json capabilities = Json::object();
     capabilities.set("textDocumentSync", std::move(sync));
     capabilities.set("positionEncoding", Json::string("utf-16"));
+    capabilities.set("hoverProvider", Json::boolean(true));
+    capabilities.set("definitionProvider", Json::boolean(true));
 
     Json info = Json::object();
     info.set("name", Json::string("mosaic"));
@@ -155,6 +190,71 @@ void Server::initialize(const Json& id) {
     result.set("capabilities", std::move(capabilities));
     result.set("serverInfo", std::move(info));
 
+    respond(id, std::move(result));
+}
+
+void Server::hover_request(const Json& id, const Json* params) {
+    const Json* text_document = field(params, "textDocument");
+    const std::string uri = string_field(text_document, "uri");
+    if (uri.empty() || field(params, "position") == nullptr || !documents_.contains(uri)) {
+        respond(id, Json::null());
+        return;
+    }
+
+    const auto found = documents_.find(uri);
+    const std::vector<Document> documents = gather_documents(project_key(found->second));
+    AnalysisSnapshot snapshot = analyze_snapshot(documents);
+    if (!snapshot.error.empty()) {
+        respond(id, Json::null());
+        return;
+    }
+
+    const std::optional<Hover> hovered = hover(snapshot.compilation, uri, position_field(params));
+    if (!hovered) {
+        respond(id, Json::null());
+        return;
+    }
+
+    std::string value = "```mosaic\n";
+    value += hovered->code;
+    value += "\n```";
+
+    Json contents = Json::object();
+    contents.set("kind", Json::string("markdown"));
+    contents.set("value", Json::string(std::move(value)));
+
+    Json result = Json::object();
+    result.set("contents", std::move(contents));
+    result.set("range", range_json(hovered->range));
+    respond(id, std::move(result));
+}
+
+void Server::definition_request(const Json& id, const Json* params) {
+    const Json* text_document = field(params, "textDocument");
+    const std::string uri = string_field(text_document, "uri");
+    if (uri.empty() || field(params, "position") == nullptr || !documents_.contains(uri)) {
+        respond(id, Json::null());
+        return;
+    }
+
+    const auto found = documents_.find(uri);
+    const std::vector<Document> documents = gather_documents(project_key(found->second));
+    AnalysisSnapshot snapshot = analyze_snapshot(documents);
+    if (!snapshot.error.empty()) {
+        respond(id, Json::null());
+        return;
+    }
+
+    const std::optional<Definition> defined =
+        definition(snapshot.compilation, uri, position_field(params));
+    if (!defined) {
+        respond(id, Json::null());
+        return;
+    }
+
+    Json result = Json::object();
+    result.set("uri", Json::string(defined->uri));
+    result.set("range", range_json(defined->range));
     respond(id, std::move(result));
 }
 
