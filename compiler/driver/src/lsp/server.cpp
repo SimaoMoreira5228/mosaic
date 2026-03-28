@@ -134,6 +134,10 @@ void Server::handle_request(std::string_view method, const Json& id, const Json*
         definition_request(id, params);
         return;
     }
+    if (method == "textDocument/completion") {
+        completion_request(id, params);
+        return;
+    }
     if (method == "shutdown") {
         shutting_down_ = true;
         respond(id, Json::null());
@@ -181,6 +185,15 @@ void Server::initialize(const Json& id) {
     capabilities.set("positionEncoding", Json::string("utf-16"));
     capabilities.set("hoverProvider", Json::boolean(true));
     capabilities.set("definitionProvider", Json::boolean(true));
+
+    Json triggers = Json::array();
+    triggers.push(Json::string("."));
+    triggers.push(Json::string(":"));
+
+    Json completion = Json::object();
+    completion.set("triggerCharacters", std::move(triggers));
+
+    capabilities.set("completionProvider", std::move(completion));
 
     Json info = Json::object();
     info.set("name", Json::string("mosaic"));
@@ -255,6 +268,34 @@ void Server::definition_request(const Json& id, const Json* params) {
     Json result = Json::object();
     result.set("uri", Json::string(defined->uri));
     result.set("range", range_json(defined->range));
+    respond(id, std::move(result));
+}
+
+void Server::completion_request(const Json& id, const Json* params) {
+    const Json* text_document = field(params, "textDocument");
+    const std::string uri = string_field(text_document, "uri");
+    if (uri.empty() || field(params, "position") == nullptr || !documents_.contains(uri)) {
+        respond(id, Json::null());
+        return;
+    }
+
+    const auto found = documents_.find(uri);
+    const std::vector<Document> documents = gather_documents(project_key(found->second));
+    const std::vector<CompletionItem> completions =
+        complete(documents, uri, position_field(params));
+
+    Json items = Json::array();
+    for (const CompletionItem& completion : completions) {
+        Json item = Json::object();
+        item.set("label", Json::string(completion.label));
+        item.set("kind", Json::integer(completion.kind));
+        item.set("detail", Json::string(completion.detail));
+        items.push(std::move(item));
+    }
+
+    Json result = Json::object();
+    result.set("isIncomplete", Json::boolean(false));
+    result.set("items", std::move(items));
     respond(id, std::move(result));
 }
 

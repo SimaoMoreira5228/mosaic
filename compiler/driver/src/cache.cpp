@@ -1,6 +1,8 @@
 #include "cache.hpp"
 
+#include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -26,6 +28,43 @@ namespace {
 constexpr std::uint64_t cache_format_version = 2;
 
 constexpr std::string_view compiler_version = MOSAIC_VERSION;
+
+constexpr std::uint64_t default_max_bytes = 2ULL * 1024ULL * 1024ULL * 1024ULL;
+
+std::uint64_t parse_size(std::string_view text, std::uint64_t fallback) {
+    if (text.empty()) {
+        return fallback;
+    }
+
+    std::uint64_t value = 0;
+    std::size_t index = 0;
+    while (index < text.size() && text[index] >= '0' && text[index] <= '9') {
+        value = value * 10 + static_cast<std::uint64_t>(text[index] - '0');
+        ++index;
+    }
+    if (index == 0) {
+        return fallback;
+    }
+
+    std::uint64_t scale = 1;
+    switch (text[index]) {
+    case 'k':
+    case 'K':
+        scale = 1024;
+        break;
+    case 'm':
+    case 'M':
+        scale = 1024ULL * 1024ULL;
+        break;
+    case 'g':
+    case 'G':
+        scale = 1024ULL * 1024ULL * 1024ULL;
+        break;
+    default:
+        break;
+    }
+    return value * scale;
+}
 
 void add_length(Sha256& hash, std::size_t length) {
     std::array<std::byte, 8> size{};
@@ -65,12 +104,14 @@ std::optional<DriverCache> DriverCache::open() {
         if (override == "off") {
             return std::nullopt;
         }
-        return DriverCache(std::filesystem::path(override));
+        const std::uint64_t maximum = parse_size(env_value("MOSAIC_CACHE_MAX"), default_max_bytes);
+        return DriverCache(std::filesystem::path(override), maximum);
     }
 
     const std::string_view xdg = env_value("XDG_CACHE_HOME");
     if (!xdg.empty()) {
-        return DriverCache(std::filesystem::path(xdg) / "mosaic");
+        const std::uint64_t maximum = parse_size(env_value("MOSAIC_CACHE_MAX"), default_max_bytes);
+        return DriverCache(std::filesystem::path(xdg) / "mosaic", maximum);
     }
 
     std::string_view home = env_value("HOME");
@@ -82,7 +123,8 @@ std::optional<DriverCache> DriverCache::open() {
     if (home.empty()) {
         return std::nullopt;
     }
-    return DriverCache(std::filesystem::path(home) / ".cache" / "mosaic");
+    const std::uint64_t maximum = parse_size(env_value("MOSAIC_CACHE_MAX"), default_max_bytes);
+    return DriverCache(std::filesystem::path(home) / ".cache" / "mosaic", maximum);
 }
 
 std::filesystem::path DriverCache::entry_path(std::string_view key) const {
@@ -172,6 +214,84 @@ bool DriverCache::store_object(std::string_view key, std::string_view bytes) con
         return false;
     }
     return write_entry(object_path(key), key, bytes);
+}
+
+void DriverCache::collect() const {
+    if (max_bytes_ == 0) {
+        return;
+    }
+
+    std::error_code error;
+    const std::filesystem::path marker = root_ / ".last-collect";
+    const auto last = std::filesystem::last_write_time(marker, error);
+    if (!error) {
+        const auto age = std::filesystem::file_time_type::clock::now() - last;
+        if (age < std::chrono::minutes(1)) {
+            return;
+        }
+    }
+
+    struct Entry {
+        std::filesystem::path path;
+        std::uint64_t size = 0;
+        std::filesystem::file_time_type written;
+    };
+
+    std::vector<Entry> entries;
+    std::uint64_t total = 0;
+
+    for (const std::filesystem::path& root : {root_ / "gen-c", root_ / "obj"}) {
+        for (auto iterator = std::filesystem::recursive_directory_iterator(
+                 root,
+                 std::filesystem::directory_options::skip_permission_denied,
+                 error
+             );
+             iterator != std::filesystem::recursive_directory_iterator();
+             ++iterator) {
+            if (!iterator->is_regular_file(error)) {
+                continue;
+            }
+            const std::uintmax_t size = iterator->file_size(error);
+            if (error) {
+                continue;
+            }
+            const std::filesystem::file_time_type written =
+                std::filesystem::last_write_time(iterator->path(), error);
+            entries.push_back(
+                Entry{
+                    .path = iterator->path(),
+                    .size = static_cast<std::uint64_t>(size),
+                    .written = written,
+                }
+            );
+            total += static_cast<std::uint64_t>(size);
+        }
+    }
+
+    const auto now = std::filesystem::file_time_type::clock::now();
+    if (total <= max_bytes_) {
+        std::filesystem::create_directories(root_, error);
+        std::filesystem::last_write_time(marker, now, error);
+        return;
+    }
+
+    std::ranges::sort(entries, [](const Entry& left, const Entry& right) {
+        return left.written < right.written;
+    });
+
+    const std::uint64_t target = max_bytes_ - max_bytes_ / 10;
+    for (const Entry& entry : entries) {
+        if (total <= target) {
+            break;
+        }
+        std::filesystem::remove(entry.path, error);
+        if (!error) {
+            total = total > entry.size ? total - entry.size : 0;
+        }
+    }
+
+    std::filesystem::create_directories(root_, error);
+    std::filesystem::last_write_time(marker, now, error);
 }
 
 std::string generated_c_key(const Compilation& compilation, bool library) {

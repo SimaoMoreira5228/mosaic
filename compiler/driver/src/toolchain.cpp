@@ -64,6 +64,10 @@ std::optional<std::string> search_path(std::string_view name) {
 
 }
 
+bool has_lld() {
+    return search_path("ld.lld").has_value() || search_path("lld").has_value();
+}
+
 std::optional<std::vector<std::string>> find_c_compiler(std::string_view explicit_cc) {
     if (!explicit_cc.empty()) {
         return split_words(explicit_cc);

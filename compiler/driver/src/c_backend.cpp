@@ -1,6 +1,8 @@
 #include "c_backend.hpp"
 
+#include <chrono>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <iostream>
@@ -60,6 +62,22 @@ bool prepare_mir(
     }
 
     return lower_and_check(compilation, mir);
+}
+
+std::vector<std::string> linker_flags() {
+    const char* setting = std::getenv("MOSAIC_USE_LLD");
+    if (setting != nullptr && std::string_view(setting) == "off") {
+        return {};
+    }
+    if (has_lld()) {
+        return {"-fuse-ld=lld"};
+    }
+    return {};
+}
+
+long long
+elapsed_ms(std::chrono::steady_clock::time_point from, std::chrono::steady_clock::time_point to) {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(to - from).count();
 }
 
 std::vector<std::string> target_flags(const CArguments& arguments) {
@@ -233,10 +251,15 @@ int build_command(const CArguments& arguments) {
         return exit_failure;
     }
 
+    const auto started = std::chrono::steady_clock::now();
     const auto generated = generate_c(arguments.paths, false, arguments.target, arguments.sysroot);
+    const auto generated_at = std::chrono::steady_clock::now();
     if (!generated) {
         return exit_failure;
     }
+
+    auto compiled_at = generated_at;
+    auto linked_at = generated_at;
 
     std::random_device entropy;
     std::error_code error;
@@ -257,7 +280,11 @@ int build_command(const CArguments& arguments) {
 
     std::vector<std::string> flags = arguments.flags;
     const std::vector<std::string> target_options = target_flags(arguments);
+    const std::vector<std::string> link_options = linker_flags();
     flags.insert(flags.end(), target_options.begin(), target_options.end());
+
+    std::vector<std::string> single_flags = flags;
+    single_flags.insert(single_flags.end(), link_options.begin(), link_options.end());
     for (const std::string& define : generated->defines) {
         flags.push_back("-D" + define);
     }
@@ -274,7 +301,7 @@ int build_command(const CArguments& arguments) {
         } else {
             auto command = has_c_sources
                 ? object_command(*compiler, source, main_object, generated->standard, flags)
-                : compile_command(*compiler, source, executable, generated->standard, flags);
+                : compile_command(*compiler, source, executable, generated->standard, single_flags);
             result = run_process(command);
 
             if (result == 0 && has_c_sources) {
@@ -313,10 +340,13 @@ int build_command(const CArguments& arguments) {
                     }
                 }
 
+                compiled_at = std::chrono::steady_clock::now();
                 if (result == 0) {
-                    result =
-                        run_process(link_command(*compiler, objects, executable, target_options));
+                    std::vector<std::string> link_flags = target_options;
+                    link_flags.insert(link_flags.end(), link_options.begin(), link_options.end());
+                    result = run_process(link_command(*compiler, objects, executable, link_flags));
                 }
+                linked_at = std::chrono::steady_clock::now();
             }
         }
     } else {
@@ -421,10 +451,22 @@ int build_command(const CArguments& arguments) {
                 }
             }
 
+            compiled_at = std::chrono::steady_clock::now();
             if (result == 0) {
-                result = run_process(link_command(*compiler, objects, executable, target_options));
+                std::vector<std::string> link_flags = target_options;
+                link_flags.insert(link_flags.end(), link_options.begin(), link_options.end());
+                result = run_process(link_command(*compiler, objects, executable, link_flags));
             }
+            linked_at = std::chrono::steady_clock::now();
         }
+    }
+
+    if (arguments.timings) {
+        std::cerr << "timings:\n"
+                  << "  generate-c: " << elapsed_ms(started, generated_at) << " ms\n"
+                  << "  compile: " << elapsed_ms(generated_at, compiled_at) << " ms\n"
+                  << "  link: " << elapsed_ms(compiled_at, linked_at) << " ms\n"
+                  << "  total: " << elapsed_ms(started, linked_at) << " ms\n";
     }
 
     if (result != 0) {

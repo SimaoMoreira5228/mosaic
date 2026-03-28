@@ -51,6 +51,13 @@ function(definition_payload id uri line character out)
     )
 endfunction()
 
+function(completion_payload id uri line character out)
+    set(${out}
+        "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"textDocument/completion\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"},\"position\":{\"line\":${line},\"character\":${character}}}}"
+        PARENT_SCOPE
+    )
+endfunction()
+
 function(run_lsp input_text out)
     file(WRITE "${WORK_DIR}/input.jsonrpc" "${input_text}")
     execute_process(
@@ -83,6 +90,15 @@ function(expect_absent haystack needle)
     endif()
 endfunction()
 
+function(completion_chunk output id out)
+    string(FIND "${output}" "\"id\":${id},\"result\":{\"isIncomplete\":false,\"items\":[" start)
+    if(start EQUAL -1)
+        message(FATAL_ERROR "missing completion response ${id}:\n${output}")
+    endif()
+    string(SUBSTRING "${output}" ${start} 4000 chunk)
+    set(${out} "${chunk}" PARENT_SCOPE)
+endfunction()
+
 set(malformed [=[{"jsonrpc":]=])
 set(unknown [=[{"jsonrpc":"2.0","id":9,"method":"mosaic/nope"}]=])
 set(initialize [=[{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{}}}]=])
@@ -112,6 +128,8 @@ foreach(needle IN ITEMS
     "\"textDocumentSync\""
     "\"hoverProvider\":true"
     "\"definitionProvider\":true"
+    "\"completionProvider\""
+    "\"triggerCharacters\":[\".\",\":\"]"
     "\"method\":\"textDocument/publishDiagnostics\""
     "\"code\":\"E-TYPE-MISMATCH\""
     "\"source\":\"mosaic\""
@@ -287,3 +305,52 @@ expect_contains("${features_output}" "\"id\":12,\"result\":{\"uri\":\"${features
 expect_contains("${features_output}" "\"id\":13,\"result\":{\"uri\":\"${features_util_uri}\"")
 expect_contains("${features_output}" "\"id\":14,\"result\":null")
 expect_contains("${features_output}" "\"id\":15,\"result\":null")
+
+set(completion_root "${WORK_DIR}/completion_project")
+file(MAKE_DIRECTORY "${completion_root}/src")
+file(WRITE "${completion_root}/mosaic.toml" [=[
+[package]
+name = "completion"
+sources = ["src"]
+]=])
+file(WRITE "${completion_root}/src/util.mos" "module util;\n\npub fn answer() -> i32 {\n    return 42;\n}\n\nfn hidden() -> i32 {\n    return 1;\n}\n")
+file(WRITE "${completion_root}/src/main.mos" "module main;\n\nimport util;\n\nstruct Point {\n    x: i32;\n    y: i32;\n\n    pub fn magnitude(&self) -> i32 {\n        return self.x;\n    }\n}\n\nfn helper(value: i32) -> i32 {\n    return value;\n}\n\nfn main() -> i32 {\n    let local: i32 = 7;\n    let p = Point { x: 1, y: 2 };\n    \n    return p.x + util.answer() + helper(local);\n}\n")
+file(READ "${completion_root}/src/main.mos" completion_main_text)
+set(completion_main_uri "file://${completion_root}/src/main.mos")
+
+set(input "")
+append_frame("${initialize}")
+append_frame("${initialized}")
+did_open_payload("${completion_main_uri}" "${completion_main_text}" completion_open)
+append_frame("${completion_open}")
+completion_payload(20 "${completion_main_uri}" 20 0 completion_empty)
+completion_payload(21 "${completion_main_uri}" 21 13 completion_member)
+completion_payload(22 "${completion_main_uri}" 21 22 completion_module)
+completion_payload(23 "${completion_main_uri}" 19 0 completion_whitespace)
+foreach(payload IN ITEMS
+    "${completion_empty}"
+    "${completion_member}"
+    "${completion_module}"
+    "${completion_whitespace}"
+    "${shutdown}"
+    "${exit_message}"
+)
+    append_frame("${payload}")
+endforeach()
+run_lsp("${input}" completion_output)
+
+completion_chunk("${completion_output}" 20 completion_empty_chunk)
+expect_contains("${completion_empty_chunk}" "\"label\":\"local\"")
+expect_contains("${completion_empty_chunk}" "\"label\":\"helper\"")
+
+completion_chunk("${completion_output}" 21 completion_member_chunk)
+expect_contains("${completion_member_chunk}" "\"label\":\"x\",\"kind\":5")
+expect_contains("${completion_member_chunk}" "\"label\":\"y\",\"kind\":5")
+expect_contains("${completion_member_chunk}" "\"label\":\"magnitude\",\"kind\":2")
+
+completion_chunk("${completion_output}" 22 completion_module_chunk)
+expect_contains("${completion_module_chunk}" "\"label\":\"answer\"")
+expect_absent("${completion_module_chunk}" "hidden")
+
+completion_chunk("${completion_output}" 23 completion_whitespace_chunk)
+expect_contains("${completion_whitespace_chunk}" "\"label\":\"local\"")

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -42,14 +43,18 @@ class DriverCache {
     }
 
   private:
-    explicit DriverCache(std::filesystem::path root) : root_(std::move(root)) {
+    explicit DriverCache(std::filesystem::path root, std::uint64_t max_bytes) :
+        root_(std::move(root)), max_bytes_(max_bytes) {
     }
+
+    void collect() const;
 
     [[nodiscard]] std::filesystem::path entry_path(std::string_view key) const;
 
     [[nodiscard]] std::filesystem::path object_path(std::string_view key) const;
 
     std::filesystem::path root_;
+    std::uint64_t max_bytes_ = 0;
 };
 
 std::string generated_c_key(const Compilation& compilation, bool library);

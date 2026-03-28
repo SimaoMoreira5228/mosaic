@@ -572,6 +572,30 @@ if(NOT csources_out STREQUAL "42\n")
 endif()
 
 execute_process(
+    COMMAND "${MOSAIC}" build -o timed_demo --timings
+    WORKING_DIRECTORY "${WORK_DIR}/csources"
+    OUTPUT_VARIABLE ctiming_out
+    ERROR_VARIABLE ctiming_err
+    RESULT_VARIABLE ctiming_code
+)
+if(NOT ctiming_code EQUAL 0)
+    message(FATAL_ERROR "timed build failed: ${ctiming_err}")
+endif()
+if(NOT ctiming_err MATCHES "link:")
+    message(FATAL_ERROR "timed build did not report link time: ${ctiming_err}")
+endif()
+
+execute_process(
+    COMMAND "${WORK_DIR}/csources/timed_demo"
+    OUTPUT_VARIABLE ctiming_program_out
+    ERROR_VARIABLE ctiming_program_err
+    RESULT_VARIABLE ctiming_program_code
+)
+if(NOT ctiming_program_code EQUAL 0 OR NOT ctiming_program_out STREQUAL "42\n")
+    message(FATAL_ERROR "timed build output was '${ctiming_program_out}': ${ctiming_program_err}")
+endif()
+
+execute_process(
     COMMAND "${MOSAIC}" c-import compdb -o compile_commands.json
     WORKING_DIRECTORY "${WORK_DIR}/csources"
     ERROR_VARIABLE compdb_err

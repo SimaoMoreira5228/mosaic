@@ -18,6 +18,7 @@ struct CArguments {
     std::vector<std::string> paths;
     bool via_c = false;
     bool library = false;
+    bool timings = false;
     bool valid = true;
 };
 

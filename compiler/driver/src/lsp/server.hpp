@@ -7,6 +7,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "lsp/completion.hpp"
 #include "lsp/diagnostics.hpp"
 #include "lsp/features.hpp"
 #include "lsp/json.hpp"
@@ -31,6 +32,8 @@ class Server {
     void hover_request(const Json& id, const Json* params);
 
     void definition_request(const Json& id, const Json* params);
+
+    void completion_request(const Json& id, const Json* params);
 
     void did_open(const Json* params);
 

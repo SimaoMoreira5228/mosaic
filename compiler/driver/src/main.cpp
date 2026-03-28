@@ -57,7 +57,7 @@ int usage() {
               << "       mosaic emit-header [--target <triple>] [--sysroot <dir>] "
                  "[file.mos|directory...] [-o out.h]\n"
               << "       mosaic build [file.mos|directory...] [-o <exe>] [--cc <compiler>] "
-                 "[--cflag <flag>] [--target <triple>] [--sysroot <dir>]\n"
+                 "[--cflag <flag>] [--target <triple>] [--sysroot <dir>] [--timings]\n"
               << "       mosaic tree\n"
               << "       mosaic vendor\n"
               << "       mosaic c-import compdb [-o compile_commands.json]\n"
@@ -331,6 +331,8 @@ mosaic::driver::CArguments parse_c_arguments(int argc, char** argv) {
 
         if (argument == "--via-c") {
             parsed.via_c = true;
+        } else if (argument == "--timings") {
+            parsed.timings = true;
         } else if (argument == "--library") {
             parsed.library = true;
         } else if (argument == "-o" && has_value) {
