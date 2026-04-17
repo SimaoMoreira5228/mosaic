@@ -48,13 +48,13 @@ function(build_cached name expected)
     run_executable("${name}" "${expected}")
 endfunction()
 
-function(build_c_project name expected)
+function(build_c_project name expected directory)
     set(executable "${WORK_DIR}/${name}")
 
     execute_process(
         COMMAND ${CMAKE_COMMAND} -E env "MOSAIC_CACHE=${cache_dir}"
             "${MOSAIC}" build -o "${executable}"
-        WORKING_DIRECTORY "${c_project}"
+        WORKING_DIRECTORY "${directory}"
         OUTPUT_VARIABLE build_out
         ERROR_VARIABLE build_err
         RESULT_VARIABLE build_code
@@ -90,15 +90,13 @@ function(write_c_project answer)
     file(MAKE_DIRECTORY "${c_project}/include")
     file(MAKE_DIRECTORY "${c_project}/src")
 
-    file(WRITE "${c_project}/include/native.h" [=[
-#ifndef NATIVE_H
-#define NATIVE_H
-int native_answer(void);
-#endif
-]=])
+    file(WRITE "${c_project}/include/native.h"
+        "#ifndef NATIVE_H\n#define NATIVE_H\n#define NATIVE_ANSWER ${answer}\n"
+        "int native_answer(void);\n#endif\n"
+    )
 
     file(WRITE "${c_project}/src/native.c"
-        "#include \"native.h\"\n\nint native_answer(void) {\n    return ${answer};\n}\n"
+        "#include \"native.h\"\n\nint native_answer(void) {\n    return NATIVE_ANSWER;\n}\n"
     )
 
     file(WRITE "${c_project}/mosaic.toml" [=[
@@ -117,6 +115,35 @@ module main;
 import c "native.h" as native;
 fn main() {
     print(native.native_answer());
+}
+]=])
+endfunction()
+
+function(write_value_project answer)
+    set(directory "${WORK_DIR}/headers")
+    file(MAKE_DIRECTORY "${directory}/include")
+    file(MAKE_DIRECTORY "${directory}/src")
+
+    file(WRITE "${directory}/include/value.h"
+        "#ifndef VALUE_H\n#define VALUE_H\n#define IMPORTED_VALUE ${answer}\n"
+        "static inline int imported_value(void) { return IMPORTED_VALUE; }\n#endif\n"
+    )
+
+    file(WRITE "${directory}/mosaic.toml" [=[
+[package]
+name = "header_probe"
+
+[c.value]
+headers = ["include/value.h"]
+include_dirs = ["include"]
+standard = "c11"
+]=])
+
+    file(WRITE "${directory}/src/main.mos" [=[
+module main;
+import c "value.h" as value;
+fn main() {
+    print(value.imported_value());
 }
 ]=])
 endfunction()
@@ -162,7 +189,7 @@ endif()
 set(object_count "${new_object_count}")
 
 write_c_project(41)
-build_c_project(c_first "41")
+build_c_project(c_first "41" "${c_project}")
 
 count_entries(object c_object_count)
 if(NOT c_object_count GREATER object_count)
@@ -170,14 +197,32 @@ if(NOT c_object_count GREATER object_count)
 endif()
 
 write_c_project(42)
-build_c_project(c_second "42")
+build_c_project(c_second "42" "${c_project}")
 
 count_entries(object new_c_object_count)
 if(NOT new_c_object_count GREATER c_object_count)
-    message(FATAL_ERROR "an edited C source did not create a new object (${new_c_object_count} files, was ${c_object_count})")
+    message(FATAL_ERROR "an edited C header did not create a new object (${new_c_object_count} files, was ${c_object_count})")
 endif()
 
 set(object_count "${new_c_object_count}")
+
+write_value_project(41)
+build_c_project(headers_first "41" "${WORK_DIR}/headers")
+
+count_entries(object header_object_count)
+if(NOT header_object_count GREATER object_count)
+    message(FATAL_ERROR "a C header build did not create objects (${header_object_count} files, was ${object_count})")
+endif()
+
+write_value_project(42)
+build_c_project(headers_second "42" "${WORK_DIR}/headers")
+
+count_entries(object new_header_object_count)
+if(NOT new_header_object_count GREATER header_object_count)
+    message(FATAL_ERROR "an edited imported header did not create a new object (${new_header_object_count} files, was ${header_object_count})")
+endif()
+
+set(object_count "${new_header_object_count}")
 count_entries(cache gen_count)
 
 set(executable "${WORK_DIR}/no_cache")

@@ -31,6 +31,13 @@ namespace mosaic::driver {
     const std::vector<std::string>& flags
 );
 
+[[nodiscard]] std::vector<std::string> dependency_command(
+    const std::vector<std::string>& compiler,
+    const std::string& source,
+    const std::string& standard,
+    const std::vector<std::string>& flags
+);
+
 [[nodiscard]] std::vector<std::string> link_command(
     const std::vector<std::string>& compiler,
     const std::vector<std::string>& objects,

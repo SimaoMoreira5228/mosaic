@@ -462,33 +462,44 @@ int build_command(const CArguments& arguments) {
             }
         }
     } else {
-        const std::string main_key = object_key(
-            ObjectKey{
-                .compiler = *compiler,
-                .flags = arguments.flags,
-                .standard = generated->standard,
-                .defines = generated->defines,
-                .include_dirs = generated->include_dirs,
-                .target = arguments.target,
-                .sysroot = arguments.sysroot,
-                .source_path = "program.c",
-                .source_contents = generated->text,
-            }
-        );
-
-        const ObjectLookup lookup = load_object(*cache, main_key, main_object);
-        if (lookup == ObjectLookup::Hit) {
-            result = exit_ok;
-        } else if (lookup == ObjectLookup::Failed) {
-            std::cerr << "error: cannot write " << main_object << '\n';
-        } else if (!write_file(source, generated->text)) {
+        // NOTE: `-MM` omits system headers, so editing one still reuses a cached object.
+        // NOTE: if the preprocessor run fails the key falls back to source-only, as before.
+        if (!write_file(source, generated->text)) {
             std::cerr << "error: cannot write " << source << '\n';
         } else {
-            result = run_process(
-                object_command(*compiler, source, main_object, generated->standard, flags)
+            std::vector<HeaderFile> headers;
+            if (auto collected =
+                    header_dependencies(*compiler, flags, generated->standard, source)) {
+                headers = std::move(*collected);
+            }
+
+            const std::string main_key = object_key(
+                ObjectKey{
+                    .compiler = *compiler,
+                    .flags = arguments.flags,
+                    .standard = generated->standard,
+                    .defines = generated->defines,
+                    .include_dirs = generated->include_dirs,
+                    .target = arguments.target,
+                    .sysroot = arguments.sysroot,
+                    .source_path = "program.c",
+                    .source_contents = generated->text,
+                    .headers = std::move(headers),
+                }
             );
-            if (result == 0) {
-                remember_object(*cache, main_key, main_object);
+
+            const ObjectLookup lookup = load_object(*cache, main_key, main_object);
+            if (lookup == ObjectLookup::Hit) {
+                result = exit_ok;
+            } else if (lookup == ObjectLookup::Failed) {
+                std::cerr << "error: cannot write " << main_object << '\n';
+            } else {
+                result = run_process(
+                    object_command(*compiler, source, main_object, generated->standard, flags)
+                );
+                if (result == 0) {
+                    remember_object(*cache, main_key, main_object);
+                }
             }
         }
 
@@ -523,6 +534,12 @@ int build_command(const CArguments& arguments) {
                             object_command(*compiler, input, object, unit.standard, unit_flags)
                         );
                     } else {
+                        std::vector<HeaderFile> headers;
+                        if (auto collected =
+                                header_dependencies(*compiler, unit_flags, unit.standard, input)) {
+                            headers = std::move(*collected);
+                        }
+
                         const std::string unit_key = object_key(
                             ObjectKey{
                                 .compiler = *compiler,
@@ -534,6 +551,7 @@ int build_command(const CArguments& arguments) {
                                 .sysroot = arguments.sysroot,
                                 .source_path = input,
                                 .source_contents = std::move(contents),
+                                .headers = std::move(headers),
                             }
                         );
 

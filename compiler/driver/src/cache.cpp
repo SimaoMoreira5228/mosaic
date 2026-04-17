@@ -16,6 +16,7 @@
 #include "c_imports.hpp"
 #include "pipeline.hpp"
 #include "source_io.hpp"
+#include "toolchain.hpp"
 
 #if !defined(MOSAIC_VERSION)
 #define MOSAIC_VERSION "unknown"
@@ -25,7 +26,7 @@ namespace mosaic::driver {
 
 namespace {
 
-constexpr std::uint64_t cache_format_version = 2;
+constexpr std::uint64_t cache_format_version = 3;
 
 constexpr std::string_view compiler_version = MOSAIC_VERSION;
 
@@ -347,6 +348,110 @@ void add_strings(CacheKey& key, const std::vector<std::string>& values) {
     }
 }
 
+std::string join_make_lines(std::string_view text) {
+    std::string joined;
+    joined.reserve(text.size());
+
+    for (std::size_t index = 0; index < text.size(); ++index) {
+        if (text[index] == '\\') {
+            if (index + 1 < text.size() && text[index + 1] == '\n') {
+                ++index;
+                joined.push_back(' ');
+                continue;
+            }
+            if (index + 2 < text.size() && text[index + 1] == '\r' && text[index + 2] == '\n') {
+                index += 2;
+                joined.push_back(' ');
+                continue;
+            }
+        }
+        joined.push_back(text[index]);
+    }
+    return joined;
+}
+
+std::vector<std::string> split_dependencies(std::string_view text) {
+    std::vector<std::string> paths;
+    std::string current;
+
+    const auto flush = [&]() {
+        if (!current.empty()) {
+            paths.push_back(std::move(current));
+            current.clear();
+        }
+    };
+
+    for (std::size_t index = 0; index < text.size(); ++index) {
+        const char character = text[index];
+        if (character == '\\' && index + 1 < text.size()) {
+            current.push_back(text[++index]);
+            continue;
+        }
+        if (character == ' ' || character == '\t' || character == '\n' || character == '\r') {
+            flush();
+            continue;
+        }
+        current.push_back(character);
+    }
+    flush();
+    return paths;
+}
+
+std::optional<std::vector<std::string>> make_dependencies(std::string_view output) {
+    const std::string joined = join_make_lines(output);
+
+    std::size_t colon = std::string::npos;
+    for (std::size_t index = 0; index < joined.size(); ++index) {
+        if (joined[index] != ':') {
+            continue;
+        }
+        const bool separated = index + 1 == joined.size() || joined[index + 1] == ' ' ||
+            joined[index + 1] == '\t' || joined[index + 1] == '\n' || joined[index + 1] == '\r';
+        if (separated) {
+            colon = index;
+            break;
+        }
+    }
+    if (colon == std::string::npos) {
+        return std::nullopt;
+    }
+    return split_dependencies(std::string_view(joined).substr(colon + 1));
+}
+
+}
+
+std::optional<std::vector<HeaderFile>> header_dependencies(
+    const std::vector<std::string>& compiler,
+    const std::vector<std::string>& flags,
+    const std::string& standard,
+    const std::string& source
+) {
+    const std::optional<std::string> output =
+        capture_process(dependency_command(compiler, source, standard, flags));
+    if (!output) {
+        return std::nullopt;
+    }
+
+    std::optional<std::vector<std::string>> printed = make_dependencies(*output);
+    if (!printed) {
+        return std::nullopt;
+    }
+
+    std::erase(*printed, source);
+    std::ranges::sort(*printed);
+    const auto unique = std::ranges::unique(*printed);
+    printed->erase(unique.begin(), unique.end());
+
+    std::vector<HeaderFile> headers;
+    headers.reserve(printed->size());
+    for (const std::string& path : *printed) {
+        std::string contents;
+        if (!read_file(path, contents)) {
+            return std::nullopt;
+        }
+        headers.push_back(HeaderFile{.path = path, .contents = std::move(contents)});
+    }
+    return headers;
 }
 
 std::string object_key(const ObjectKey& inputs) {
@@ -361,6 +466,10 @@ std::string object_key(const ObjectKey& inputs) {
     add_strings(key, inputs.defines);
     add_strings(key, inputs.include_dirs);
     key.file(inputs.source_path, inputs.source_contents);
+    key.field(std::to_string(inputs.headers.size()));
+    for (const HeaderFile& header : inputs.headers) {
+        key.file(header.path, header.contents);
+    }
     return key.finish();
 }
 

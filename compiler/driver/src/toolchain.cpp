@@ -220,6 +220,21 @@ std::vector<std::string> object_command(
     return argv;
 }
 
+std::vector<std::string> dependency_command(
+    const std::vector<std::string>& compiler,
+    const std::string& source,
+    const std::string& standard,
+    const std::vector<std::string>& flags
+) {
+    std::vector<std::string> argv = compiler;
+    argv.push_back("-std=" + standard);
+    argv.emplace_back("-O2");
+    argv.insert(argv.end(), flags.begin(), flags.end());
+    argv.emplace_back("-MM");
+    argv.push_back(source);
+    return argv;
+}
+
 std::vector<std::string> link_command(
     const std::vector<std::string>& compiler,
     const std::vector<std::string>& objects,

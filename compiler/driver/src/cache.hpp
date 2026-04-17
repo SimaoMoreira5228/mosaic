@@ -59,6 +59,18 @@ class DriverCache {
 
 std::string generated_c_key(const Compilation& compilation, bool library);
 
+struct HeaderFile {
+    std::string path;
+    std::string contents;
+};
+
+std::optional<std::vector<HeaderFile>> header_dependencies(
+    const std::vector<std::string>& compiler,
+    const std::vector<std::string>& flags,
+    const std::string& standard,
+    const std::string& source
+);
+
 struct ObjectKey {
     std::vector<std::string> compiler;
     std::vector<std::string> flags;
@@ -69,6 +81,7 @@ struct ObjectKey {
     std::string sysroot;
     std::string source_path;
     std::string source_contents;
+    std::vector<HeaderFile> headers;
 };
 
 std::string object_key(const ObjectKey& inputs);

@@ -1,0 +1,3 @@
+@stderr E-RESOLVE-UNRESOLVED
+@stderr callback_value_fn
+@exit 1

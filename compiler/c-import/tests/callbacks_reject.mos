@@ -1,0 +1,9 @@
+module import_callbacks_reject;
+
+import c "include/callbacks.h" as cb;
+
+fn use(callback: cb.callback_value_fn) {}
+
+fn main() {
+    use(cb.callback_apply_value);
+}

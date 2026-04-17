@@ -83,6 +83,12 @@ bool Translation::map_function_type(const clang::FunctionProtoType* type, std::s
     params.reserve(type->getParamTypes().size());
 
     for (const clang::QualType param : type->getParamTypes()) {
+        // NOTE: aggregates cross a callback boundary by pointer only; a C
+        // by-value record has no @repr(C) guarantee in the imported module.
+        if (!boundary_supported(param)) {
+            return false;
+        }
+
         std::string text;
         if (!map_type(param, text)) {
             return false;
@@ -91,7 +97,7 @@ bool Translation::map_function_type(const clang::FunctionProtoType* type, std::s
     }
 
     std::string result;
-    if (!map_type(type->getReturnType(), result)) {
+    if (!boundary_supported(type->getReturnType()) || !map_type(type->getReturnType(), result)) {
         return false;
     }
 
@@ -123,6 +129,7 @@ bool Translation::map_type(clang::QualType type, std::string& out) const {
                 return true;
             }
         }
+        return map_type(alias->getDecl()->getUnderlyingType(), out);
     }
     if (const auto* attributed = llvm::dyn_cast<clang::AttributedType>(raw)) {
         return map_type(attributed->getModifiedType(), out);
@@ -154,6 +161,13 @@ bool Translation::map_type(clang::QualType type, std::string& out) const {
 
     if (const auto* pointer = raw->getAs<clang::PointerType>()) {
         const clang::QualType pointee = pointer->getPointeeType();
+
+        // NOTE: pointee `const` and `restrict` are dropped; Mosaic has no
+        // `*const T` and neither qualifier changes the callback ABI. `volatile`
+        // and `_Atomic` are rejected because dropping them changes semantics.
+        if (pointee.isVolatileQualified() || pointee->isAtomicType()) {
+            return false;
+        }
         if (pointee->isVoidType()) {
             out = "raw<void>";
             return true;
@@ -272,62 +286,21 @@ bool Translation::record_emittable(const clang::RecordDecl* decl) const {
 }
 
 bool Translation::boundary_supported(clang::QualType type) const {
-    type = type.getUnqualifiedType();
-    const clang::Type* raw = type.getTypePtr();
-    if (raw == nullptr) {
+    if (type.isNull() || type->getAs<clang::RecordType>() != nullptr) {
         return false;
     }
 
-    if (const auto* alias = llvm::dyn_cast<clang::TypedefType>(raw)) {
-        return boundary_supported(alias->getDecl()->getUnderlyingType());
-    }
-    if (const auto* attributed = llvm::dyn_cast<clang::AttributedType>(raw)) {
-        return boundary_supported(attributed->getModifiedType());
-    }
-
-    if (raw->isVoidType() || raw->isBooleanType() || raw->getAs<clang::EnumType>() != nullptr) {
-        return true;
-    }
-    if (raw->getAs<clang::BuiltinType>() != nullptr) {
-        std::string text;
-        return map_type(type, text);
-    }
-    if (raw->getAs<clang::RecordType>() != nullptr) {
-        return false;
-    }
-    if (const auto* pointer = raw->getAs<clang::PointerType>()) {
-        const clang::QualType pointee = pointer->getPointeeType();
-        if (pointee->getAs<clang::FunctionProtoType>() != nullptr) {
-            return boundary_supported(pointee);
-        }
-        return pointee->getAs<clang::FunctionNoProtoType>() == nullptr;
-    }
-    if (const auto* function = raw->getAs<clang::FunctionProtoType>()) {
-        const clang::QualType result = function->getReturnType();
-        if (function->isVariadic() || !boundary_supported(result) ||
-            result->getAs<clang::PointerType>() != nullptr ||
-            result->getAs<clang::RecordType>() != nullptr) {
-            return false;
-        }
-        for (const clang::QualType param : function->getParamTypes()) {
-            if (!boundary_supported(param) || param->getAs<clang::PointerType>() != nullptr ||
-                param->getAs<clang::RecordType>() != nullptr) {
-                return false;
-            }
-        }
-        return true;
-    }
-    return false;
+    std::string text;
+    return map_type(type, text);
 }
 
 bool Translation::function_supported(const clang::FunctionDecl* decl) const {
-    std::string text;
-    if (!boundary_supported(decl->getReturnType()) || !map_type(decl->getReturnType(), text)) {
+    if (!boundary_supported(decl->getReturnType())) {
         return false;
     }
 
     for (const clang::ParmVarDecl* param : decl->parameters()) {
-        if (!boundary_supported(param->getType()) || !map_type(param->getType(), text)) {
+        if (!boundary_supported(param->getType())) {
             return false;
         }
     }
