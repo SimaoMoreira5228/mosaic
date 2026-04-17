@@ -67,6 +67,8 @@ void Generator::emit_instance(std::uint32_t id) {
         emit_block(mir::BlockId{block});
     }
 
+    const std::uint32_t range_start = static_cast<std::uint32_t>(functions_.view().size());
+
     functions_ << "static ";
     write_signature(functions_, id, true);
     functions_ << " {\n";
@@ -100,6 +102,16 @@ void Generator::emit_instance(std::uint32_t id) {
     }
 
     functions_ << body_.view() << "}\n\n";
+
+    if (!failed_) {
+        module_ranges_.push_back(
+            ModuleRange{
+                .unit = body.unit,
+                .start = range_start,
+                .end = static_cast<std::uint32_t>(functions_.view().size()),
+            }
+        );
+    }
 }
 
 RType Generator::mir_type(const mir::Operand& operand) {

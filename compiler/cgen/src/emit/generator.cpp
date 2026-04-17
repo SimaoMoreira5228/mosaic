@@ -1,6 +1,7 @@
 #include "emit/generator.hpp"
 
 #include <algorithm>
+#include <map>
 #include <utility>
 
 #include "runtime/runtime.hpp"
@@ -115,12 +116,12 @@ bool Generator::enqueue_roots() {
     return true;
 }
 
-std::expected<void, Error> Generator::run(std::string& out) {
+bool Generator::prepare() {
     index_bodies();
     used_globals_.assign(env_.package.defs.size(), 0);
 
     if (!enqueue_roots()) {
-        return std::unexpected(error_);
+        return false;
     }
 
     for (std::uint32_t id = 0; id < instances_.size() && !failed_; ++id) {
@@ -153,11 +154,24 @@ std::expected<void, Error> Generator::run(std::string& out) {
         fail("E-CGEN-TYPE", "a type has no concrete C representation");
     }
 
-    if (failed_) {
+    return !failed_;
+}
+
+std::expected<void, Error> Generator::run(std::string& out) {
+    if (!prepare()) {
         return std::unexpected(error_);
     }
 
     assemble(out);
+    return {};
+}
+
+std::expected<void, Error> Generator::run(SplitC& out) {
+    if (!prepare()) {
+        return std::unexpected(error_);
+    }
+
+    assemble_split(out);
     return {};
 }
 
@@ -367,7 +381,7 @@ void Generator::write_locations(Buffer& out) const {
     out << "};\n";
 }
 
-void Generator::assemble(std::string& out) {
+void Generator::assemble_shared(std::string& out) {
     Buffer locations;
     write_locations(locations);
 
@@ -400,8 +414,43 @@ void Generator::assemble(std::string& out) {
     out += '\n';
     out += helpers_.view();
     out += globals_.view();
+}
+
+void Generator::assemble(std::string& out) {
+    assemble_shared(out);
     out += functions_.view();
     out += exports_.view();
+}
+
+std::string Generator::module_path(std::uint32_t unit) const {
+    if (unit >= env_.package.unit_modules.size()) {
+        return "internal";
+    }
+
+    const sema::ModuleId module = env_.package.unit_modules[unit];
+    if (module.value >= env_.package.modules.size()) {
+        return "internal";
+    }
+    return std::string(env_.interner.resolve(env_.package.modules[module].path));
+}
+
+void Generator::assemble_split(SplitC& out) {
+    assemble_shared(out.shared);
+    out.exports.assign(exports_.view());
+
+    std::map<std::string, std::size_t> indexes;
+    const std::string_view all = functions_.view();
+
+    for (const ModuleRange& range : module_ranges_) {
+        const std::string path = module_path(range.unit);
+        const auto [entry, inserted] = indexes.try_emplace(path, out.modules.size());
+        if (inserted) {
+            out.modules.push_back(ModuleC{.path = path, .text = {}});
+        }
+
+        ModuleC& module = out.modules[entry->second];
+        module.text.append(all.substr(range.start, range.end - range.start));
+    }
 }
 
 bool Generator::build_subst(mir::List<mir::TypeArg> args) {
@@ -483,6 +532,17 @@ std::expected<void, Error> emit_c(
     const base::SourceMap& sources,
     const Options& options,
     std::string& out
+) {
+    Generator generator(mir, env, sources, options);
+    return generator.run(out);
+}
+
+std::expected<void, Error> emit_c_modules(
+    const mir::Mir& mir,
+    const mir::Env& env,
+    const base::SourceMap& sources,
+    const Options& options,
+    SplitC& out
 ) {
     Generator generator(mir, env, sources, options);
     return generator.run(out);

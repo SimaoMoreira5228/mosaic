@@ -60,6 +60,7 @@ class Generator {
     );
 
     [[nodiscard]] std::expected<void, Error> run(std::string& out);
+    [[nodiscard]] std::expected<void, Error> run(SplitC& out);
 
   private:
     struct Frame {
@@ -84,7 +85,11 @@ class Generator {
     [[nodiscard]] bool enqueue_roots();
     void emit_exports();
     void emit_export(sema::DefId def);
+    [[nodiscard]] bool prepare();
+    void assemble_shared(std::string& out);
     void assemble(std::string& out);
+    void assemble_split(SplitC& out);
+    [[nodiscard]] std::string module_path(std::uint32_t unit) const;
     void write_locations(Buffer& out) const;
 
     [[nodiscard]] RType
@@ -204,6 +209,13 @@ class Generator {
     std::vector<std::uint8_t> used_globals_;
     std::vector<std::uint32_t> string_of_;
     std::uint32_t strings_ = 0;
+    struct ModuleRange {
+        std::uint32_t unit = 0;
+        std::uint32_t start = 0;
+        std::uint32_t end = 0;
+    };
+
+    std::vector<ModuleRange> module_ranges_;
     std::vector<SourceLoc> locations_;
     IdTable location_table_;
     std::vector<std::pair<std::uint32_t, std::uint32_t>> equalities_;

@@ -23,10 +23,45 @@ namespace {
 class Emitted {
   public:
     explicit Emitted(std::string text, Options options = {}) {
-        const auto added = sources.add("main.mos", "module main;\n" + std::move(text));
-        ast = front::parse(*added, sources.file(*added).text(), interner, diagnostics);
+        std::vector<std::pair<std::string, std::string>> files;
+        files.emplace_back("main.mos", "module main;\n" + std::move(text));
+        build(std::move(files), options);
+    }
 
-        const std::vector<sema::Unit> units = {sema::Unit{.file = *added, .ast = &ast}};
+    explicit Emitted(std::vector<std::pair<std::string, std::string>> files, Options options = {}) {
+        build(std::move(files), options);
+    }
+
+    base::SourceMap sources;
+    base::Interner interner;
+    base::Diagnostics diagnostics;
+    std::vector<front::Ast> asts;
+    sema::Resolved resolved;
+    sema::Typed typed;
+    mir::Mir mir;
+    std::string out;
+    std::string second;
+    SplitC split;
+    std::expected<void, Error> result = std::unexpected(Error{});
+    bool stable = false;
+
+  private:
+    void build(std::vector<std::pair<std::string, std::string>> files, const Options& options) {
+        std::vector<sema::Unit> units;
+        units.reserve(files.size());
+        asts.reserve(files.size());
+
+        for (auto& [path, text] : files) {
+            const auto added = sources.add(path, std::move(text));
+            if (!added) {
+                return;
+            }
+            asts.push_back(
+                front::parse(*added, sources.file(*added).text(), interner, diagnostics)
+            );
+            units.push_back(sema::Unit{.file = *added, .ast = &asts.back()});
+        }
+
         resolved = sema::resolve_package(units, sources, interner, diagnostics);
         if (!diagnostics.has_errors()) {
             typed = sema::check_package(resolved, interner, diagnostics);
@@ -46,19 +81,11 @@ class Emitted {
         result = emit_c(mir, env, sources, options, out);
         const auto again = emit_c(mir, env, sources, options, second);
         stable = again.has_value() == result.has_value() && out == second;
-    }
 
-    base::SourceMap sources;
-    base::Interner interner;
-    base::Diagnostics diagnostics;
-    front::Ast ast;
-    sema::Resolved resolved;
-    sema::Typed typed;
-    mir::Mir mir;
-    std::string out;
-    std::string second;
-    std::expected<void, Error> result = std::unexpected(Error{});
-    bool stable = false;
+        if (result.has_value()) {
+            static_cast<void>(emit_c_modules(mir, env, sources, options, split));
+        }
+    }
 };
 
 }
@@ -251,6 +278,53 @@ TEST(Emit, ExportsOptionAndResultValues) {
         std::string::npos
     );
     EXPECT_NE(header.find("mosaic_option_Point c_point(mosaic_option_Point);"), std::string::npos);
+}
+
+TEST(Emit, SplitUnitsFollowModules) {
+    const Emitted emitted(
+        {
+            {"main.mos", "module main;\nimport util;\nfn main() { print(util.answer()); }\n"},
+            {"util.mos", "module util;\npub fn answer() -> i32 { return 7; }\n"},
+        },
+        Options{}
+    );
+
+    ASSERT_TRUE(emitted.result.has_value());
+    ASSERT_EQ(emitted.split.modules.size(), 2U);
+
+    const ModuleC* main_module = nullptr;
+    const ModuleC* util_module = nullptr;
+    for (const ModuleC& module : emitted.split.modules) {
+        if (module.path == "main") {
+            main_module = &module;
+        } else if (module.path == "util") {
+            util_module = &module;
+        }
+    }
+
+    ASSERT_NE(main_module, nullptr);
+    ASSERT_NE(util_module, nullptr);
+    EXPECT_NE(main_module->text.find("int main(void)"), std::string::npos);
+    EXPECT_NE(util_module->text.find("static int32_t mo_f1_answer(void)"), std::string::npos);
+    EXPECT_EQ(main_module->text.find("static int32_t mo_f1_answer(void)"), std::string::npos);
+    EXPECT_EQ(util_module->text.find("int main(void)"), std::string::npos);
+    EXPECT_NE(emitted.split.shared.find("#include <stdint.h>"), std::string::npos);
+    EXPECT_EQ(emitted.split.shared.find("int main(void)"), std::string::npos);
+
+    const mir::Env env{
+        .package = emitted.resolved.package,
+        .typed = emitted.typed,
+        .interner = emitted.interner
+    };
+    SplitC again;
+    const auto second = emit_c_modules(emitted.mir, env, emitted.sources, Options{}, again);
+    ASSERT_TRUE(second.has_value());
+    ASSERT_EQ(again.modules.size(), emitted.split.modules.size());
+    EXPECT_EQ(again.shared, emitted.split.shared);
+    for (std::size_t index = 0; index < again.modules.size(); ++index) {
+        EXPECT_EQ(again.modules[index].path, emitted.split.modules[index].path);
+        EXPECT_EQ(again.modules[index].text, emitted.split.modules[index].text);
+    }
 }
 
 TEST(Emit, HeaderDescribesExports) {

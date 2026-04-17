@@ -15,6 +15,17 @@ struct Options {
     std::vector<std::string> includes;
 };
 
+struct ModuleC {
+    std::string path;
+    std::string text;
+};
+
+struct SplitC {
+    std::string shared;
+    std::vector<ModuleC> modules;
+    std::string exports;
+};
+
 struct Error {
     std::string code;
     std::string message;
@@ -26,6 +37,14 @@ struct Error {
     const base::SourceMap& sources,
     const Options& options,
     std::string& out
+);
+
+[[nodiscard]] std::expected<void, Error> emit_c_modules(
+    const mir::Mir& mir,
+    const mir::Env& env,
+    const base::SourceMap& sources,
+    const Options& options,
+    SplitC& out
 );
 
 }

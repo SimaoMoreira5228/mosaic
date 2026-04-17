@@ -34,6 +34,7 @@ add_library(mosaic_sema
     src/symbols/collect.cpp
     src/symbols/extend.cpp
     src/types/collect.cpp
+    src/types/collect_builtins.cpp
     src/types/const_eval.cpp
     src/types/export.cpp
     src/types/finalize.cpp

@@ -288,9 +288,23 @@ void Generator::emit_entry(std::uint32_t body_index) {
     const mir::Body& body = mir_.bodies[body_index];
     const RType type = convert(body, body.locals[0].type, {});
     const sema::TypeKind kind = types_.kind(type);
+    const std::uint32_t range_start = static_cast<std::uint32_t>(functions_.view().size());
+
+    const auto record = [&] {
+        if (!failed_) {
+            module_ranges_.push_back(
+                ModuleRange{
+                    .unit = body.unit,
+                    .start = range_start,
+                    .end = static_cast<std::uint32_t>(functions_.view().size()),
+                }
+            );
+        }
+    };
 
     if (kind == sema::TypeKind::Void || kind == sema::TypeKind::Never) {
         functions_ << "int main(void) {\n    " << instance_name(id) << "();\n    return 0;\n}\n";
+        record();
         return;
     }
 
@@ -304,6 +318,7 @@ void Generator::emit_entry(std::uint32_t body_index) {
         functions_ << "    return (int)(";
         unsigned_cast(functions_, Val{.slot = 0, .type = type, .ok = true});
         functions_ << " & UINT64_C(255));\n}\n";
+        record();
         return;
     }
 
@@ -322,6 +337,7 @@ void Generator::emit_entry(std::uint32_t body_index) {
     }
 
     functions_ << "    (void)r;\n    return 0;\n}\n";
+    record();
 }
 
 }

@@ -155,6 +155,14 @@ if(MOSAIC_BUILD_TESTS)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cache.cmake
     )
 
+    add_test(NAME driver.split_c
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DCC=${CMAKE_C_COMPILER}
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_split_c
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/split_c.cmake
+    )
+
     add_test(NAME lsp.diagnostics
         COMMAND ${CMAKE_COMMAND}
             -DMOSAIC=$<TARGET_FILE:mosaic>

@@ -53,7 +53,7 @@ int usage() {
               << "       mosaic run [--trace] [--via-c] [--cc <compiler>] [--cflag <flag>] "
                  "[--target <triple>] [--sysroot <dir>] [file.mos|directory...]\n"
               << "       mosaic emit-c [--library] [--target <triple>] [--sysroot <dir>] "
-                 "[file.mos|directory...] [-o out.c]\n"
+                 "[--split <dir>] [file.mos|directory...] [-o out.c]\n"
               << "       mosaic emit-header [--target <triple>] [--sysroot <dir>] "
                  "[file.mos|directory...] [-o out.h]\n"
               << "       mosaic build [file.mos|directory...] [-o <exe>] [--cc <compiler>] "
@@ -347,6 +347,10 @@ mosaic::driver::CArguments parse_c_arguments(int argc, char** argv) {
             parsed.sysroot = argv[++i];
         } else if (argument.starts_with("--sysroot=")) {
             parsed.sysroot = std::string(argument.substr(10));
+        } else if (argument == "--split" && has_value) {
+            parsed.split = argv[++i];
+        } else if (argument.starts_with("--split=")) {
+            parsed.split = std::string(argument.substr(8));
         } else if (argument == "--cflag" && has_value) {
             parsed.flags.emplace_back(argv[++i]);
         } else if (argument.starts_with("-")) {

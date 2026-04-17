@@ -5,6 +5,7 @@
 #include <string_view>
 #include <vector>
 
+#include "emit.hpp"
 #include "std_imports.hpp"
 
 namespace mosaic::driver {
@@ -14,6 +15,7 @@ struct CArguments {
     std::string compiler;
     std::string target;
     std::string sysroot;
+    std::string split;
     std::vector<std::string> flags;
     std::vector<std::string> paths;
     bool via_c = false;

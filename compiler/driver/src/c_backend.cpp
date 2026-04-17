@@ -180,9 +180,121 @@ std::optional<GeneratedC> generate_c(
     };
 }
 
+std::optional<cgen::SplitC> generate_c_modules(
+    const std::vector<std::string>& paths,
+    bool library,
+    std::string_view target,
+    std::string_view sysroot
+) {
+    Compilation compilation;
+    mir::Mir mir;
+    if (!prepare_mir(compilation, paths, mir, target, sysroot)) {
+        return std::nullopt;
+    }
+
+    const mir::Env env{
+        .package = compilation.resolved.package,
+        .typed = compilation.typed,
+        .interner = compilation.interner,
+    };
+
+    cgen::SplitC out;
+    const cgen::Options options{.library = library, .includes = compilation.set.includes};
+    const auto emitted = cgen::emit_c_modules(mir, env, compilation.sources, options, out);
+    if (!emitted) {
+        std::cerr << "error[" << emitted.error().code << "]: " << emitted.error().message << '\n';
+        return std::nullopt;
+    }
+    return out;
+}
+
+std::string module_file_name(std::string_view path) {
+    std::string name = "module_";
+    for (const char character : path) {
+        const bool word = (character >= '0' && character <= '9') ||
+            (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
+            character == '_';
+        name.push_back(word ? character : '_');
+    }
+
+    std::uint64_t hash = 1469598103934665603ULL;
+    for (const char character : path) {
+        hash ^= static_cast<std::uint64_t>(static_cast<unsigned char>(character));
+        hash *= 1099511628211ULL;
+    }
+
+    name += '_';
+    name += std::format("{:016x}", hash);
+    return name;
+}
+
+int emit_split(const cgen::SplitC& split, const std::string& destination) {
+    std::error_code error;
+    std::filesystem::create_directories(destination, error);
+    if (error) {
+        std::cerr << "error: cannot create " << destination << '\n';
+        return exit_failure;
+    }
+
+    const std::filesystem::path directory(destination);
+    const auto write = [&](const std::string& name, std::string_view text) {
+        const std::filesystem::path path = directory / name;
+        if (!write_file(path.string(), std::string(text))) {
+            std::cerr << "error: cannot write " << path.string() << '\n';
+            return false;
+        }
+        return true;
+    };
+
+    if (!write("shared.c", split.shared)) {
+        return exit_failure;
+    }
+
+    std::vector<std::string> includes{"shared.c"};
+    for (const cgen::ModuleC& module : split.modules) {
+        const std::string name = module_file_name(module.path) + ".c";
+        if (!write(name, module.text)) {
+            return exit_failure;
+        }
+        includes.push_back(name);
+    }
+
+    if (!split.exports.empty()) {
+        if (!write("exports.c", split.exports)) {
+            return exit_failure;
+        }
+        includes.push_back("exports.c");
+    }
+
+    std::string program;
+    for (const std::string& include : includes) {
+        program += "#include \"";
+        program += include;
+        program += "\"\n";
+    }
+
+    if (!write("program.c", program)) {
+        return exit_failure;
+    }
+    return exit_ok;
+}
+
 int emit_c_command(const CArguments& arguments) {
     if (arguments.paths.empty() || !arguments.valid) {
         return exit_usage;
+    }
+
+    if (!arguments.split.empty()) {
+        const auto split = generate_c_modules(
+            arguments.paths,
+            arguments.library,
+            arguments.target,
+            arguments.sysroot
+        );
+        if (!split) {
+            return exit_failure;
+        }
+        return emit_split(*split, arguments.split);
     }
 
     const auto generated =

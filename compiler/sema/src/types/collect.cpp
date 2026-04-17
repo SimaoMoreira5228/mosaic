@@ -12,6 +12,7 @@
 #include <utility>
 #include <variant>
 
+#include "types/collect_builtins.hpp"
 #include "types/errors.hpp"
 #include "types/export.hpp"
 #include "types/print.hpp"
@@ -47,13 +48,13 @@ class Collector {
         }
 
         register_adts();
-        register_builtin_variants();
+        collect_builtin_variants(typed_, resolved_.package, interner_);
         lowerer_.lower_all();
 
         for (std::uint32_t i = 0; i < package.defs.size(); ++i) {
             collect_def(DefId{i});
         }
-        fill_builtin_adts();
+        collect_builtin_adts(typed_, resolved_.package, interner_);
         validate_exports();
     }
 
@@ -124,87 +125,6 @@ class Collector {
                 }
             );
         }
-    }
-
-    void register_builtin_variants() {
-        struct Entry {
-            std::string_view name;
-            DefId adt;
-            std::uint32_t index;
-        };
-
-        const Entry entries[] = {
-            {"Some", typed_.prelude.option, 0},
-            {"None", typed_.prelude.option, 1},
-            {"Ok", typed_.prelude.result, 0},
-            {"Err", typed_.prelude.result, 1},
-        };
-
-        for (const auto& [symbol, def] : resolved_.package.builtins.all()) {
-            const std::string_view name = interner_.resolve(symbol);
-
-            for (const Entry& entry : entries) {
-                if (entry.name == name) {
-                    typed_.adts.builtin_variants.push_back(
-                        BuiltinVariant{
-                            .def = def,
-                            .target = VariantRef{.adt = entry.adt, .index = entry.index},
-                        }
-                    );
-                }
-            }
-        }
-    }
-
-    void fill_builtin_adts() {
-        const TypeRef first = typed_.types.param(builtin_unit, 0);
-        const TypeRef second = typed_.types.param(builtin_unit, 1);
-
-        add_builtin_enum(typed_.prelude.option, {{"Some", first}, {"None", TypeRef{}}});
-        add_builtin_enum(typed_.prelude.result, {{"Ok", first}, {"Err", second}});
-    }
-
-    struct BuiltinVariantSpec {
-        std::string_view name;
-        TypeRef payload;
-    };
-
-    void add_builtin_enum(DefId def, std::initializer_list<BuiltinVariantSpec> variants) {
-        AdtInfo* info = typed_.adts.find(def);
-        if (info == nullptr) {
-            return;
-        }
-
-        info->first = static_cast<std::uint32_t>(typed_.adts.variants.size());
-        info->count = static_cast<std::uint32_t>(variants.size());
-
-        for (const BuiltinVariantSpec& spec : variants) {
-            const auto first = static_cast<std::uint32_t>(typed_.adts.payloads.size());
-            const bool has_payload = spec.payload.valid();
-            if (has_payload) {
-                typed_.adts.payloads.push_back(
-                    Payload{.name = {}, .type = spec.payload, .span = {}}
-                );
-            }
-
-            typed_.adts.variants.push_back(
-                VariantInfo{
-                    .name = name_of(spec.name),
-                    .kind = has_payload ? front::VariantKind::Tuple : front::VariantKind::Unit,
-                    .first = first,
-                    .count = has_payload ? 1U : 0U,
-                }
-            );
-        }
-    }
-
-    [[nodiscard]] base::Symbol name_of(std::string_view text) const {
-        for (const auto& [symbol, def] : resolved_.package.builtins.all()) {
-            if (interner_.resolve(symbol) == text) {
-                return symbol;
-            }
-        }
-        return base::Symbol{};
     }
 
     void collect_def(DefId id) {
