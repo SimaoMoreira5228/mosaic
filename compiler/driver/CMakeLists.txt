@@ -171,6 +171,21 @@ if(MOSAIC_BUILD_TESTS)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cache.cmake
     )
 
+    add_test(NAME driver.c_dependency_config
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_c_dependency_config
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/c_dependency_config.cmake
+    )
+
+    add_test(NAME driver.c_library_flags
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DCC=${CMAKE_C_COMPILER}
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_c_library_flags
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/c_library_flags.cmake
+    )
+
     add_test(NAME driver.split_c
         COMMAND ${CMAKE_COMMAND}
             -DMOSAIC=$<TARGET_FILE:mosaic>

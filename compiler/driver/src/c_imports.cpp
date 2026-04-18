@@ -96,6 +96,16 @@ std::string config_identity(const CLibrary& library) {
         identity += directory;
         identity += '\n';
     }
+    for (const std::string& flag : library.flags) {
+        identity += 'F';
+        identity += flag;
+        identity += '\n';
+    }
+    for (const std::string& flag : library.link_flags) {
+        identity += 'L';
+        identity += flag;
+        identity += '\n';
+    }
     return identity;
 }
 
@@ -310,6 +320,8 @@ void load_c_imports(
                     CImportUnit parsed;
                     parsed.name = std::format("{}.{}", manifest->name, library->name);
                     parsed.defines = library->defines;
+                    parsed.flags = library->flags;
+                    parsed.link_flags = library->link_flags;
                     parsed.standard = library->standard;
 
                     std::set<std::string> unit_dirs;

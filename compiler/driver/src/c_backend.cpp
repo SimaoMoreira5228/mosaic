@@ -1,5 +1,6 @@
 #include "c_backend.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
@@ -351,6 +352,30 @@ int emit_header_command(const CArguments& arguments) {
     return exit_ok;
 }
 
+void append_unique(std::vector<std::string>& target, const std::vector<std::string>& values) {
+    for (const std::string& value : values) {
+        if (std::ranges::find(target, value) == target.end()) {
+            target.push_back(value);
+        }
+    }
+}
+
+std::vector<std::string> library_flags(const std::vector<CImportUnit>& units) {
+    std::vector<std::string> flags;
+    for (const CImportUnit& unit : units) {
+        append_unique(flags, unit.flags);
+    }
+    return flags;
+}
+
+std::vector<std::string> library_link_flags(const std::vector<CImportUnit>& units) {
+    std::vector<std::string> flags;
+    for (const CImportUnit& unit : units) {
+        append_unique(flags, unit.link_flags);
+    }
+    return flags;
+}
+
 int build_command(const CArguments& arguments) {
     const bool needs_output = !arguments.via_c && arguments.output.empty();
     if (arguments.paths.empty() || !arguments.valid || needs_output) {
@@ -404,6 +429,13 @@ int build_command(const CArguments& arguments) {
         flags.push_back("-I" + directory);
     }
 
+    const std::vector<std::string> compile_options = library_flags(generated->units);
+    const std::vector<std::string> unit_link_options = library_link_flags(generated->units);
+    append_unique(flags, compile_options);
+
+    std::vector<std::string> key_flags = arguments.flags;
+    append_unique(key_flags, compile_options);
+
     const bool has_c_sources = !generated->units.empty();
     const std::string main_object = (scratch / "program.o").string();
 
@@ -425,6 +457,9 @@ int build_command(const CArguments& arguments) {
                     std::vector<std::string> unit_flags = arguments.flags;
                     unit_flags
                         .insert(unit_flags.end(), target_options.begin(), target_options.end());
+                    for (const std::string& flag : unit.flags) {
+                        unit_flags.push_back(flag);
+                    }
                     for (const std::string& define : unit.defines) {
                         unit_flags.push_back("-D" + define);
                     }
@@ -456,6 +491,7 @@ int build_command(const CArguments& arguments) {
                 if (result == 0) {
                     std::vector<std::string> link_flags = target_options;
                     link_flags.insert(link_flags.end(), link_options.begin(), link_options.end());
+                    append_unique(link_flags, unit_link_options);
                     result = run_process(link_command(*compiler, objects, executable, link_flags));
                 }
                 linked_at = std::chrono::steady_clock::now();
@@ -476,7 +512,7 @@ int build_command(const CArguments& arguments) {
             const std::string main_key = object_key(
                 ObjectKey{
                     .compiler = *compiler,
-                    .flags = arguments.flags,
+                    .flags = key_flags,
                     .standard = generated->standard,
                     .defines = generated->defines,
                     .include_dirs = generated->include_dirs,
@@ -511,12 +547,18 @@ int build_command(const CArguments& arguments) {
             for (const CImportUnit& unit : generated->units) {
                 std::vector<std::string> unit_flags = arguments.flags;
                 unit_flags.insert(unit_flags.end(), target_options.begin(), target_options.end());
+                for (const std::string& flag : unit.flags) {
+                    unit_flags.push_back(flag);
+                }
                 for (const std::string& define : unit.defines) {
                     unit_flags.push_back("-D" + define);
                 }
                 for (const std::string& directory : unit.include_dirs) {
                     unit_flags.push_back("-I" + directory);
                 }
+
+                std::vector<std::string> unit_key_flags = key_flags;
+                append_unique(unit_key_flags, unit.flags);
 
                 for (const std::string& input : unit.sources) {
                     if (!compiled.insert(input).second) {
@@ -543,7 +585,7 @@ int build_command(const CArguments& arguments) {
                         const std::string unit_key = object_key(
                             ObjectKey{
                                 .compiler = *compiler,
-                                .flags = arguments.flags,
+                                .flags = unit_key_flags,
                                 .standard = unit.standard,
                                 .defines = unit.defines,
                                 .include_dirs = unit.include_dirs,
@@ -585,6 +627,7 @@ int build_command(const CArguments& arguments) {
             if (result == 0) {
                 std::vector<std::string> link_flags = target_options;
                 link_flags.insert(link_flags.end(), link_options.begin(), link_options.end());
+                append_unique(link_flags, unit_link_options);
                 result = run_process(link_command(*compiler, objects, executable, link_flags));
             }
             linked_at = std::chrono::steady_clock::now();

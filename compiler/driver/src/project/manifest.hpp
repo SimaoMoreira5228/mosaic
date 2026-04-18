@@ -23,6 +23,8 @@ struct CLibrary {
     std::vector<std::string> sources;
     std::vector<std::string> include_dirs;
     std::vector<std::string> defines;
+    std::vector<std::string> flags;
+    std::vector<std::string> link_flags;
     std::string standard = "c11";
 };
 

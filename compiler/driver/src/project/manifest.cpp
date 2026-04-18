@@ -280,6 +280,12 @@ bool assign_c(std::string_view key, std::string_view value, std::string& error, 
     if (key == "defines") {
         return parse_array(std::string(value), error, library.defines);
     }
+    if (key == "cflags") {
+        return parse_array(std::string(value), error, library.flags);
+    }
+    if (key == "link_flags") {
+        return parse_array(std::string(value), error, library.link_flags);
+    }
     if (key == "standard") {
         std::size_t cursor = 0;
         std::string standard;
@@ -438,6 +444,8 @@ std::optional<Manifest> load_manifest(const std::filesystem::path& path, std::st
                         .sources = {},
                         .include_dirs = {},
                         .defines = {},
+                        .flags = {},
+                        .link_flags = {},
                         .standard = "c11",
                     }
                 );

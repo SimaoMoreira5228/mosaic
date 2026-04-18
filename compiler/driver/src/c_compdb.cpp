@@ -123,6 +123,9 @@ int compdb_command(const std::vector<std::string>& arguments) {
             if (!sysroot.empty()) {
                 command.push_back("--sysroot=" + sysroot);
             }
+            for (const std::string& flag : library.flags) {
+                command.push_back(flag);
+            }
             for (const std::string& define : library.defines) {
                 command.push_back("-D" + define);
             }
