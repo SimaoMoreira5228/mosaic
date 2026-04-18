@@ -24,6 +24,17 @@ TEST(Export, AcceptedSignatures) {
     );
 }
 
+TEST(Export, AcceptsEnumsWithPayloads) {
+    expect_ok(
+        "enum Shape { Dot, Circle(i32), Rect(i32, i32) }\n"
+        "@export(\"a\") fn a(v: Shape, p: &Shape, r: raw<Shape>) -> Shape { return v; }\n"
+        "@repr(C) struct P { x: i32; y: f64; }\n"
+        "enum Event { Empty, Point(P), Link(&P), Quad(i32, i32) }\n"
+        "@export(\"b\") fn b(v: Event) -> Event { return v; }\n"
+        "@export(\"c\") fn c(v: &mut Event) {}\n"
+    );
+}
+
 TEST(Export, RejectsUnsupportedTypes) {
     expect_errors(
         "struct Point { x: i32; }\n@export(\"f\") fn f(p: Point) -> i32 { return p.x; }",
@@ -37,11 +48,27 @@ TEST(Export, RejectsUnsupportedTypes) {
     expect_errors("@export(\"f\") fn f(v: &Option<i32>) {}", {"E-TYPE-EXPORT"});
     expect_errors("@export(\"f\") fn f(v: &Result<i32, i32>) {}", {"E-TYPE-EXPORT"});
     expect_errors(
-        "enum Shape { Dot, Circle(i32) }\n@export(\"f\") fn f(v: Shape) {}",
+        "enum Holder<T> { Empty(i32) }\n@export(\"f\") fn f(v: Holder<i32>) {}",
+        {"E-TYPE-EXPORT"}
+    );
+    expect_errors("enum Bad { A(string) }\n@export(\"f\") fn f(v: Bad) {}", {"E-TYPE-EXPORT"});
+    expect_errors("enum Bad { A(slice<i32>) }\n@export(\"f\") fn f(v: Bad) {}", {"E-TYPE-EXPORT"});
+    expect_errors("enum Bad { A(Option<i32>) }\n@export(\"f\") fn f(v: Bad) {}", {"E-TYPE-EXPORT"});
+    expect_errors(
+        "enum Bad { A(Result<i32, i32>) }\n@export(\"f\") fn f(v: Bad) {}",
         {"E-TYPE-EXPORT"}
     );
     expect_errors(
-        "enum Holder<T> { Empty }\n@export(\"f\") fn f(v: Holder<i32>) {}",
+        "struct Plain { x: i32; }\nenum Bad { A(Plain) }\n@export(\"f\") fn f(v: Bad) {}",
+        {"E-TYPE-EXPORT"}
+    );
+    expect_errors(
+        "enum Bad { A(fn(i32) -> i32) }\n@export(\"f\") fn f(v: Bad) {}",
+        {"E-TYPE-EXPORT"}
+    );
+    expect_errors("enum Bad { A(i32[2]) }\n@export(\"f\") fn f(v: Bad) {}", {"E-TYPE-EXPORT"});
+    expect_errors(
+        "enum Nested { A(i32) }\nenum Bad { B(Nested) }\n@export(\"f\") fn f(v: Bad) {}",
         {"E-TYPE-EXPORT"}
     );
     expect_errors("@export(\"f\") fn f(v: &c_string_view) {}", {"E-TYPE-EXPORT"});

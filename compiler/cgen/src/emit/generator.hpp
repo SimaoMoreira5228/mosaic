@@ -86,7 +86,8 @@ class Generator {
     void emit_exports();
     void emit_export(sema::DefId def);
     [[nodiscard]] bool prepare();
-    void assemble_shared(std::string& out);
+    void assemble_header(std::string& out);
+    void append_definitions(std::string& out);
     void assemble(std::string& out);
     void assemble_split(SplitC& out);
     [[nodiscard]] std::string module_path(std::uint32_t unit) const;
@@ -228,9 +229,12 @@ class Generator {
     Buffer body_;
     Buffer scratch_;
     Buffer protos_;
+    Buffer export_protos_;
     Buffer data_;
+    Buffer data_decls_;
     Buffer helpers_;
     Buffer globals_;
+    Buffer accessor_decls_;
     Buffer functions_;
     Buffer exports_;
 

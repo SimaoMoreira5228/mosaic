@@ -224,7 +224,6 @@ std::uint32_t Generator::instance(std::uint32_t body_index, std::span<const Subs
     inst.name_length = static_cast<std::uint32_t>(name.view().size());
     instances_.push_back(inst);
 
-    protos_ << "static ";
     write_signature(protos_, id, false);
     protos_ << ";\n";
     return id;
@@ -255,8 +254,9 @@ void Generator::write_global(Buffer& out, sema::DefId def) {
     const std::string type(ctypes_.name(inner));
     const std::string_view name = env_.interner.resolve(env_.package.defs[def].name);
 
-    out << "static " << type << "* mo_global_" << def.value << "(void) {\n    return (" << type
-        << "*)&" << name << ";\n}\n";
+    accessor_decls_ << type << "* mo_global_" << def.value << "(void);\n";
+    out << type << "* mo_global_" << def.value << "(void) {\n    return (" << type << "*)&" << name
+        << ";\n}\n";
 }
 
 void Generator::write_signature(Buffer& out, std::uint32_t id, bool named) {
@@ -306,7 +306,8 @@ std::uint32_t Generator::const_accessor(std::uint32_t body_index) {
     const std::string type_name(ctypes_.name(type));
 
     data_ << "static " << type_name << " mo_cv" << id << ";\nstatic uint8_t mo_cd" << id << ";\n";
-    data_ << "static " << type_name << "* mo_cg" << id << "(void) {\n    if (!mo_cd" << id
+    accessor_decls_ << type_name << "* mo_cg" << id << "(void);\n";
+    data_ << type_name << "* mo_cg" << id << "(void) {\n    if (!mo_cd" << id
           << ") {\n        mo_cv" << id << " = " << instance_name(producer) << "();\n        mo_cd"
           << id << " = 1;\n    }\n    return &mo_cv" << id << ";\n}\n";
     return id;
@@ -326,7 +327,8 @@ std::uint32_t Generator::string_static(std::uint32_t body_index, mir::ConstId id
     const mir::Body& body = mir_.bodies[body_index];
     const std::string_view bytes = body.text_of(body.constant(id).text);
 
-    data_ << "static uint8_t mo_s" << number << "[] = ";
+    data_decls_ << "extern uint8_t mo_s" << number << "[];\n";
+    data_ << "uint8_t mo_s" << number << "[] = ";
     if (bytes.size() <= literal_limit) {
         data_.quoted(bytes);
     } else {
@@ -381,34 +383,59 @@ void Generator::write_locations(Buffer& out) const {
     out << "};\n";
 }
 
-void Generator::assemble_shared(std::string& out) {
-    Buffer locations;
-    write_locations(locations);
-
+void Generator::assemble_header(std::string& out) {
     Buffer numeric;
-    runtime_numeric(numeric, int_mask_);
+    runtime_numeric_decls(numeric, int_mask_);
 
-    out.clear();
+    out += "#ifndef MOSAIC_SHARED_H\n#define MOSAIC_SHARED_H\n\n";
+    if (!options_.includes.empty()) {
+        out += "#if defined(__GNUC__) || defined(__clang__)\n"
+               "#pragma GCC diagnostic push\n"
+               "#pragma GCC diagnostic ignored \"-Wunused-variable\"\n"
+               "#endif\n";
+    }
     for (const std::string& include : options_.includes) {
         out += "#include \"";
         out += include;
         out += "\"\n";
     }
     if (!options_.includes.empty()) {
-        out += '\n';
+        out += "#if defined(__GNUC__) || defined(__clang__)\n"
+               "#pragma GCC diagnostic pop\n"
+               "#endif\n\n";
     }
 
     out += runtime_prelude();
-    out += locations.view();
-    out += runtime_core();
-    out += numeric.view();
-    out += runtime_print();
-    out += '\n';
     out += ctypes_.forwards().view();
     out += ctypes_.definitions().view();
     out += abi_.definitions().view();
     out += '\n';
+    out += runtime_decls();
+    out += runtime_print_decls();
+    out += numeric.view();
+    out += '\n';
     out += protos_.view();
+    out += export_protos_.view();
+    if (!protos_.view().empty() || !export_protos_.view().empty()) {
+        out += '\n';
+    }
+    out += data_decls_.view();
+    out += accessor_decls_.view();
+    out += '\n';
+    out += "#endif\n";
+}
+
+void Generator::append_definitions(std::string& out) {
+    Buffer locations;
+    write_locations(locations);
+
+    Buffer numeric;
+    runtime_numeric(numeric, int_mask_);
+
+    out += locations.view();
+    out += runtime_core();
+    out += numeric.view();
+    out += runtime_print();
     out += '\n';
     out += data_.view();
     out += '\n';
@@ -417,7 +444,10 @@ void Generator::assemble_shared(std::string& out) {
 }
 
 void Generator::assemble(std::string& out) {
-    assemble_shared(out);
+    out.clear();
+    assemble_header(out);
+    out += '\n';
+    append_definitions(out);
     out += functions_.view();
     out += exports_.view();
 }
@@ -435,8 +465,20 @@ std::string Generator::module_path(std::uint32_t unit) const {
 }
 
 void Generator::assemble_split(SplitC& out) {
-    assemble_shared(out.shared);
-    out.exports.assign(exports_.view());
+    out.header.clear();
+    out.shared.clear();
+    out.modules.clear();
+    out.exports.clear();
+
+    assemble_header(out.header);
+
+    out.shared = "#include \"shared.h\"\n\n";
+    append_definitions(out.shared);
+
+    if (!exports_.view().empty()) {
+        out.exports = "#include \"shared.h\"\n\n";
+        out.exports += exports_.view();
+    }
 
     std::map<std::string, std::size_t> indexes;
     const std::string_view all = functions_.view();
@@ -445,7 +487,7 @@ void Generator::assemble_split(SplitC& out) {
         const std::string path = module_path(range.unit);
         const auto [entry, inserted] = indexes.try_emplace(path, out.modules.size());
         if (inserted) {
-            out.modules.push_back(ModuleC{.path = path, .text = {}});
+            out.modules.push_back(ModuleC{.path = path, .text = "#include \"shared.h\"\n\n"});
         }
 
         ModuleC& module = out.modules[entry->second];

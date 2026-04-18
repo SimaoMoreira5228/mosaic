@@ -25,6 +25,7 @@ enum class AbiKind : std::uint8_t {
     CString,
     OptionRef,
     Enum,
+    EnumValue,
     Struct,
     OptionValue,
     ResultValue,
@@ -67,6 +68,17 @@ struct ResultInfo {
     PayloadInfo err;
 };
 
+struct EnumArm {
+    std::uint32_t variant = 0;
+    std::vector<PayloadInfo> fields;
+};
+
+struct EnumValueInfo {
+    RType type;
+    std::string name;
+    std::vector<EnumArm> arms;
+};
+
 class Abi {
   public:
     struct SliceInfo {
@@ -103,6 +115,10 @@ class Abi {
         return enums_;
     }
 
+    [[nodiscard]] const std::vector<EnumValueInfo>& enum_values() const {
+        return enum_values_;
+    }
+
     [[nodiscard]] const std::vector<StructInfo>& structs() const {
         return structs_;
     }
@@ -117,6 +133,7 @@ class Abi {
 
     [[nodiscard]] const OptionInfo* option_info(RType type) const;
     [[nodiscard]] const ResultInfo* result_info(RType type) const;
+    [[nodiscard]] const EnumValueInfo* enum_value_info(RType type) const;
 
     [[nodiscard]] std::uint32_t option_some() const {
         return option_variant("Some");
@@ -140,11 +157,14 @@ class Abi {
     [[nodiscard]] std::uint32_t result_variant(std::string_view name) const;
     [[nodiscard]] std::optional<AbiType> lower_pointee(RType type);
     [[nodiscard]] std::optional<AbiType> lower_struct(RType type);
+    [[nodiscard]] std::optional<AbiType> lower_enum_value(RType type, sema::DefId def);
     [[nodiscard]] std::optional<PayloadInfo> lower_payload(RType type);
+    [[nodiscard]] std::optional<PayloadInfo> lower_enum_payload(RType type);
     [[nodiscard]] std::optional<AbiType> lower_option(RType type, RType payload);
     [[nodiscard]] std::optional<AbiType> lower_result(RType type, RType ok, RType err);
     [[nodiscard]] std::string container_component(std::string_view name) const;
     [[nodiscard]] std::string struct_name(sema::DefId def);
+    [[nodiscard]] std::string enum_name(sema::DefId def);
     [[nodiscard]] bool
     field_type(RType type, std::string& base, std::string& suffix, std::size_t depth);
     [[nodiscard]] std::string slice_name(RType element);
@@ -156,11 +176,14 @@ class Abi {
     bool string_view_ = false;
     std::vector<SliceInfo> slices_;
     std::vector<EnumInfo> enums_;
+    std::vector<EnumValueInfo> enum_values_;
     std::vector<StructInfo> structs_;
     std::vector<OptionInfo> options_;
     std::vector<ResultInfo> results_;
     std::vector<std::string> struct_names_;
+    std::vector<std::string> enum_names_;
     std::vector<std::uint8_t> struct_state_;
+    std::vector<std::uint8_t> enum_state_;
     Buffer definitions_;
 };
 

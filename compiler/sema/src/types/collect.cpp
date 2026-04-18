@@ -509,7 +509,14 @@ class Collector {
 
             const std::span<const TypeRef> params = typed_.types.args(sig->type);
             for (std::size_t param = 0; param < params.size(); ++param) {
-                if (exportable_type(typed_, params[param], false, why)) {
+                if (exportable_type(
+                        typed_,
+                        resolved_.package,
+                        interner_,
+                        params[param],
+                        false,
+                        why
+                    )) {
                     continue;
                 }
 
@@ -530,7 +537,7 @@ class Collector {
 
             const TypeRef ret = typed_.types.ret(sig->type);
             if (typed_.types.kind(ret) != TypeKind::Void &&
-                !exportable_type(typed_, ret, false, why)) {
+                !exportable_type(typed_, resolved_.package, interner_, ret, false, why)) {
                 diagnostics_.error(
                     type_error::export_abi,
                     file,

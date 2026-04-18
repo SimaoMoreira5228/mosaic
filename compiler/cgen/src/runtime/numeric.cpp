@@ -300,9 +300,55 @@ constexpr std::array<std::string_view, 8> groups = {
     "MO_SIGNED_COMMON(i64, int64_t, uint64_t, INT64_MIN, INT64_MAX, 9223372036854775808.0)\n",
 };
 
+struct NumericType {
+    std::string_view suffix;
+    std::string_view ctype;
+};
+
+constexpr std::array<NumericType, 8> numeric_types = {{
+    {.suffix = "u8", .ctype = "uint8_t"},
+    {.suffix = "u16", .ctype = "uint16_t"},
+    {.suffix = "u32", .ctype = "uint32_t"},
+    {.suffix = "u64", .ctype = "uint64_t"},
+    {.suffix = "i8", .ctype = "int8_t"},
+    {.suffix = "i16", .ctype = "int16_t"},
+    {.suffix = "i32", .ctype = "int32_t"},
+    {.suffix = "i64", .ctype = "int64_t"},
+}};
+
 constexpr std::uint32_t u64_bit = 3;
 constexpr std::uint32_t i64_bit = 7;
 
+}
+
+void runtime_numeric_decls(Buffer& out, std::uint32_t mask) {
+    if (mask == 0) {
+        return;
+    }
+
+    out << "double mo_trunc(double value);\n";
+    out << "int64_t mo_amount(uint64_t value);\n";
+
+    for (std::uint32_t bit = 0; bit < numeric_types.size(); ++bit) {
+        if ((mask & (1U << bit)) == 0) {
+            continue;
+        }
+
+        const NumericType& type = numeric_types[bit];
+        const std::string_view t = type.ctype;
+
+        out << "int mo_add_" << type.suffix << '(' << t << " a, " << t << " b, " << t << "* r);\n";
+        out << "int mo_sub_" << type.suffix << '(' << t << " a, " << t << " b, " << t << "* r);\n";
+        out << "int mo_mul_" << type.suffix << '(' << t << " a, " << t << " b, " << t << "* r);\n";
+        out << t << " mo_wrap_" << type.suffix << "(uint64_t u);\n";
+        out << "int mo_div_" << type.suffix << '(' << t << " a, " << t << " b, " << t << "* r);\n";
+        out << "int mo_rem_" << type.suffix << '(' << t << " a, " << t << " b, " << t << "* r);\n";
+        out << "int mo_neg_" << type.suffix << '(' << t << " a, " << t << "* r);\n";
+        out << "int mo_shl_" << type.suffix << '(' << t << " a, int64_t n, " << t << "* r);\n";
+        out << "int mo_shr_" << type.suffix << '(' << t << " a, int64_t n, " << t << "* r);\n";
+        out << "int mo_f2i_" << type.suffix << "(double v, " << t << "* r);\n";
+    }
+    out << '\n';
 }
 
 void runtime_numeric(Buffer& out, std::uint32_t mask) {

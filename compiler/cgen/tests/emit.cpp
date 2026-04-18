@@ -190,6 +190,106 @@ TEST(Emit, ExportsPayloadFreeEnumsAndVoidPointers) {
     EXPECT_NE(emitted.out.find("_Static_assert(sizeof(mo_t"), std::string::npos);
 }
 
+TEST(Emit, ExportsEnumsWithPayloads) {
+    const Emitted emitted(
+        "@repr(C) pub struct Point { x: i32; y: i32; }\n"
+        "pub enum Shape { Dot, Circle(i32), Rect(i32, i32) }\n"
+        "pub enum Event { Empty, Point(Point), Link(&Point) }\n"
+        "@export(\"c_area\") pub fn area(s: Shape) -> i32 {\n"
+        "    return match s {\n"
+        "        Shape.Dot => 0,\n"
+        "        Shape.Circle(r) => 3 * r * r,\n"
+        "        Shape.Rect(w, h) => w * h,\n"
+        "    };\n"
+        "}\n"
+        "@export(\"c_grow\") pub fn grow(s: Shape, by: i32) -> Shape {\n"
+        "    return match s {\n"
+        "        Shape.Dot => Shape.Dot,\n"
+        "        Shape.Circle(r) => Shape.Circle(r + by),\n"
+        "        Shape.Rect(w, h) => Shape.Rect(w + by, h + by),\n"
+        "    };\n"
+        "}\n"
+        "@export(\"c_event\") pub fn event(e: Event) -> i32 {\n"
+        "    return match e {\n"
+        "        Event.Empty => 0,\n"
+        "        Event.Point(p) => p.x + p.y,\n"
+        "        Event.Link(p) => p.x - p.y,\n"
+        "    };\n"
+        "}\n"
+        "@export(\"c_event_make\") pub fn event_make(value: i32) -> Event {\n"
+        "    if value == 0 {\n"
+        "        return Event.Empty;\n"
+        "    }\n"
+        "    return Event.Point(Point { x: value, y: value + 1 });\n"
+        "}\n"
+        "@export(\"c_event_ptr\") pub fn event_ptr(e: raw<Event>) -> raw<Event> {\n"
+        "    return e;\n"
+        "}\n",
+        Options{.library = true, .includes = {}}
+    );
+
+    ASSERT_TRUE(emitted.result.has_value());
+    EXPECT_TRUE(emitted.stable);
+    EXPECT_NE(emitted.out.find("typedef struct mosaic_enum_Shape {"), std::string::npos);
+    EXPECT_NE(emitted.out.find("typedef struct mosaic_enum_Event {"), std::string::npos);
+    EXPECT_NE(emitted.out.find("    int32_t tag;"), std::string::npos);
+    EXPECT_NE(emitted.out.find("        } v1;"), std::string::npos);
+    EXPECT_NE(emitted.out.find("        } v2;"), std::string::npos);
+    EXPECT_NE(emitted.out.find("mosaic_Point f0;"), std::string::npos);
+    EXPECT_NE(emitted.out.find("mosaic_Point* f0;"), std::string::npos);
+    EXPECT_NE(
+        emitted.out.find("mosaic_enum_Shape c_grow(mosaic_enum_Shape a1, int32_t a2)"),
+        std::string::npos
+    );
+    EXPECT_NE(emitted.out.find("mo_a1.u.v1.f0 = a1.u.v1.f0;"), std::string::npos);
+    EXPECT_NE(emitted.out.find("mo_a1.u.v2.f0 = a1.u.v2.f0;"), std::string::npos);
+    EXPECT_NE(emitted.out.find("mo_a1.u.v2.f1 = a1.u.v2.f1;"), std::string::npos);
+    EXPECT_NE(emitted.out.find("mo_out.u.v1.f0 = mo_ret.u.v1.f0;"), std::string::npos);
+    EXPECT_NE(emitted.out.find("mo_out.u.v2.f1 = mo_ret.u.v2.f1;"), std::string::npos);
+    EXPECT_NE(emitted.out.find("memcpy(&mo_a1.u.v1.f0, &a1.u.v1.f0"), std::string::npos);
+    EXPECT_NE(emitted.out.find("memcpy(&mo_out.u.v1.f0, &mo_ret.u.v1.f0"), std::string::npos);
+    EXPECT_NE(
+        emitted.out.find("mosaic_enum_Event* c_event_ptr(mosaic_enum_Event* a1)"),
+        std::string::npos
+    );
+    EXPECT_NE(
+        emitted.out.find("offsetof(mosaic_enum_Shape, u.v1) == offsetof(mo_t"),
+        std::string::npos
+    );
+    EXPECT_NE(
+        emitted.out.find("offsetof(mosaic_enum_Shape, tag) == offsetof(mo_t"),
+        std::string::npos
+    );
+    EXPECT_NE(
+        emitted.out.find("sizeof(((mosaic_enum_Shape*)0)->u.v1) == sizeof(((mo_t"),
+        std::string::npos
+    );
+
+    const mir::Env env{
+        .package = emitted.resolved.package,
+        .typed = emitted.typed,
+        .interner = emitted.interner,
+    };
+    std::string header;
+    const auto result = emit_header(emitted.mir, env, header);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_NE(header.find("typedef struct mosaic_enum_Shape {"), std::string::npos);
+    EXPECT_NE(header.find("} v2;"), std::string::npos);
+    EXPECT_NE(
+        header.find("mosaic_enum_Shape c_grow(mosaic_enum_Shape, int32_t);"),
+        std::string::npos
+    );
+    EXPECT_NE(
+        header.find("mosaic_enum_Event* c_event_ptr(mosaic_enum_Event*);"),
+        std::string::npos
+    );
+    EXPECT_NE(header.find("mosaic_enum_Event c_event_make(int32_t);"), std::string::npos);
+    EXPECT_NE(
+        header.find("static_assert(offsetof(mosaic_enum_Shape, u.v1) >= sizeof(int32_t),"),
+        std::string::npos
+    );
+}
+
 TEST(Emit, ExportsReprCStructs) {
     const Emitted emitted(
         "@repr(C) pub struct Point { x: i32; y: i32; }\n"
@@ -305,10 +405,21 @@ TEST(Emit, SplitUnitsFollowModules) {
     ASSERT_NE(main_module, nullptr);
     ASSERT_NE(util_module, nullptr);
     EXPECT_NE(main_module->text.find("int main(void)"), std::string::npos);
-    EXPECT_NE(util_module->text.find("static int32_t mo_f1_answer(void)"), std::string::npos);
-    EXPECT_EQ(main_module->text.find("static int32_t mo_f1_answer(void)"), std::string::npos);
+    EXPECT_NE(util_module->text.find("int32_t mo_f1_answer(void)"), std::string::npos);
+    EXPECT_EQ(util_module->text.find("static int32_t mo_f1_answer"), std::string::npos);
+    EXPECT_EQ(main_module->text.find("int32_t mo_f1_answer(void)"), std::string::npos);
     EXPECT_EQ(util_module->text.find("int main(void)"), std::string::npos);
-    EXPECT_NE(emitted.split.shared.find("#include <stdint.h>"), std::string::npos);
+    EXPECT_EQ(main_module->text.find("#include \"shared.h\""), 0U);
+    EXPECT_EQ(util_module->text.find("#include \"shared.h\""), 0U);
+
+    EXPECT_NE(emitted.split.header.find("#include <stdint.h>"), std::string::npos);
+    EXPECT_NE(emitted.split.header.find("int32_t mo_f1_answer(void);"), std::string::npos);
+    EXPECT_EQ(emitted.split.header.find("int main(void)"), std::string::npos);
+    EXPECT_EQ(emitted.split.header.find("uint32_t mo_last_loc = 0;"), std::string::npos);
+    EXPECT_NE(emitted.split.header.find("extern uint32_t mo_last_loc;"), std::string::npos);
+
+    EXPECT_EQ(emitted.split.shared.find("#include \"shared.h\""), 0U);
+    EXPECT_NE(emitted.split.shared.find("uint32_t mo_last_loc = 0;"), std::string::npos);
     EXPECT_EQ(emitted.split.shared.find("int main(void)"), std::string::npos);
 
     const mir::Env env{
@@ -320,11 +431,23 @@ TEST(Emit, SplitUnitsFollowModules) {
     const auto second = emit_c_modules(emitted.mir, env, emitted.sources, Options{}, again);
     ASSERT_TRUE(second.has_value());
     ASSERT_EQ(again.modules.size(), emitted.split.modules.size());
+    EXPECT_EQ(again.header, emitted.split.header);
     EXPECT_EQ(again.shared, emitted.split.shared);
     for (std::size_t index = 0; index < again.modules.size(); ++index) {
         EXPECT_EQ(again.modules[index].path, emitted.split.modules[index].path);
         EXPECT_EQ(again.modules[index].text, emitted.split.modules[index].text);
     }
+}
+
+TEST(Emit, SplitHeaderCarriesExportPrototypes) {
+    const Emitted emitted(
+        "@export(\"c_add\") pub fn add(a: i32, b: i32) -> i32 { return a + b; }\n"
+        "fn main() { print(add(1, 2)); }\n"
+    );
+
+    ASSERT_TRUE(emitted.result.has_value());
+    EXPECT_NE(emitted.split.header.find("int32_t c_add(int32_t, int32_t);"), std::string::npos);
+    EXPECT_EQ(emitted.split.exports.find("#include \"shared.h\""), 0U);
 }
 
 TEST(Emit, HeaderDescribesExports) {

@@ -32,12 +32,30 @@ struct GeneratedC {
     std::vector<CImportUnit> units;
 };
 
+struct GeneratedSplit {
+    cgen::SplitC split;
+    std::vector<std::string> include_dirs;
+    std::vector<std::string> defines;
+    std::string standard;
+    std::vector<std::string> includes;
+    std::vector<CImportUnit> units;
+};
+
 std::optional<GeneratedC> generate_c(
     const std::vector<std::string>& paths,
     bool library,
     std::string_view target = {},
     std::string_view sysroot = {}
 );
+
+std::optional<GeneratedSplit> generate_c_modules(
+    const std::vector<std::string>& paths,
+    bool library,
+    std::string_view target = {},
+    std::string_view sysroot = {}
+);
+
+std::string module_file_name(std::string_view path);
 
 int emit_c_command(const CArguments& arguments);
 

@@ -21,8 +21,14 @@ struct ExportName {
     base::Span span;
 };
 
-[[nodiscard]] bool
-exportable_type(const Typed& typed, TypeRef type, bool behind_pointer, std::string& why);
+[[nodiscard]] bool exportable_type(
+    const Typed& typed,
+    const Package& package,
+    const base::Interner& interner,
+    TypeRef type,
+    bool behind_pointer,
+    std::string& why
+);
 
 [[nodiscard]] std::optional<std::string> export_symbol(
     const Package& package,

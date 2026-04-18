@@ -21,6 +21,7 @@ struct ModuleC {
 };
 
 struct SplitC {
+    std::string header;
     std::string shared;
     std::vector<ModuleC> modules;
     std::string exports;

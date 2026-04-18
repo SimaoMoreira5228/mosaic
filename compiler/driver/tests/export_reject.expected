@@ -1,5 +1,9 @@
 @stderr E-TYPE-EXPORT
-@stderr payload
+@stderr enum payload type `string` has no exported ABI lowering
+@stderr enum payload type `slice<u8>` has no exported ABI lowering
+@stderr enum payload struct `Point` has no exported ABI lowering
+@stderr enum payload type `fn(i32) -> i32` has no exported ABI lowering
+@stderr enum payload type `Inner` is an enum
 @stderr string fields
 @stderr E-TYPE-REPR
 @stderr only scalars

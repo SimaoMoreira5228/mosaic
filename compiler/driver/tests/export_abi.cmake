@@ -113,6 +113,35 @@ pub fn result_map(value: Result<i32, i32>) -> Result<i32, i32> {
         Err(code) => { return Err(code - 1); }
     }
 }
+
+pub enum Shape {
+    Dot,
+    Circle(i32),
+    Rect(i32, i32),
+}
+
+@export("mosaic_shape_area")
+pub fn shape_area(shape: Shape) -> i32 {
+    return match shape {
+        Shape.Dot => 0,
+        Shape.Circle(radius) => 3 * radius * radius,
+        Shape.Rect(width, height) => width * height,
+    };
+}
+
+@export("mosaic_shape_grow")
+pub fn shape_grow(shape: Shape, by: i32) -> Shape {
+    return match shape {
+        Shape.Dot => Shape.Dot,
+        Shape.Circle(radius) => Shape.Circle(radius + by),
+        Shape.Rect(width, height) => Shape.Rect(width + by, height + by),
+    };
+}
+
+@export("mosaic_shape_ptr")
+pub fn shape_ptr(shape: raw<Shape>) -> raw<Shape> {
+    return shape;
+}
 ]=])
 
 execute_process(
@@ -154,6 +183,12 @@ foreach(needle
     "mosaic_option_int32_t mosaic_option_inc(mosaic_option_int32_t);"
     "typedef struct mosaic_result_int32_t_int32_t"
     "mosaic_result_int32_t_int32_t mosaic_result_map(mosaic_result_int32_t_int32_t);"
+    "typedef struct mosaic_enum_Shape {"
+    "int32_t tag;"
+    "} v2;"
+    "mosaic_enum_Shape mosaic_shape_grow(mosaic_enum_Shape, int32_t);"
+    "mosaic_enum_Shape* mosaic_shape_ptr(mosaic_enum_Shape*);"
+    "static_assert(offsetof(mosaic_enum_Shape, u.v1) >= sizeof(int32_t),"
     "static_assert(sizeof(mosaic_string_view) == sizeof(void*) + sizeof(size_t),"
 )
     string(FIND "${header}" "${needle}" found)
@@ -267,6 +302,47 @@ int main(void) {
     result_out = mosaic_result_map(err);
     if (result_out.tag != 1 || result_out.err != 6) {
         return 21;
+    }
+
+    mosaic_enum_Shape dot;
+    dot.tag = 0;
+    if (mosaic_shape_area(dot) != 0) {
+        return 22;
+    }
+
+    mosaic_enum_Shape circle;
+    circle.tag = 1;
+    circle.u.v1.f0 = 2;
+    if (mosaic_shape_area(circle) != 12) {
+        return 23;
+    }
+
+    mosaic_enum_Shape rect;
+    rect.tag = 2;
+    rect.u.v2.f0 = 3;
+    rect.u.v2.f1 = 4;
+    if (mosaic_shape_area(rect) != 12) {
+        return 24;
+    }
+
+    mosaic_enum_Shape grown = mosaic_shape_grow(circle, 3);
+    if (grown.tag != 1 || grown.u.v1.f0 != 5) {
+        return 25;
+    }
+    grown = mosaic_shape_grow(rect, 2);
+    if (grown.tag != 2 || grown.u.v2.f0 != 5 || grown.u.v2.f1 != 6) {
+        return 26;
+    }
+    if (mosaic_shape_area(grown) != 30) {
+        return 27;
+    }
+
+    mosaic_enum_Shape* same = mosaic_shape_ptr(&grown);
+    if (same != &grown) {
+        return 28;
+    }
+    if (mosaic_shape_ptr(NULL) != NULL) {
+        return 29;
     }
 
     printf("ok\n");

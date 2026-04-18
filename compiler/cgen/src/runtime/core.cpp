@@ -68,7 +68,7 @@ void mo_where(uint32_t loc) {
     fprintf(stderr, "  --> %s:%u:%u (in %s)\n", at->file, (unsigned)at->line, (unsigned)at->col, at->fn);
 }
 
-static void (*mo_trap_handler)(mo_str, mo_str, mo_str, uint32_t) = NULL;
+void (*mo_trap_handler)(mo_str, mo_str, mo_str, uint32_t) = NULL;
 static int mo_in_trap = 0;
 
 _Noreturn void mo_trap(const char* name, const char* message, uint32_t loc) {
@@ -148,6 +148,28 @@ int mo_str_cmp(mo_str a, mo_str b) {
     }
     return a.len < b.len ? -1 : 1;
 }
+
+)MOSAIC";
+}
+
+std::string_view runtime_decls() {
+    return R"MOSAIC(extern uint32_t mo_last_loc;
+extern void (*mo_trap_handler)(mo_str, mo_str, mo_str, uint32_t);
+
+void mo_early_set(void);
+int mo_early_pending(void);
+void* mo_early_slot_value(void);
+void mo_early_enter(uint8_t* flag, void* slot, uint8_t** previous_flag, void** previous_slot);
+void mo_early_leave(uint8_t** previous_flag, void** previous_slot);
+_Noreturn void mo_trap(const char* name, const char* message, uint32_t loc);
+_Noreturn void mo_fault(const char* code, const char* message, uint32_t loc);
+void mo_chk_ix(uint64_t index, uint64_t length, uint32_t loc);
+void mo_chk_nn(const void* pointer, uint32_t loc);
+void mo_chk_slice(uint64_t low, uint64_t high, uint64_t length, uint32_t loc);
+void mo_chk_str(const uint8_t* bytes, uint64_t low, uint64_t high, uint64_t length, uint32_t loc);
+uint32_t mo_char(uint64_t value, uint32_t loc);
+int mo_str_eq(mo_str a, mo_str b);
+int mo_str_cmp(mo_str a, mo_str b);
 
 )MOSAIC";
 }

@@ -7,7 +7,7 @@
 #include <filesystem>
 #include <format>
 #include <iostream>
-#include <random>
+#include <limits>
 #include <set>
 
 #include "abi/abi.hpp"
@@ -65,54 +65,87 @@ bool prepare_mir(
     return lower_and_check(compilation, mir);
 }
 
-std::vector<std::string> linker_flags() {
-    const char* setting = std::getenv("MOSAIC_USE_LLD");
-    if (setting != nullptr && std::string_view(setting) == "off") {
-        return {};
-    }
-    if (has_lld()) {
-        return {"-fuse-ld=lld"};
-    }
-    return {};
+void append_number(std::string& out, std::size_t value) {
+    out += std::to_string(value);
+    out += '\n';
 }
 
-long long
-elapsed_ms(std::chrono::steady_clock::time_point from, std::chrono::steady_clock::time_point to) {
-    return std::chrono::duration_cast<std::chrono::milliseconds>(to - from).count();
+void append_field(std::string& out, std::string_view value) {
+    append_number(out, value.size());
+    out += value;
 }
 
-std::vector<std::string> target_flags(const CArguments& arguments) {
-    std::vector<std::string> flags;
-
-    if (!arguments.target.empty()) {
-        flags.push_back("--target=" + arguments.target);
+bool take_number(std::string_view text, std::size_t& cursor, std::size_t& value) {
+    const std::size_t start = cursor;
+    std::size_t number = 0;
+    while (cursor < text.size() && text[cursor] >= '0' && text[cursor] <= '9') {
+        if (number > (std::numeric_limits<std::size_t>::max() - 9) / 10) {
+            return false;
+        }
+        number = number * 10 + static_cast<std::size_t>(text[cursor] - '0');
+        ++cursor;
     }
-    if (!arguments.sysroot.empty()) {
-        flags.push_back("--sysroot=" + arguments.sysroot);
+    if (cursor == start || cursor >= text.size() || text[cursor] != '\n') {
+        return false;
     }
-    return flags;
+    ++cursor;
+    value = number;
+    return true;
 }
 
-enum class ObjectLookup : std::uint8_t {
-    Hit,
-    Miss,
-    Failed,
-};
-
-ObjectLookup
-load_object(const DriverCache& cache, std::string_view key, const std::string& object) {
-    const std::optional<std::string> bytes = cache.load_object(key);
-    if (!bytes) {
-        return ObjectLookup::Miss;
+bool take_field(std::string_view text, std::size_t& cursor, std::string& out) {
+    std::size_t length = 0;
+    if (!take_number(text, cursor, length)) {
+        return false;
     }
-    return write_file(object, *bytes) ? ObjectLookup::Hit : ObjectLookup::Failed;
+    if (length > text.size() - cursor) {
+        return false;
+    }
+    out.assign(text.substr(cursor, length));
+    cursor += length;
+    return true;
 }
 
-void remember_object(const DriverCache& cache, std::string_view key, const std::string& object) {
-    std::string bytes;
-    if (read_file(object, bytes)) {
-        static_cast<void>(cache.store_object(key, bytes));
+std::string serialize_split(const cgen::SplitC& split) {
+    std::string out = "MSC1\n";
+    append_field(out, split.header);
+    append_field(out, split.shared);
+    append_field(out, split.exports);
+    append_number(out, split.modules.size());
+
+    for (const cgen::ModuleC& module : split.modules) {
+        append_field(out, module.path);
+        append_field(out, module.text);
     }
+    return out;
+}
+
+bool deserialize_split(std::string_view text, cgen::SplitC& split) {
+    if (!text.starts_with("MSC1\n")) {
+        return false;
+    }
+
+    std::size_t cursor = 5;
+    if (!take_field(text, cursor, split.header) || !take_field(text, cursor, split.shared) ||
+        !take_field(text, cursor, split.exports)) {
+        return false;
+    }
+
+    std::size_t count = 0;
+    if (!take_number(text, cursor, count)) {
+        return false;
+    }
+
+    split.modules.clear();
+    split.modules.reserve(count);
+    for (std::size_t index = 0; index < count; ++index) {
+        cgen::ModuleC module;
+        if (!take_field(text, cursor, module.path) || !take_field(text, cursor, module.text)) {
+            return false;
+        }
+        split.modules.push_back(std::move(module));
+    }
+    return cursor == text.size();
 }
 
 }
@@ -181,32 +214,72 @@ std::optional<GeneratedC> generate_c(
     };
 }
 
-std::optional<cgen::SplitC> generate_c_modules(
+std::optional<GeneratedSplit> generate_c_modules(
     const std::vector<std::string>& paths,
     bool library,
     std::string_view target,
     std::string_view sysroot
 ) {
     Compilation compilation;
-    mir::Mir mir;
-    if (!prepare_mir(compilation, paths, mir, target, sysroot)) {
+    compilation.target = std::string(target);
+    compilation.sysroot = std::string(sysroot);
+
+    if (!analyze(compilation, paths)) {
         return std::nullopt;
     }
 
-    const mir::Env env{
-        .package = compilation.resolved.package,
-        .typed = compilation.typed,
-        .interner = compilation.interner,
+    std::optional<DriverCache> cache;
+    std::string key;
+    cgen::SplitC split;
+
+    if (!compilation.diagnostics.has_errors()) {
+        cache = DriverCache::open();
+        if (cache) {
+            key = generated_c_key(compilation, library, true);
+            if (std::optional<std::string> cached = cache->load(key)) {
+                if (!deserialize_split(*cached, split)) {
+                    split = {};
+                }
+            }
+        }
+    }
+
+    if (split.header.empty() && split.shared.empty()) {
+        mir::Mir mir;
+        if (!lower_and_check(compilation, mir)) {
+            return std::nullopt;
+        }
+
+        const mir::Env env{
+            .package = compilation.resolved.package,
+            .typed = compilation.typed,
+            .interner = compilation.interner,
+        };
+
+        cgen::SplitC emitted_split;
+        const cgen::Options options{.library = library, .includes = compilation.set.includes};
+        const auto emitted =
+            cgen::emit_c_modules(mir, env, compilation.sources, options, emitted_split);
+        if (!emitted) {
+            std::cerr << "error[" << emitted.error().code << "]: " << emitted.error().message
+                      << '\n';
+            return std::nullopt;
+        }
+        split = std::move(emitted_split);
+
+        if (cache) {
+            static_cast<void>(cache->store(key, serialize_split(split)));
+        }
+    }
+
+    return GeneratedSplit{
+        .split = std::move(split),
+        .include_dirs = compilation.set.include_dirs,
+        .defines = compilation.set.defines,
+        .standard = compilation.set.standard,
+        .includes = compilation.set.includes,
+        .units = compilation.set.c_units,
     };
-
-    cgen::SplitC out;
-    const cgen::Options options{.library = library, .includes = compilation.set.includes};
-    const auto emitted = cgen::emit_c_modules(mir, env, compilation.sources, options, out);
-    if (!emitted) {
-        std::cerr << "error[" << emitted.error().code << "]: " << emitted.error().message << '\n';
-        return std::nullopt;
-    }
-    return out;
 }
 
 std::string module_file_name(std::string_view path) {
@@ -247,7 +320,7 @@ int emit_split(const cgen::SplitC& split, const std::string& destination) {
         return true;
     };
 
-    if (!write("shared.c", split.shared)) {
+    if (!write("shared.h", split.header) || !write("shared.c", split.shared)) {
         return exit_failure;
     }
 
@@ -295,7 +368,7 @@ int emit_c_command(const CArguments& arguments) {
         if (!split) {
             return exit_failure;
         }
-        return emit_split(*split, arguments.split);
+        return emit_split(split->split, arguments.split);
     }
 
     const auto generated =
@@ -350,307 +423,6 @@ int emit_header_command(const CArguments& arguments) {
         return exit_failure;
     }
     return exit_ok;
-}
-
-void append_unique(std::vector<std::string>& target, const std::vector<std::string>& values) {
-    for (const std::string& value : values) {
-        if (std::ranges::find(target, value) == target.end()) {
-            target.push_back(value);
-        }
-    }
-}
-
-std::vector<std::string> library_flags(const std::vector<CImportUnit>& units) {
-    std::vector<std::string> flags;
-    for (const CImportUnit& unit : units) {
-        append_unique(flags, unit.flags);
-    }
-    return flags;
-}
-
-std::vector<std::string> library_link_flags(const std::vector<CImportUnit>& units) {
-    std::vector<std::string> flags;
-    for (const CImportUnit& unit : units) {
-        append_unique(flags, unit.link_flags);
-    }
-    return flags;
-}
-
-int build_command(const CArguments& arguments) {
-    const bool needs_output = !arguments.via_c && arguments.output.empty();
-    if (arguments.paths.empty() || !arguments.valid || needs_output) {
-        return exit_usage;
-    }
-
-    const auto compiler = find_c_compiler(arguments.compiler);
-    if (!compiler) {
-        std::cerr << "error: no C compiler found (set $CC or install cc, clang or gcc)\n";
-        return exit_failure;
-    }
-
-    const auto started = std::chrono::steady_clock::now();
-    const auto generated = generate_c(arguments.paths, false, arguments.target, arguments.sysroot);
-    const auto generated_at = std::chrono::steady_clock::now();
-    if (!generated) {
-        return exit_failure;
-    }
-
-    auto compiled_at = generated_at;
-    auto linked_at = generated_at;
-
-    std::random_device entropy;
-    std::error_code error;
-    const std::filesystem::path scratch = std::filesystem::temp_directory_path(error) /
-        ("mosaic-" + std::to_string(entropy()) + std::to_string(entropy()));
-    std::filesystem::create_directories(scratch, error);
-    if (error) {
-        std::cerr << "error: cannot create a temporary directory\n";
-        return exit_failure;
-    }
-
-    const std::string source = (scratch / "program.c").string();
-    const std::string executable =
-        arguments.via_c ? (scratch / "program").string() : arguments.output;
-
-    int result = exit_failure;
-    const std::optional<DriverCache> cache = DriverCache::open();
-
-    std::vector<std::string> flags = arguments.flags;
-    const std::vector<std::string> target_options = target_flags(arguments);
-    const std::vector<std::string> link_options = linker_flags();
-    flags.insert(flags.end(), target_options.begin(), target_options.end());
-
-    std::vector<std::string> single_flags = flags;
-    single_flags.insert(single_flags.end(), link_options.begin(), link_options.end());
-    for (const std::string& define : generated->defines) {
-        flags.push_back("-D" + define);
-    }
-    for (const std::string& directory : generated->include_dirs) {
-        flags.push_back("-I" + directory);
-    }
-
-    const std::vector<std::string> compile_options = library_flags(generated->units);
-    const std::vector<std::string> unit_link_options = library_link_flags(generated->units);
-    append_unique(flags, compile_options);
-
-    std::vector<std::string> key_flags = arguments.flags;
-    append_unique(key_flags, compile_options);
-
-    const bool has_c_sources = !generated->units.empty();
-    const std::string main_object = (scratch / "program.o").string();
-
-    if (!cache) {
-        if (!write_file(source, generated->text)) {
-            std::cerr << "error: cannot write " << source << '\n';
-        } else {
-            auto command = has_c_sources
-                ? object_command(*compiler, source, main_object, generated->standard, flags)
-                : compile_command(*compiler, source, executable, generated->standard, single_flags);
-            result = run_process(command);
-
-            if (result == 0 && has_c_sources) {
-                std::vector<std::string> objects{main_object};
-                std::set<std::string> compiled;
-                std::size_t index = 0;
-
-                for (const CImportUnit& unit : generated->units) {
-                    std::vector<std::string> unit_flags = arguments.flags;
-                    unit_flags
-                        .insert(unit_flags.end(), target_options.begin(), target_options.end());
-                    for (const std::string& flag : unit.flags) {
-                        unit_flags.push_back(flag);
-                    }
-                    for (const std::string& define : unit.defines) {
-                        unit_flags.push_back("-D" + define);
-                    }
-                    for (const std::string& directory : unit.include_dirs) {
-                        unit_flags.push_back("-I" + directory);
-                    }
-
-                    for (const std::string& input : unit.sources) {
-                        if (!compiled.insert(input).second) {
-                            continue;
-                        }
-
-                        const std::string object =
-                            (scratch / std::format("unit_{}.o", index++)).string();
-                        const auto object_build =
-                            object_command(*compiler, input, object, unit.standard, unit_flags);
-                        result = run_process(object_build);
-                        if (result != 0) {
-                            break;
-                        }
-                        objects.push_back(object);
-                    }
-                    if (result != 0) {
-                        break;
-                    }
-                }
-
-                compiled_at = std::chrono::steady_clock::now();
-                if (result == 0) {
-                    std::vector<std::string> link_flags = target_options;
-                    link_flags.insert(link_flags.end(), link_options.begin(), link_options.end());
-                    append_unique(link_flags, unit_link_options);
-                    result = run_process(link_command(*compiler, objects, executable, link_flags));
-                }
-                linked_at = std::chrono::steady_clock::now();
-            }
-        }
-    } else {
-        // NOTE: `-MM` omits system headers, so editing one still reuses a cached object.
-        // NOTE: if the preprocessor run fails the key falls back to source-only, as before.
-        if (!write_file(source, generated->text)) {
-            std::cerr << "error: cannot write " << source << '\n';
-        } else {
-            std::vector<HeaderFile> headers;
-            if (auto collected =
-                    header_dependencies(*compiler, flags, generated->standard, source)) {
-                headers = std::move(*collected);
-            }
-
-            const std::string main_key = object_key(
-                ObjectKey{
-                    .compiler = *compiler,
-                    .flags = key_flags,
-                    .standard = generated->standard,
-                    .defines = generated->defines,
-                    .include_dirs = generated->include_dirs,
-                    .target = arguments.target,
-                    .sysroot = arguments.sysroot,
-                    .source_path = "program.c",
-                    .source_contents = generated->text,
-                    .headers = std::move(headers),
-                }
-            );
-
-            const ObjectLookup lookup = load_object(*cache, main_key, main_object);
-            if (lookup == ObjectLookup::Hit) {
-                result = exit_ok;
-            } else if (lookup == ObjectLookup::Failed) {
-                std::cerr << "error: cannot write " << main_object << '\n';
-            } else {
-                result = run_process(
-                    object_command(*compiler, source, main_object, generated->standard, flags)
-                );
-                if (result == 0) {
-                    remember_object(*cache, main_key, main_object);
-                }
-            }
-        }
-
-        if (result == 0) {
-            std::vector<std::string> objects{main_object};
-            std::set<std::string> compiled;
-            std::size_t index = 0;
-
-            for (const CImportUnit& unit : generated->units) {
-                std::vector<std::string> unit_flags = arguments.flags;
-                unit_flags.insert(unit_flags.end(), target_options.begin(), target_options.end());
-                for (const std::string& flag : unit.flags) {
-                    unit_flags.push_back(flag);
-                }
-                for (const std::string& define : unit.defines) {
-                    unit_flags.push_back("-D" + define);
-                }
-                for (const std::string& directory : unit.include_dirs) {
-                    unit_flags.push_back("-I" + directory);
-                }
-
-                std::vector<std::string> unit_key_flags = key_flags;
-                append_unique(unit_key_flags, unit.flags);
-
-                for (const std::string& input : unit.sources) {
-                    if (!compiled.insert(input).second) {
-                        continue;
-                    }
-
-                    std::string contents;
-                    const bool readable = read_file(input, contents);
-                    const std::string object =
-                        (scratch / std::format("unit_{}.o", index++)).string();
-
-                    int unit_result = exit_failure;
-                    if (!readable) {
-                        unit_result = run_process(
-                            object_command(*compiler, input, object, unit.standard, unit_flags)
-                        );
-                    } else {
-                        std::vector<HeaderFile> headers;
-                        if (auto collected =
-                                header_dependencies(*compiler, unit_flags, unit.standard, input)) {
-                            headers = std::move(*collected);
-                        }
-
-                        const std::string unit_key = object_key(
-                            ObjectKey{
-                                .compiler = *compiler,
-                                .flags = unit_key_flags,
-                                .standard = unit.standard,
-                                .defines = unit.defines,
-                                .include_dirs = unit.include_dirs,
-                                .target = arguments.target,
-                                .sysroot = arguments.sysroot,
-                                .source_path = input,
-                                .source_contents = std::move(contents),
-                                .headers = std::move(headers),
-                            }
-                        );
-
-                        const ObjectLookup unit_lookup = load_object(*cache, unit_key, object);
-                        if (unit_lookup == ObjectLookup::Hit) {
-                            unit_result = exit_ok;
-                        } else if (unit_lookup == ObjectLookup::Failed) {
-                            std::cerr << "error: cannot write " << object << '\n';
-                        } else {
-                            unit_result = run_process(
-                                object_command(*compiler, input, object, unit.standard, unit_flags)
-                            );
-                            if (unit_result == 0) {
-                                remember_object(*cache, unit_key, object);
-                            }
-                        }
-                    }
-
-                    result = unit_result;
-                    if (result != 0) {
-                        break;
-                    }
-                    objects.push_back(object);
-                }
-                if (result != 0) {
-                    break;
-                }
-            }
-
-            compiled_at = std::chrono::steady_clock::now();
-            if (result == 0) {
-                std::vector<std::string> link_flags = target_options;
-                link_flags.insert(link_flags.end(), link_options.begin(), link_options.end());
-                append_unique(link_flags, unit_link_options);
-                result = run_process(link_command(*compiler, objects, executable, link_flags));
-            }
-            linked_at = std::chrono::steady_clock::now();
-        }
-    }
-
-    if (arguments.timings) {
-        std::cerr << "timings:\n"
-                  << "  generate-c: " << elapsed_ms(started, generated_at) << " ms\n"
-                  << "  compile: " << elapsed_ms(generated_at, compiled_at) << " ms\n"
-                  << "  link: " << elapsed_ms(compiled_at, linked_at) << " ms\n"
-                  << "  total: " << elapsed_ms(started, linked_at) << " ms\n";
-    }
-
-    if (result != 0) {
-        std::cerr << "error: the C compiler failed\n";
-        result = exit_failure;
-    } else if (arguments.via_c) {
-        result = run_process({executable});
-    }
-
-    std::filesystem::remove_all(scratch, error);
-    return result;
 }
 
 }

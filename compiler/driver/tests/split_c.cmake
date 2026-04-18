@@ -9,7 +9,7 @@ file(MAKE_DIRECTORY "${WORK_DIR}/src")
 
 set(project "${WORK_DIR}/project")
 file(WRITE "${project}/mosaic.toml" "[package]\nname = \"split_probe\"\n")
-file(WRITE "${project}/src/main.mos" "module main;\nimport util;\nimport util.io;\nimport util_io;\nfn main() { print(util.answer() + io.answer() + util_io.answer()); }\n")
+file(WRITE "${project}/src/main.mos" "module main;\nimport util;\nimport util.io;\nimport util_io;\n@export(\"c_total\") pub fn total() -> i32 { return util.answer() + io.answer() + util_io.answer(); }\nfn main() { print(total()); }\n")
 file(WRITE "${project}/src/util.mos" "module util;\npub fn answer() -> i32 { return 7; }\n")
 file(WRITE "${project}/src/io.mos" "module util.io;\npub fn answer() -> i32 { return 4; }\n")
 file(WRITE "${project}/src/flat.mos" "module util_io;\npub fn answer() -> i32 { return 3; }\n")
@@ -39,7 +39,7 @@ if(first_module_count LESS 2)
     message(FATAL_ERROR "expected a module file per source module, found ${first_module_count}")
 endif()
 
-foreach(file shared.c program.c)
+foreach(file shared.h shared.c exports.c program.c)
     if(NOT EXISTS "${WORK_DIR}/first/${file}")
         message(FATAL_ERROR "split output is missing ${file}")
     endif()
@@ -51,6 +51,7 @@ foreach(file shared.c program.c)
     endif()
 endforeach()
 
+set(main_modules 0)
 foreach(module IN LISTS first_modules)
     get_filename_component(name "${module}" NAME)
     if(NOT EXISTS "${WORK_DIR}/second/${name}")
@@ -62,7 +63,47 @@ foreach(module IN LISTS first_modules)
     if(NOT first_hash STREQUAL second_hash)
         message(FATAL_ERROR "${name} is not deterministic across runs")
     endif()
+
+    file(READ "${module}" module_text)
+    string(FIND "${module_text}" "#include \"shared.h\"" include_at)
+    if(NOT include_at EQUAL 0)
+        message(FATAL_ERROR "${name} does not start with #include \"shared.h\"")
+    endif()
+
+    string(FIND "${module_text}" "int main(void)" main_at)
+    if(NOT main_at EQUAL -1)
+        math(EXPR main_modules "${main_modules} + 1")
+    endif()
 endforeach()
+
+if(NOT main_modules EQUAL 1)
+    message(FATAL_ERROR "expected exactly one module to own main, found ${main_modules}")
+endif()
+
+set(separate_sources "${WORK_DIR}/first/shared.c" ${first_modules} "${WORK_DIR}/first/exports.c")
+
+execute_process(
+    COMMAND "${CC}" -std=c11 -O0 -o "${WORK_DIR}/separate" ${separate_sources}
+    OUTPUT_VARIABLE separate_cc_out
+    ERROR_VARIABLE separate_cc_err
+    RESULT_VARIABLE separate_cc_code
+)
+if(NOT separate_cc_code EQUAL 0)
+    message(FATAL_ERROR "separate translation units failed to link (${separate_cc_code}): ${separate_cc_err}${separate_cc_out}")
+endif()
+
+execute_process(
+    COMMAND "${WORK_DIR}/separate"
+    OUTPUT_VARIABLE separate_out
+    ERROR_VARIABLE separate_err
+    RESULT_VARIABLE separate_code
+)
+if(NOT separate_code EQUAL 0)
+    message(FATAL_ERROR "separate-unit program exited with ${separate_code}: ${separate_err}")
+endif()
+if(NOT separate_out STREQUAL "14\n")
+    message(FATAL_ERROR "separate-unit program printed '${separate_out}', expected '14\\n'")
+endif()
 
 execute_process(
     COMMAND "${CC}" -std=c11 -O0 -o "${WORK_DIR}/program" "${WORK_DIR}/first/program.c"

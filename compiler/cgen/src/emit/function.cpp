@@ -69,7 +69,6 @@ void Generator::emit_instance(std::uint32_t id) {
 
     const std::uint32_t range_start = static_cast<std::uint32_t>(functions_.view().size());
 
-    functions_ << "static ";
     write_signature(functions_, id, true);
     functions_ << " {\n";
 

@@ -11,11 +11,51 @@ fn bad_point(point: Point) -> i32 {
 
 enum Shape {
     Dot,
-    Circle(i32),
+    Circle(string),
 }
 
 @export("bad_enum")
 fn bad_enum(shape: Shape) -> i32 {
+    return 0;
+}
+
+enum ByteShape {
+    Bytes(slice<u8>),
+}
+
+@export("bad_enum_slice")
+fn bad_enum_slice(shape: ByteShape) -> i32 {
+    return 0;
+}
+
+enum PointShape {
+    One(Point),
+}
+
+@export("bad_enum_plain")
+fn bad_enum_plain(shape: PointShape) -> i32 {
+    return 0;
+}
+
+enum CallbackShape {
+    One(fn(i32) -> i32),
+}
+
+@export("bad_enum_closure")
+fn bad_enum_closure(shape: CallbackShape) -> i32 {
+    return 0;
+}
+
+enum Inner {
+    One(i32),
+}
+
+enum Outer {
+    One(Inner),
+}
+
+@export("bad_enum_nested")
+fn bad_enum_nested(shape: Outer) -> i32 {
     return 0;
 }
 

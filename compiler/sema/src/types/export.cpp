@@ -25,6 +25,102 @@ bool exportable_field(const Typed& typed, TypeRef type, std::string& why, std::s
 
 bool exportable_repr_struct(const Typed& typed, TypeRef type, std::string& why, std::size_t depth);
 
+bool exportable_value(
+    const Typed& typed,
+    const Package& package,
+    const base::Interner& interner,
+    TypeRef type,
+    bool behind_pointer,
+    std::string& why,
+    std::size_t depth
+);
+
+bool exportable_enum_payload(
+    const Typed& typed,
+    const Package& package,
+    const base::Interner& interner,
+    TypeRef type,
+    std::string& why,
+    std::size_t depth
+) {
+    if (depth > max_export_depth) {
+        why = "the enum payload nests too deeply or is recursive";
+        return false;
+    }
+    if (!type.valid()) {
+        why = "an enum payload type is unresolved";
+        return false;
+    }
+
+    const auto unsupported = [&] {
+        why = std::format(
+            "the enum payload type `{}` has no exported ABI lowering; enum payloads must be "
+            "scalars, pointers or `@repr(C)` structs",
+            type_name(typed, package, interner, type)
+        );
+        return false;
+    };
+
+    const TypeKind kind = typed.types.kind(type);
+    if (scalar_kind(kind)) {
+        return true;
+    }
+
+    switch (kind) {
+    case TypeKind::Ref:
+    case TypeKind::RefMut:
+    case TypeKind::Raw:
+        if (exportable_value(typed, package, interner, type, false, why, depth + 1)) {
+            return true;
+        }
+        why = std::format(
+            "the enum payload pointer `{}` has no exported ABI lowering: {}",
+            type_name(typed, package, interner, type),
+            why
+        );
+        return false;
+    case TypeKind::Adt: {
+        const DefId def = typed.types.adt_def(type);
+        if (def == typed.prelude.option || def == typed.prelude.result) {
+            why = std::format(
+                "the enum payload type `{}` is a nested `Option`/`Result`, which has no "
+                "exported ABI lowering",
+                type_name(typed, package, interner, type)
+            );
+            return false;
+        }
+
+        const AdtInfo* info = typed.adts.find(def);
+        if (info == nullptr) {
+            why = std::format(
+                "the enum payload type `{}` has no available layout",
+                type_name(typed, package, interner, type)
+            );
+            return false;
+        }
+        if (info->is_enum) {
+            why = std::format(
+                "the enum payload type `{}` is an enum, which has no exported ABI lowering "
+                "inside another enum",
+                type_name(typed, package, interner, type)
+            );
+            return false;
+        }
+        if (!exportable_repr_struct(typed, type, why, depth + 1)) {
+            why = std::format(
+                "the enum payload struct `{}` has no exported ABI lowering: {}",
+                type_name(typed, package, interner, type),
+                why
+            );
+            return false;
+        }
+        return true;
+    }
+    default:
+        return unsupported();
+    }
+}
+
 bool exportable_payload(const Typed& typed, TypeRef type, std::string& why, std::size_t depth) {
     if (depth > max_export_depth) {
         why = "the type nests too deeply or is recursive";
@@ -181,6 +277,8 @@ bool exportable_field(const Typed& typed, TypeRef type, std::string& why, std::s
 
 bool exportable_value(
     const Typed& typed,
+    const Package& package,
+    const base::Interner& interner,
     TypeRef type,
     bool behind_pointer,
     std::string& why,
@@ -218,13 +316,21 @@ bool exportable_value(
         return true;
     case TypeKind::Ref:
     case TypeKind::RefMut:
-        return exportable_value(typed, typed.types.inner(type), true, why, depth + 1);
+        return exportable_value(
+            typed,
+            package,
+            interner,
+            typed.types.inner(type),
+            true,
+            why,
+            depth + 1
+        );
     case TypeKind::Raw: {
         const TypeRef inner = typed.types.inner(type);
         if (typed.types.kind(inner) == TypeKind::Void) {
             return true;
         }
-        return exportable_value(typed, inner, true, why, depth + 1);
+        return exportable_value(typed, package, interner, inner, true, why, depth + 1);
     }
     case TypeKind::Slice:
     case TypeKind::SliceMut: {
@@ -250,7 +356,7 @@ bool exportable_value(
                           "a tagged struct, not a pointer";
                     return false;
                 }
-                return exportable_value(typed, args[0], true, why, depth + 1);
+                return exportable_value(typed, package, interner, args[0], true, why, depth + 1);
             }
 
             if (behind_pointer) {
@@ -287,11 +393,30 @@ bool exportable_value(
                 why = "generic enums have no exported ABI lowering";
                 return false;
             }
+
+            bool has_payload = false;
             for (const VariantInfo& variant : typed.adts.variants_of(*info)) {
                 if (variant.count != 0) {
-                    why = "enums with payload variants have no exported ABI lowering; only "
-                          "payload-free enums cross the boundary";
-                    return false;
+                    has_payload = true;
+                    break;
+                }
+            }
+            if (!has_payload) {
+                return true;
+            }
+
+            for (const VariantInfo& variant : typed.adts.variants_of(*info)) {
+                for (const Payload& payload : typed.adts.payload(variant)) {
+                    if (!exportable_enum_payload(
+                            typed,
+                            package,
+                            interner,
+                            payload.type,
+                            why,
+                            depth + 1
+                        )) {
+                        return false;
+                    }
                 }
             }
             return true;
@@ -331,8 +456,15 @@ bool exportable_value(
 
 }
 
-bool exportable_type(const Typed& typed, TypeRef type, bool behind_pointer, std::string& why) {
-    return exportable_value(typed, type, behind_pointer, why, 0);
+bool exportable_type(
+    const Typed& typed,
+    const Package& package,
+    const base::Interner& interner,
+    TypeRef type,
+    bool behind_pointer,
+    std::string& why
+) {
+    return exportable_value(typed, package, interner, type, behind_pointer, why, 0);
 }
 
 std::optional<std::string> export_symbol(

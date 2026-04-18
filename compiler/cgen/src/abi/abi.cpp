@@ -56,6 +56,13 @@ const ResultInfo* Abi::result_info(RType type) const {
     return found == results_.end() ? nullptr : &*found;
 }
 
+const EnumValueInfo* Abi::enum_value_info(RType type) const {
+    const auto found = std::ranges::find_if(enum_values_, [&](const EnumValueInfo& info) {
+        return info.type == type;
+    });
+    return found == enum_values_.end() ? nullptr : &*found;
+}
+
 std::string Abi::container_component(std::string_view name) const {
     constexpr std::string_view prefix = "mosaic_";
     if (name.starts_with(prefix)) {
@@ -115,6 +122,38 @@ std::string Abi::struct_name(sema::DefId def) {
     }
 
     struct_names_[def.value] = candidate;
+    return candidate;
+}
+
+std::string Abi::enum_name(sema::DefId def) {
+    if (enum_names_.size() < env_.package.defs.size()) {
+        enum_names_.resize(env_.package.defs.size());
+    }
+    if (!enum_names_[def.value].empty()) {
+        return enum_names_[def.value];
+    }
+
+    const std::string_view name = env_.interner.resolve(env_.package.defs[def].name);
+    const std::string base = "mosaic_enum_" + container_component(name);
+
+    std::size_t same_name = 0;
+    for (std::uint32_t index = 0; index < env_.package.defs.size(); ++index) {
+        const sema::Def& other = env_.package.defs[sema::DefId{index}];
+        if (other.kind == sema::DefKind::Enum && env_.interner.resolve(other.name) == name) {
+            ++same_name;
+        }
+    }
+
+    std::string candidate = same_name > 1 ? base + "_" + std::to_string(def.value) : base;
+
+    for (std::uint32_t index = 0; index < enum_names_.size(); ++index) {
+        if (index != def.value && enum_names_[index] == candidate) {
+            candidate += "_" + std::to_string(def.value);
+            break;
+        }
+    }
+
+    enum_names_[def.value] = candidate;
     return candidate;
 }
 
@@ -231,6 +270,95 @@ std::optional<PayloadInfo> Abi::lower_payload(RType type) {
         .type = type,
         .kind = lowered->kind,
         .name = lowered->name,
+    };
+}
+
+std::optional<PayloadInfo> Abi::lower_enum_payload(RType type) {
+    const std::optional<AbiType> lowered = lower(type);
+    if (!lowered) {
+        return std::nullopt;
+    }
+
+    switch (lowered->kind) {
+    case AbiKind::Scalar:
+    case AbiKind::Pointer:
+    case AbiKind::Struct:
+        return PayloadInfo{
+            .type = type,
+            .kind = lowered->kind,
+            .name = lowered->name,
+        };
+    default:
+        return std::nullopt;
+    }
+}
+
+std::optional<AbiType> Abi::lower_enum_value(RType type, sema::DefId def) {
+    const auto known = std::ranges::find_if(enum_values_, [&](const EnumValueInfo& info) {
+        return info.type == type;
+    });
+    if (known != enum_values_.end()) {
+        return AbiType{
+            .kind = AbiKind::EnumValue,
+            .name = known->name,
+            .type = type,
+            .inner = {},
+        };
+    }
+
+    if (enum_state_.size() < env_.package.defs.size()) {
+        enum_state_.resize(env_.package.defs.size(), 0);
+    }
+
+    const std::string name = enum_name(def);
+    if (enum_state_[def.value] == 2) {
+        return AbiType{
+            .kind = AbiKind::EnumValue,
+            .name = name,
+            .type = type,
+            .inner = {},
+        };
+    }
+    if (enum_state_[def.value] == 1) {
+        return std::nullopt;
+    }
+
+    const interp::Layout layout = layouts_.of(type);
+    if (!layout.ok() || !layout.is_enum) {
+        return std::nullopt;
+    }
+
+    enum_state_[def.value] = 1;
+
+    EnumValueInfo result{.type = type, .name = name, .arms = {}};
+    for (std::uint32_t variant = 0; variant < layout.variants; ++variant) {
+        const std::uint32_t count = layouts_.field_count(layout, variant);
+        if (count == 0) {
+            continue;
+        }
+
+        EnumArm arm{.variant = variant, .fields = {}};
+        arm.fields.reserve(count);
+        for (std::uint32_t index = 0; index < count; ++index) {
+            const std::optional<PayloadInfo> field =
+                lower_enum_payload(layouts_.field(layout, variant, index).type);
+            if (!field) {
+                enum_state_[def.value] = 0;
+                return std::nullopt;
+            }
+            arm.fields.push_back(*field);
+        }
+        result.arms.push_back(std::move(arm));
+    }
+
+    enum_values_.push_back(std::move(result));
+    enum_state_[def.value] = 2;
+
+    return AbiType{
+        .kind = AbiKind::EnumValue,
+        .name = name,
+        .type = type,
+        .inner = {},
     };
 }
 
@@ -438,10 +566,16 @@ std::optional<AbiType> Abi::lower(RType type) {
         if (info == nullptr || !info->is_enum || !args.empty()) {
             return std::nullopt;
         }
+
+        bool payload = false;
         for (const sema::VariantInfo& variant : env_.typed.adts.variants_of(*info)) {
             if (variant.count != 0) {
-                return std::nullopt;
+                payload = true;
+                break;
             }
+        }
+        if (payload) {
+            return lower_enum_value(type, def);
         }
 
         const auto known = std::ranges::find_if(enums_, [&](const EnumInfo& enum_info) {
@@ -471,172 +605,6 @@ std::optional<AbiType> Abi::lower(RType type) {
         .type = type,
         .inner = {},
     };
-}
-
-void Abi::define_types() {
-    if (string_view_) {
-        definitions_ << "typedef struct mosaic_string_view {\n"
-                        "    const uint8_t* ptr;\n"
-                        "    size_t len;\n"
-                        "} mosaic_string_view;\n";
-    }
-
-    for (const SliceInfo& slice : slices_) {
-        definitions_ << "typedef struct " << slice.name << " {\n    " << ctypes_.name(slice.element)
-                     << "* ptr;\n    size_t len;\n} " << slice.name << ";\n";
-    }
-
-    for (const StructInfo& info : structs_) {
-        definitions_ << "typedef struct " << info.name << ' ' << info.name << ";\n";
-    }
-    for (const StructInfo& info : structs_) {
-        definitions_ << "struct " << info.name << " {\n";
-        for (const StructField& field : info.fields) {
-            definitions_ << "    " << field.declaration << ";\n";
-        }
-        definitions_ << "};\n";
-    }
-
-    for (const OptionInfo& info : options_) {
-        definitions_ << "typedef struct " << info.name
-                     << " {\n"
-                        "    uint8_t tag;\n    "
-                     << info.payload.name << " value;\n} " << info.name << ";\n";
-    }
-    for (const ResultInfo& info : results_) {
-        definitions_ << "typedef struct " << info.name
-                     << " {\n"
-                        "    uint8_t tag;\n"
-                        "    union {\n        "
-                     << info.ok.name << " ok;\n        " << info.err.name << " err;\n    };\n} "
-                     << info.name << ";\n";
-    }
-
-    if (string_view_) {
-        definitions_ << "_Static_assert(sizeof(mosaic_string_view) == sizeof(mo_str), "
-                        "\"string_view ABI size does not match its Mosaic representation\");\n";
-        definitions_ << "_Static_assert(offsetof(mosaic_string_view, ptr) == "
-                        "offsetof(mo_str, ptr), \"string_view ABI pointer offset is wrong\");\n";
-        definitions_ << "_Static_assert(offsetof(mosaic_string_view, len) == "
-                        "offsetof(mo_str, len), \"string_view ABI length offset is wrong\");\n";
-        definitions_ << "_Static_assert(_Alignof(mosaic_string_view) == _Alignof(mo_str), "
-                        "\"string_view ABI alignment is wrong\");\n";
-    }
-
-    for (const SliceInfo& slice : slices_) {
-        const std::string internal(ctypes_.name(slice.type));
-
-        definitions_ << "_Static_assert(sizeof(" << slice.name << ") == sizeof(" << internal
-                     << "), \"slice ABI size does not match its Mosaic representation\");\n";
-        definitions_ << "_Static_assert(offsetof(" << slice.name << ", ptr) == offsetof("
-                     << internal << ", ptr), \"slice ABI pointer offset is wrong\");\n";
-        definitions_ << "_Static_assert(offsetof(" << slice.name << ", len) == offsetof("
-                     << internal << ", len), \"slice ABI length offset is wrong\");\n";
-        definitions_ << "_Static_assert(_Alignof(" << slice.name << ") == _Alignof(" << internal
-                     << "), \"slice ABI alignment is wrong\");\n";
-    }
-
-    for (const EnumInfo& enum_info : enums_) {
-        const std::string internal(ctypes_.name(enum_info.type));
-
-        definitions_ << "_Static_assert(sizeof(" << internal
-                     << ") == sizeof(int32_t), \"enum ABI size does not match int32_t\");\n";
-        definitions_ << "_Static_assert(offsetof(" << internal
-                     << ", tag) == 0, \"enum ABI tag is not first\");\n";
-        definitions_ << "_Static_assert(_Alignof(" << internal
-                     << ") == _Alignof(int32_t), \"enum ABI alignment is wrong\");\n";
-    }
-
-    for (const StructInfo& info : structs_) {
-        const std::string internal(ctypes_.name(info.type));
-
-        definitions_ << "_Static_assert(sizeof(" << info.name << ") == sizeof(" << internal
-                     << "), \"struct ABI size does not match its Mosaic representation\");\n";
-        definitions_ << "_Static_assert(_Alignof(" << info.name << ") == _Alignof(" << internal
-                     << "), \"struct ABI alignment is wrong\");\n";
-
-        for (std::size_t index = 0; index < info.fields.size(); ++index) {
-            definitions_ << "_Static_assert(offsetof(" << info.name << ", "
-                         << info.fields[index].name << ") == offsetof(" << internal << ", f"
-                         << index << "), \"struct ABI field offset is wrong\");\n";
-        }
-    }
-
-    for (const OptionInfo& info : options_) {
-        const interp::Layout layout = layouts_.of(info.type);
-        const sema::DefId option_def = env_.typed.prelude.option;
-        const std::uint32_t some = variant_index(option_def, "Some");
-        const std::string internal_payload(
-            layout.ok() && layouts_.field_count(layout, some) != 0
-                ? ctypes_.name(layouts_.field(layout, some, 0).type)
-                : std::string_view()
-        );
-
-        definitions_ << "_Static_assert(offsetof(" << info.name
-                     << ", tag) == 0, \"option ABI tag is not first\");\n";
-        definitions_ << "_Static_assert(offsetof(" << info.name
-                     << ", value) >= sizeof(uint8_t), \"option ABI value overlaps the tag\");\n";
-        definitions_ << "_Static_assert(sizeof(" << info.name << ") >= sizeof(uint8_t) + sizeof("
-                     << info.payload.name << "), \"option ABI size is too small\");\n";
-        definitions_ << "_Static_assert(_Alignof(" << info.name << ") >= _Alignof("
-                     << info.payload.name << "), \"option ABI alignment is too small\");\n";
-        if (!internal_payload.empty()) {
-            definitions_ << "_Static_assert(sizeof(" << info.payload.name << ") == sizeof("
-                         << internal_payload
-                         << "), \"option payload ABI size does not match its Mosaic "
-                            "representation\");\n";
-            definitions_ << "_Static_assert(_Alignof(" << info.payload.name << ") == _Alignof("
-                         << internal_payload << "), \"option payload ABI alignment is wrong\");\n";
-        }
-    }
-
-    for (const ResultInfo& info : results_) {
-        const interp::Layout layout = layouts_.of(info.type);
-        const sema::DefId result_def = env_.typed.prelude.result;
-        const std::uint32_t ok = variant_index(result_def, "Ok");
-        const std::uint32_t err = variant_index(result_def, "Err");
-        const std::string internal_ok(
-            layout.ok() && layouts_.field_count(layout, ok) != 0
-                ? ctypes_.name(layouts_.field(layout, ok, 0).type)
-                : std::string_view()
-        );
-        const std::string internal_err(
-            layout.ok() && layouts_.field_count(layout, err) != 0
-                ? ctypes_.name(layouts_.field(layout, err, 0).type)
-                : std::string_view()
-        );
-
-        definitions_ << "_Static_assert(offsetof(" << info.name
-                     << ", tag) == 0, \"result ABI tag is not first\");\n";
-        definitions_ << "_Static_assert(offsetof(" << info.name << ", ok) == offsetof(" << info.name
-                     << ", err), \"result ABI payloads are not a union\");\n";
-        definitions_ << "_Static_assert(offsetof(" << info.name
-                     << ", ok) >= sizeof(uint8_t), \"result ABI payload overlaps the tag\");\n";
-        definitions_ << "_Static_assert(sizeof(" << info.name << ") >= sizeof(uint8_t) + sizeof("
-                     << info.ok.name << "), \"result ABI size is too small for its payload\");\n";
-        definitions_ << "_Static_assert(sizeof(" << info.name << ") >= sizeof(uint8_t) + sizeof("
-                     << info.err.name << "), \"result ABI size is too small for its payload\");\n";
-        definitions_ << "_Static_assert(_Alignof(" << info.name << ") >= _Alignof(" << info.ok.name
-                     << "), \"result ABI alignment is too small\");\n";
-        definitions_ << "_Static_assert(_Alignof(" << info.name << ") >= _Alignof(" << info.err.name
-                     << "), \"result ABI alignment is too small\");\n";
-        if (!internal_ok.empty()) {
-            definitions_ << "_Static_assert(sizeof(" << info.ok.name << ") == sizeof("
-                         << internal_ok
-                         << "), \"result ok ABI size does not match its Mosaic "
-                            "representation\");\n";
-            definitions_ << "_Static_assert(_Alignof(" << info.ok.name << ") == _Alignof("
-                         << internal_ok << "), \"result ok ABI alignment is wrong\");\n";
-        }
-        if (!internal_err.empty()) {
-            definitions_ << "_Static_assert(sizeof(" << info.err.name << ") == sizeof("
-                         << internal_err
-                         << "), \"result err ABI size does not match its Mosaic "
-                            "representation\");\n";
-            definitions_ << "_Static_assert(_Alignof(" << info.err.name << ") == _Alignof("
-                         << internal_err << "), \"result err ABI alignment is wrong\");\n";
-        }
-    }
 }
 
 }

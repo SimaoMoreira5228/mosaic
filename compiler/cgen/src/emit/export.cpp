@@ -50,6 +50,12 @@ void Generator::emit_export(sema::DefId def) {
         return;
     }
 
+    export_protos_ << ret->name << ' ' << sig->export_name << '(';
+    for (std::size_t i = 0; i < lowered_params.size(); ++i) {
+        export_protos_ << (i == 0 ? "" : ", ") << lowered_params[i].name;
+    }
+    export_protos_ << (lowered_params.empty() ? "void)" : ")") << ";\n";
+
     exports_ << ret->name << ' ' << sig->export_name << '(';
     for (std::size_t i = 0; i < lowered_params.size(); ++i) {
         exports_ << (i == 0 ? "" : ", ") << lowered_params[i].name << " a" << i + 1;
@@ -96,6 +102,43 @@ void Generator::emit_export(sema::DefId def) {
             exports_ << "    " << internal << ' ' << local << " = { 0 };\n";
             exports_ << "    " << local << ".tag = (uint32_t)" << argument << ";\n";
             break;
+        case AbiKind::EnumValue: {
+            const EnumValueInfo* info = abi_.enum_value_info(params[i]);
+            if (info == nullptr) {
+                fail(
+                    "E-CGEN-EXPORT",
+                    "the enum type of `" + sig->export_name + "` has no payload description"
+                );
+                return;
+            }
+
+            exports_ << "    " << internal << ' ' << local << " = { 0 };\n";
+            exports_ << "    " << local << ".tag = (uint32_t)" << argument << ".tag;\n";
+            for (std::size_t arm_index = 0; arm_index < info->arms.size(); ++arm_index) {
+                const EnumArm& arm = info->arms[arm_index];
+                std::string member = "u.v";
+                member += std::to_string(arm.variant);
+                exports_ << "    " << (arm_index == 0 ? "if" : "else if") << " (" << local
+                         << ".tag == " << arm.variant << ") {\n";
+                for (std::size_t field = 0; field < arm.fields.size(); ++field) {
+                    std::string path = member;
+                    path += ".f";
+                    path += std::to_string(field);
+
+                    std::string target = local;
+                    target += '.';
+                    target += path;
+
+                    std::string source(argument);
+                    source += '.';
+                    source += path;
+
+                    assign_payload(target, source, arm.fields[field], 8);
+                }
+                exports_ << "    }\n";
+            }
+            break;
+        }
         case AbiKind::Struct:
             exports_ << "    " << internal << ' ' << local << " = { 0 };\n";
             exports_ << "    memcpy(&" << local << ", &" << argument << ", sizeof(" << local
@@ -218,6 +261,44 @@ void Generator::emit_export(sema::DefId def) {
         case AbiKind::Enum:
             exports_ << "return (int32_t)mo_ret.tag;\n";
             break;
+        case AbiKind::EnumValue: {
+            const EnumValueInfo* info = abi_.enum_value_info(result);
+            if (info == nullptr) {
+                fail(
+                    "E-CGEN-EXPORT",
+                    "the enum type of `" + sig->export_name + "` has no payload description"
+                );
+                return;
+            }
+
+            exports_ << "{\n";
+            exports_ << "        " << ret->name << " mo_out = { 0 };\n";
+            exports_ << "        mo_out.tag = (int32_t)mo_ret.tag;\n";
+            for (std::size_t arm_index = 0; arm_index < info->arms.size(); ++arm_index) {
+                const EnumArm& arm = info->arms[arm_index];
+                std::string member = "u.v";
+                member += std::to_string(arm.variant);
+                exports_ << "        " << (arm_index == 0 ? "if" : "else if")
+                         << " (mo_ret.tag == " << arm.variant << ") {\n";
+                for (std::size_t field = 0; field < arm.fields.size(); ++field) {
+                    std::string path = member;
+                    path += ".f";
+                    path += std::to_string(field);
+
+                    std::string target = "mo_out.";
+                    target += path;
+
+                    std::string source = "mo_ret.";
+                    source += path;
+
+                    assign_payload(target, source, arm.fields[field], 12);
+                }
+                exports_ << "        }\n";
+            }
+            exports_ << "        return mo_out;\n";
+            exports_ << "    }\n";
+            break;
+        }
         case AbiKind::Struct:
             exports_ << "{\n";
             exports_ << "        " << ret->name << " mo_out;\n";

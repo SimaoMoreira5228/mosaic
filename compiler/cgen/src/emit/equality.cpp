@@ -42,7 +42,7 @@ std::string Generator::eq_call(RType type, std::string_view lhs, std::string_vie
 
 void Generator::write_equality(RType type, const std::string& name) {
     const std::string type_name(ctypes_.name(type));
-    const std::string head = "static int " + name + "(" + type_name + " a, " + type_name + " b)";
+    const std::string head = "int " + name + "(" + type_name + " a, " + type_name + " b)";
     protos_ << head << ";\n";
 
     Buffer out;

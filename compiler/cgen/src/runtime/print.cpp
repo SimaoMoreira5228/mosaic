@@ -175,4 +175,18 @@ void mo_print_f32(float value) {
 )MOSAIC";
 }
 
+std::string_view runtime_print_decls() {
+    return R"MOSAIC(void mo_print_sep(void);
+void mo_print_end(void);
+void mo_print_bool(uint8_t value);
+void mo_print_i64(int64_t value);
+void mo_print_u64(uint64_t value);
+void mo_print_str(mo_str value);
+void mo_print_char(uint32_t scalar);
+void mo_print_f64(double value);
+void mo_print_f32(float value);
+
+)MOSAIC";
+}
+
 }

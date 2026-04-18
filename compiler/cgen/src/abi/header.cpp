@@ -100,6 +100,23 @@ std::expected<void, Error> emit_header(const mir::Mir& mir, const mir::Env& env,
         out += "};\n\n";
     }
 
+    for (const EnumValueInfo& info : abi.enum_values()) {
+        out += "typedef struct " + info.name + " {\n    int32_t tag;\n";
+        if (!info.arms.empty()) {
+            out += "    union {\n";
+            for (const EnumArm& arm : info.arms) {
+                out += "        struct {\n";
+                for (std::size_t index = 0; index < arm.fields.size(); ++index) {
+                    out += "            " + arm.fields[index].name + " f" + std::to_string(index) +
+                        ";\n";
+                }
+                out += "        } v" + std::to_string(arm.variant) + ";\n";
+            }
+            out += "    } u;\n";
+        }
+        out += "} " + info.name + ";\n\n";
+    }
+
     for (const OptionInfo& info : abi.options()) {
         out += "typedef struct " + info.name + " {\n    uint8_t tag;\n    " + info.payload.name +
             " value;\n} " + info.name + ";\n\n";
@@ -139,6 +156,35 @@ std::expected<void, Error> emit_header(const mir::Mir& mir, const mir::Env& env,
             ") == alignof(void*),\n"
             "    \"slice ABI alignment is wrong for this target\");\n"
             "\n";
+    }
+
+    for (const EnumValueInfo& info : abi.enum_values()) {
+        out += "static_assert(offsetof(" + info.name +
+            ", tag) == 0,\n"
+            "    \"enum ABI tag is not first\");\n"
+            "static_assert(sizeof(((" +
+            info.name +
+            "*)0)->tag) == sizeof(int32_t),\n"
+            "    \"enum ABI tag is not int32_t\");\n";
+        for (const EnumArm& arm : info.arms) {
+            std::string member = "u.v";
+            member += std::to_string(arm.variant);
+            out += "static_assert(offsetof(";
+            out += info.name;
+            out += ", ";
+            out += member;
+            out += ") >= sizeof(int32_t),\n"
+                   "    \"enum ABI union arm overlaps the tag\");\n"
+                   "static_assert(sizeof(";
+            out += info.name;
+            out += ") >= sizeof(int32_t) + sizeof(((";
+            out += info.name;
+            out += "*)0)->";
+            out += member;
+            out += "),\n"
+                   "    \"enum ABI size is too small for its payload\");\n";
+        }
+        out += '\n';
     }
 
     for (const OptionInfo& info : abi.options()) {
