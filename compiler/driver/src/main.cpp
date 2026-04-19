@@ -1,3 +1,4 @@
+#include <charconv>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -27,11 +28,11 @@
 #include "project/resolve.hpp"
 #include "project/tree.hpp"
 #include "project/vendor.hpp"
-#include "run.hpp"
 #include "source_io.hpp"
 #include "source_map.hpp"
 #include "std_imports.hpp"
 #include "verify/verify.hpp"
+#include "watch.hpp"
 
 namespace {
 
@@ -43,27 +44,29 @@ using mosaic::driver::exit_usage;
 bool verify_failed = false;
 
 int usage() {
-    std::cerr << "usage: mosaic <lex|parse> <file.mos>\n"
-              << "       mosaic fmt [--check] <file.mos|->...\n"
-              << "       mosaic explain <CODE>\n"
-              << "       mosaic emit-mir [--verify] [--target <triple>] [--sysroot <dir>] "
-                 "[file.mos...]\n"
-              << "       mosaic check [--verify-each] [--format=json|sarif] [--target <triple>] "
-                 "[--sysroot <dir>] [file.mos...]\n"
-              << "       mosaic run [--trace] [--via-c] [--cc <compiler>] [--cflag <flag>] "
-                 "[--target <triple>] [--sysroot <dir>] [file.mos|directory...]\n"
-              << "       mosaic emit-c [--library] [--target <triple>] [--sysroot <dir>] "
-                 "[--split <dir>] [file.mos|directory...] [-o out.c]\n"
-              << "       mosaic emit-header [--target <triple>] [--sysroot <dir>] "
-                 "[file.mos|directory...] [-o out.h]\n"
-              << "       mosaic build [file.mos|directory...] [-o <exe>] [--cc <compiler>] "
-                 "[--cflag <flag>] [--target <triple>] [--sysroot <dir>] [--timings]\n"
-              << "       mosaic tree\n"
-              << "       mosaic vendor\n"
-              << "       mosaic c-import compdb [-o compile_commands.json]\n"
-              << "       mosaic update [dependency]\n"
-              << "       mosaic lsp\n"
-              << "       (with no paths, the nearest mosaic.toml is used)\n";
+    std::cerr
+        << "usage: mosaic <lex|parse> <file.mos>\n"
+        << "       mosaic fmt [--check] <file.mos|->...\n"
+        << "       mosaic explain <CODE>\n"
+        << "       mosaic emit-mir [--verify] [--target <triple>] [--sysroot <dir>] "
+           "[file.mos...]\n"
+        << "       mosaic check [--verify-each] [--format=json|sarif] [--target <triple>] "
+           "[--sysroot <dir>] [file.mos...]\n"
+        << "       mosaic run [--watch] [--watch-interval-ms <n>] [--trace] [--via-c] "
+           "[--cc <compiler>] [--cflag <flag>] "
+           "[--target <triple>] [--sysroot <dir>] [file.mos|directory...]\n"
+        << "       mosaic emit-c [--library] [--target <triple>] [--sysroot <dir>] "
+           "[--split <dir>] [file.mos|directory...] [-o out.c]\n"
+        << "       mosaic emit-header [--target <triple>] [--sysroot <dir>] "
+           "[file.mos|directory...] [-o out.h]\n"
+        << "       mosaic build [file.mos|directory...] [-o <exe>] [--shared] [--cc <compiler>] "
+           "[--cflag <flag>] [--target <triple>] [--sysroot <dir>] [--timings]\n"
+        << "       mosaic tree\n"
+        << "       mosaic vendor\n"
+        << "       mosaic c-import compdb [-o compile_commands.json]\n"
+        << "       mosaic update [dependency]\n"
+        << "       mosaic lsp\n"
+        << "       (with no paths, the nearest mosaic.toml is used)\n";
     return exit_usage;
 }
 
@@ -199,38 +202,7 @@ int run_command(
         return exit_failure;
     }
 
-    if (compilation.diagnostics.has_errors()) {
-        mosaic::driver::print_diagnostics(compilation);
-        return exit_failure;
-    }
-
-    const mosaic::mir::Mir mir = mosaic::mir::lower_package(
-        compilation.resolved,
-        compilation.typed,
-        compilation.interner,
-        compilation.diagnostics,
-        compilation.sources
-    );
-
-    const mosaic::mir::Env env{
-        .package = compilation.resolved.package,
-        .typed = compilation.typed,
-        .interner = compilation.interner,
-    };
-    if (!compilation.diagnostics.has_errors()) {
-        static_cast<void>(
-            mosaic::own::check(mir, env, compilation.diagnostics, mosaic::own::Options{})
-        );
-    }
-
-    mosaic::driver::print_diagnostics(compilation);
-    if (compilation.diagnostics.has_errors()) {
-        return exit_failure;
-    }
-
-    const mosaic::interp::Options options{.trace = trace};
-    const mosaic::interp::Streams streams{.out = std::cout, .err = std::cerr};
-    return mosaic::interp::run_main(mir, env, compilation.sources, options, streams).exit_code;
+    return mosaic::driver::run_program(compilation, trace);
 }
 
 enum class FmtOutcome : std::uint8_t {
@@ -335,6 +307,8 @@ mosaic::driver::CArguments parse_c_arguments(int argc, char** argv) {
             parsed.timings = true;
         } else if (argument == "--library") {
             parsed.library = true;
+        } else if (argument == "--shared") {
+            parsed.shared = true;
         } else if (argument == "-o" && has_value) {
             parsed.output = argv[++i];
         } else if (argument == "--cc" && has_value) {
@@ -569,6 +543,8 @@ int main(int argc, char** argv) {
     }
     if (command == "run") {
         bool trace = false;
+        bool watch = false;
+        int watch_interval_ms = 200;
         std::string target;
         std::string sysroot;
         std::vector<std::string> paths;
@@ -576,6 +552,29 @@ int main(int argc, char** argv) {
             const std::string_view argument = argv[i];
             if (argument == "--trace") {
                 trace = true;
+            } else if (argument == "--watch") {
+                watch = true;
+            } else if (
+                argument == "--watch-interval-ms" || argument.starts_with("--watch-interval-ms=")
+            ) {
+                std::string_view value;
+                if (argument == "--watch-interval-ms") {
+                    if (i + 1 >= argc) {
+                        std::cerr << "error: --watch-interval-ms needs a value\n";
+                        return exit_usage;
+                    }
+                    value = argv[++i];
+                } else {
+                    value = argument.substr(20);
+                }
+
+                const auto parsed =
+                    std::from_chars(value.data(), value.data() + value.size(), watch_interval_ms);
+                if (parsed.ec != std::errc{} || parsed.ptr != value.data() + value.size() ||
+                    watch_interval_ms <= 0) {
+                    std::cerr << "error: --watch-interval-ms expects a positive integer\n";
+                    return exit_usage;
+                }
             } else if (argument == "--target" && i + 1 < argc) {
                 target = argv[++i];
             } else if (argument.starts_with("--target=")) {
@@ -597,7 +596,21 @@ int main(int argc, char** argv) {
         }
 
         paths = mosaic::driver::expand_paths(paths);
-        return paths.empty() ? usage() : run_command(paths, trace, target, sysroot);
+        if (paths.empty()) {
+            return usage();
+        }
+        if (watch) {
+            return mosaic::driver::watch_command(
+                paths,
+                mosaic::driver::WatchOptions{
+                    .interval_ms = watch_interval_ms,
+                    .trace = trace,
+                    .target = target,
+                    .sysroot = sysroot,
+                }
+            );
+        }
+        return run_command(paths, trace, target, sysroot);
     }
     if (command == "fmt") {
         return fmt_command(std::vector<std::string>(argv + 2, argv + argc));

@@ -245,6 +245,33 @@ std::expected<void, Error> emit_header(const mir::Mir& mir, const mir::Env& env,
         out += '\n';
     }
 
+    const sema::AdtInfo* state = nullptr;
+    for (const sema::AdtInfo& info : env.typed.adts.all()) {
+        if (info.is_state) {
+            state = &info;
+            break;
+        }
+    }
+
+    bool state_exported = false;
+    if (state != nullptr) {
+        for (const StructInfo& info : abi.structs()) {
+            if (types.kind(info.type) == sema::TypeKind::Adt &&
+                types.node(info.type).a == state->def.value) {
+                state_exported = true;
+                break;
+            }
+        }
+    }
+
+    if (state_exported) {
+        out += "uint64_t mosaic_state_size(void);\n"
+               "const char* mosaic_state_type(void);\n"
+               "const char* mosaic_state_hash(void);\n"
+               "void mosaic_state_init(void* state);\n"
+               "\n";
+    }
+
     out += "#ifdef __cplusplus\n"
            "}\n"
            "#endif\n"

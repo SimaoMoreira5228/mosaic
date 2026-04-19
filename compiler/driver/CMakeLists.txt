@@ -9,6 +9,7 @@ add_executable(mosaic
     src/diagnostics_sarif.cpp
     src/explain.cpp
     src/type_hash.cpp
+    src/watch.cpp
     src/pipeline.cpp
     src/source_io.cpp
     src/std_imports.cpp
@@ -181,6 +182,25 @@ if(MOSAIC_BUILD_TESTS)
             -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_type_layouts
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/type_layouts.cmake
     )
+
+    if(UNIX)
+        add_test(NAME driver.watch
+            COMMAND ${CMAKE_COMMAND}
+                -DMOSAIC=$<TARGET_FILE:mosaic>
+                -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_watch
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/watch.cmake
+        )
+    endif()
+
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        add_test(NAME driver.state_reload
+            COMMAND ${CMAKE_COMMAND}
+                -DMOSAIC=$<TARGET_FILE:mosaic>
+                -DCC=${CMAKE_C_COMPILER}
+                -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_state_reload
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/state_reload.cmake
+        )
+    endif()
 
     add_test(NAME driver.c_dependency_config
         COMMAND ${CMAKE_COMMAND}

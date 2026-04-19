@@ -92,6 +92,8 @@ class Generator {
     void assemble_split(SplitC& out);
     [[nodiscard]] std::string module_path(std::uint32_t unit) const;
     void write_locations(Buffer& out) const;
+    [[nodiscard]] const sema::AdtInfo* state_adt() const;
+    void emit_state_abi();
 
     [[nodiscard]] RType
     convert(const mir::Body& body, sema::TypeRef type, std::span<const SubstEntry> subst);
@@ -237,6 +239,9 @@ class Generator {
     Buffer accessor_decls_;
     Buffer functions_;
     Buffer exports_;
+    Buffer state_decls_;
+    Buffer state_defs_;
+    interp::RType state_type_;
 
     std::uint32_t entry_body_ = no_body;
     Error error_;

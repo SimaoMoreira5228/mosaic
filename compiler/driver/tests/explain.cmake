@@ -9,6 +9,7 @@ set(codes
     E-FFI-FORMAT
     E-TYPE-EXPORT
     E-TYPE-REPR
+    E-STATE
     E-MODULE-ATTR
 )
 

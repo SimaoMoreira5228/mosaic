@@ -40,6 +40,7 @@ inline constexpr std::string_view depth = "E-TYPE-DEPTH";
 inline constexpr std::string_view derive = "E-TYPE-DERIVE";
 inline constexpr std::string_view export_abi = "E-TYPE-EXPORT";
 inline constexpr std::string_view repr = "E-TYPE-REPR";
+inline constexpr std::string_view state = "E-STATE";
 inline constexpr std::string_view unused_result = "W-TYPE-UNUSED-RESULT";
 inline constexpr std::string_view unreachable_arm = "W-TYPE-UNREACHABLE-ARM";
 

@@ -19,7 +19,7 @@ struct Explanation {
     std::string_view rejected;
 };
 
-constexpr std::array<Explanation, 11> explanations = {{
+constexpr std::array<Explanation, 12> explanations = {{
     Explanation{
         .code = "E-CLEANUP-PENDING-MOVE",
         .summary = "moving a value that a defer or errdefer still has to release",
@@ -258,6 +258,28 @@ pub struct Point {
 @repr(packed)
 pub struct Bad {
     x: i32;
+}
+)",
+    },
+    Explanation{
+        .code = "E-STATE",
+        .summary = "a `@state` attribute is malformed or used on the wrong item",
+        .detail =
+            "`@state` marks the one struct whose storage the hot-reload host owns. It needs "
+            "`@repr(C)` so the layout is known, and it cannot be combined with `@repr(union)`, "
+            "used on an enum, repeated, or given arguments. A package may declare only one "
+            "`@state` struct. The attribute does not change the layout.",
+        .accepted = R"(
+@repr(C)
+@state
+pub struct Counter {
+    value: i64;
+}
+)",
+        .rejected = R"(
+@state
+pub struct Counter {
+    value: i64;
 }
 )",
     },

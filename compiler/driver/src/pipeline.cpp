@@ -19,6 +19,7 @@
 #include "package/resolve.hpp"
 #include "parser/parser.hpp"
 #include "project/resolve.hpp"
+#include "run.hpp"
 #include "source_io.hpp"
 
 namespace mosaic::driver {
@@ -220,6 +221,41 @@ ProjectCheck analyze_project(
 
     finish_analysis(compilation);
     return ProjectCheck{.status = ProjectStatus::Checked, .error = {}};
+}
+
+int run_program(Compilation& compilation, bool trace) {
+    if (compilation.diagnostics.has_errors()) {
+        print_diagnostics(compilation);
+        return exit_failure;
+    }
+
+    const mosaic::mir::Mir mir = mosaic::mir::lower_package(
+        compilation.resolved,
+        compilation.typed,
+        compilation.interner,
+        compilation.diagnostics,
+        compilation.sources
+    );
+
+    const mosaic::mir::Env env{
+        .package = compilation.resolved.package,
+        .typed = compilation.typed,
+        .interner = compilation.interner,
+    };
+    if (!compilation.diagnostics.has_errors()) {
+        static_cast<void>(
+            mosaic::own::check(mir, env, compilation.diagnostics, mosaic::own::Options{})
+        );
+    }
+
+    print_diagnostics(compilation);
+    if (compilation.diagnostics.has_errors()) {
+        return exit_failure;
+    }
+
+    const mosaic::interp::Options options{.trace = trace};
+    const mosaic::interp::Streams streams{.out = std::cout, .err = std::cerr};
+    return mosaic::interp::run_main(mir, env, compilation.sources, options, streams).exit_code;
 }
 
 void check_ownership(Compilation& compilation) {

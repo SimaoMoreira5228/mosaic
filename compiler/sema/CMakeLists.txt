@@ -42,6 +42,7 @@ add_library(mosaic_sema
     src/types/lower.cpp
     src/types/prelude.cpp
     src/types/print.cpp
+    src/types/state.cpp
     src/types/subst.cpp
     src/types/table.cpp
     src/types/variant.cpp

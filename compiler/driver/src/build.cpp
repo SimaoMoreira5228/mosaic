@@ -144,7 +144,8 @@ std::vector<TranslationUnit> split_translation_units(const GeneratedSplit& gener
 
 int build_command(const CArguments& arguments) {
     const bool needs_output = !arguments.via_c && arguments.output.empty();
-    if (arguments.paths.empty() || !arguments.valid || needs_output) {
+    if (arguments.paths.empty() || !arguments.valid || needs_output ||
+        (arguments.shared && arguments.via_c)) {
         return exit_usage;
     }
 
@@ -155,8 +156,12 @@ int build_command(const CArguments& arguments) {
     }
 
     const auto started = std::chrono::steady_clock::now();
-    const auto generated =
-        generate_c_modules(arguments.paths, false, arguments.target, arguments.sysroot);
+    const auto generated = generate_c_modules(
+        arguments.paths,
+        arguments.library || arguments.shared,
+        arguments.target,
+        arguments.sysroot
+    );
     const auto generated_at = std::chrono::steady_clock::now();
     if (!generated) {
         return exit_failure;
@@ -186,6 +191,9 @@ int build_command(const CArguments& arguments) {
     const std::vector<std::string> unit_link_options = library_link_flags(generated->units);
 
     std::vector<std::string> flags = arguments.flags;
+    if (arguments.shared) {
+        flags.emplace_back("-fPIC");
+    }
     flags.insert(flags.end(), target_options.begin(), target_options.end());
     append_unique(flags, compile_options);
     for (const std::string& define : generated->defines) {
@@ -197,6 +205,9 @@ int build_command(const CArguments& arguments) {
     flags.push_back("-I" + scratch.string());
 
     std::vector<std::string> key_flags = arguments.flags;
+    if (arguments.shared) {
+        key_flags.emplace_back("-fPIC");
+    }
     append_unique(key_flags, compile_options);
 
     const std::vector<HeaderFile> headers = split_headers(*generated);
@@ -270,6 +281,9 @@ int build_command(const CArguments& arguments) {
         }
 
         std::vector<std::string> unit_flags = arguments.flags;
+        if (arguments.shared) {
+            unit_flags.emplace_back("-fPIC");
+        }
         unit_flags.insert(unit_flags.end(), target_options.begin(), target_options.end());
         append_unique(unit_flags, unit.flags);
         for (const std::string& define : unit.defines) {
@@ -280,6 +294,9 @@ int build_command(const CArguments& arguments) {
         }
 
         std::vector<std::string> unit_key_flags = arguments.flags;
+        if (arguments.shared) {
+            unit_key_flags.emplace_back("-fPIC");
+        }
         append_unique(unit_key_flags, unit.flags);
 
         for (const std::string& input : unit.sources) {
@@ -349,6 +366,10 @@ int build_command(const CArguments& arguments) {
     if (result == 0) {
         std::vector<std::string> link_flags = target_options;
         link_flags.insert(link_flags.end(), link_options.begin(), link_options.end());
+        if (arguments.shared) {
+            link_flags.emplace_back("-shared");
+            link_flags.emplace_back("-fPIC");
+        }
         append_unique(link_flags, unit_link_options);
         result = run_process(link_command(*compiler, objects, executable, link_flags));
     }

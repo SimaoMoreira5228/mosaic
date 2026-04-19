@@ -39,6 +39,7 @@ struct AdtInfo {
     std::uint32_t count = 0;
     bool repr_c = false;
     bool is_union = false;
+    bool is_state = false;
 };
 
 struct VariantRef {

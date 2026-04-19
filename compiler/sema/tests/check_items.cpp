@@ -563,4 +563,36 @@ TEST(ModuleAttributes, ReloadableTakesNoArguments) {
     expect_errors("@reloadable(1)\nmodule shapes;\n", {"E-MODULE-ATTR"});
 }
 
+TEST(State, RequiresReprC) {
+    expect_errors("@state struct Counter { value: i64; }", {"E-STATE"});
+}
+
+TEST(State, AcceptedOnReprCStruct) {
+    expect_ok("@repr(C)\n@state\nstruct Counter { value: i64; }");
+}
+
+TEST(State, RejectedOnEnums) {
+    expect_errors("@state enum Mode { Off }", {"E-STATE"});
+}
+
+TEST(State, RejectedOnUnions) {
+    expect_errors("@repr(union)\n@state\nstruct U { x: i32; y: f32; }", {"E-STATE"});
+}
+
+TEST(State, DuplicateIsRejected) {
+    expect_errors("@repr(C)\n@state\n@state\nstruct Counter { value: i64; }", {"E-STATE"});
+}
+
+TEST(State, TakesNoArguments) {
+    expect_errors("@repr(C)\n@state(1)\nstruct Counter { value: i64; }", {"E-STATE"});
+}
+
+TEST(State, OnlyOneStructPerPackage) {
+    expect_errors(
+        "@repr(C)\n@state\nstruct A { x: i32; }\n"
+        "@repr(C)\n@state\nstruct B { y: i32; }",
+        {"E-STATE"}
+    );
+}
+
 }

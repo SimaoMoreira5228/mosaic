@@ -149,10 +149,19 @@ bool Generator::prepare() {
         }
     }
 
+    const sema::AdtInfo* state = state_adt();
+    if (state != nullptr) {
+        state_type_ = types_.make(sema::TypeKind::Adt, state->def.value, {});
+        static_cast<void>(ctypes_.name(state_type_));
+    }
+
     ctypes_.define_all();
     abi_.define_types();
     if (!failed_ && ctypes_.failed()) {
         fail("E-CGEN-TYPE", "a type has no concrete C representation");
+    }
+    if (!failed_) {
+        emit_state_abi();
     }
 
     return !failed_;
@@ -230,6 +239,12 @@ std::uint32_t Generator::instance(std::uint32_t body_index, std::span<const Subs
     }
 
     std::uint64_t symbol_hash = IdTable::seed;
+    for (const char character : module) {
+        symbol_hash = IdTable::mix(
+            symbol_hash,
+            static_cast<std::uint64_t>(static_cast<unsigned char>(character))
+        );
+    }
     for (const SubstEntry& entry : subst) {
         symbol_hash = IdTable::mix(symbol_hash, entry.unit);
         symbol_hash = IdTable::mix(symbol_hash, entry.index);
@@ -443,7 +458,8 @@ void Generator::assemble_header(std::string& out) {
     out += '\n';
     out += protos_.view();
     out += export_protos_.view();
-    if (!protos_.view().empty() || !export_protos_.view().empty()) {
+    out += state_decls_.view();
+    if (!protos_.view().empty() || !export_protos_.view().empty() || !state_decls_.view().empty()) {
         out += '\n';
     }
     out += data_decls_.view();
@@ -468,6 +484,7 @@ void Generator::append_definitions(std::string& out) {
     out += '\n';
     out += helpers_.view();
     out += globals_.view();
+    out += state_defs_.view();
 
     if (!options_.layouts.empty()) {
         out += "\nconst char* const mo_type_layouts[][4] = {\n";

@@ -16,6 +16,7 @@
 #include "types/errors.hpp"
 #include "types/export.hpp"
 #include "types/print.hpp"
+#include "types/state.hpp"
 
 namespace mosaic::sema {
 
@@ -56,6 +57,7 @@ class Collector {
         }
         collect_builtin_adts(typed_, resolved_.package, interner_);
         validate_exports();
+        validate_state_structs(resolved_.package, diagnostics_, typed_.adts);
     }
 
   private:
@@ -262,6 +264,16 @@ class Collector {
         AdtInfo* info = typed_.adts.find(id);
 
         apply_repr(info, def, false);
+        apply_state_attributes(resolved_.package, interner_, diagnostics_, def, info, false);
+        if (info != nullptr && info->is_state && !info->repr_c) {
+            diagnostics_.error(
+                type_error::state,
+                resolved_.package.units[def.unit].file,
+                item_of(def).span,
+                "`@state` requires `@repr(C)`"
+            );
+            info->is_state = false;
+        }
         info->first = static_cast<std::uint32_t>(typed_.adts.payloads.size());
         info->count = decl.fields.count;
 
@@ -309,6 +321,7 @@ class Collector {
         AdtInfo* info = typed_.adts.find(id);
 
         apply_repr(info, def, true);
+        apply_state_attributes(resolved_.package, interner_, diagnostics_, def, info, true);
         info->first = static_cast<std::uint32_t>(typed_.adts.variants.size());
         info->count = decl.variants.count;
 

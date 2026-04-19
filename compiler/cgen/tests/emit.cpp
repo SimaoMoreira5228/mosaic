@@ -454,6 +454,51 @@ TEST(Emit, SplitHeaderCarriesExportPrototypes) {
     EXPECT_EQ(emitted.split.exports.find("#include \"shared.h\""), 0U);
 }
 
+TEST(Emit, StateAbiAppearsInMonolithicAndSplit) {
+    const Emitted emitted(
+        "@repr(C)\n@state\npub struct Counter { value: i64; }\n"
+        "@export(\"step\") pub fn step(state: &mut Counter) -> i64 {\n"
+        "    state.value = state.value + 1;\n"
+        "    return state.value;\n"
+        "}\n",
+        Options{
+            .library = true,
+            .includes = {},
+            .layouts = {TypeLayout{
+                .module = "main",
+                .type = "Counter",
+                .hash = "deadbeef",
+                .reloadable = true,
+            }},
+        }
+    );
+
+    ASSERT_TRUE(emitted.result.has_value());
+    EXPECT_NE(emitted.out.find("uint64_t mosaic_state_size(void) {"), std::string::npos);
+    EXPECT_NE(emitted.out.find("const char* mosaic_state_type(void) {"), std::string::npos);
+    EXPECT_NE(emitted.out.find("const char* mosaic_state_hash(void) {"), std::string::npos);
+    EXPECT_NE(emitted.out.find("void mosaic_state_init(void* state) {"), std::string::npos);
+    EXPECT_NE(emitted.out.find("return \"Counter\";"), std::string::npos);
+    EXPECT_NE(emitted.out.find("return \"deadbeef\";"), std::string::npos);
+    EXPECT_NE(emitted.out.find("memset(state, 0, sizeof("), std::string::npos);
+
+    EXPECT_NE(emitted.split.header.find("uint64_t mosaic_state_size(void);"), std::string::npos);
+    EXPECT_NE(emitted.split.header.find("void mosaic_state_init(void* state);"), std::string::npos);
+    EXPECT_NE(emitted.split.shared.find("uint64_t mosaic_state_size(void) {"), std::string::npos);
+    EXPECT_NE(emitted.split.shared.find("return \"deadbeef\";"), std::string::npos);
+
+    const mir::Env env{
+        .package = emitted.resolved.package,
+        .typed = emitted.typed,
+        .interner = emitted.interner
+    };
+    std::string header;
+    const auto result = emit_header(emitted.mir, env, header);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_NE(header.find("uint64_t mosaic_state_size(void);"), std::string::npos);
+    EXPECT_NE(header.find("const char* mosaic_state_hash(void);"), std::string::npos);
+}
+
 TEST(Emit, HeaderDescribesExports) {
     const Emitted emitted(
         "@export(\"c_add\") pub fn add(a: i32, b: i32) -> i32 { return a + b; }\n"
