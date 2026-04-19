@@ -28,7 +28,8 @@ fn main() {
 ]=])
 
 execute_process(
-    COMMAND "${MOSAIC}" emit-c -o "${WORK_DIR}/first.c"
+    COMMAND ${CMAKE_COMMAND} -E env "MOSAIC_CACHE=${WORK_DIR}/cache"
+        "${MOSAIC}" emit-c -o "${WORK_DIR}/first.c"
     WORKING_DIRECTORY "${WORK_DIR}"
     OUTPUT_VARIABLE first_out
     ERROR_VARIABLE first_err
@@ -69,7 +70,8 @@ fn main() {
 ]=])
 
 execute_process(
-    COMMAND "${MOSAIC}" emit-c -o "${WORK_DIR}/second.c"
+    COMMAND ${CMAKE_COMMAND} -E env "MOSAIC_CACHE=${WORK_DIR}/cache"
+        "${MOSAIC}" emit-c -o "${WORK_DIR}/second.c"
     WORKING_DIRECTORY "${WORK_DIR}"
     OUTPUT_VARIABLE second_out
     ERROR_VARIABLE second_err
@@ -94,4 +96,79 @@ if(NOT second_c MATCHES "\\{\"shapes\", \"Shape\", \"([0-9a-f]+)\", \"1\"\\}")
 endif()
 if(NOT CMAKE_MATCH_1 STREQUAL shape_hash)
     message(FATAL_ERROR "Shape layout hash changed even though Shape did not")
+endif()
+
+execute_process(
+    COMMAND ${CMAKE_COMMAND} -E env "MOSAIC_CACHE=${WORK_DIR}/cache"
+        "${MOSAIC}" emit-c --split "${WORK_DIR}/split"
+    WORKING_DIRECTORY "${WORK_DIR}"
+    OUTPUT_VARIABLE split_out
+    ERROR_VARIABLE split_err
+    RESULT_VARIABLE split_code
+)
+if(NOT split_code EQUAL 0)
+    message(FATAL_ERROR "split emit failed (${split_code}): ${split_err}${split_out}")
+endif()
+
+file(READ "${WORK_DIR}/split/shared.c" split_shared)
+if(NOT split_shared MATCHES "\\{\"shapes\", \"Point\", \"${changed_point_hash}\", \"1\"\\}")
+    message(FATAL_ERROR "split shared.c does not carry the Point layout hash")
+endif()
+
+set(cache_dir "${WORK_DIR}/build_cache")
+function(cached_build name)
+    execute_process(
+        COMMAND ${CMAKE_COMMAND} -E env "MOSAIC_CACHE=${cache_dir}"
+            "${MOSAIC}" build -o "${WORK_DIR}/${name}"
+        WORKING_DIRECTORY "${WORK_DIR}"
+        OUTPUT_VARIABLE build_out
+        ERROR_VARIABLE build_err
+        RESULT_VARIABLE build_code
+    )
+    if(NOT build_code EQUAL 0)
+        message(FATAL_ERROR "cached build '${name}' failed: ${build_err}${build_out}")
+    endif()
+endfunction()
+
+function(cache_count out)
+    file(GLOB entries "${cache_dir}/gen-c/*/*.c")
+    list(LENGTH entries count)
+    set(${out} "${count}" PARENT_SCOPE)
+endfunction()
+
+cached_build("layout_first")
+cache_count(first_count)
+if(first_count EQUAL 0)
+    message(FATAL_ERROR "the layout build did not fill the generated-C cache")
+endif()
+
+cached_build("layout_second")
+cache_count(second_count)
+if(NOT second_count EQUAL first_count)
+    message(FATAL_ERROR "a no-change build added a cache entry (${second_count} vs ${first_count})")
+endif()
+
+file(WRITE "${WORK_DIR}/src/main.mos" [=[
+@reloadable
+module shapes;
+
+pub struct Point {
+    x: i64;
+    y: i64;
+}
+
+pub enum Shape {
+    Circle(i32),
+    Rect(i32),
+}
+
+fn main() {
+    print(size_of<Point>());
+}
+]=])
+
+cached_build("layout_third")
+cache_count(third_count)
+if(NOT third_count GREATER first_count)
+    message(FATAL_ERROR "a layout change reused the generated-C cache entry")
 endif()

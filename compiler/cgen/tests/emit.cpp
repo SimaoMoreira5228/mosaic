@@ -129,8 +129,11 @@ TEST(Emit, GenericsGetDistinctSymbols) {
     );
 
     ASSERT_TRUE(emitted.result.has_value());
-    EXPECT_NE(emitted.out.find("_id("), std::string::npos);
-    EXPECT_NE(emitted.out.find("mo_f2_id"), std::string::npos);
+    EXPECT_NE(emitted.out.find("_id_"), std::string::npos);
+    const std::size_t first = emitted.out.find("mo_main_id_");
+    ASSERT_NE(first, std::string::npos);
+    const std::size_t second = emitted.out.find("mo_main_id_", first + 1);
+    EXPECT_NE(second, std::string::npos);
 }
 
 TEST(Emit, ExportsCallTheInternalFunction) {
@@ -141,7 +144,8 @@ TEST(Emit, ExportsCallTheInternalFunction) {
 
     ASSERT_TRUE(emitted.result.has_value());
     EXPECT_NE(emitted.out.find("int32_t c_add(int32_t a1, int32_t a2)"), std::string::npos);
-    EXPECT_NE(emitted.out.find("mo_f0_add(mo_a1, mo_a2);"), std::string::npos);
+    EXPECT_NE(emitted.out.find("mo_main_add_"), std::string::npos);
+    EXPECT_NE(emitted.out.find("(mo_a1, mo_a2);"), std::string::npos);
 }
 
 TEST(Emit, ExportsLowerSlicesAndStrings) {
@@ -405,15 +409,15 @@ TEST(Emit, SplitUnitsFollowModules) {
     ASSERT_NE(main_module, nullptr);
     ASSERT_NE(util_module, nullptr);
     EXPECT_NE(main_module->text.find("int main(void)"), std::string::npos);
-    EXPECT_NE(util_module->text.find("int32_t mo_f1_answer(void)"), std::string::npos);
-    EXPECT_EQ(util_module->text.find("static int32_t mo_f1_answer"), std::string::npos);
-    EXPECT_EQ(main_module->text.find("int32_t mo_f1_answer(void)"), std::string::npos);
+    EXPECT_NE(util_module->text.find("int32_t mo_util_answer_"), std::string::npos);
+    EXPECT_EQ(util_module->text.find("static int32_t mo_util_answer_"), std::string::npos);
+    EXPECT_EQ(main_module->text.find("int32_t mo_util_answer_"), std::string::npos);
     EXPECT_EQ(util_module->text.find("int main(void)"), std::string::npos);
     EXPECT_EQ(main_module->text.find("#include \"shared.h\""), 0U);
     EXPECT_EQ(util_module->text.find("#include \"shared.h\""), 0U);
 
     EXPECT_NE(emitted.split.header.find("#include <stdint.h>"), std::string::npos);
-    EXPECT_NE(emitted.split.header.find("int32_t mo_f1_answer(void);"), std::string::npos);
+    EXPECT_NE(emitted.split.header.find("int32_t mo_util_answer_"), std::string::npos);
     EXPECT_EQ(emitted.split.header.find("int main(void)"), std::string::npos);
     EXPECT_EQ(emitted.split.header.find("uint32_t mo_last_loc = 0;"), std::string::npos);
     EXPECT_NE(emitted.split.header.find("extern uint32_t mo_last_loc;"), std::string::npos);

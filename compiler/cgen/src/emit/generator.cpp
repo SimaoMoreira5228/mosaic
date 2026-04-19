@@ -1,6 +1,7 @@
 #include "emit/generator.hpp"
 
 #include <algorithm>
+#include <format>
 #include <map>
 #include <utility>
 
@@ -217,9 +218,35 @@ std::uint32_t Generator::instance(std::uint32_t body_index, std::span<const Subs
     };
     substs_.insert(substs_.end(), subst.begin(), subst.end());
 
+    std::string module;
+    if (body.unit < env_.package.unit_modules.size()) {
+        const sema::ModuleId module_id = env_.package.unit_modules[body.unit];
+        if (module_id.value < env_.package.modules.size()) {
+            module = std::string(env_.interner.resolve(env_.package.modules[module_id].path));
+        }
+    }
+    if (module.empty()) {
+        module = "internal";
+    }
+
+    std::uint64_t symbol_hash = IdTable::seed;
+    for (const SubstEntry& entry : subst) {
+        symbol_hash = IdTable::mix(symbol_hash, entry.unit);
+        symbol_hash = IdTable::mix(symbol_hash, entry.index);
+        symbol_hash = IdTable::mix(symbol_hash, entry.type.value);
+    }
+
     Buffer name;
-    name << "mo_f" << id << '_';
+    name << "mo_";
+    for (const char character : module) {
+        const bool word = (character >= '0' && character <= '9') ||
+            (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
+            character == '_';
+        name << (word ? character : '_');
+    }
+    name << '_';
     name.identifier(env_.interner.resolve(body.name));
+    name << '_' << std::format("{:016x}", symbol_hash);
     names_ += name.view();
     inst.name_length = static_cast<std::uint32_t>(name.view().size());
     instances_.push_back(inst);

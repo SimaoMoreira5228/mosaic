@@ -279,10 +279,23 @@ std::optional<GeneratedSplit> generate_c_modules(
         };
 
         cgen::SplitC emitted_split;
+        std::vector<cgen::TypeLayout> table;
+        table.reserve(layouts.size());
+        for (const TypeLayoutHash& layout : layouts) {
+            table.push_back(
+                cgen::TypeLayout{
+                    .module = layout.module,
+                    .type = layout.type,
+                    .hash = layout.hash,
+                    .reloadable = layout.reloadable,
+                }
+            );
+        }
+
         const cgen::Options options{
             .library = library,
             .includes = compilation.set.includes,
-            .layouts = {},
+            .layouts = std::move(table),
         };
         const auto emitted =
             cgen::emit_c_modules(mir, env, compilation.sources, options, emitted_split);
