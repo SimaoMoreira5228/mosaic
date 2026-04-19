@@ -126,9 +126,22 @@ void Resolver::resolve_bounds(front::List<front::GenericParam> generics) {
     }
 }
 
-std::uint32_t
-Resolver::bind_local(base::Symbol name, base::Span span, LocalKind kind, bool is_mut) {
-    return scope_.bind(LocalDef{.name = name, .span = span, .kind = kind, .is_mut = is_mut});
+std::uint32_t Resolver::bind_local(
+    base::Symbol name,
+    base::Span span,
+    base::Span name_span,
+    LocalKind kind,
+    bool is_mut
+) {
+    return scope_.bind(
+        LocalDef{
+            .name = name,
+            .span = span,
+            .kind = kind,
+            .is_mut = is_mut,
+            .name_span = name_span,
+        }
+    );
 }
 
 void Resolver::bind_params(front::List<front::Param> params) {
@@ -146,7 +159,7 @@ void Resolver::bind_params(front::List<front::Param> params) {
             continue;
         }
 
-        bind_local(param.name, param.span, LocalKind::Param, false);
+        bind_local(param.name, param.span, param.name_span, LocalKind::Param, false);
     }
 }
 
@@ -164,7 +177,13 @@ void Resolver::resolve_fn(front::ItemId id, const front::FnItem& fn) {
     scope_.push();
     if (fn.receiver != front::Receiver::None) {
         const bool is_mut = fn.receiver == front::Receiver::RefMut;
-        bind_local(package_.names.self_value, ast().items[id].span, LocalKind::Receiver, is_mut);
+        bind_local(
+            package_.names.self_value,
+            ast().items[id].span,
+            {},
+            LocalKind::Receiver,
+            is_mut
+        );
     }
     bind_params(fn.params);
     resolve_type(fn.ret);

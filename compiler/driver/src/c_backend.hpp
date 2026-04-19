@@ -7,6 +7,7 @@
 
 #include "emit.hpp"
 #include "std_imports.hpp"
+#include "type_hash.hpp"
 
 namespace mosaic::driver {
 
@@ -30,6 +31,7 @@ struct GeneratedC {
     std::vector<std::string> defines;
     std::string standard;
     std::vector<CImportUnit> units;
+    std::vector<TypeLayoutHash> layouts;
 };
 
 struct GeneratedSplit {
@@ -39,6 +41,7 @@ struct GeneratedSplit {
     std::string standard;
     std::vector<std::string> includes;
     std::vector<CImportUnit> units;
+    std::vector<TypeLayoutHash> layouts;
 };
 
 std::optional<GeneratedC> generate_c(

@@ -441,6 +441,22 @@ void Generator::append_definitions(std::string& out) {
     out += '\n';
     out += helpers_.view();
     out += globals_.view();
+
+    if (!options_.layouts.empty()) {
+        out += "\nconst char* const mo_type_layouts[][4] = {\n";
+        for (const TypeLayout& layout : options_.layouts) {
+            out += "    {\"";
+            out += layout.module;
+            out += "\", \"";
+            out += layout.type;
+            out += "\", \"";
+            out += layout.hash;
+            out += "\", \"";
+            out += layout.reloadable ? "1" : "0";
+            out += "\"},\n";
+        }
+        out += "};\n";
+    }
 }
 
 void Generator::assemble(std::string& out) {

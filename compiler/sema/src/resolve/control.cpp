@@ -49,10 +49,10 @@ void Resolver::resolve_closure(front::ExprId id, const front::ClosureExpr& expr,
 
     const auto params = ast().symbol_lists[expr.params];
     for (const base::Symbol param : params) {
-        bind_local(param, span, LocalKind::ClosureParam, false);
+        bind_local(param, span, {}, LocalKind::ClosureParam, false);
     }
     if (params.empty()) {
-        bind_local(package_.names.it, span, LocalKind::ImplicitIt, false);
+        bind_local(package_.names.it, span, {}, LocalKind::ImplicitIt, false);
     }
 
     resolve_expr(expr.body);

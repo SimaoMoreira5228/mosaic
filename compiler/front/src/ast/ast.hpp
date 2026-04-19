@@ -29,6 +29,7 @@ struct Import {
 struct Module {
     base::Span span;
     bool has_declaration = false;
+    List<Attr> attrs;
     List<base::Symbol> path;
     List<Import> imports;
     List<ItemId> items;

@@ -6,6 +6,15 @@ namespace mosaic::front {
 void Parser::parse_module() {
     ast_.module.span.start = 0;
 
+    if (at(TokenKind::At)) {
+        const std::size_t before = pos_;
+        ast_.module.attrs = parse_attrs();
+        if (!at(TokenKind::Module)) {
+            pos_ = before;
+            ast_.module.attrs = {};
+        }
+    }
+
     if (at(TokenKind::Module)) {
         parse_module_declaration();
     }

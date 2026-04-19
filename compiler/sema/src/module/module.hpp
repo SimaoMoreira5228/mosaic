@@ -5,6 +5,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "diagnostics.hpp"
 #include "ids.hpp"
 #include "interner.hpp"
 #include "source_map.hpp"
@@ -16,6 +17,7 @@ struct Unit;
 struct ModuleInfo {
     base::Symbol path;
     base::Symbol name;
+    bool reloadable = false;
     std::unordered_map<base::Symbol, DefId> items;
     std::vector<ModuleId> re_exports;
 };
@@ -63,6 +65,7 @@ join_path(std::span<const base::Symbol> segments, base::Interner& interner);
     std::span<const Unit> units,
     const base::SourceMap& sources,
     base::Interner& interner,
+    base::Diagnostics& diagnostics,
     ModuleTable& modules
 );
 

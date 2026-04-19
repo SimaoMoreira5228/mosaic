@@ -90,7 +90,7 @@ TEST(Ast, ParsingInternsRepeatedNamesOnce) {
 }
 
 TEST(Ast, NodeSizesStayCompact) {
-    EXPECT_LE(sizeof(Expr), 40U);
+    EXPECT_LE(sizeof(Expr), 44U);
     EXPECT_LE(sizeof(Stmt), 36U);
     EXPECT_LE(sizeof(Type), 32U);
     EXPECT_LE(sizeof(Pattern), 40U);

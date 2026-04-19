@@ -96,7 +96,9 @@ bool Parser::at_field_start() const {
 }
 
 Field Parser::parse_field(const ItemHeader& header) {
+    const std::uint32_t name_start = start_offset();
     const base::Symbol name = expect_identifier();
+    const base::Span name_span = span_from(name_start);
     expect(TokenKind::Colon);
     const TypeId type = parse_type();
     expect(TokenKind::Semicolon);
@@ -106,6 +108,7 @@ Field Parser::parse_field(const ItemHeader& header) {
         .name = name,
         .type = type,
         .is_pub = header.is_pub,
+        .name_span = name_span,
     };
 }
 
@@ -148,7 +151,9 @@ ItemData Parser::parse_struct() {
     advance();
 
     StructItem item;
+    const std::uint32_t name_start = start_offset();
     item.name = expect_identifier();
+    item.name_span = span_from(name_start);
     item.generics = parse_generic_params();
     item.conforms = parse_conformance();
     expect(TokenKind::LeftBrace);
@@ -184,7 +189,9 @@ ItemData Parser::parse_enum() {
     advance();
 
     EnumItem item;
+    const std::uint32_t name_start = start_offset();
     item.name = expect_identifier();
+    item.name_span = span_from(name_start);
     item.generics = parse_generic_params();
     expect(TokenKind::LeftBrace);
 
@@ -218,6 +225,7 @@ Variant Parser::parse_variant() {
     const std::uint32_t start = start_offset();
 
     Variant variant;
+    variant.name_span = peek().span();
     variant.name = symbol_of(advance());
 
     if (eat(TokenKind::LeftParen)) {
@@ -240,12 +248,19 @@ Variant Parser::parse_variant() {
         Scratch<Field> fields(buffers_.fields);
         while (!at(TokenKind::RightBrace) && !at(TokenKind::EndOfFile)) {
             const std::uint32_t field_start = start_offset();
+            const std::uint32_t name_start = start_offset();
             const base::Symbol name = expect_identifier();
             expect(TokenKind::Colon);
             const TypeId type = parse_type();
 
             fields.push(
-                Field{.span = span_from(field_start), .name = name, .type = type, .is_pub = false}
+                Field{
+                    .span = span_from(field_start),
+                    .name = name,
+                    .type = type,
+                    .is_pub = false,
+                    .name_span = span_from(name_start),
+                }
             );
 
             if (!eat(TokenKind::Comma)) {
@@ -265,7 +280,9 @@ ItemData Parser::parse_interface() {
     advance();
 
     InterfaceItem item;
+    const std::uint32_t name_start = start_offset();
     item.name = expect_identifier();
+    item.name_span = span_from(name_start);
     item.generics = parse_generic_params();
     item.bounds = parse_conformance();
     expect(TokenKind::LeftBrace);
@@ -291,7 +308,9 @@ ItemData Parser::parse_const() {
     advance();
 
     ConstItem item;
+    const std::uint32_t name_start = start_offset();
     item.name = expect_identifier();
+    item.name_span = span_from(name_start);
     expect(TokenKind::Colon);
     item.type = parse_type();
     expect(TokenKind::Equal);
@@ -305,7 +324,9 @@ ItemData Parser::parse_type_alias(bool is_distinct) {
 
     TypeAliasItem item;
     item.is_distinct = is_distinct;
+    const std::uint32_t name_start = start_offset();
     item.name = expect_identifier();
+    item.name_span = span_from(name_start);
     expect(TokenKind::Equal);
     item.aliased = parse_type();
     expect(TokenKind::Semicolon);
@@ -317,6 +338,7 @@ ItemData Parser::parse_test() {
 
     TestItem item;
     if (at(TokenKind::String)) {
+        item.name_span = peek().span();
         item.name = symbol_of(advance());
     } else {
         error_expected(parse_error::expected, "test name string");

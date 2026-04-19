@@ -19,7 +19,7 @@ struct Explanation {
     std::string_view rejected;
 };
 
-constexpr std::array<Explanation, 10> explanations = {{
+constexpr std::array<Explanation, 11> explanations = {{
     Explanation{
         .code = "E-CLEANUP-PENDING-MOVE",
         .summary = "moving a value that a defer or errdefer still has to release",
@@ -257,6 +257,31 @@ pub struct Point {
         .rejected = R"(
 @repr(packed)
 pub struct Bad {
+    x: i32;
+}
+)",
+    },
+    Explanation{
+        .code = "E-MODULE-ATTR",
+        .summary = "a module attribute is unknown or malformed",
+        .detail =
+            "Module attributes precede the `module` declaration. `@reloadable` marks a module "
+            "for the development watch loop and takes no arguments. Every other module "
+            "attribute is rejected.",
+        .accepted = R"(
+@reloadable
+module shapes;
+
+pub struct Point {
+    x: i32;
+    y: i32;
+}
+)",
+        .rejected = R"(
+@reloadable(1)
+module shapes;
+
+pub struct Point {
     x: i32;
 }
 )",

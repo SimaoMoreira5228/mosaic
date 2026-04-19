@@ -154,6 +154,7 @@ DocId Printer::print_module() {
 
         switch (entry.kind) {
         case EntryKind::Declaration:
+            arena_.push(print_attrs(module.attrs));
             arena_.push(cursor_.take(TokenKind::Module));
             arena_.push(space());
             arena_.push(print_path(module.path));

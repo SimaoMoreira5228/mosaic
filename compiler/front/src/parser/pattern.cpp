@@ -59,8 +59,12 @@ PatternId Parser::parse_binding_pattern() {
     const std::uint32_t start = start_offset();
     advance();
 
+    const std::uint32_t name_start = start_offset();
     const base::Symbol name = expect_identifier();
-    return add_pattern(start, BindingPattern{.name = name, .is_mut = true});
+    return add_pattern(
+        start,
+        BindingPattern{.name = name, .is_mut = true, .name_span = span_from(name_start)}
+    );
 }
 
 PatternId Parser::parse_reference_pattern() {
@@ -73,6 +77,7 @@ PatternId Parser::parse_reference_pattern() {
         return error_pattern(start);
     }
 
+    const std::uint32_t name_start = start_offset();
     const base::Symbol name = expect_identifier();
     return add_pattern(
         start,
@@ -80,6 +85,7 @@ PatternId Parser::parse_reference_pattern() {
             .name = name,
             .is_mut = false,
             .mode = is_mut ? BindingMode::RefMut : BindingMode::Ref,
+            .name_span = span_from(name_start),
         }
     );
 }
@@ -117,7 +123,10 @@ PatternId Parser::parse_path_pattern() {
 
     if (segments.count == 1) {
         const base::Symbol name = ast_.symbol_lists[segments][0];
-        return add_pattern(start, BindingPattern{.name = name, .is_mut = false});
+        return add_pattern(
+            start,
+            BindingPattern{.name = name, .is_mut = false, .name_span = span_from(start)}
+        );
     }
 
     return add_pattern(start, PathPattern{.segments = segments});
@@ -150,14 +159,23 @@ List<FieldPattern> Parser::parse_field_patterns(bool& has_rest) {
         }
 
         const std::uint32_t start = start_offset();
+        const std::uint32_t name_start = start_offset();
         const base::Symbol name = expect_identifier();
+        const base::Span name_span = span_from(name_start);
 
         PatternId pattern;
         if (eat(TokenKind::Colon)) {
             pattern = parse_pattern();
         }
 
-        fields.push(FieldPattern{.span = span_from(start), .name = name, .pattern = pattern});
+        fields.push(
+            FieldPattern{
+                .span = span_from(start),
+                .name = name,
+                .pattern = pattern,
+                .name_span = name_span,
+            }
+        );
 
         if (!eat(TokenKind::Comma)) {
             break;

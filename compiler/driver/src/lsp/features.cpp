@@ -10,6 +10,7 @@
 #include "ast/ast.hpp"
 #include "def/def.hpp"
 #include "lsp/semantic.hpp"
+#include "lsp/symbols.hpp"
 #include "lsp/uri.hpp"
 #include "package/package.hpp"
 #include "resolve/resolution.hpp"
@@ -18,67 +19,6 @@
 namespace mosaic::lsp {
 
 namespace {
-
-enum class NodeKind : std::uint8_t {
-    Expr,
-    Pattern,
-    Type,
-};
-
-struct Node {
-    NodeKind kind = NodeKind::Expr;
-    std::uint32_t index = 0;
-    base::Span span;
-};
-
-std::optional<Node> find_node(const front::Ast& ast, std::uint32_t offset) {
-    std::optional<Node> best;
-
-    const auto consider = [&best, offset](NodeKind kind, std::uint32_t index, base::Span span) {
-        if (span.empty() || offset < span.start || offset >= span.end) {
-            return;
-        }
-        if (!best || span.length() < best->span.length()) {
-            best = Node{.kind = kind, .index = index, .span = span};
-        }
-    };
-
-    for (std::size_t i = 0; i < ast.exprs.size(); ++i) {
-        consider(
-            NodeKind::Expr,
-            static_cast<std::uint32_t>(i),
-            ast.exprs[front::ExprId{static_cast<std::uint32_t>(i)}].span
-        );
-    }
-    for (std::size_t i = 0; i < ast.patterns.size(); ++i) {
-        consider(
-            NodeKind::Pattern,
-            static_cast<std::uint32_t>(i),
-            ast.patterns[front::PatternId{static_cast<std::uint32_t>(i)}].span
-        );
-    }
-    for (std::size_t i = 0; i < ast.types.size(); ++i) {
-        consider(
-            NodeKind::Type,
-            static_cast<std::uint32_t>(i),
-            ast.types[front::TypeId{static_cast<std::uint32_t>(i)}].span
-        );
-    }
-
-    return best;
-}
-
-const sema::Resolution& resolution_of(const UnitContext& context, const Node& node) {
-    switch (node.kind) {
-    case NodeKind::Expr:
-        return context.resolution->exprs[node.index];
-    case NodeKind::Pattern:
-        return context.resolution->patterns[node.index];
-    case NodeKind::Type:
-        return context.resolution->types[node.index];
-    }
-    return context.resolution->exprs[node.index];
-}
 
 std::optional<std::string> hover_local(
     const driver::Compilation& compilation,

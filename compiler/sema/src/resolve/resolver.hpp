@@ -88,7 +88,13 @@ class Resolver {
     void declare_generics(front::List<front::GenericParam> generics);
     void resolve_bounds(front::List<front::GenericParam> generics);
     void bind_params(front::List<front::Param> params);
-    std::uint32_t bind_local(base::Symbol name, base::Span span, LocalKind kind, bool is_mut);
+    std::uint32_t bind_local(
+        base::Symbol name,
+        base::Span span,
+        base::Span name_span,
+        LocalKind kind,
+        bool is_mut
+    );
 
     void resolve_type(front::TypeId id);
     void resolve_types(front::List<front::TypeId> types);
@@ -122,7 +128,8 @@ class Resolver {
 
     void resolve_pattern(front::PatternId id);
     void resolve_binding_pattern(front::PatternId id, const front::BindingPattern& pattern);
-    [[nodiscard]] std::uint32_t bind_pattern_name(base::Symbol name, base::Span span, bool is_mut);
+    [[nodiscard]] std::uint32_t
+    bind_pattern_name(base::Symbol name, base::Span span, base::Span name_span, bool is_mut);
     void
     resolve_pattern_path(front::PatternId id, base::Span span, front::List<base::Symbol> segments);
     void resolve_field_patterns(front::List<front::FieldPattern> fields);

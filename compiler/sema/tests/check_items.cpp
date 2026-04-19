@@ -551,5 +551,16 @@ TEST(Unions, InitializerSetsOneField) {
         {"E-TYPE-MISMATCH"}
     );
 }
+TEST(ModuleAttributes, ReloadableIsAccepted) {
+    expect_ok("@reloadable\nmodule shapes;\n\npub struct Point {\n    x: i32;\n}\n");
+}
+
+TEST(ModuleAttributes, UnknownAttributeIsRejected) {
+    expect_errors("@hot\nmodule shapes;\n", {"E-MODULE-ATTR"});
+}
+
+TEST(ModuleAttributes, ReloadableTakesNoArguments) {
+    expect_errors("@reloadable(1)\nmodule shapes;\n", {"E-MODULE-ATTR"});
+}
 
 }

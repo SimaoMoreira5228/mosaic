@@ -271,6 +271,7 @@ class Collector {
                     .name = field.name,
                     .type = lowered(def, field.type),
                     .span = field.span,
+                    .name_span = field.name_span,
                 }
             );
         }
@@ -325,6 +326,7 @@ class Collector {
                         .name = field.name,
                         .type = lowered(def, field.type),
                         .span = field.span,
+                        .name_span = field.name_span,
                     }
                 );
             }

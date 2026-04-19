@@ -10,9 +10,17 @@
 
 namespace mosaic::cgen {
 
+struct TypeLayout {
+    std::string module;
+    std::string type;
+    std::string hash;
+    bool reloadable = false;
+};
+
 struct Options {
     bool library = false;
     std::vector<std::string> includes;
+    std::vector<TypeLayout> layouts;
 };
 
 struct ModuleC {

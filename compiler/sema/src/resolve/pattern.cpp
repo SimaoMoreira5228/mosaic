@@ -59,7 +59,8 @@ void Resolver::resolve_pattern(front::PatternId id) {
     std::visit(PatternVisitor{.resolver = *this, .id = id, .span = pattern.span}, pattern.data);
 }
 
-std::uint32_t Resolver::bind_pattern_name(base::Symbol name, base::Span span, bool is_mut) {
+std::uint32_t
+Resolver::bind_pattern_name(base::Symbol name, base::Span span, base::Span name_span, bool is_mut) {
     if (or_later_) {
         const std::uint32_t existing = scope_.lookup_since(name, or_start_);
         if (existing != Resolution::none) {
@@ -67,7 +68,7 @@ std::uint32_t Resolver::bind_pattern_name(base::Symbol name, base::Span span, bo
         }
     }
 
-    return bind_local(name, span, LocalKind::Binding, is_mut || pattern_mut_);
+    return bind_local(name, span, name_span, LocalKind::Binding, is_mut || pattern_mut_);
 }
 
 void Resolver::resolve_binding_pattern(front::PatternId id, const front::BindingPattern& pattern) {
@@ -79,7 +80,8 @@ void Resolver::resolve_binding_pattern(front::PatternId id, const front::Binding
     }
 
     const base::Span span = ast().patterns[id].span;
-    const std::uint32_t local = bind_pattern_name(pattern.name, span, pattern.is_mut);
+    const std::uint32_t local =
+        bind_pattern_name(pattern.name, span, pattern.name_span, pattern.is_mut);
     out_.patterns[id.value] = Resolution{.kind = ResKind::Local, .id = local};
 }
 
@@ -104,7 +106,8 @@ void Resolver::resolve_field_patterns(front::List<front::FieldPattern> fields) {
             continue;
         }
 
-        const std::uint32_t local = bind_pattern_name(list[i].name, list[i].span, false);
+        const std::uint32_t local =
+            bind_pattern_name(list[i].name, list[i].span, list[i].name_span, false);
         out_.field_patterns[fields.start + i] = Resolution{.kind = ResKind::Local, .id = local};
     }
 }

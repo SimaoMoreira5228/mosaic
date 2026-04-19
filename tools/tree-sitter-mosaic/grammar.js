@@ -85,7 +85,7 @@ module.exports = grammar({
     // ---------------------------------------------------------------------
     // Module and imports
 
-    module_declaration: $ => seq('module', $.module_path, ';'),
+    module_declaration: $ => seq(repeat($.attribute), 'module', $.module_path, ';'),
 
     import_declaration: $ => seq(
       optional('pub'),

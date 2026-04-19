@@ -229,6 +229,7 @@ ExprId Parser::parse_postfix(ExprId base, std::uint32_t start) {
 
 ExprId Parser::parse_member(ExprId receiver, std::uint32_t start) {
     advance();
+    const std::uint32_t name_offset = peek().start;
     const base::Symbol name = symbol_of(advance());
 
     List<TypeId> generics;
@@ -237,7 +238,10 @@ ExprId Parser::parse_member(ExprId receiver, std::uint32_t start) {
     }
 
     if (!at(TokenKind::LeftParen)) {
-        return add_expr(start, FieldExpr{.base = receiver, .name = name});
+        return add_expr(
+            start,
+            FieldExpr{.base = receiver, .name = name, .name_offset = name_offset}
+        );
     }
 
     const List<ExprId> args = parse_call_args();
@@ -250,6 +254,7 @@ ExprId Parser::parse_member(ExprId receiver, std::uint32_t start) {
             .generics = generics,
             .args = args,
             .block = block,
+            .name_offset = name_offset,
         }
     );
 }
@@ -307,14 +312,23 @@ ExprId Parser::parse_struct_literal(ExprId path, std::uint32_t start) {
     Scratch<FieldInit> fields(buffers_.field_inits);
     while (!at(TokenKind::RightBrace) && !at(TokenKind::EndOfFile)) {
         const std::uint32_t field_start = start_offset();
+        const std::uint32_t name_start = start_offset();
         const base::Symbol name = expect_identifier();
+        const base::Span name_span = span_from(name_start);
 
         ExprId value;
         if (eat(TokenKind::Colon)) {
             value = parse_expr();
         }
 
-        fields.push(FieldInit{.span = span_from(field_start), .name = name, .value = value});
+        fields.push(
+            FieldInit{
+                .span = span_from(field_start),
+                .name = name,
+                .value = value,
+                .name_span = name_span,
+            }
+        );
 
         if (!eat(TokenKind::Comma)) {
             break;

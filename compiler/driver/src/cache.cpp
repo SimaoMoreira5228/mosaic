@@ -17,6 +17,7 @@
 #include "pipeline.hpp"
 #include "source_io.hpp"
 #include "toolchain.hpp"
+#include "type_hash.hpp"
 
 #if !defined(MOSAIC_VERSION)
 #define MOSAIC_VERSION "unknown"
@@ -329,6 +330,14 @@ std::string generated_c_key(const Compilation& compilation, bool library, bool s
         } else {
             key.field("unavailable");
         }
+    }
+
+    for (const TypeLayoutHash& layout : layout_hashes(compilation)) {
+        key.field("layout");
+        key.field(layout.module);
+        key.field(layout.type);
+        key.field(layout.hash);
+        key.field(layout.reloadable ? "reloadable" : "fixed");
     }
 
     key.field(std::to_string(set.files.size()));

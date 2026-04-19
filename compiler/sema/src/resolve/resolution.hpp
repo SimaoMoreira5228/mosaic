@@ -53,6 +53,7 @@ struct LocalDef {
     base::Span span;
     LocalKind kind = LocalKind::Binding;
     bool is_mut = false;
+    base::Span name_span{};
 };
 
 struct LocalRange {

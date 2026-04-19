@@ -115,7 +115,7 @@ TEST(Emit, MissingMainIsAnError) {
 TEST(Emit, LibraryModeEmitsConcreteFunctions) {
     const Emitted emitted(
         "fn helper() -> i32 { return 4; }\n",
-        Options{.library = true, .includes = {}}
+        Options{.library = true, .includes = {}, .layouts = {}}
     );
 
     ASSERT_TRUE(emitted.result.has_value());
@@ -136,7 +136,7 @@ TEST(Emit, GenericsGetDistinctSymbols) {
 TEST(Emit, ExportsCallTheInternalFunction) {
     const Emitted emitted(
         "@export(\"c_add\") pub fn add(a: i32, b: i32) -> i32 { return a + b; }\n",
-        Options{.library = true, .includes = {}}
+        Options{.library = true, .includes = {}, .layouts = {}}
     );
 
     ASSERT_TRUE(emitted.result.has_value());
@@ -148,7 +148,7 @@ TEST(Emit, ExportsLowerSlicesAndStrings) {
     const Emitted emitted(
         "@export(\"c_len\") pub fn len(s: string_view) -> usize { return s.len(); }\n"
         "@export(\"c_total\") pub fn total(s: slice<i32>) -> i64 { return 0; }\n",
-        Options{.library = true, .includes = {}}
+        Options{.library = true, .includes = {}, .layouts = {}}
     );
 
     ASSERT_TRUE(emitted.result.has_value());
@@ -162,7 +162,7 @@ TEST(Emit, ExportsLowerSlicesAndStrings) {
 TEST(Emit, ExportsOptionReferencesAsNullPointers) {
     const Emitted emitted(
         "@export(\"c_pick\") pub fn pick(v: Option<&i32>) -> Option<&i32> { return v; }\n",
-        Options{.library = true, .includes = {}}
+        Options{.library = true, .includes = {}, .layouts = {}}
     );
 
     ASSERT_TRUE(emitted.result.has_value());
@@ -179,7 +179,7 @@ TEST(Emit, ExportsPayloadFreeEnumsAndVoidPointers) {
         "pub enum Mode { Off, On }\n"
         "@export(\"c_next\") pub fn next(mode: Mode) -> Mode { return mode; }\n"
         "@export(\"c_ptr\") pub fn ptr(p: raw<void>) -> raw<void> { return p; }\n",
-        Options{.library = true, .includes = {}}
+        Options{.library = true, .includes = {}, .layouts = {}}
     );
 
     ASSERT_TRUE(emitted.result.has_value());
@@ -225,7 +225,7 @@ TEST(Emit, ExportsEnumsWithPayloads) {
         "@export(\"c_event_ptr\") pub fn event_ptr(e: raw<Event>) -> raw<Event> {\n"
         "    return e;\n"
         "}\n",
-        Options{.library = true, .includes = {}}
+        Options{.library = true, .includes = {}, .layouts = {}}
     );
 
     ASSERT_TRUE(emitted.result.has_value());
@@ -300,7 +300,7 @@ TEST(Emit, ExportsReprCStructs) {
         "@export(\"c_sum\") pub fn sum(p: Pair) -> i32 {\n"
         "    return p.first.x + p.values[0];\n"
         "}\n",
-        Options{.library = true, .includes = {}}
+        Options{.library = true, .includes = {}, .layouts = {}}
     );
 
     ASSERT_TRUE(emitted.result.has_value());
@@ -343,7 +343,7 @@ TEST(Emit, ExportsOptionAndResultValues) {
         "@export(\"c_point\") pub fn point(v: Option<Point>) -> Option<Point> {\n"
         "    return v;\n"
         "}\n",
-        Options{.library = true, .includes = {}}
+        Options{.library = true, .includes = {}, .layouts = {}}
     );
 
     ASSERT_TRUE(emitted.result.has_value());
@@ -455,7 +455,7 @@ TEST(Emit, HeaderDescribesExports) {
         "@export(\"c_add\") pub fn add(a: i32, b: i32) -> i32 { return a + b; }\n"
         "@export(\"c_text\") pub fn text(s: string_view) -> usize { return s.len(); }\n"
         "@export(\"c_name\") pub fn name(s: c_string_view) -> c_string_view { return s; }\n",
-        Options{.library = true, .includes = {}}
+        Options{.library = true, .includes = {}, .layouts = {}}
     );
 
     ASSERT_TRUE(emitted.result.has_value());

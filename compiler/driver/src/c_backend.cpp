@@ -18,6 +18,7 @@
 #include "pipeline.hpp"
 #include "source_io.hpp"
 #include "toolchain.hpp"
+#include "type_hash.hpp"
 
 namespace mosaic::driver {
 
@@ -177,6 +178,7 @@ std::optional<GeneratedC> generate_c(
                     .defines = compilation.set.defines,
                     .standard = compilation.set.standard,
                     .units = compilation.set.c_units,
+                    .layouts = {},
                 };
             }
         }
@@ -193,8 +195,26 @@ std::optional<GeneratedC> generate_c(
         .interner = compilation.interner,
     };
 
+    std::vector<TypeLayoutHash> layouts = layout_hashes(compilation);
+    std::vector<cgen::TypeLayout> table;
+    table.reserve(layouts.size());
+    for (const TypeLayoutHash& layout : layouts) {
+        table.push_back(
+            cgen::TypeLayout{
+                .module = layout.module,
+                .type = layout.type,
+                .hash = layout.hash,
+                .reloadable = layout.reloadable,
+            }
+        );
+    }
+
     std::string text;
-    const cgen::Options options{.library = library, .includes = compilation.set.includes};
+    const cgen::Options options{
+        .library = library,
+        .includes = compilation.set.includes,
+        .layouts = std::move(table),
+    };
     const auto emitted = cgen::emit_c(mir, env, compilation.sources, options, text);
     if (!emitted) {
         std::cerr << "error[" << emitted.error().code << "]: " << emitted.error().message << '\n';
@@ -211,6 +231,7 @@ std::optional<GeneratedC> generate_c(
         .defines = compilation.set.defines,
         .standard = compilation.set.standard,
         .units = compilation.set.c_units,
+        .layouts = std::move(layouts),
     };
 }
 
@@ -231,6 +252,7 @@ std::optional<GeneratedSplit> generate_c_modules(
     std::optional<DriverCache> cache;
     std::string key;
     cgen::SplitC split;
+    const std::vector<TypeLayoutHash> layouts = layout_hashes(compilation);
 
     if (!compilation.diagnostics.has_errors()) {
         cache = DriverCache::open();
@@ -257,7 +279,11 @@ std::optional<GeneratedSplit> generate_c_modules(
         };
 
         cgen::SplitC emitted_split;
-        const cgen::Options options{.library = library, .includes = compilation.set.includes};
+        const cgen::Options options{
+            .library = library,
+            .includes = compilation.set.includes,
+            .layouts = {},
+        };
         const auto emitted =
             cgen::emit_c_modules(mir, env, compilation.sources, options, emitted_split);
         if (!emitted) {
@@ -279,6 +305,7 @@ std::optional<GeneratedSplit> generate_c_modules(
         .standard = compilation.set.standard,
         .includes = compilation.set.includes,
         .units = compilation.set.c_units,
+        .layouts = layouts,
     };
 }
 

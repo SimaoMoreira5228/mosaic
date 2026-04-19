@@ -36,6 +36,7 @@ struct Def {
     DefId parent = {};
     std::uint32_t index = 0;
     base::Span span = {};
+    base::Span name_span = {};
 };
 
 [[nodiscard]] std::string_view def_kind_name(DefKind kind);

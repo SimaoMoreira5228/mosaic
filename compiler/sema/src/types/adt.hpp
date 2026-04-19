@@ -18,6 +18,7 @@ struct Payload {
     base::Symbol name;
     TypeRef type;
     base::Span span;
+    base::Span name_span{};
 };
 
 struct VariantInfo {

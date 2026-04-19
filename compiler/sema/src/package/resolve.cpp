@@ -42,7 +42,7 @@ Resolved resolve_package(
 
     package.defs.reserve(count_defs(units) + 128);
     package.builtins.declare(package.defs, interner, package.members);
-    package.unit_modules = assign_modules(units, sources, interner, package.modules);
+    package.unit_modules = assign_modules(units, sources, interner, diagnostics, package.modules);
     package.item_defs.assign(units.size(), {});
 
     collect_symbols(package, interner, diagnostics);

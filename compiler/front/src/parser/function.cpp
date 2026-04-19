@@ -18,7 +18,9 @@ ItemData Parser::parse_fn() {
     }
 
     expect(TokenKind::Fn);
+    const std::uint32_t name_start = start_offset();
     item.name = expect_identifier();
+    item.name_span = span_from(name_start);
     item.generics = parse_generic_params();
 
     expect(TokenKind::LeftParen);
@@ -54,13 +56,21 @@ List<GenericParam> Parser::parse_generic_params() {
 
         const std::uint32_t start = start_offset();
         const base::Symbol name = expect_identifier();
+        const base::Span name_span = span_from(start);
 
         List<TypeId> bounds;
         if (eat(TokenKind::Colon)) {
             bounds = parse_bounds();
         }
 
-        params.push(GenericParam{.span = span_from(start), .name = name, .bounds = bounds});
+        params.push(
+            GenericParam{
+                .span = span_from(start),
+                .name = name,
+                .bounds = bounds,
+                .name_span = name_span,
+            }
+        );
 
         if (!eat(TokenKind::Comma)) {
             break;
@@ -90,10 +100,14 @@ List<Param> Parser::parse_params(Receiver& receiver) {
                 );
             }
         } else {
+            const std::uint32_t name_start = start_offset();
             const base::Symbol name = expect_identifier();
+            const base::Span name_span = span_from(name_start);
             expect(TokenKind::Colon);
             const TypeId type = parse_type();
-            params.push(Param{.span = span_from(start), .name = name, .type = type});
+            params.push(
+                Param{.span = span_from(start), .name = name, .type = type, .name_span = name_span}
+            );
         }
 
         first = false;

@@ -92,11 +92,13 @@ struct MethodCallExpr {
     List<TypeId> generics;
     List<ExprId> args;
     ExprId block;
+    std::uint32_t name_offset = 0;
 };
 
 struct FieldExpr {
     ExprId base;
     base::Symbol name;
+    std::uint32_t name_offset = 0;
 };
 
 struct IndexExpr {
@@ -114,6 +116,7 @@ struct FieldInit {
     base::Span span;
     base::Symbol name;
     ExprId value;
+    base::Span name_span{};
 };
 
 struct StructLiteralExpr {

@@ -22,6 +22,7 @@ struct BindingPattern {
     base::Symbol name;
     bool is_mut = false;
     BindingMode mode = BindingMode::Value;
+    base::Span name_span{};
 };
 
 struct LiteralPattern {
@@ -42,6 +43,7 @@ struct FieldPattern {
     base::Span span;
     base::Symbol name;
     PatternId pattern;
+    base::Span name_span{};
 };
 
 struct StructPattern {

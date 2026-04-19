@@ -12,6 +12,7 @@
 #include "lsp/features.hpp"
 #include "lsp/json.hpp"
 #include "lsp/position.hpp"
+#include "lsp/references.hpp"
 
 namespace mosaic::lsp {
 
@@ -34,6 +35,10 @@ class Server {
     void definition_request(const Json& id, const Json* params);
 
     void completion_request(const Json& id, const Json* params);
+
+    void references_request(const Json& id, const Json* params);
+
+    void rename_request(const Json& id, const Json* params);
 
     void did_open(const Json* params);
 

@@ -58,6 +58,37 @@ function(completion_payload id uri line character out)
     )
 endfunction()
 
+function(references_payload id uri line character include_declaration out)
+    set(${out}
+        "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"textDocument/references\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"},\"position\":{\"line\":${line},\"character\":${character}},\"context\":{\"includeDeclaration\":${include_declaration}}}}"
+        PARENT_SCOPE
+    )
+endfunction()
+
+function(rename_payload id uri line character new_name out)
+    escape_json("${new_name}" escaped_name)
+    set(${out}
+        "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"textDocument/rename\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"},\"position\":{\"line\":${line},\"character\":${character}},\"newName\":\"${escaped_name}\"}}"
+        PARENT_SCOPE
+    )
+endfunction()
+
+function(count_occurrences haystack needle out)
+    set(count 0)
+    set(rest "${haystack}")
+    while(TRUE)
+        string(FIND "${rest}" "${needle}" found)
+        if(found EQUAL -1)
+            break()
+        endif()
+        math(EXPR count "${count} + 1")
+        string(LENGTH "${needle}" needle_length)
+        math(EXPR next "${found} + ${needle_length}")
+        string(SUBSTRING "${rest}" ${next} -1 rest)
+    endwhile()
+    set(${out} ${count} PARENT_SCOPE)
+endfunction()
+
 function(run_lsp input_text out)
     file(WRITE "${WORK_DIR}/input.jsonrpc" "${input_text}")
     execute_process(
@@ -354,3 +385,92 @@ expect_absent("${completion_module_chunk}" "hidden")
 
 completion_chunk("${completion_output}" 23 completion_whitespace_chunk)
 expect_contains("${completion_whitespace_chunk}" "\"label\":\"local\"")
+
+function(id_chunk output id next_id out)
+    string(FIND "${output}" "\"id\":${id},\"result\":" start)
+    if(start EQUAL -1)
+        message(FATAL_ERROR "missing response ${id} in mosaic lsp output:\n${output}")
+    endif()
+    string(FIND "${output}" "\"id\":${next_id}," stop)
+    if(stop EQUAL -1)
+        message(FATAL_ERROR "missing response ${next_id} in mosaic lsp output:\n${output}")
+    endif()
+    math(EXPR length "${stop} - ${start}")
+    string(SUBSTRING "${output}" ${start} ${length} chunk)
+    set(${out} "${chunk}" PARENT_SCOPE)
+endfunction()
+
+set(references_root "${WORK_DIR}/references_project")
+file(MAKE_DIRECTORY "${references_root}/src")
+file(WRITE "${references_root}/mosaic.toml" [=[
+[package]
+name = "references"
+sources = ["src"]
+]=])
+file(WRITE "${references_root}/src/util.mos" "module util;\n\npub fn answer() -> i32 {\n    return 42;\n}\n")
+file(WRITE "${references_root}/src/main.mos" "module main;\n\nimport util;\n\n@export(\"local_export\")\nfn local_exported() -> i32 {\n    return 1;\n}\n\nfn main() -> i32 {\n    let local: i32 = 7;\n    let copy: i32 = local;\n    return local + copy + util.answer() + local_exported();\n}\n")
+file(READ "${references_root}/src/main.mos" references_main_text)
+set(references_main_uri "file://${references_root}/src/main.mos")
+set(references_util_uri "file://${references_root}/src/util.mos")
+
+set(input "")
+append_frame("${initialize}")
+append_frame("${initialized}")
+did_open_payload("${references_main_uri}" "${references_main_text}" references_open)
+append_frame("${references_open}")
+references_payload(30 "${references_main_uri}" 12 12 true references_local)
+references_payload(31 "${references_main_uri}" 12 32 true references_imported)
+references_payload(32 "${references_main_uri}" 8 0 true references_outside)
+rename_payload(33 "${references_main_uri}" 12 12 "renamed" rename_local)
+rename_payload(34 "${references_main_uri}" 8 0 "renamed" rename_whitespace)
+rename_payload(35 "${references_main_uri}" 12 43 "renamed_exported" rename_exported)
+foreach(payload IN ITEMS
+    "${references_local}"
+    "${references_imported}"
+    "${references_outside}"
+    "${rename_local}"
+    "${rename_whitespace}"
+    "${rename_exported}"
+    "${shutdown}"
+    "${exit_message}"
+)
+    append_frame("${payload}")
+endforeach()
+run_lsp("${input}" references_output)
+
+expect_contains("${references_output}" "\"referencesProvider\":true")
+expect_contains("${references_output}" "\"renameProvider\":true")
+
+id_chunk("${references_output}" 30 31 references_local_chunk)
+expect_contains("${references_local_chunk}" "{\"uri\":\"${references_main_uri}\",\"range\":{\"start\":{\"line\":10,\"character\":8},\"end\":{\"line\":10,\"character\":13}}}")
+expect_contains("${references_local_chunk}" "{\"uri\":\"${references_main_uri}\",\"range\":{\"start\":{\"line\":11,\"character\":20},\"end\":{\"line\":11,\"character\":25}}}")
+expect_contains("${references_local_chunk}" "{\"uri\":\"${references_main_uri}\",\"range\":{\"start\":{\"line\":12,\"character\":11},\"end\":{\"line\":12,\"character\":16}}}")
+count_occurrences("${references_local_chunk}" "\"uri\":" references_local_count)
+if(NOT references_local_count EQUAL 3)
+    message(FATAL_ERROR "expected 3 references for the local, got ${references_local_count}:\n${references_local_chunk}")
+endif()
+
+id_chunk("${references_output}" 31 32 references_imported_chunk)
+expect_contains("${references_imported_chunk}" "{\"uri\":\"${references_util_uri}\",\"range\":{\"start\":{\"line\":2,\"character\":7},\"end\":{\"line\":2,\"character\":13}}}")
+expect_contains("${references_imported_chunk}" "{\"uri\":\"${references_main_uri}\",\"range\":{\"start\":{\"line\":12,\"character\":31},\"end\":{\"line\":12,\"character\":37}}}")
+count_occurrences("${references_imported_chunk}" "\"uri\":" references_imported_count)
+if(NOT references_imported_count EQUAL 2)
+    message(FATAL_ERROR "expected 2 references for the imported function, got ${references_imported_count}:\n${references_imported_chunk}")
+endif()
+
+id_chunk("${references_output}" 32 33 references_outside_chunk)
+expect_contains("${references_outside_chunk}" "\"result\":[]")
+
+id_chunk("${references_output}" 33 34 rename_local_chunk)
+expect_contains("${rename_local_chunk}" "{\"documentChanges\":[{\"textDocument\":{\"uri\":\"${references_main_uri}\"},\"edits\":[")
+expect_contains("${rename_local_chunk}" "{\"range\":{\"start\":{\"line\":10,\"character\":8},\"end\":{\"line\":10,\"character\":13}},\"newText\":\"renamed\"}")
+expect_contains("${rename_local_chunk}" "{\"range\":{\"start\":{\"line\":11,\"character\":20},\"end\":{\"line\":11,\"character\":25}},\"newText\":\"renamed\"}")
+expect_contains("${rename_local_chunk}" "{\"range\":{\"start\":{\"line\":12,\"character\":11},\"end\":{\"line\":12,\"character\":16}},\"newText\":\"renamed\"}")
+count_occurrences("${rename_local_chunk}" "\"newText\":\"renamed\"" rename_local_count)
+if(NOT rename_local_count EQUAL 3)
+    message(FATAL_ERROR "expected 3 edits for the local rename, got ${rename_local_count}:\n${rename_local_chunk}")
+endif()
+
+id_chunk("${references_output}" 34 35 rename_whitespace_chunk)
+expect_contains("${rename_whitespace_chunk}" "\"result\":null")
+expect_contains("${references_output}" "\"id\":35,\"result\":null")

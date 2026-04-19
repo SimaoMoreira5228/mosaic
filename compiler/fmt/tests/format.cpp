@@ -132,6 +132,13 @@ TEST(Format, AttributesGoOnTheirOwnLines) {
     );
 }
 
+TEST(Format, ModuleAttributesStayBeforeTheDeclaration) {
+    EXPECT_EQ(
+        format_text("@reloadable   module shapes;\nfn f(){}"),
+        "@reloadable\nmodule shapes;\n\nfn f() {}\n"
+    );
+}
+
 TEST(Format, FieldAttributesAreKept) {
     EXPECT_EQ(
         format_text("struct S{@inline   pub a:i32;b:i32;}"),

@@ -8,6 +8,7 @@ add_executable(mosaic
     src/diagnostics_json.cpp
     src/diagnostics_sarif.cpp
     src/explain.cpp
+    src/type_hash.cpp
     src/pipeline.cpp
     src/source_io.cpp
     src/std_imports.cpp
@@ -18,8 +19,10 @@ add_executable(mosaic
     src/lsp/framing.cpp
     src/lsp/json.cpp
     src/lsp/position.cpp
+    src/lsp/references.cpp
     src/lsp/semantic.cpp
     src/lsp/server.cpp
+    src/lsp/symbols.cpp
     src/lsp/uri.cpp
     src/project/digest.cpp
     src/project/git.cpp
@@ -170,6 +173,13 @@ if(MOSAIC_BUILD_TESTS)
             -DMOSAIC=$<TARGET_FILE:mosaic>
             -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_cache
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cache.cmake
+    )
+
+    add_test(NAME driver.type_layouts
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_type_layouts
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/type_layouts.cmake
     )
 
     add_test(NAME driver.c_dependency_config

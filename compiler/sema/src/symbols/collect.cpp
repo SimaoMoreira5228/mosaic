@@ -13,6 +13,28 @@ namespace mosaic::sema {
 
 namespace {
 
+base::Span item_name_span(const front::Item& item) {
+    if (const auto* fn = std::get_if<front::FnItem>(&item.data)) {
+        return fn->name_span;
+    }
+    if (const auto* decl = std::get_if<front::StructItem>(&item.data)) {
+        return decl->name_span;
+    }
+    if (const auto* decl = std::get_if<front::EnumItem>(&item.data)) {
+        return decl->name_span;
+    }
+    if (const auto* decl = std::get_if<front::InterfaceItem>(&item.data)) {
+        return decl->name_span;
+    }
+    if (const auto* decl = std::get_if<front::ConstItem>(&item.data)) {
+        return decl->name_span;
+    }
+    if (const auto* decl = std::get_if<front::TypeAliasItem>(&item.data)) {
+        return decl->name_span;
+    }
+    return {};
+}
+
 class Collector {
   public:
     Collector(Package& package, const base::Interner& interner, base::Diagnostics& diagnostics) :
@@ -74,7 +96,14 @@ class Collector {
 
     DefId add_item_def(front::ItemId id, const front::Item& item, DefKind kind, base::Symbol name) {
         const DefId def = add_def(
-            Def{.kind = kind, .is_pub = item.is_pub, .name = name, .item = id, .span = item.span}
+            Def{
+                .kind = kind,
+                .is_pub = item.is_pub,
+                .name = name,
+                .item = id,
+                .span = item.span,
+                .name_span = item_name_span(item),
+            }
         );
         package_.item_defs[unit_][id.value] = def;
         return def;
@@ -137,6 +166,7 @@ class Collector {
                     .parent = owner,
                     .index = index++,
                     .span = variant.span,
+                    .name_span = variant.name_span,
                 }
             );
             add_member(owner, def);
@@ -173,6 +203,7 @@ class Collector {
                 .item = id,
                 .parent = parent,
                 .span = item.span,
+                .name_span = fn->name_span,
             }
         );
         package_.item_defs[unit_][id.value] = def;
