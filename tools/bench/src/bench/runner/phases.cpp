@@ -325,7 +325,13 @@ class CgenPhase final : public Phase {
             staged_.mir,
             env,
             staged_.sources,
-            cgen::Options{.library = true, .includes = {}, .layouts = {}},
+            cgen::Options{
+                .library = true,
+                .includes = {},
+                .accessor_decls = {},
+                .accessors = {},
+                .layouts = {}
+            },
             output_
         );
         failures_ = emitted ? 0 : 1;

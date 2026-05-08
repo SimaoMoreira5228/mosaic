@@ -6,6 +6,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #include "abi/abi.hpp"
@@ -216,9 +217,11 @@ class Generator {
         std::uint32_t unit = 0;
         std::uint32_t start = 0;
         std::uint32_t end = 0;
+        std::string name;
     };
 
     std::vector<ModuleRange> module_ranges_;
+    std::unordered_map<std::string, std::uint32_t> symbol_bodies_;
     std::vector<SourceLoc> locations_;
     IdTable location_table_;
     std::vector<std::pair<std::uint32_t, std::uint32_t>> equalities_;

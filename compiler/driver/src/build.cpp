@@ -119,17 +119,38 @@ std::vector<HeaderFile> split_headers(const GeneratedSplit& generated) {
 struct TranslationUnit {
     std::string name;
     std::string_view text;
+    bool function = false;
 };
+
+std::string function_file_name(std::string_view path) {
+    std::uint64_t hash = 1469598103934665603ULL;
+    for (const char character : path) {
+        hash ^= static_cast<std::uint64_t>(static_cast<unsigned char>(character));
+        hash *= 1099511628211ULL;
+    }
+
+    std::string name = "fn_";
+    for (const char character : path) {
+        const bool word = (character >= '0' && character <= '9') ||
+            (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
+            character == '_';
+        name.push_back(word ? character : '_');
+    }
+    name += '_';
+    name += std::format("{:016x}", hash);
+    return name;
+}
 
 std::vector<TranslationUnit> split_translation_units(const GeneratedSplit& generated) {
     std::vector<TranslationUnit> units;
     units.push_back(TranslationUnit{.name = "shared.c", .text = generated.split.shared});
 
-    for (const cgen::ModuleC& module : generated.split.modules) {
+    for (const cgen::ModuleC& function : generated.split.functions) {
         units.push_back(
             TranslationUnit{
-                .name = module_file_name(module.path) + ".c",
-                .text = module.text,
+                .name = function_file_name(function.path) + ".c",
+                .text = function.text,
+                .function = true,
             }
         );
     }
@@ -217,8 +238,15 @@ int build_command(const CArguments& arguments) {
     std::vector<std::string> objects;
     objects.reserve(translation_units.size());
 
+    std::size_t function_total = 0;
+    std::size_t function_rebuilt = 0;
+    std::size_t function_reused = 0;
+
     int result = exit_ok;
     for (std::size_t index = 0; index < translation_units.size(); ++index) {
+        if (translation_units[index].function) {
+            ++function_total;
+        }
         const TranslationUnit& unit = translation_units[index];
         const std::filesystem::path source = scratch / unit.name;
         const std::string object = (scratch / std::format("unit_{}.o", index)).string();
@@ -230,6 +258,9 @@ int build_command(const CArguments& arguments) {
         }
 
         if (!cache) {
+            if (unit.function) {
+                ++function_rebuilt;
+            }
             result = run_process(
                 object_command(*compiler, source.string(), object, generated->standard, flags)
             );
@@ -262,6 +293,9 @@ int build_command(const CArguments& arguments) {
             break;
         }
         if (lookup == ObjectLookup::Miss) {
+            if (unit.function) {
+                ++function_rebuilt;
+            }
             result = run_process(
                 object_command(*compiler, source.string(), object, generated->standard, flags)
             );
@@ -269,6 +303,8 @@ int build_command(const CArguments& arguments) {
                 break;
             }
             remember_object(*cache, key, object);
+        } else if (unit.function) {
+            ++function_reused;
         }
         objects.push_back(object);
     }
@@ -381,7 +417,9 @@ int build_command(const CArguments& arguments) {
                   << "  generate-c: " << elapsed_ms(started, generated_at) << " ms\n"
                   << "  compile: " << elapsed_ms(generated_at, compiled_at) << " ms\n"
                   << "  link: " << elapsed_ms(compiled_at, linked_at) << " ms\n"
-                  << "  total: " << elapsed_ms(started, linked_at) << " ms\n";
+                  << "  total: " << elapsed_ms(started, linked_at) << " ms\n"
+                  << "  functions: " << function_total << " total, " << function_reused
+                  << " reused, " << function_rebuilt << " rebuilt\n";
     }
 
     if (result != 0) {

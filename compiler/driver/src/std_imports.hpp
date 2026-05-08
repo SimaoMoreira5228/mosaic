@@ -26,6 +26,8 @@ struct SourceSet {
     std::vector<std::string> includes;
     std::vector<std::string> include_dirs;
     std::vector<std::string> defines;
+    std::string c_accessor_decls;
+    std::string c_accessors;
     std::string standard = "c11";
     std::string target;
     std::string sysroot;

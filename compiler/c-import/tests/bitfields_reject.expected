@@ -1,0 +1,5 @@
+@stderr E-TYPE-UNKNOWN-METHOD
+@stderr get_flags
+@stderr E-TYPE-UNKNOWN-FIELD
+@stderr flags
+@exit 1

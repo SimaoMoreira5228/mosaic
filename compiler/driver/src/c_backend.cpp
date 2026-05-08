@@ -108,7 +108,7 @@ bool take_field(std::string_view text, std::size_t& cursor, std::string& out) {
 }
 
 std::string serialize_split(const cgen::SplitC& split) {
-    std::string out = "MSC1\n";
+    std::string out = "MSC2\n";
     append_field(out, split.header);
     append_field(out, split.shared);
     append_field(out, split.exports);
@@ -118,11 +118,17 @@ std::string serialize_split(const cgen::SplitC& split) {
         append_field(out, module.path);
         append_field(out, module.text);
     }
+
+    append_number(out, split.functions.size());
+    for (const cgen::ModuleC& function : split.functions) {
+        append_field(out, function.path);
+        append_field(out, function.text);
+    }
     return out;
 }
 
 bool deserialize_split(std::string_view text, cgen::SplitC& split) {
-    if (!text.starts_with("MSC1\n")) {
+    if (!text.starts_with("MSC2\n")) {
         return false;
     }
 
@@ -145,6 +151,21 @@ bool deserialize_split(std::string_view text, cgen::SplitC& split) {
             return false;
         }
         split.modules.push_back(std::move(module));
+    }
+
+    std::size_t functions = 0;
+    if (!take_number(text, cursor, functions)) {
+        return false;
+    }
+
+    split.functions.clear();
+    split.functions.reserve(functions);
+    for (std::size_t index = 0; index < functions; ++index) {
+        cgen::ModuleC function;
+        if (!take_field(text, cursor, function.path) || !take_field(text, cursor, function.text)) {
+            return false;
+        }
+        split.functions.push_back(std::move(function));
     }
     return cursor == text.size();
 }
@@ -213,6 +234,8 @@ std::optional<GeneratedC> generate_c(
     const cgen::Options options{
         .library = library,
         .includes = compilation.set.includes,
+        .accessor_decls = compilation.set.c_accessor_decls,
+        .accessors = compilation.set.c_accessors,
         .layouts = std::move(table),
     };
     const auto emitted = cgen::emit_c(mir, env, compilation.sources, options, text);
@@ -295,6 +318,8 @@ std::optional<GeneratedSplit> generate_c_modules(
         const cgen::Options options{
             .library = library,
             .includes = compilation.set.includes,
+            .accessor_decls = compilation.set.c_accessor_decls,
+            .accessors = compilation.set.c_accessors,
             .layouts = std::move(table),
         };
         const auto emitted =

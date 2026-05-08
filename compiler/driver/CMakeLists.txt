@@ -74,6 +74,10 @@ if(MOSAIC_BUILD_TESTS)
     add_test(NAME import_c.check_time COMMAND mosaic check ${import_tests}/time.mos)
     add_test(NAME import_c.check_unions COMMAND mosaic check ${import_tests}/unions.mos)
     add_test(NAME import_c.check_callbacks COMMAND mosaic check ${import_tests}/callbacks.mos)
+    add_test(NAME import_c.check_bitfields COMMAND mosaic check ${import_tests}/bitfields.mos)
+    add_test(NAME import_c.check_bitfields_interp
+        COMMAND mosaic check ${import_tests}/bitfields_interp.mos
+    )
     add_test(NAME import_c.verify COMMAND mosaic check --verify-each ${import_tests}/records.mos)
     add_test(NAME import_c.unions_opaque
         COMMAND ${CMAKE_COMMAND}
@@ -91,11 +95,27 @@ if(MOSAIC_BUILD_TESTS)
             -DEXPECTED=${import_tests}/callbacks_reject.expected
             -P ${CMAKE_CURRENT_SOURCE_DIR}/../interp/tests/run_golden.cmake
     )
+    add_test(NAME import_c.bitfields_reject
+        COMMAND ${CMAKE_COMMAND}
+            -DRUNNER=$<TARGET_FILE:mosaic>
+            -DRUNNER_ARGS=check
+            -DPROGRAM=${import_tests}/bitfields_reject.mos
+            -DEXPECTED=${import_tests}/bitfields_reject.expected
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/../interp/tests/run_golden.cmake
+    )
+    add_test(NAME import_c.bitfields_interp
+        COMMAND ${CMAKE_COMMAND}
+            -DRUNNER=$<TARGET_FILE:mosaic>
+            -DRUNNER_ARGS=run
+            -DPROGRAM=${import_tests}/bitfields_interp.mos
+            -DEXPECTED=${import_tests}/bitfields_interp.expected
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/../interp/tests/run_golden.cmake
+    )
 
     foreach(c_compiler IN ITEMS clang gcc)
         find_program(c_compiler_path ${c_compiler})
         if(c_compiler_path)
-            foreach(import_name IN ITEMS math records time unions callbacks)
+            foreach(import_name IN ITEMS math records time unions callbacks bitfields)
                 set(c_warning_flags "--cflag -Wall --cflag -Wextra --cflag -Werror")
                 if(import_name STREQUAL "callbacks")
                     # The importer drops pointee `const`; the callback call is
@@ -175,6 +195,13 @@ if(MOSAIC_BUILD_TESTS)
             -DMOSAIC=$<TARGET_FILE:mosaic>
             -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_cache
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cache.cmake
+    )
+
+    add_test(NAME driver.function_cache
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_function_cache
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/function_cache.cmake
     )
 
     add_test(NAME driver.type_layouts

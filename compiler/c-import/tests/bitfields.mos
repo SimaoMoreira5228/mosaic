@@ -1,0 +1,57 @@
+module import_bitfields;
+
+import c "include/bitfields.h" as demo;
+
+fn main() {
+    unsafe {
+        let state = demo.bits_state();
+
+        print((*state).get_flags());
+        print((*state).get_delta());
+        print((*state).get_ready());
+        print((*state).get_wide());
+
+        (*state).set_flags(9);
+        print((*state).get_flags());
+        print(demo.bits_flags(state));
+
+        (*state).set_delta(-3);
+        print((*state).get_delta());
+        print(demo.bits_delta(state));
+
+        (*state).set_ready(true);
+        print((*state).get_ready());
+        print(demo.bits_ready(state));
+
+        (*state).set_wide(131071);
+        print((*state).get_wide());
+        print(demo.bits_wide(state));
+
+        print((*state).get_flags());
+        print((*state).get_delta());
+        print((*state).get_ready());
+
+        let tagged = demo.tagged_state();
+        (*tagged).set_code(17);
+        print((*tagged).get_code());
+        print(demo.tagged_code(tagged));
+
+        let wide = demo.wide_state();
+        (*wide).set_full(9223372036854775809);
+        print((*wide).get_full());
+        print(demo.wide_full(wide));
+        (*wide).set_whole(-2);
+        print((*wide).get_whole());
+        print(demo.wide_whole(wide));
+
+        let mixed = demo.mixed_state();
+        demo.mixed_reset(mixed);
+        (*mixed).set_low(9);
+        (*mixed).set_high(2748);
+        print((*mixed).get_low());
+        print(demo.mixed_low(mixed));
+        print((*mixed).get_high());
+        print(demo.mixed_high(mixed));
+        print(demo.mixed_prefix(mixed));
+    }
+}

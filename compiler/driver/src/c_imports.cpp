@@ -348,7 +348,7 @@ void load_c_imports(
 
     for (const Request& request : requests) {
         std::string error;
-        const std::optional<std::string> text = c_import::generate(
+        const std::optional<c_import::Generated> generated = c_import::generate(
             request.header,
             request.module,
             request.include_dirs,
@@ -358,13 +358,19 @@ void load_c_imports(
             set.sysroot,
             error
         );
-        if (!text) {
+        if (!generated) {
             diagnostics.error("E-C-IMPORT", request.file, request.span, error);
             continue;
         }
 
+        for (const std::string& limitation : generated->limitations) {
+            diagnostics.warning("W-C-IMPORT", request.file, request.span, limitation);
+        }
+        set.c_accessor_decls += generated->accessor_decls;
+        set.c_accessors += generated->accessor_defs;
+
         const std::string path = std::format("c-import/{}", request.module);
-        const auto added = sources.add(path, *text);
+        const auto added = sources.add(path, generated->module);
         if (!added) {
             diagnostics.error(
                 "E-C-IMPORT",

@@ -20,6 +20,8 @@ struct TypeLayout {
 struct Options {
     bool library = false;
     std::vector<std::string> includes;
+    std::string accessor_decls;
+    std::string accessors;
     std::vector<TypeLayout> layouts;
 };
 
@@ -32,6 +34,7 @@ struct SplitC {
     std::string header;
     std::string shared;
     std::vector<ModuleC> modules;
+    std::vector<ModuleC> functions;
     std::string exports;
 };
 

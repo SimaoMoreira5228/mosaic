@@ -20,37 +20,72 @@ namespace {
 
 class Consumer : public clang::ASTConsumer {
   public:
-    Consumer(const clang::Preprocessor& preprocessor, std::string& out) :
-        preprocessor_(preprocessor), out_(out) {
+    Consumer(
+        const clang::Preprocessor& preprocessor,
+        std::string& out,
+        std::string& accessor_decls,
+        std::string& accessor_defs,
+        std::string_view header,
+        std::vector<std::string>& limitations
+    ) :
+        preprocessor_(preprocessor), out_(out), accessor_decls_(accessor_decls),
+        accessor_defs_(accessor_defs), header_(header), limitations_(limitations) {
     }
 
     void HandleTranslationUnit(clang::ASTContext& context) override {
-        Translation translation(context, preprocessor_, out_);
+        Translation
+            translation(context, preprocessor_, out_, accessor_decls_, accessor_defs_, header_);
         translation.run();
+        for (const std::string& limitation : translation.limitations()) {
+            limitations_.push_back(limitation);
+        }
     }
 
   private:
     const clang::Preprocessor& preprocessor_;
     std::string& out_;
+    std::string& accessor_decls_;
+    std::string& accessor_defs_;
+    std::string_view header_;
+    std::vector<std::string>& limitations_;
 };
 
 class Action : public clang::ASTFrontendAction {
   public:
-    explicit Action(std::string& out) : out_(out) {
+    Action(
+        std::string& out,
+        std::string& accessor_decls,
+        std::string& accessor_defs,
+        std::string_view header,
+        std::vector<std::string>& limitations
+    ) :
+        out_(out), accessor_decls_(accessor_decls), accessor_defs_(accessor_defs), header_(header),
+        limitations_(limitations) {
     }
 
     std::unique_ptr<clang::ASTConsumer>
     CreateASTConsumer(clang::CompilerInstance& instance, llvm::StringRef) override {
-        return std::make_unique<Consumer>(instance.getPreprocessor(), out_);
+        return std::make_unique<Consumer>(
+            instance.getPreprocessor(),
+            out_,
+            accessor_decls_,
+            accessor_defs_,
+            header_,
+            limitations_
+        );
     }
 
   private:
     std::string& out_;
+    std::string& accessor_decls_;
+    std::string& accessor_defs_;
+    std::string_view header_;
+    std::vector<std::string>& limitations_;
 };
 
 }
 
-std::optional<std::string> generate(
+std::optional<Generated> generate(
     std::string_view header,
     std::string_view module,
     std::span<const std::string> include_dirs,
@@ -88,8 +123,11 @@ std::optional<std::string> generate(
     }
 
     std::string declarations;
+    std::string accessor_decls;
+    std::string accessor_defs;
+    std::vector<std::string> limitations;
     const bool ok = clang::tooling::runToolOnCodeWithArgs(
-        std::make_unique<Action>(declarations),
+        std::make_unique<Action>(declarations, accessor_decls, accessor_defs, header, limitations),
         code,
         arguments,
         "mosaic_import.c"
@@ -104,7 +142,12 @@ std::optional<std::string> generate(
         return std::nullopt;
     }
 
-    return std::format("module {};\n\n{}", module, declarations);
+    return Generated{
+        .module = std::format("module {};\n\n{}", module, declarations),
+        .accessor_decls = std::move(accessor_decls),
+        .accessor_defs = std::move(accessor_defs),
+        .limitations = std::move(limitations),
+    };
 }
 
 }

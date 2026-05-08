@@ -44,8 +44,13 @@ ConstantType enum_type(const llvm::APSInt& value) {
 Translation::Translation(
     clang::ASTContext& context,
     const clang::Preprocessor& preprocessor,
-    std::string& out
-) : context_(context), preprocessor_(preprocessor), out_(out) {
+    std::string& out,
+    std::string& accessor_decls,
+    std::string& accessor_defs,
+    std::string_view header
+) :
+    context_(context), preprocessor_(preprocessor), out_(out), accessor_decls_(accessor_decls),
+    accessor_defs_(accessor_defs), header_(header) {
 }
 
 void Translation::run() {

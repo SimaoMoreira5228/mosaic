@@ -297,6 +297,7 @@ void Generator::emit_entry(std::uint32_t body_index) {
                     .unit = body.unit,
                     .start = range_start,
                     .end = static_cast<std::uint32_t>(functions_.view().size()),
+                    .name = "main",
                 }
             );
         }

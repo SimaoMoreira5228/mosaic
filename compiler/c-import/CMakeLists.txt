@@ -19,6 +19,7 @@ find_package(Clang CONFIG REQUIRED)
 
 add_library(mosaic_c_import
     src/importer.cpp
+    src/bitfields.cpp
     src/names.cpp
     src/translation.cpp
     src/types.cpp

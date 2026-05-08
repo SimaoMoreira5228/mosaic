@@ -238,32 +238,69 @@ std::uint32_t Generator::instance(std::uint32_t body_index, std::span<const Subs
         module = "internal";
     }
 
-    std::uint64_t symbol_hash = IdTable::seed;
+    std::uint64_t signature_hash = IdTable::seed;
     for (const char character : module) {
-        symbol_hash = IdTable::mix(
-            symbol_hash,
+        signature_hash = IdTable::mix(
+            signature_hash,
             static_cast<std::uint64_t>(static_cast<unsigned char>(character))
         );
     }
-    for (const SubstEntry& entry : subst) {
-        symbol_hash = IdTable::mix(symbol_hash, entry.unit);
-        symbol_hash = IdTable::mix(symbol_hash, entry.index);
-        symbol_hash = IdTable::mix(symbol_hash, entry.type.value);
+    signature_hash = IdTable::mix(signature_hash, static_cast<std::uint64_t>(body.kind));
+    signature_hash = IdTable::mix(signature_hash, body.closure);
+    const auto mix_signature = [&](sema::TypeRef type) {
+        const RType converted = convert(body, type, {});
+        if (!converted.valid()) {
+            signature_hash = IdTable::mix(signature_hash, body_index);
+            return;
+        }
+        for (const char character : ctypes_.name(converted)) {
+            signature_hash = IdTable::mix(
+                signature_hash,
+                static_cast<std::uint64_t>(static_cast<unsigned char>(character))
+            );
+        }
+        signature_hash = IdTable::mix(signature_hash, 0xffU);
+    };
+
+    if (!body.locals.empty()) {
+        mix_signature(body.locals[0].type);
+    }
+    for (std::uint32_t local = 1; local <= body.arg_count; ++local) {
+        mix_signature(body.locals[local].type);
     }
 
-    Buffer name;
-    name << "mo_";
+    std::uint64_t subst_hash = IdTable::seed;
+    for (const SubstEntry& entry : subst) {
+        subst_hash = IdTable::mix(subst_hash, entry.unit);
+        subst_hash = IdTable::mix(subst_hash, entry.index);
+        subst_hash = IdTable::mix(subst_hash, entry.type.value);
+    }
+
+    std::string base = "mo_";
     for (const char character : module) {
         const bool word = (character >= '0' && character <= '9') ||
             (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
             character == '_';
-        name << (word ? character : '_');
+        base.push_back(word ? character : '_');
     }
-    name << '_';
-    name.identifier(env_.interner.resolve(body.name));
-    name << '_' << std::format("{:016x}", symbol_hash);
-    names_ += name.view();
-    inst.name_length = static_cast<std::uint32_t>(name.view().size());
+    base += '_';
+    base += env_.interner.resolve(body.name);
+    base += '_';
+    base += std::format("{:016x}", signature_hash);
+    base += '_';
+    base += std::format("{:016x}", subst_hash);
+
+    while (true) {
+        const auto [entry, inserted] = symbol_bodies_.try_emplace(base, body_index);
+        if (inserted || entry->second == body_index) {
+            break;
+        }
+        base += '_';
+        base += std::to_string(body_index);
+    }
+
+    names_ += base;
+    inst.name_length = static_cast<std::uint32_t>(base.size());
     instances_.push_back(inst);
 
     write_signature(protos_, id, false);
@@ -456,6 +493,7 @@ void Generator::assemble_header(std::string& out) {
     out += runtime_print_decls();
     out += numeric.view();
     out += '\n';
+    out += options_.accessor_decls;
     out += protos_.view();
     out += export_protos_.view();
     out += state_decls_.view();
@@ -501,6 +539,9 @@ void Generator::append_definitions(std::string& out) {
         }
         out += "};\n";
     }
+
+    out += '\n';
+    out += options_.accessors;
 }
 
 void Generator::assemble(std::string& out) {
@@ -528,6 +569,7 @@ void Generator::assemble_split(SplitC& out) {
     out.header.clear();
     out.shared.clear();
     out.modules.clear();
+    out.functions.clear();
     out.exports.clear();
 
     assemble_header(out.header);
@@ -550,8 +592,12 @@ void Generator::assemble_split(SplitC& out) {
             out.modules.push_back(ModuleC{.path = path, .text = "#include \"shared.h\"\n\n"});
         }
 
-        ModuleC& module = out.modules[entry->second];
-        module.text.append(all.substr(range.start, range.end - range.start));
+        const std::string_view text = all.substr(range.start, range.end - range.start);
+        out.modules[entry->second].text.append(text);
+
+        out.functions.push_back(
+            ModuleC{.path = range.name, .text = "#include \"shared.h\"\n\n" + std::string(text)}
+        );
     }
 }
 

@@ -108,6 +108,7 @@ void Generator::emit_instance(std::uint32_t id) {
                 .unit = body.unit,
                 .start = range_start,
                 .end = static_cast<std::uint32_t>(functions_.view().size()),
+                .name = std::string(instance_name(id)),
             }
         );
     }

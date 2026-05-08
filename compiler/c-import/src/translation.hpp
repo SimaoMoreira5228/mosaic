@@ -27,12 +27,35 @@ class Translation {
     Translation(
         clang::ASTContext& context,
         const clang::Preprocessor& preprocessor,
-        std::string& out
+        std::string& out,
+        std::string& accessor_decls,
+        std::string& accessor_defs,
+        std::string_view header
     );
 
     void run();
 
+    [[nodiscard]] const std::vector<std::string>& limitations() const {
+        return limitations_;
+    }
+
   private:
+    struct BitfieldField {
+        const clang::FieldDecl* field = nullptr;
+        std::uint32_t offset = 0;
+        std::uint32_t width = 0;
+        bool is_signed = false;
+        std::string name;
+        std::string type;
+        std::string unique;
+    };
+
+    struct BitfieldRecord {
+        const clang::RecordDecl* decl = nullptr;
+        std::string c_type;
+        std::vector<BitfieldField> fields;
+    };
+
     struct RecordEntry {
         const clang::RecordDecl* decl = nullptr;
         std::string preferred;
@@ -101,6 +124,11 @@ class Translation {
     [[nodiscard]] bool
     map_function_type(const clang::FunctionProtoType* type, std::string& out) const;
     [[nodiscard]] bool record_emittable(const clang::RecordDecl* decl) const;
+    [[nodiscard]] bool bitfield_record(const clang::RecordDecl* decl, BitfieldRecord& out);
+    [[nodiscard]] std::string c_record_type(const clang::RecordDecl* decl) const;
+    void emit_bitfields(const RecordEntry& record, const BitfieldRecord& bitfields);
+    [[nodiscard]] std::string
+    bitfield_unique(std::string_view c_type, std::string_view field) const;
     [[nodiscard]] bool function_supported(const clang::FunctionDecl* decl) const;
     [[nodiscard]] bool boundary_supported(clang::QualType type) const;
     [[nodiscard]] std::string record_name(const clang::RecordDecl* decl) const;
@@ -112,6 +140,10 @@ class Translation {
     clang::ASTContext& context_;
     const clang::Preprocessor& preprocessor_;
     std::string& out_;
+    std::string& accessor_decls_;
+    std::string& accessor_defs_;
+    std::string_view header_;
+    std::vector<std::string> limitations_;
 
     std::vector<RecordEntry> records_;
     std::unordered_map<const clang::RecordDecl*, std::size_t> record_index_;

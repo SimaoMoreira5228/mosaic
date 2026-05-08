@@ -79,6 +79,11 @@ void Machine::exec_call(const mir::Call& call) {
         return;
     }
 
+    if (target.bitfield) {
+        exec_bitfield(call, target);
+        return;
+    }
+
     if (!push_frame(target.body, call_subst_, dest.address, call.target.value)) {
         return;
     }
@@ -101,6 +106,13 @@ bool Machine::resolve_direct(const mir::Call& call, CallTarget& target) {
     if (target.body != no_body) {
         return true;
     }
+
+    const sema::FnSig* sig = program_.env().typed.sigs.fn(target.def);
+    if (sig != nullptr && sig->bitfield.has_value()) {
+        target.bitfield = true;
+        return true;
+    }
+
     return resolve_method(call, target);
 }
 

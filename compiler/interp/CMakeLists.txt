@@ -2,6 +2,7 @@ add_library(mosaic_interp
     src/exec/arith.cpp
     src/exec/builtin.cpp
     src/exec/call.cpp
+    src/exec/bitfield.cpp
     src/exec/cast.cpp
     src/exec/machine.cpp
     src/exec/operand.cpp

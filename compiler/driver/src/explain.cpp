@@ -19,7 +19,7 @@ struct Explanation {
     std::string_view rejected;
 };
 
-constexpr std::array<Explanation, 12> explanations = {{
+constexpr std::array<Explanation, 13> explanations = {{
     Explanation{
         .code = "E-CLEANUP-PENDING-MOVE",
         .summary = "moving a value that a defer or errdefer still has to release",
@@ -259,6 +259,27 @@ pub struct Point {
 pub struct Bad {
     x: i32;
 }
+)",
+    },
+    Explanation{
+        .code = "E-BITFIELD",
+        .summary = "a `@bitfield` attribute is malformed",
+        .detail =
+            "`@bitfield(offset, width, signed)` describes one imported C bitfield. It is only "
+            "valid on a bodyless function. The offset is a zero-based bit position from the "
+            "record start, the width is 1 to 64, and the signed flag is `0` or `1`. The importer "
+            "generates these attributes; hand-written copies must match a real field.",
+        .accepted = R"(
+struct bits {}
+
+@bitfield(0, 3, 0)
+fn read_flags(self: raw<bits>) -> u64;
+)",
+        .rejected = R"(
+struct bits {}
+
+@bitfield(0, 0, 0)
+fn read_flags(self: raw<bits>) -> u64;
 )",
     },
     Explanation{

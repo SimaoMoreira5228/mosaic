@@ -65,6 +65,7 @@ struct CallTarget {
     std::uint32_t body = no_body;
     std::uint64_t closure_env = 0;
     bool has_env = false;
+    bool bitfield = false;
     sema::DefId def;
 };
 
@@ -96,6 +97,7 @@ class Machine {
     void exec_switch(const mir::Switch& select);
     void exec_checked(const mir::Checked& checked);
     void exec_call(const mir::Call& call);
+    void exec_bitfield(const mir::Call& call, const CallTarget& target);
     void exec_return();
     void exec_trap(mir::TrapKind kind);
 

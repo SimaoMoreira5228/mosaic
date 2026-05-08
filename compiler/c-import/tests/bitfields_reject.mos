@@ -1,0 +1,13 @@
+module import_bitfields_reject;
+
+import c "include/bitfields.h" as demo;
+
+fn main() {
+    let state = demo.packed_bits_state();
+    unsafe {
+        print((*state).get_flags());
+    }
+
+    let value = demo.packed_bits { flags: 1 };
+    print(value.flags);
+}

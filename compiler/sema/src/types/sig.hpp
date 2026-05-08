@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <span>
 #include <string>
 #include <unordered_set>
@@ -14,6 +15,12 @@
 #include "types/type.hpp"
 
 namespace mosaic::sema {
+
+struct BitfieldAccess {
+    std::uint32_t offset = 0;
+    std::uint32_t width = 0;
+    bool is_signed = false;
+};
 
 struct FnSig {
     TypeRef type;
@@ -29,6 +36,7 @@ struct FnSig {
     DefId owner;
     front::ItemId item;
     std::string export_name;
+    std::optional<BitfieldAccess> bitfield;
 };
 
 struct FromImpl {

@@ -12,6 +12,7 @@
 #include <utility>
 #include <variant>
 
+#include "types/bitfield.hpp"
 #include "types/collect_builtins.hpp"
 #include "types/errors.hpp"
 #include "types/export.hpp"
@@ -392,6 +393,7 @@ class Collector {
                 .owner = def.parent,
                 .item = {},
                 .export_name = {},
+                .bitfield = std::nullopt,
             }
         );
     }
@@ -421,7 +423,9 @@ class Collector {
         bool is_c_global = false;
         bool is_c_variadic = false;
         bool has_export = false;
+        bool has_bitfield = false;
         std::string export_name;
+        std::optional<BitfieldAccess> bitfield;
 
         const base::FileId file = resolved_.package.units[def.unit].file;
         const bool is_method = def.kind == DefKind::Method;
@@ -432,6 +436,18 @@ class Collector {
                 is_c_global = true;
             } else if (attr_name == "c_variadic") {
                 is_c_variadic = true;
+            } else if (attr_name == "bitfield") {
+                if (has_bitfield) {
+                    diagnostics_.error(
+                        type_error::bitfield,
+                        file,
+                        attr.span,
+                        "a function has more than one `@bitfield` attribute"
+                    );
+                    continue;
+                }
+                has_bitfield = true;
+                bitfield = decode_bitfield(ast, diagnostics_, file, attr, fn->body.valid());
             } else if (attr_name == "export") {
                 if (has_export) {
                     diagnostics_.error(
@@ -503,6 +519,7 @@ class Collector {
                 .owner = is_method ? def.parent : DefId{},
                 .item = def.item,
                 .export_name = std::move(export_name),
+                .bitfield = bitfield,
             }
         );
     }

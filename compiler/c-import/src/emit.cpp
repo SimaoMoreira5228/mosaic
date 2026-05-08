@@ -97,6 +97,11 @@ void Translation::emit_records() {
         out_ += " {";
         if (fields.empty()) {
             out_ += "}\n\n";
+
+            BitfieldRecord bitfields;
+            if (bitfield_record(record.decl, bitfields)) {
+                emit_bitfields(record, bitfields);
+            }
             continue;
         }
 
