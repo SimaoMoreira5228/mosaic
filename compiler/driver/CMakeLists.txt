@@ -10,6 +10,7 @@ add_executable(mosaic
     src/explain.cpp
     src/type_hash.cpp
     src/watch.cpp
+    src/watch_hot.cpp
     src/pipeline.cpp
     src/source_io.cpp
     src/std_imports.cpp
@@ -199,6 +200,13 @@ if(MOSAIC_BUILD_TESTS)
                 -DCC=${CMAKE_C_COMPILER}
                 -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_state_reload
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/state_reload.cmake
+        )
+
+        add_test(NAME driver.watch_hot
+            COMMAND ${CMAKE_COMMAND}
+                -DMOSAIC=$<TARGET_FILE:mosaic>
+                -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_watch_hot
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/watch_hot.cmake
         )
     endif()
 

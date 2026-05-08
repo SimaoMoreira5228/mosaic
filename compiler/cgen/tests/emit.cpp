@@ -499,6 +499,44 @@ TEST(Emit, StateAbiAppearsInMonolithicAndSplit) {
     EXPECT_NE(header.find("const char* mosaic_state_hash(void);"), std::string::npos);
 }
 
+TEST(Emit, SymbolsDistinguishDottedAndFlatModules) {
+    const Emitted emitted(
+        {
+            {"main.mos",
+             "module main;\nimport util.io;\nimport util_io;\nfn main() { print(io.answer() + "
+             "util_io.answer()); }\n"},
+            {"io.mos", "module util.io;\npub fn answer() -> i32 { return 1; }\n"},
+            {"flat.mos", "module util_io;\npub fn answer() -> i32 { return 2; }\n"},
+        },
+        Options{}
+    );
+
+    ASSERT_TRUE(emitted.result.has_value());
+
+    const auto symbol_of = [](const ModuleC& module) {
+        constexpr std::string_view prefix = "mo_util_io_answer_";
+        const std::size_t at = module.text.find(prefix);
+        if (at == std::string::npos) {
+            return std::string{};
+        }
+        return module.text.substr(at, prefix.size() + 16);
+    };
+
+    std::string dotted;
+    std::string flat;
+    for (const ModuleC& module : emitted.split.modules) {
+        if (module.path == "util.io") {
+            dotted = symbol_of(module);
+        } else if (module.path == "util_io") {
+            flat = symbol_of(module);
+        }
+    }
+
+    EXPECT_FALSE(dotted.empty());
+    EXPECT_FALSE(flat.empty());
+    EXPECT_NE(dotted, flat);
+}
+
 TEST(Emit, HeaderDescribesExports) {
     const Emitted emitted(
         "@export(\"c_add\") pub fn add(a: i32, b: i32) -> i32 { return a + b; }\n"

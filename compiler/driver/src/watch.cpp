@@ -11,16 +11,9 @@
 
 #include "pipeline.hpp"
 #include "type_hash.hpp"
+#include "watch_hot.hpp"
 
 namespace mosaic::driver {
-
-namespace {
-
-struct FileStamp {
-    bool present = false;
-    std::filesystem::file_time_type mtime{};
-    std::uintmax_t size = 0;
-};
 
 FileStamp stamp_of(const std::string& path) {
     std::error_code error;
@@ -52,6 +45,17 @@ bool any_file_changed(const std::vector<std::string>& paths, std::vector<FileSta
     return changed;
 }
 
+std::vector<FileStamp> stamps_of(const std::vector<std::string>& paths) {
+    std::vector<FileStamp> stamps;
+    stamps.reserve(paths.size());
+    for (const std::string& path : paths) {
+        stamps.push_back(stamp_of(path));
+    }
+    return stamps;
+}
+
+namespace {
+
 struct AnalysisPass {
     Compilation compilation;
     std::vector<TypeLayoutHash> layouts;
@@ -74,16 +78,16 @@ AnalysisPass analyze_pass(const std::vector<std::string>& paths, const WatchOpti
 }
 
 int watch_command(const std::vector<std::string>& paths, const WatchOptions& options) {
+    std::vector<FileStamp> stamps = stamps_of(paths);
+
+    AnalysisPass pass = analyze_pass(paths, options);
+    if (declares_state(pass.compilation)) {
+        return watch_hot(paths, options, pass.compilation);
+    }
+
     std::cout << std::unitbuf;
     std::cout << "watching " << paths.size() << " file(s)\n";
 
-    std::vector<FileStamp> stamps;
-    stamps.reserve(paths.size());
-    for (const std::string& path : paths) {
-        stamps.push_back(stamp_of(path));
-    }
-
-    AnalysisPass pass = analyze_pass(paths, options);
     std::vector<TypeLayoutHash> layouts = std::move(pass.layouts);
     if (pass.analyzed) {
         static_cast<void>(run_program(pass.compilation, options.trace));
@@ -97,6 +101,9 @@ int watch_command(const std::vector<std::string>& paths, const WatchOptions& opt
         }
 
         pass = analyze_pass(paths, options);
+        if (declares_state(pass.compilation)) {
+            return watch_hot(paths, options, pass.compilation);
+        }
         if (pass.clean) {
             for (const std::string& message : changed_layouts(layouts, pass.layouts)) {
                 std::cout << "note: " << message << "; restarting\n";

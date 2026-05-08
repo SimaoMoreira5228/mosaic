@@ -166,7 +166,7 @@ int main(int argc, char** argv) {
         return 3;
     }
 
-    if (strcmp(argv[1], "v3") == 0) {
+    if (strcmp(argv[1], "v2") != 0) {
         fprintf(stderr, "error: a layout change was not reported\n");
         dlclose(second.handle);
         free(state);
@@ -258,6 +258,35 @@ if(v3_code EQUAL 0)
     message(FATAL_ERROR "v3 accepted storage with a changed layout: ${v3_text}")
 endif()
 string(FIND "${v3_text}" "restart: type Counter changed layout" restart_at)
+
+set(v4_source [=[
+@reloadable
+module hot;
+
+@repr(C)
+@state
+pub struct Counter {
+    count: i64;
+}
+
+@export("step")
+pub fn step(state: &mut Counter) -> i64 {
+    state.count += 2;
+    return state.count;
+}
+]=])
+file(WRITE "${source}" "${v4_source}")
+build_library("libv4")
+
+run_host("v4" "libv1" "libv4" v4_code v4_text)
+if(v4_code EQUAL 0)
+    message(FATAL_ERROR "v4 accepted storage with the same size but a different layout: ${v4_text}")
+endif()
+string(FIND "${v4_text}" "restart: type Counter changed layout" v4_restart_at)
+if(v4_restart_at EQUAL -1)
+    message(FATAL_ERROR "v4 did not name the changed type: ${v4_text}")
+endif()
+
 if(restart_at EQUAL -1)
     message(FATAL_ERROR "v3 did not report the layout change: ${v3_text}")
 endif()

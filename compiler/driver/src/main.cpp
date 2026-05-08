@@ -531,6 +531,13 @@ int main(int argc, char** argv) {
         return mosaic::driver::build_command(arguments);
     }
     if (command == "run" && std::string_view(argc > 2 ? argv[2] : "") == "--via-c") {
+        for (int i = 3; i < argc; ++i) {
+            if (std::string_view(argv[i]) == "--watch") {
+                std::cerr << "error: --watch cannot be combined with --via-c; hot watch always "
+                             "builds a shared object\n";
+                return exit_usage;
+            }
+        }
         mosaic::driver::CArguments arguments = parse_c_arguments(argc, argv);
         arguments.via_c = true;
         if (arguments.paths.empty()) {
@@ -552,6 +559,14 @@ int main(int argc, char** argv) {
             const std::string_view argument = argv[i];
             if (argument == "--trace") {
                 trace = true;
+            } else if (argument == "--via-c") {
+                if (watch) {
+                    std::cerr << "error: --watch cannot be combined with --via-c; hot watch always "
+                                 "builds a shared object\n";
+                    return exit_usage;
+                }
+                std::cerr << "error: --via-c must be the first argument after run\n";
+                return exit_usage;
             } else if (argument == "--watch") {
                 watch = true;
             } else if (
