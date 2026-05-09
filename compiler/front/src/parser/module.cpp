@@ -89,6 +89,14 @@ Import Parser::parse_import() {
         import.path = parse_path();
     }
 
+    if (is_c && at_identifier("with") && kind_at(1) == TokenKind::String) {
+        advance();
+        std::string decoded;
+        decode_string(text_of(peek()), decoded);
+        import.with_source = interner_.intern(decoded);
+        advance();
+    }
+
     if (eat(TokenKind::As)) {
         import.alias = expect_identifier();
     }
@@ -97,7 +105,10 @@ Import Parser::parse_import() {
         advance();
         advance();
         if (at(TokenKind::String)) {
-            import.strip_prefix = symbol_of(advance());
+            std::string decoded;
+            decode_string(text_of(peek()), decoded);
+            import.strip_prefix = interner_.intern(decoded);
+            advance();
         } else {
             error_expected(parse_error::expected, "string literal");
         }

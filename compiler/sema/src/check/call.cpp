@@ -69,6 +69,14 @@ TypeRef BodyChecker::check_call(front::ExprId id, const front::CallExpr& expr) {
         ? text(package_.defs[DefId{callee.id}].name)
         : std::string_view{};
 
+    if (sig != nullptr && !sig->deprecated.empty()) {
+        warning(
+            type_error::deprecated,
+            span_of(id),
+            std::format("`{}` is deprecated: {}", name, sig->deprecated)
+        );
+    }
+
     return apply_fn(callee_type, span_of(id), args, expr.block, constructor, sig, name);
 }
 
@@ -469,6 +477,14 @@ TypeRef BodyChecker::check_path_call(front::ExprId id, const front::MethodCallEx
         ? text(package_.defs[DefId{resolution.id}].name)
         : std::string_view{};
 
+    if (sig != nullptr && !sig->deprecated.empty()) {
+        warning(
+            type_error::deprecated,
+            span_of(id),
+            std::format("`{}` is deprecated: {}", name, sig->deprecated)
+        );
+    }
+
     return apply_fn(callee, span_of(id), args, expr.block, constructor, sig, name);
 }
 
@@ -496,6 +512,14 @@ TypeRef BodyChecker::check_instance_call(front::ExprId id, const front::MethodCa
 
     const FnSig& sig = *hit.sig;
     const Def& def = package_.defs[hit.def];
+
+    if (!sig.deprecated.empty()) {
+        warning(
+            type_error::deprecated,
+            span,
+            std::format("`{}` is deprecated: {}", text(expr.name), sig.deprecated)
+        );
+    }
 
     if (sig.receiver == front::Receiver::None) {
         error(

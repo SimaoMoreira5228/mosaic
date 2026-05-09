@@ -1,0 +1,14 @@
+module import_prefix;
+
+import c "include/prefix.h" as demo strip_prefix("PFX_");
+
+fn main() {
+    print(demo.VALUE);
+    print(demo.ANSWER());
+    unsafe {
+        print(*demo.GLOBAL());
+    }
+
+    let point = demo.Point { x: 1, y: 2 };
+    print(point.x + point.y);
+}

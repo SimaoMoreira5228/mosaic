@@ -91,7 +91,11 @@ module.exports = grammar({
       optional('pub'),
       'import',
       choice(
-        seq(field('language', $.identifier), $.string_literal),
+        seq(
+          field('language', $.identifier),
+          $.string_literal,
+          optional(seq('with', $.string_literal)),
+        ),
         $.module_path,
       ),
       optional(seq('as', $.identifier)),

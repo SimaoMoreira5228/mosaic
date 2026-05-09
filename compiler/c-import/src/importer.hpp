@@ -23,6 +23,7 @@ std::optional<Generated> generate(
     std::string_view standard,
     std::string_view target,
     std::string_view sysroot,
+    std::string_view strip_prefix,
     std::string& error
 );
 

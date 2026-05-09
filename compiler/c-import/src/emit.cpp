@@ -143,7 +143,7 @@ void Translation::emit_constants() {
         }
 
         out_ += "pub const ";
-        out_ += entry.name;
+        out_ += entry.output_name;
         out_ += ": ";
         out_ += constant_type_name(entry.type);
         out_ += " = ";
@@ -161,12 +161,22 @@ void Translation::emit_functions() {
             continue;
         }
 
+        const auto named = function_names_.find(function);
+        const std::string_view symbol = named != function_names_.end()
+            ? std::string_view(named->second)
+            : std::string_view(function->getNameAsString());
+        if (symbol != function->getNameAsString()) {
+            out_ += "@c_symbol(\"";
+            out_ += function->getNameAsString();
+            out_ += "\")\n";
+        }
+
         if (function->isVariadic()) {
             out_ += "@c_variadic\npub unsafe fn ";
         } else {
             out_ += "pub fn ";
         }
-        out_ += function->getNameAsString();
+        out_ += symbol;
         out_ += '(';
 
         for (unsigned i = 0; i < function->getNumParams(); ++i) {
@@ -199,8 +209,18 @@ void Translation::emit_variables() {
             continue;
         }
 
+        const auto named = variable_names_.find(variable);
+        const std::string_view symbol = named != variable_names_.end()
+            ? std::string_view(named->second)
+            : std::string_view(variable->getNameAsString());
+        if (symbol != variable->getNameAsString()) {
+            out_ += "@c_symbol(\"";
+            out_ += variable->getNameAsString();
+            out_ += "\")\n";
+        }
+
         out_ += "@c_global\npub fn ";
-        out_ += variable->getNameAsString();
+        out_ += symbol;
         out_ += "() -> raw<";
         out_ += type;
         out_ += ">;\n";

@@ -393,6 +393,9 @@ class Collector {
                 .owner = def.parent,
                 .item = {},
                 .export_name = {},
+                .c_symbol = {},
+                .deprecated = {},
+                .must_use = false,
                 .bitfield = std::nullopt,
             }
         );
@@ -425,6 +428,9 @@ class Collector {
         bool has_export = false;
         bool has_bitfield = false;
         std::string export_name;
+        std::string c_symbol;
+        std::string deprecated;
+        bool must_use = false;
         std::optional<BitfieldAccess> bitfield;
 
         const base::FileId file = resolved_.package.units[def.unit].file;
@@ -436,6 +442,24 @@ class Collector {
                 is_c_global = true;
             } else if (attr_name == "c_variadic") {
                 is_c_variadic = true;
+            } else if (attr_name == "must_use") {
+                must_use = true;
+            } else if (attr_name == "deprecated") {
+                const std::span<const front::ExprId> args = ast.expr_lists[attr.args];
+                if (args.size() == 1) {
+                    const auto* literal = std::get_if<front::LiteralExpr>(&ast.exprs[args[0]].data);
+                    if (literal != nullptr && literal->literal.kind == front::LiteralKind::String) {
+                        deprecated = std::string(ast.strings[literal->literal.bytes()]);
+                    }
+                }
+            } else if (attr_name == "c_symbol") {
+                const std::span<const front::ExprId> args = ast.expr_lists[attr.args];
+                if (args.size() == 1) {
+                    const auto* literal = std::get_if<front::LiteralExpr>(&ast.exprs[args[0]].data);
+                    if (literal != nullptr && literal->literal.kind == front::LiteralKind::String) {
+                        c_symbol = std::string(ast.strings[literal->literal.bytes()]);
+                    }
+                }
             } else if (attr_name == "bitfield") {
                 if (has_bitfield) {
                     diagnostics_.error(
@@ -519,6 +543,9 @@ class Collector {
                 .owner = is_method ? def.parent : DefId{},
                 .item = def.item,
                 .export_name = std::move(export_name),
+                .c_symbol = std::move(c_symbol),
+                .deprecated = std::move(deprecated),
+                .must_use = must_use,
                 .bitfield = bitfield,
             }
         );

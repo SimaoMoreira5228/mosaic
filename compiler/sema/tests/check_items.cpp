@@ -595,4 +595,41 @@ TEST(State, OnlyOneStructPerPackage) {
     );
 }
 
+TEST(Attributes, MustUseWarnsWhenIgnored) {
+    const Checked checked(
+        "@must_use\n"
+        "fn compute() -> i32 { return 1; }\n"
+        "fn f() { compute(); }\n"
+    );
+    EXPECT_EQ(checked.warnings(), errors({"W-TYPE-MUST-USE"}));
+}
+
+TEST(Attributes, MustUseIsSilentWhenBound) {
+    const Checked checked(
+        "@must_use\n"
+        "fn compute() -> i32 { return 1; }\n"
+        "fn f() -> i32 { let value = compute(); return value; }\n"
+    );
+    EXPECT_TRUE(checked.warnings().empty());
+}
+
+TEST(Attributes, DeprecatedWarnsOnCall) {
+    const Checked checked(
+        "@deprecated(\"use compute instead\")\n"
+        "fn old() -> i32 { return 1; }\n"
+        "fn f() -> i32 { return old(); }\n"
+    );
+    EXPECT_EQ(checked.warnings(), errors({"W-TYPE-DEPRECATED"}));
+}
+
+TEST(Attributes, MustUseWarnsOnMethod) {
+    const Checked checked(
+        "struct Box {\n"
+        "    value: i32;\n"
+        "    @must_use fn get(&self) -> i32 { return self.value; }\n"
+        "}\n"
+        "fn f(b: Box) { b.get(); }\n"
+    );
+    EXPECT_EQ(checked.warnings(), errors({"W-TYPE-MUST-USE"}));
+}
 }

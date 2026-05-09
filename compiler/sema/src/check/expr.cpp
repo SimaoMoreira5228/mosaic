@@ -1,3 +1,4 @@
+#include <format>
 #include <variant>
 
 #include "check/checker.hpp"
@@ -283,6 +284,36 @@ void BodyChecker::check_stmt(front::StmtId id, bool& diverges) {
             span_of(expr->expr),
             "unused `Result`; handle it with `try`, `match`, or bind it to a variable"
         );
+        return;
+    }
+
+    if (is_call && kind(resolved) != TypeKind::Void && kind(resolved) != TypeKind::Never) {
+        DefId callee;
+        if (const auto* call = std::get_if<front::CallExpr>(&data)) {
+            const Resolution& resolution = res_.of(call->callee);
+            if (resolution.kind == ResKind::Item || resolution.kind == ResKind::Builtin) {
+                callee = DefId{resolution.id};
+            }
+        } else if (std::holds_alternative<front::MethodCallExpr>(data)) {
+            const Resolution& resolution = res_.of(expr->expr);
+            if (resolution.kind == ResKind::Item) {
+                callee = DefId{resolution.id};
+            } else if (expr->expr.value < out_.methods.size()) {
+                callee = out_.methods[expr->expr.value];
+            }
+        }
+
+        const FnSig* sig = callee.valid() ? ctx_.typed.sigs.fn(callee) : nullptr;
+        if (sig != nullptr && sig->must_use) {
+            warning(
+                type_error::unused_value,
+                span_of(expr->expr),
+                std::format(
+                    "unused result of `{}`; it is marked `@must_use`",
+                    text(package_.defs[callee].name)
+                )
+            );
+        }
     }
 }
 

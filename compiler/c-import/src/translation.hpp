@@ -30,7 +30,8 @@ class Translation {
         std::string& out,
         std::string& accessor_decls,
         std::string& accessor_defs,
-        std::string_view header
+        std::string_view header,
+        std::string_view strip_prefix
     );
 
     void run();
@@ -71,6 +72,7 @@ class Translation {
 
     struct ConstantEntry {
         std::string name;
+        std::string output_name;
         std::uint64_t bits = 0;
         ConstantType type = ConstantType::Int;
         bool emit = false;
@@ -85,6 +87,7 @@ class Translation {
 
     struct MacroEntry {
         std::string name;
+        std::string output_name;
         const clang::MacroInfo* info = nullptr;
         MacroKind kind = MacroKind::Integer;
         std::uint64_t bits = 0;
@@ -94,6 +97,8 @@ class Translation {
         bool emit = false;
         bool resolved = false;
     };
+
+    [[nodiscard]] std::string_view mapped_name(std::string_view name) const;
 
     void collect(clang::DeclContext* context);
     void register_record(const clang::RecordDecl* decl, std::string preferred = {});
@@ -143,6 +148,7 @@ class Translation {
     std::string& accessor_decls_;
     std::string& accessor_defs_;
     std::string_view header_;
+    std::string_view strip_prefix_;
     std::vector<std::string> limitations_;
 
     std::vector<RecordEntry> records_;
@@ -150,7 +156,9 @@ class Translation {
     std::vector<AliasEntry> aliases_;
     std::unordered_map<const clang::TypedefNameDecl*, std::size_t> alias_index_;
     std::vector<const clang::FunctionDecl*> functions_;
+    std::unordered_map<const clang::FunctionDecl*, std::string> function_names_;
     std::vector<const clang::VarDecl*> variables_;
+    std::unordered_map<const clang::VarDecl*, std::string> variable_names_;
     std::vector<ConstantEntry> constants_;
     std::unordered_map<std::string, std::size_t> constant_index_;
     std::vector<MacroEntry> macros_;

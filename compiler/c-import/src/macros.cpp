@@ -93,11 +93,14 @@ void Translation::assign_macros() {
             }
 
             macro.resolved = true;
-            if (listed(macro.name) || !identifier(macro.name) || !used_.insert(macro.name).second) {
+            const std::string mapped(mapped_name(macro.name));
+            if (listed(macro.name) || !identifier(macro.name) || !identifier(mapped) ||
+                !used_.insert(mapped).second) {
                 progress = true;
                 continue;
             }
 
+            macro.output_name = mapped;
             macro.emit = true;
             progress = true;
         }
@@ -160,7 +163,7 @@ void Translation::emit_macros() {
         }
 
         out_ += "pub const ";
-        out_ += macro.name;
+        out_ += macro.output_name;
         out_ += ": ";
 
         switch (macro.kind) {

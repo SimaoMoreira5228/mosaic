@@ -26,15 +26,24 @@ class Consumer : public clang::ASTConsumer {
         std::string& accessor_decls,
         std::string& accessor_defs,
         std::string_view header,
+        std::string_view strip_prefix,
         std::vector<std::string>& limitations
     ) :
         preprocessor_(preprocessor), out_(out), accessor_decls_(accessor_decls),
-        accessor_defs_(accessor_defs), header_(header), limitations_(limitations) {
+        accessor_defs_(accessor_defs), header_(header), strip_prefix_(strip_prefix),
+        limitations_(limitations) {
     }
 
     void HandleTranslationUnit(clang::ASTContext& context) override {
-        Translation
-            translation(context, preprocessor_, out_, accessor_decls_, accessor_defs_, header_);
+        Translation translation(
+            context,
+            preprocessor_,
+            out_,
+            accessor_decls_,
+            accessor_defs_,
+            header_,
+            strip_prefix_
+        );
         translation.run();
         for (const std::string& limitation : translation.limitations()) {
             limitations_.push_back(limitation);
@@ -47,6 +56,7 @@ class Consumer : public clang::ASTConsumer {
     std::string& accessor_decls_;
     std::string& accessor_defs_;
     std::string_view header_;
+    std::string_view strip_prefix_;
     std::vector<std::string>& limitations_;
 };
 
@@ -57,10 +67,11 @@ class Action : public clang::ASTFrontendAction {
         std::string& accessor_decls,
         std::string& accessor_defs,
         std::string_view header,
+        std::string_view strip_prefix,
         std::vector<std::string>& limitations
     ) :
         out_(out), accessor_decls_(accessor_decls), accessor_defs_(accessor_defs), header_(header),
-        limitations_(limitations) {
+        strip_prefix_(strip_prefix), limitations_(limitations) {
     }
 
     std::unique_ptr<clang::ASTConsumer>
@@ -71,6 +82,7 @@ class Action : public clang::ASTFrontendAction {
             accessor_decls_,
             accessor_defs_,
             header_,
+            strip_prefix_,
             limitations_
         );
     }
@@ -80,6 +92,7 @@ class Action : public clang::ASTFrontendAction {
     std::string& accessor_decls_;
     std::string& accessor_defs_;
     std::string_view header_;
+    std::string_view strip_prefix_;
     std::vector<std::string>& limitations_;
 };
 
@@ -93,6 +106,7 @@ std::optional<Generated> generate(
     std::string_view standard,
     std::string_view target,
     std::string_view sysroot,
+    std::string_view strip_prefix,
     std::string& error
 ) {
     if (header.empty() || header.find('"') != std::string_view::npos ||
@@ -127,7 +141,8 @@ std::optional<Generated> generate(
     std::string accessor_defs;
     std::vector<std::string> limitations;
     const bool ok = clang::tooling::runToolOnCodeWithArgs(
-        std::make_unique<Action>(declarations, accessor_decls, accessor_defs, header, limitations),
+        std::make_unique<
+            Action>(declarations, accessor_decls, accessor_defs, header, strip_prefix, limitations),
         code,
         arguments,
         "mosaic_import.c"

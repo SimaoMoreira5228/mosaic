@@ -36,6 +36,11 @@ void Dumper::emit(const Import& import) {
         path(import.path);
     }
 
+    if (import.with_source) {
+        out_ += " with ";
+        string_name(*import.with_source);
+    }
+
     if (import.alias) {
         out_ += " as ";
         name(*import.alias);
@@ -43,7 +48,7 @@ void Dumper::emit(const Import& import) {
 
     if (import.strip_prefix) {
         out_ += " strip ";
-        name(*import.strip_prefix);
+        string_name(*import.strip_prefix);
     }
 
     close();

@@ -33,6 +33,14 @@ TEST(ParserItems, CImports) {
         item_dump("import c \"x.h\" as sq strip_prefix(\"sqlite3_\");"),
         "(import c \"x.h\" as sq strip \"sqlite3_\")\n"
     );
+    EXPECT_EQ(
+        item_dump("import c \"x.h\" with \"x.c\" as sq;"),
+        "(import c \"x.h\" with \"x.c\" as sq)\n"
+    );
+    EXPECT_EQ(
+        item_dump("import c \"x.h\" with \"x.c\" as sq strip_prefix(\"x_\");"),
+        "(import c \"x.h\" with \"x.c\" as sq strip \"x_\")\n"
+    );
 }
 
 TEST(ParserItems, ModuleNamedCIsStillAPath) {

@@ -43,6 +43,8 @@ inline constexpr std::string_view repr = "E-TYPE-REPR";
 inline constexpr std::string_view bitfield = "E-BITFIELD";
 inline constexpr std::string_view state = "E-STATE";
 inline constexpr std::string_view unused_result = "W-TYPE-UNUSED-RESULT";
+inline constexpr std::string_view unused_value = "W-TYPE-MUST-USE";
+inline constexpr std::string_view deprecated = "W-TYPE-DEPRECATED";
 inline constexpr std::string_view unreachable_arm = "W-TYPE-UNREACHABLE-ARM";
 
 }

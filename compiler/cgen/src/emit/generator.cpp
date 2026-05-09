@@ -361,7 +361,9 @@ void Generator::write_global(Buffer& out, sema::DefId def) {
     }
 
     const std::string type(ctypes_.name(inner));
-    const std::string_view name = env_.interner.resolve(env_.package.defs[def].name);
+    const std::string_view name = sig->c_symbol.empty()
+        ? env_.interner.resolve(env_.package.defs[def].name)
+        : std::string_view(sig->c_symbol);
 
     accessor_decls_ << type << "* mo_global_" << def.value << "(void);\n";
     out << type << "* mo_global_" << def.value << "(void) {\n    return (" << type << "*)&" << name

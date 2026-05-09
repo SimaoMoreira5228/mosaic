@@ -76,6 +76,12 @@ if(MOSAIC_BUILD_TESTS)
     add_test(NAME import_c.check_unions COMMAND mosaic check ${import_tests}/unions.mos)
     add_test(NAME import_c.check_callbacks COMMAND mosaic check ${import_tests}/callbacks.mos)
     add_test(NAME import_c.check_bitfields COMMAND mosaic check ${import_tests}/bitfields.mos)
+    add_test(NAME import_c.check_strip_prefix
+        COMMAND mosaic check ${import_tests}/strip_prefix.mos
+    )
+    add_test(NAME import_c.check_with_source
+        COMMAND mosaic check ${import_tests}/with_source.mos
+    )
     add_test(NAME import_c.check_bitfields_interp
         COMMAND mosaic check ${import_tests}/bitfields_interp.mos
     )
@@ -116,7 +122,7 @@ if(MOSAIC_BUILD_TESTS)
     foreach(c_compiler IN ITEMS clang gcc)
         find_program(c_compiler_path ${c_compiler})
         if(c_compiler_path)
-            foreach(import_name IN ITEMS math records time unions callbacks bitfields)
+            foreach(import_name IN ITEMS math records time unions callbacks bitfields strip_prefix with_source)
                 set(c_warning_flags "--cflag -Wall --cflag -Wextra --cflag -Werror")
                 if(import_name STREQUAL "callbacks")
                     # The importer drops pointee `const`; the callback call is

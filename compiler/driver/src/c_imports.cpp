@@ -31,6 +31,7 @@ struct Request {
     std::vector<std::string> include_dirs;
     std::vector<std::string> defines;
     std::string standard;
+    std::string strip_prefix;
 };
 
 class ManifestCache {
@@ -107,6 +108,35 @@ std::string config_identity(const CLibrary& library) {
         identity += '\n';
     }
     return identity;
+}
+
+std::filesystem::path resolve_c_source(
+    std::string_view name,
+    const std::filesystem::path& source,
+    const Manifest* manifest
+) {
+    std::filesystem::path relative(name);
+    if (relative.is_absolute()) {
+        return relative;
+    }
+
+    std::error_code error;
+    std::filesystem::path local = source.parent_path() / relative;
+    if (std::filesystem::is_regular_file(local, error)) {
+        return std::filesystem::weakly_canonical(local, error);
+    }
+
+    if (manifest != nullptr) {
+        const std::filesystem::path rooted = manifest->root / relative;
+        if (std::filesystem::is_regular_file(rooted, error)) {
+            return std::filesystem::weakly_canonical(rooted, error);
+        }
+    }
+
+    if (std::filesystem::is_regular_file(relative, error)) {
+        return std::filesystem::weakly_canonical(relative, error);
+    }
+    return local;
 }
 
 std::string header_identity(const std::string& resolved) {
@@ -213,6 +243,9 @@ void load_c_imports(
                 .include_dirs = {},
                 .defines = library != nullptr ? library->defines : std::vector<std::string>{},
                 .standard = library != nullptr ? library->standard : "c11",
+                .strip_prefix = import.strip_prefix
+                    ? std::string(interner.resolve(*import.strip_prefix))
+                    : std::string{},
             };
 
             std::set<std::string> dir_seen;
@@ -241,12 +274,45 @@ void load_c_imports(
             identity += 'S';
             identity += set.sysroot;
             identity += '\n';
+            identity += 'X';
+            identity += request.strip_prefix;
+            identity += '\n';
             identity += 'H';
             identity += header_identity(resolved);
             const std::string hash = config_hash(identity);
             const std::string module = std::format("c.h{}_{}", import.header->value, hash);
             request.module = module;
             import.module = interner.intern(module);
+
+            if (import.with_source) {
+                const std::string source_name = std::string(interner.resolve(*import.with_source));
+                const std::filesystem::path source_path =
+                    resolve_c_source(source_name, source, manifest);
+
+                std::error_code source_error;
+                if (!std::filesystem::is_regular_file(source_path, source_error)) {
+                    diagnostics.error(
+                        "E-C-IMPORT",
+                        set.files[unit],
+                        import.span,
+                        std::format("cannot find C source `{}`", source_name)
+                    );
+                    continue;
+                }
+
+                std::string unit_key = identity;
+                unit_key += '\n';
+                unit_key += source_path.string();
+                if (unit_keys.insert(unit_key).second) {
+                    CImportUnit parsed;
+                    parsed.name = header;
+                    parsed.defines = request.defines;
+                    parsed.include_dirs = request.include_dirs;
+                    parsed.standard = request.standard;
+                    parsed.sources.push_back(source_path.string());
+                    set.c_units.push_back(std::move(parsed));
+                }
+            }
 
             const auto [known, inserted] = header_configs.try_emplace(header, identity);
             if (!inserted && known->second != identity) {
@@ -356,6 +422,7 @@ void load_c_imports(
             request.standard,
             set.target,
             set.sysroot,
+            request.strip_prefix,
             error
         );
         if (!generated) {

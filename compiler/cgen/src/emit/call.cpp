@@ -125,6 +125,8 @@ void Generator::emit_extern_call(const mir::Call& call, sema::DefId def, const V
         }
         used_globals_[def.value] = 1;
         body_ << "mo_global_" << def.value;
+    } else if (!sig->c_symbol.empty()) {
+        body_ << sig->c_symbol;
     } else {
         body_ << env_.interner.resolve(env_.package.defs[def].name);
     }

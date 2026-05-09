@@ -36,6 +36,9 @@ struct FnSig {
     DefId owner;
     front::ItemId item;
     std::string export_name;
+    std::string c_symbol;
+    std::string deprecated;
+    bool must_use = false;
     std::optional<BitfieldAccess> bitfield;
 };
 

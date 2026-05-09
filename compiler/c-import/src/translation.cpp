@@ -47,10 +47,19 @@ Translation::Translation(
     std::string& out,
     std::string& accessor_decls,
     std::string& accessor_defs,
-    std::string_view header
+    std::string_view header,
+    std::string_view strip_prefix
 ) :
     context_(context), preprocessor_(preprocessor), out_(out), accessor_decls_(accessor_decls),
-    accessor_defs_(accessor_defs), header_(header) {
+    accessor_defs_(accessor_defs), header_(header), strip_prefix_(strip_prefix) {
+}
+
+std::string_view Translation::mapped_name(std::string_view name) const {
+    if (!strip_prefix_.empty() && name.size() > strip_prefix_.size() &&
+        name.starts_with(strip_prefix_)) {
+        return name.substr(strip_prefix_.size());
+    }
+    return name;
 }
 
 void Translation::run() {
@@ -191,7 +200,7 @@ void Translation::register_macros() {
         if (!macro_candidate(name)) {
             continue;
         }
-        macros_.push_back(MacroEntry{.name = name, .info = info, .text = {}});
+        macros_.push_back(MacroEntry{.name = name, .output_name = {}, .info = info, .text = {}});
     }
 }
 
@@ -210,12 +219,12 @@ void Translation::assign_functions() {
     std::unordered_set<std::string> names;
 
     for (const clang::FunctionDecl* function : functions_) {
-        const std::string name = function->getNameAsString();
-        if (!names.insert(name).second) {
+        const std::string name(mapped_name(function->getNameAsString()));
+        if (!names.insert(name).second || !used_.insert(name).second) {
             continue;
         }
+        function_names_[function] = name;
         accepted.push_back(function);
-        used_.insert(name);
     }
     functions_ = std::move(accepted);
 }
@@ -230,10 +239,11 @@ void Translation::assign_variables() {
             continue;
         }
 
-        const std::string name = variable->getNameAsString();
+        const std::string name(mapped_name(variable->getNameAsString()));
         if (!names.insert(name).second || !used_.insert(name).second) {
             continue;
         }
+        variable_names_[variable] = name;
         accepted.push_back(variable);
     }
     variables_ = std::move(accepted);
@@ -241,7 +251,9 @@ void Translation::assign_variables() {
 
 void Translation::assign_constants() {
     for (ConstantEntry& entry : constants_) {
-        if (!listed(entry.name) && used_.insert(entry.name).second) {
+        const std::string name(mapped_name(entry.name));
+        if (!listed(entry.name) && used_.insert(name).second) {
+            entry.output_name = name;
             entry.emit = true;
         }
     }
@@ -253,7 +265,7 @@ void Translation::assign_records() {
             continue;
         }
 
-        const std::string base = sanitized(record.preferred);
+        const std::string base = sanitized(mapped_name(record.preferred));
         std::string name = base;
         std::size_t suffix = 0;
         while (!used_.insert(name).second) {
@@ -268,7 +280,7 @@ void Translation::assign_records() {
 
 void Translation::assign_aliases() {
     for (AliasEntry& alias : aliases_) {
-        std::string name = sanitized(alias.decl->getNameAsString());
+        std::string name = sanitized(mapped_name(alias.decl->getNameAsString()));
         if (!used_.insert(name).second) {
             continue;
         }
