@@ -164,9 +164,9 @@ std::vector<TranslationUnit> split_translation_units(const GeneratedSplit& gener
 }
 
 int build_command(const CArguments& arguments) {
-    const bool needs_output = !arguments.via_c && arguments.output.empty();
+    const bool needs_output = !arguments.via_c && !arguments.tests && arguments.output.empty();
     if (arguments.paths.empty() || !arguments.valid || needs_output ||
-        (arguments.shared && arguments.via_c)) {
+        (arguments.shared && arguments.via_c) || (arguments.tests && arguments.via_c)) {
         return exit_usage;
     }
 
@@ -181,7 +181,8 @@ int build_command(const CArguments& arguments) {
         arguments.paths,
         arguments.library || arguments.shared,
         arguments.target,
-        arguments.sysroot
+        arguments.sysroot,
+        arguments.tests
     );
     const auto generated_at = std::chrono::steady_clock::now();
     if (!generated) {
@@ -198,8 +199,8 @@ int build_command(const CArguments& arguments) {
         return exit_failure;
     }
 
-    const std::string executable =
-        arguments.via_c ? (scratch / "program").string() : arguments.output;
+    const bool ephemeral = arguments.via_c || (arguments.tests && arguments.output.empty());
+    const std::string executable = ephemeral ? (scratch / "program").string() : arguments.output;
 
     if (!write_file((scratch / "shared.h").string(), generated->split.header)) {
         std::cerr << "error: cannot write " << (scratch / "shared.h").string() << '\n';
@@ -425,7 +426,7 @@ int build_command(const CArguments& arguments) {
     if (result != 0) {
         std::cerr << "error: the C compiler failed\n";
         result = exit_failure;
-    } else if (arguments.via_c) {
+    } else if ((arguments.via_c || arguments.tests) && arguments.run_output) {
         result = run_process({executable});
     }
 

@@ -27,7 +27,7 @@ namespace mosaic::driver {
 
 namespace {
 
-constexpr std::uint64_t cache_format_version = 8;
+constexpr std::uint64_t cache_format_version = 14;
 
 constexpr std::string_view compiler_version = MOSAIC_VERSION;
 
@@ -296,13 +296,14 @@ void DriverCache::collect() const {
     std::filesystem::last_write_time(marker, now, error);
 }
 
-std::string generated_c_key(const Compilation& compilation, bool library, bool split) {
+std::string generated_c_key(const Compilation& compilation, bool library, bool split, bool tests) {
     const SourceSet& set = compilation.set;
     CacheKey key;
     key.field(std::to_string(cache_format_version));
     key.field(compiler_version);
     key.field(library ? "library" : "executable");
     key.field(split ? "split" : "whole");
+    key.field(tests ? "tests" : "program");
     key.field(set.standard);
     key.field(set.target);
     key.field(set.sysroot);

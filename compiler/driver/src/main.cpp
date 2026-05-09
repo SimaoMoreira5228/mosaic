@@ -31,6 +31,7 @@
 #include "source_io.hpp"
 #include "source_map.hpp"
 #include "std_imports.hpp"
+#include "test_runner.hpp"
 #include "verify/verify.hpp"
 #include "watch.hpp"
 
@@ -52,6 +53,8 @@ int usage() {
            "[file.mos...]\n"
         << "       mosaic check [--verify-each] [--format=json|sarif] [--target <triple>] "
            "[--sysroot <dir>] [file.mos...]\n"
+        << "       mosaic test [--interp] [--trace] [--target <triple>] [--sysroot <dir>] "
+           "[file.mos|directory...]\n"
         << "       mosaic run [--watch] [--watch-interval-ms <n>] [--trace] [--via-c] "
            "[--cc <compiler>] [--cflag <flag>] "
            "[--target <triple>] [--sysroot <dir>] [file.mos|directory...]\n"
@@ -529,6 +532,41 @@ int main(int argc, char** argv) {
         }
 
         return mosaic::driver::build_command(arguments);
+    }
+    if (command == "test") {
+        bool trace = false;
+        bool interp = false;
+        std::string target;
+        std::string sysroot;
+        std::vector<std::string> paths;
+
+        for (int i = 2; i < argc; ++i) {
+            const std::string_view argument = argv[i];
+            if (argument == "--trace") {
+                trace = true;
+            } else if (argument == "--interp") {
+                interp = true;
+            } else if (argument == "--target" && i + 1 < argc) {
+                target = argv[++i];
+            } else if (argument.starts_with("--target=")) {
+                target = std::string(argument.substr(9));
+            } else if (argument == "--sysroot" && i + 1 < argc) {
+                sysroot = argv[++i];
+            } else if (argument.starts_with("--sysroot=")) {
+                sysroot = std::string(argument.substr(10));
+            } else {
+                paths.emplace_back(argument);
+            }
+        }
+
+        if (paths.empty()) {
+            paths = project_paths();
+            if (paths.empty()) {
+                return exit_failure;
+            }
+        }
+
+        return mosaic::driver::test_command(paths, trace, target, sysroot, interp);
     }
     if (command == "run" && std::string_view(argc > 2 ? argv[2] : "") == "--via-c") {
         for (int i = 3; i < argc; ++i) {

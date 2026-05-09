@@ -57,7 +57,8 @@ class Generator {
         const mir::Mir& mir,
         const mir::Env& env,
         const base::SourceMap& sources,
-        const Options& options
+        const Options& options,
+        bool tests = false
     );
 
     [[nodiscard]] std::expected<void, Error> run(std::string& out);
@@ -91,6 +92,7 @@ class Generator {
     void append_definitions(std::string& out);
     void assemble(std::string& out);
     void assemble_split(SplitC& out);
+    void emit_test_runner(std::string& out);
     [[nodiscard]] std::string module_path(std::uint32_t unit) const;
     void write_locations(Buffer& out) const;
     [[nodiscard]] const sema::AdtInfo* state_adt() const;
@@ -194,6 +196,7 @@ class Generator {
     const mir::Env& env_;
     const base::SourceMap& sources_;
     Options options_;
+    bool tests_ = false;
 
     interp::TypeStore types_;
     interp::Layouts layouts_;
@@ -213,6 +216,12 @@ class Generator {
     std::vector<std::uint8_t> used_globals_;
     std::vector<std::uint32_t> string_of_;
     std::uint32_t strings_ = 0;
+    struct TestCase {
+        std::uint32_t instance = 0;
+        std::string module;
+        std::string name;
+    };
+
     struct ModuleRange {
         std::uint32_t unit = 0;
         std::uint32_t start = 0;
@@ -221,6 +230,7 @@ class Generator {
     };
 
     std::vector<ModuleRange> module_ranges_;
+    std::vector<TestCase> test_cases_;
     std::unordered_map<std::string, std::uint32_t> symbol_bodies_;
     std::vector<SourceLoc> locations_;
     IdTable location_table_;

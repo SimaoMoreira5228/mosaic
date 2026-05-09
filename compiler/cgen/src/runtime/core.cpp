@@ -32,6 +32,11 @@ std::string_view runtime_core() {
     return R"MOSAIC(
 static const char* mo_reason = NULL;
 uint32_t mo_last_loc = 0;
+FILE* mo_stream = NULL;
+
+static FILE* mo_output(void) {
+    return mo_stream != NULL ? mo_stream : stdout;
+}
 
 static uint8_t* mo_early_flag = NULL;
 static void* mo_early_slot = NULL;
@@ -70,6 +75,11 @@ void mo_where(uint32_t loc) {
 
 void (*mo_trap_handler)(mo_str, mo_str, mo_str, uint32_t) = NULL;
 static int mo_in_trap = 0;
+
+void mo_trap_reset(void) {
+    mo_in_trap = 0;
+    mo_reason = NULL;
+}
 
 _Noreturn void mo_trap(const char* name, const char* message, uint32_t loc) {
     if (mo_trap_handler != NULL && !mo_in_trap) {
@@ -154,7 +164,9 @@ int mo_str_cmp(mo_str a, mo_str b) {
 
 std::string_view runtime_decls() {
     return R"MOSAIC(extern uint32_t mo_last_loc;
+extern FILE* mo_stream;
 extern void (*mo_trap_handler)(mo_str, mo_str, mo_str, uint32_t);
+void mo_trap_reset(void);
 
 void mo_early_set(void);
 int mo_early_pending(void);

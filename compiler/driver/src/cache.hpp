@@ -57,7 +57,12 @@ class DriverCache {
     std::uint64_t max_bytes_ = 0;
 };
 
-std::string generated_c_key(const Compilation& compilation, bool library, bool split = false);
+std::string generated_c_key(
+    const Compilation& compilation,
+    bool library,
+    bool split = false,
+    bool tests = false
+);
 
 struct HeaderFile {
     std::string path;

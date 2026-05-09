@@ -420,7 +420,7 @@ void Dumper::emit(const TypeAliasItem& node, const Item& owner, int) {
 void Dumper::emit(const TestItem& node, const Item& owner, int) {
     item_head("test", owner);
     space();
-    name(node.name);
+    string_name(node.name);
     child(node.body);
     close();
 }

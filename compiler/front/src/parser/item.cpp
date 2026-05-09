@@ -1,3 +1,4 @@
+#include "literal/text.hpp"
 #include "parser/parser.hpp"
 
 namespace mosaic::front {
@@ -339,7 +340,10 @@ ItemData Parser::parse_test() {
     TestItem item;
     if (at(TokenKind::String)) {
         item.name_span = peek().span();
-        item.name = symbol_of(advance());
+        std::string decoded;
+        decode_string(text_of(peek()), decoded);
+        item.name = interner_.intern(decoded);
+        advance();
     } else {
         error_expected(parse_error::expected, "test name string");
         item.name = error_symbol_;

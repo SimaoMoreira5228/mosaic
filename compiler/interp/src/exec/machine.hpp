@@ -81,6 +81,8 @@ class Machine {
 
     [[nodiscard]] Outcome run();
 
+    [[nodiscard]] Outcome run_entry(std::uint32_t body);
+
   private:
     [[nodiscard]] bool running() const {
         return status_ == Status::Running;

@@ -42,12 +42,16 @@ Outcome Machine::run() {
         return Outcome{.halt = Halt::Faulted, .exit_code = exit_code_, .steps = steps_};
     }
 
-    if (program_.body(*main).arg_count != 0) {
-        fault("E-INTERP-MAIN-SIGNATURE", "`main` must not take parameters");
+    return run_entry(*main);
+}
+
+Outcome Machine::run_entry(std::uint32_t body) {
+    if (program_.body(body).arg_count != 0) {
+        fault("E-INTERP-MAIN-SIGNATURE", "an entry point must not take parameters");
         return Outcome{.halt = Halt::Faulted, .exit_code = exit_code_, .steps = steps_};
     }
 
-    if (push_frame(*main, {}, 0, mir::BlockId::none)) {
+    if (push_frame(body, {}, 0, mir::BlockId::none)) {
         sync();
     }
 
@@ -241,6 +245,18 @@ Outcome run_main(
 ) {
     Machine machine(mir, env, sources, options, streams);
     return machine.run();
+}
+
+Outcome run_body(
+    const mir::Mir& mir,
+    const mir::Env& env,
+    const base::SourceMap& sources,
+    std::uint32_t body,
+    const Options& options,
+    const Streams& streams
+) {
+    Machine machine(mir, env, sources, options, streams);
+    return machine.run_entry(body);
 }
 
 }

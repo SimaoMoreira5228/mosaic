@@ -35,6 +35,7 @@ class Dumper {
 
   private:
     void name(base::Symbol symbol);
+    void string_name(base::Symbol symbol);
     void path(List<base::Symbol> segments);
     void open(std::string_view tag);
     void close();

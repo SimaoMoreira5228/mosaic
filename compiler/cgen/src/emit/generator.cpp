@@ -13,10 +13,12 @@ Generator::Generator(
     const mir::Mir& mir,
     const mir::Env& env,
     const base::SourceMap& sources,
-    const Options& options
+    const Options& options,
+    bool tests
 ) :
-    mir_(mir), env_(env), sources_(sources), options_(options), layouts_(types_, env.typed),
-    ctypes_(types_, layouts_, env), abi_(types_, layouts_, ctypes_, env) {
+    mir_(mir), env_(env), sources_(sources), options_(options), tests_(tests),
+    layouts_(types_, env.typed), ctypes_(types_, layouts_, env),
+    abi_(types_, layouts_, ctypes_, env) {
 }
 
 void Generator::fail(std::string_view code, std::string message) {
@@ -53,6 +55,29 @@ void Generator::index_bodies() {
 }
 
 bool Generator::enqueue_roots() {
+    if (tests_) {
+        for (std::uint32_t index = 0; index < mir_.bodies.size(); ++index) {
+            const mir::Body& body = mir_.bodies[index];
+            if (body.kind != mir::BodyKind::Test) {
+                continue;
+            }
+
+            const std::uint32_t id = instance(index, {});
+            test_cases_.push_back(
+                TestCase{
+                    .instance = id,
+                    .module = module_path(body.unit),
+                    .name = std::string(env_.interner.resolve(body.name)),
+                }
+            );
+        }
+
+        std::ranges::sort(test_cases_, [](const TestCase& left, const TestCase& right) {
+            return std::pair(left.module, left.name) < std::pair(right.module, right.name);
+        });
+        return true;
+    }
+
     for (std::uint32_t index = 0; index < env_.package.defs.size(); ++index) {
         const sema::DefId def{index};
         const sema::FnSig* sig = env_.typed.sigs.fn(def);
@@ -284,7 +309,12 @@ std::uint32_t Generator::instance(std::uint32_t body_index, std::span<const Subs
         base.push_back(word ? character : '_');
     }
     base += '_';
-    base += env_.interner.resolve(body.name);
+    for (const char character : env_.interner.resolve(body.name)) {
+        const bool word = (character >= '0' && character <= '9') ||
+            (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
+            character == '_';
+        base.push_back(word ? character : '_');
+    }
     base += '_';
     base += std::format("{:016x}", signature_hash);
     base += '_';
@@ -549,6 +579,9 @@ void Generator::assemble(std::string& out) {
     assemble_header(out);
     out += '\n';
     append_definitions(out);
+    if (tests_) {
+        emit_test_runner(out);
+    }
     out += functions_.view();
     out += exports_.view();
 }
@@ -576,6 +609,9 @@ void Generator::assemble_split(SplitC& out) {
 
     out.shared = "#include \"shared.h\"\n\n";
     append_definitions(out.shared);
+    if (tests_) {
+        emit_test_runner(out.shared);
+    }
 
     if (!exports_.view().empty()) {
         out.exports = "#include \"shared.h\"\n\n";
@@ -693,6 +729,17 @@ std::expected<void, Error> emit_c_modules(
     SplitC& out
 ) {
     Generator generator(mir, env, sources, options);
+    return generator.run(out);
+}
+
+std::expected<void, Error> emit_test_c_modules(
+    const mir::Mir& mir,
+    const mir::Env& env,
+    const base::SourceMap& sources,
+    const Options& options,
+    SplitC& out
+) {
+    Generator generator(mir, env, sources, options, true);
     return generator.run(out);
 }
 

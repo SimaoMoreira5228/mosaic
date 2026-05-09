@@ -8,6 +8,7 @@ add_executable(mosaic
     src/diagnostics_json.cpp
     src/diagnostics_sarif.cpp
     src/explain.cpp
+    src/test_runner.cpp
     src/type_hash.cpp
     src/watch.cpp
     src/watch_hot.cpp
@@ -195,6 +196,13 @@ if(MOSAIC_BUILD_TESTS)
             -DMOSAIC=$<TARGET_FILE:mosaic>
             -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_cache
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cache.cmake
+    )
+
+    add_test(NAME driver.tests_runner
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_tests_runner
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/tests_runner.cmake
     )
 
     add_test(NAME driver.function_cache

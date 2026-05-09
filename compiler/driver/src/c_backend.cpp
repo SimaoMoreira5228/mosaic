@@ -262,7 +262,8 @@ std::optional<GeneratedSplit> generate_c_modules(
     const std::vector<std::string>& paths,
     bool library,
     std::string_view target,
-    std::string_view sysroot
+    std::string_view sysroot,
+    bool tests
 ) {
     Compilation compilation;
     compilation.target = std::string(target);
@@ -280,7 +281,7 @@ std::optional<GeneratedSplit> generate_c_modules(
     if (!compilation.diagnostics.has_errors()) {
         cache = DriverCache::open();
         if (cache) {
-            key = generated_c_key(compilation, library, true);
+            key = generated_c_key(compilation, library, true, tests);
             if (std::optional<std::string> cached = cache->load(key)) {
                 if (!deserialize_split(*cached, split)) {
                     split = {};
@@ -322,8 +323,9 @@ std::optional<GeneratedSplit> generate_c_modules(
             .accessors = compilation.set.c_accessors,
             .layouts = std::move(table),
         };
-        const auto emitted =
-            cgen::emit_c_modules(mir, env, compilation.sources, options, emitted_split);
+        const auto emitted = tests
+            ? cgen::emit_test_c_modules(mir, env, compilation.sources, options, emitted_split)
+            : cgen::emit_c_modules(mir, env, compilation.sources, options, emitted_split);
         if (!emitted) {
             std::cerr << "error[" << emitted.error().code << "]: " << emitted.error().message
                       << '\n';

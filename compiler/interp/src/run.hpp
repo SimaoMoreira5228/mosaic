@@ -46,4 +46,13 @@ struct Outcome {
     const Streams& streams
 );
 
+[[nodiscard]] Outcome run_body(
+    const mir::Mir& mir,
+    const mir::Env& env,
+    const base::SourceMap& sources,
+    std::uint32_t body,
+    const Options& options,
+    const Streams& streams
+);
+
 }

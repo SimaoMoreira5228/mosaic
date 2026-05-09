@@ -74,6 +74,32 @@ void Dumper::name(base::Symbol symbol) {
     out_ += interner_.resolve(symbol);
 }
 
+void Dumper::string_name(base::Symbol symbol) {
+    out_ += '"';
+    for (const char character : interner_.resolve(symbol)) {
+        switch (character) {
+        case '"':
+        case '\\':
+            out_ += '\\';
+            out_ += character;
+            break;
+        case '\n':
+            out_ += "\\n";
+            break;
+        case '\r':
+            out_ += "\\r";
+            break;
+        case '\t':
+            out_ += "\\t";
+            break;
+        default:
+            out_ += character;
+            break;
+        }
+    }
+    out_ += '"';
+}
+
 void Dumper::path(List<base::Symbol> segments) {
     bool first = true;
     for (const base::Symbol segment : ast_.symbol_lists[segments]) {

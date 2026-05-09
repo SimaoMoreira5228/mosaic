@@ -59,4 +59,12 @@ struct Error {
     SplitC& out
 );
 
+[[nodiscard]] std::expected<void, Error> emit_test_c_modules(
+    const mir::Mir& mir,
+    const mir::Env& env,
+    const base::SourceMap& sources,
+    const Options& options,
+    SplitC& out
+);
+
 }

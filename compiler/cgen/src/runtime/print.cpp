@@ -5,46 +5,46 @@ namespace mosaic::cgen {
 std::string_view runtime_print() {
     return R"MOSAIC(
 void mo_print_sep(void) {
-    putchar(' ');
+    fputc(' ', mo_output());
 }
 
 void mo_print_end(void) {
-    putchar('\n');
+    fputc('\n', mo_output());
 }
 
 void mo_print_bool(uint8_t value) {
-    fputs(value != 0 ? "true" : "false", stdout);
+    fputs(value != 0 ? "true" : "false", mo_output());
 }
 
 void mo_print_i64(int64_t value) {
-    printf("%" PRId64, value);
+    fprintf(mo_output(), "%" PRId64, value);
 }
 
 void mo_print_u64(uint64_t value) {
-    printf("%" PRIu64, value);
+    fprintf(mo_output(), "%" PRIu64, value);
 }
 
 void mo_print_str(mo_str value) {
     if (value.len != 0) {
-        fwrite(value.ptr, 1, (size_t)value.len, stdout);
+        fwrite(value.ptr, 1, (size_t)value.len, mo_output());
     }
 }
 
 void mo_print_char(uint32_t scalar) {
     if (scalar < 0x80) {
-        putchar((int)scalar);
+        fputc((int)scalar, mo_output());
     } else if (scalar < 0x800) {
-        putchar((int)(0xC0 | (scalar >> 6)));
-        putchar((int)(0x80 | (scalar & 0x3F)));
+        fputc((int)(0xC0 | (scalar >> 6)), mo_output());
+        fputc((int)(0x80 | (scalar & 0x3F)), mo_output());
     } else if (scalar < 0x10000) {
-        putchar((int)(0xE0 | (scalar >> 12)));
-        putchar((int)(0x80 | ((scalar >> 6) & 0x3F)));
-        putchar((int)(0x80 | (scalar & 0x3F)));
+        fputc((int)(0xE0 | (scalar >> 12)), mo_output());
+        fputc((int)(0x80 | ((scalar >> 6) & 0x3F)), mo_output());
+        fputc((int)(0x80 | (scalar & 0x3F)), mo_output());
     } else {
-        putchar((int)(0xF0 | (scalar >> 18)));
-        putchar((int)(0x80 | ((scalar >> 12) & 0x3F)));
-        putchar((int)(0x80 | ((scalar >> 6) & 0x3F)));
-        putchar((int)(0x80 | (scalar & 0x3F)));
+        fputc((int)(0xF0 | (scalar >> 18)), mo_output());
+        fputc((int)(0x80 | ((scalar >> 12) & 0x3F)), mo_output());
+        fputc((int)(0x80 | ((scalar >> 6) & 0x3F)), mo_output());
+        fputc((int)(0x80 | (scalar & 0x3F)), mo_output());
     }
 }
 
@@ -79,7 +79,7 @@ static void mo_print_exact(double value) {
     int i;
     int top = 3;
     if (value < 18446744073709551616.0) {
-        printf("%" PRIu64, (uint64_t)value);
+        fprintf(mo_output(), "%" PRIu64, (uint64_t)value);
         return;
     }
     memcpy(&bits, &value, sizeof bits);
@@ -98,9 +98,9 @@ static void mo_print_exact(double value) {
     while (top > 0 && limbs[top] == 0) {
         top--;
     }
-    printf("%" PRIu32, limbs[top]);
+    fprintf(mo_output(), "%" PRIu32, limbs[top]);
     for (i = top - 1; i >= 0; i--) {
-        printf("%09" PRIu32, limbs[i]);
+        fprintf(mo_output(), "%09" PRIu32, limbs[i]);
     }
 }
 
@@ -114,19 +114,19 @@ static void mo_print_float(double value, int single) {
     int i;
     int negative = signbit(value) != 0;
     if (isnan(value)) {
-        fputs("nan", stdout);
+        fputs("nan", mo_output());
         return;
     }
     if (negative) {
-        putchar('-');
+        fputc('-', mo_output());
         value = -value;
     }
     if (isinf(value)) {
-        fputs("inf", stdout);
+        fputs("inf", mo_output());
         return;
     }
     if (value == 0.0) {
-        fputs("0.0", stdout);
+        fputs("0.0", mo_output());
         return;
     }
     count = mo_shortest(value, single, digits, &exponent);
@@ -138,30 +138,30 @@ static void mo_print_float(double value, int single) {
         fixed_length = 2 + (-exponent - 1) + count;
     }
     if (fixed_length > scientific_length) {
-        putchar(digits[0]);
+        fputc(digits[0], mo_output());
         if (count > 1) {
-            putchar('.');
-            fwrite(digits + 1, 1, (size_t)(count - 1), stdout);
+            fputc('.', mo_output());
+            fwrite(digits + 1, 1, (size_t)(count - 1), mo_output());
         }
-        printf("e%c%0*d", exponent < 0 ? '-' : '+', exponent_digits, exponent < 0 ? -exponent : exponent);
+        fprintf(mo_output(), "e%c%0*d", exponent < 0 ? '-' : '+', exponent_digits, exponent < 0 ? -exponent : exponent);
         return;
     }
     if (exponent >= 0 && count <= exponent + 1) {
         mo_print_exact(value);
-        fputs(".0", stdout);
+        fputs(".0", mo_output());
         return;
     }
     if (exponent >= 0) {
-        fwrite(digits, 1, (size_t)(exponent + 1), stdout);
-        putchar('.');
-        fwrite(digits + exponent + 1, 1, (size_t)(count - exponent - 1), stdout);
+        fwrite(digits, 1, (size_t)(exponent + 1), mo_output());
+        fputc('.', mo_output());
+        fwrite(digits + exponent + 1, 1, (size_t)(count - exponent - 1), mo_output());
         return;
     }
-    fputs("0.", stdout);
+    fputs("0.", mo_output());
     for (i = 0; i < -exponent - 1; i++) {
-        putchar('0');
+        fputc('0', mo_output());
     }
-    fwrite(digits, 1, (size_t)count, stdout);
+    fwrite(digits, 1, (size_t)count, mo_output());
 }
 
 void mo_print_f64(double value) {

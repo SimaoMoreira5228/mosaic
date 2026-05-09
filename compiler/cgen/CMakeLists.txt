@@ -13,6 +13,7 @@ add_library(mosaic_cgen
     src/emit/print.cpp
     src/emit/rvalue.cpp
     src/emit/state.cpp
+    src/emit/test.cpp
     src/runtime/core.cpp
     src/runtime/numeric.cpp
     src/runtime/print.cpp
