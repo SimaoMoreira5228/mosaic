@@ -19,7 +19,7 @@ struct Explanation {
     std::string_view rejected;
 };
 
-constexpr std::array<Explanation, 13> explanations = {{
+constexpr std::array<Explanation, 14> explanations = {{
     Explanation{
         .code = "E-CLEANUP-PENDING-MOVE",
         .summary = "moving a value that a defer or errdefer still has to release",
@@ -326,6 +326,27 @@ module shapes;
 
 pub struct Point {
     x: i32;
+}
+)",
+    },
+    Explanation{
+        .code = "E-TYPE-ATTR",
+        .summary = "an attribute is unknown or is not valid on this item",
+        .detail =
+            "Attributes are item-specific. Functions accept `@inline`, `@noinline`, `@checkfree`, "
+            "`@must_use`, `@deprecated`, `@export`, `@c_global`, `@c_variadic`, `@c_symbol`, "
+            "`@bitfield` and `@used`. Structs accept `@repr`, `@derive` and `@state`; enums "
+            "accept `@repr` and `@derive`. A typo is an error instead of being ignored.",
+        .accepted = R"(
+@inline
+fn square(x: u32) -> u32 {
+    return x * x;
+}
+)",
+        .rejected = R"(
+@must_ues
+fn square(x: u32) -> u32 {
+    return x * x;
 }
 )",
     },

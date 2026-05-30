@@ -11,7 +11,8 @@ int test_command(
     bool trace,
     std::string_view target,
     std::string_view sysroot,
-    bool interp
+    bool interp,
+    std::string_view filter
 );
 
 }

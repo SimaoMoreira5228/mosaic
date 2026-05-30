@@ -12,6 +12,7 @@ set(codes
     E-BITFIELD
     E-STATE
     E-MODULE-ATTR
+    E-TYPE-ATTR
 )
 
 foreach(code IN LISTS codes)

@@ -28,6 +28,14 @@ struct TestCase {
     std::string name;
 };
 
+bool matches_filter(std::string_view module, std::string_view name, std::string_view filter) {
+    if (filter.empty()) {
+        return true;
+    }
+    return module.find(filter) != std::string_view::npos ||
+        name.find(filter) != std::string_view::npos;
+}
+
 std::vector<TestCase> collect_tests(const Compilation& compilation, const mir::Mir& mir) {
     std::vector<TestCase> tests;
 
@@ -74,7 +82,8 @@ int run_interp_tests(
     const std::vector<std::string>& paths,
     bool trace,
     std::string_view target,
-    std::string_view sysroot
+    std::string_view sysroot,
+    std::string_view filter
 ) {
     Compilation compilation;
     compilation.target = std::string(target);
@@ -114,7 +123,10 @@ int run_interp_tests(
         return exit_failure;
     }
 
-    const std::vector<TestCase> tests = collect_tests(compilation, mir);
+    std::vector<TestCase> tests = collect_tests(compilation, mir);
+    std::erase_if(tests, [&](const TestCase& test) {
+        return !matches_filter(test.module, test.name, filter);
+    });
     if (tests.empty()) {
         std::cout << "no tests found\n";
         return exit_ok;
@@ -163,7 +175,8 @@ namespace {
 int run_native_tests(
     const std::vector<std::string>& paths,
     std::string_view target,
-    std::string_view sysroot
+    std::string_view sysroot,
+    std::string_view filter
 ) {
     std::random_device entropy;
     std::error_code error;
@@ -207,6 +220,9 @@ int run_native_tests(
         }
         tests.emplace_back(line.substr(0, tab), line.substr(tab + 1));
     }
+    std::erase_if(tests, [&](const auto& test) {
+        return !matches_filter(test.first, test.second, filter);
+    });
 
     if (tests.empty()) {
         std::cout << "no tests found\n";
@@ -248,10 +264,11 @@ int test_command(
     bool trace,
     std::string_view target,
     std::string_view sysroot,
-    bool interp
+    bool interp,
+    std::string_view filter
 ) {
     if (interp) {
-        return run_interp_tests(paths, trace, target, sysroot);
+        return run_interp_tests(paths, trace, target, sysroot, filter);
     }
 
     if (trace) {
@@ -259,7 +276,7 @@ int test_command(
         return exit_usage;
     }
 
-    return run_native_tests(paths, target, sysroot);
+    return run_native_tests(paths, target, sysroot, filter);
 }
 
 }

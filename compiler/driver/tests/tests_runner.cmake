@@ -191,3 +191,45 @@ endif()
 if(NOT crash_out MATCHES "1 passed, 1 failed")
     message(FATAL_ERROR "crash summary is wrong: ${crash_out}${crash_err}")
 endif()
+
+execute_process(
+    COMMAND "${MOSAIC}" test --filter only
+    WORKING_DIRECTORY "${project}"
+    OUTPUT_VARIABLE filter_out
+    ERROR_VARIABLE filter_err
+    RESULT_VARIABLE filter_code
+)
+if(NOT filter_code EQUAL 0)
+    message(FATAL_ERROR "filtered test run failed: ${filter_out}${filter_err}")
+endif()
+if(NOT filter_out MATCHES "1 test: 1 passed, 0 failed")
+    message(FATAL_ERROR "filter did not select the test: ${filter_out}")
+endif()
+
+execute_process(
+    COMMAND "${MOSAIC}" test --interp --filter only
+    WORKING_DIRECTORY "${project}"
+    OUTPUT_VARIABLE interp_filter_out
+    ERROR_VARIABLE interp_filter_err
+    RESULT_VARIABLE interp_filter_code
+)
+if(NOT interp_filter_code EQUAL 0)
+    message(FATAL_ERROR "interpreter filter failed: ${interp_filter_out}${interp_filter_err}")
+endif()
+if(NOT interp_filter_out MATCHES "1 test: 1 passed, 0 failed")
+    message(FATAL_ERROR "interpreter filter did not select the test: ${interp_filter_out}")
+endif()
+
+execute_process(
+    COMMAND "${MOSAIC}" test --filter no_such_test
+    WORKING_DIRECTORY "${project}"
+    OUTPUT_VARIABLE empty_out
+    ERROR_VARIABLE empty_err
+    RESULT_VARIABLE empty_code
+)
+if(NOT empty_code EQUAL 0)
+    message(FATAL_ERROR "empty filter run failed: ${empty_out}${empty_err}")
+endif()
+if(NOT empty_out MATCHES "no tests found")
+    message(FATAL_ERROR "empty filter did not report no tests: ${empty_out}")
+endif()

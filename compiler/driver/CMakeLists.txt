@@ -4,6 +4,7 @@ add_executable(mosaic
     src/build.cpp
     src/c_compdb.cpp
     src/c_imports.cpp
+    src/c_import_inspect.cpp
     src/cache.cpp
     src/diagnostics_json.cpp
     src/diagnostics_sarif.cpp
@@ -202,6 +203,13 @@ if(MOSAIC_BUILD_TESTS)
             -DMOSAIC=$<TARGET_FILE:mosaic>
             -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_cache
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cache.cmake
+    )
+
+    add_test(NAME driver.c_import_inspect
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_c_import_inspect
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/c_import_inspect.cmake
     )
 
     add_test(NAME driver.tests_runner

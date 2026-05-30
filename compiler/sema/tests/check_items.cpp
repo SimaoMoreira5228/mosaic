@@ -632,4 +632,15 @@ TEST(Attributes, MustUseWarnsOnMethod) {
     );
     EXPECT_EQ(checked.warnings(), errors({"W-TYPE-MUST-USE"}));
 }
+
+TEST(Attributes, UnknownItemAttributeIsRejected) {
+    expect_errors("@must_ues fn f() {}", {"E-TYPE-ATTR"});
+    expect_errors("@deprecated(\"old\") struct S { x: i32; }", {"E-TYPE-ATTR"});
+}
+
+TEST(Attributes, FunctionAttributesAreAccepted) {
+    expect_ok("@inline @must_use @checkfree fn f() -> i32 { return 1; }");
+    expect_ok("@noinline @deprecated(\"old\") fn f() {}");
+}
+
 }

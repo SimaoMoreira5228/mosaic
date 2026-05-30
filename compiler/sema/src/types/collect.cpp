@@ -130,8 +130,49 @@ class Collector {
         }
     }
 
+    void validate_attributes(const Def& def) {
+        if (!def.item.valid() || def.unit >= resolved_.package.units.size()) {
+            return;
+        }
+
+        const front::Item& item = item_of(def);
+        const front::ItemData& data = item.data;
+        const base::FileId file = resolved_.package.units[def.unit].file;
+
+        const auto allowed = [&](std::string_view name) {
+            if (std::holds_alternative<front::FnItem>(data)) {
+                return name == "export" || name == "must_use" || name == "deprecated" ||
+                    name == "c_global" || name == "c_variadic" || name == "c_symbol" ||
+                    name == "bitfield" || name == "inline" || name == "noinline" ||
+                    name == "checkfree" || name == "used";
+            }
+            if (std::holds_alternative<front::StructItem>(data)) {
+                return name == "repr" || name == "derive" || name == "state";
+            }
+            if (std::holds_alternative<front::EnumItem>(data)) {
+                return name == "repr" || name == "derive" || name == "state";
+            }
+            return false;
+        };
+
+        for (const front::Attr& attr : resolved_.package.ast(def.unit).attrs[item.attrs]) {
+            const std::string_view name = interner_.resolve(attr.name);
+            if (allowed(name)) {
+                continue;
+            }
+
+            diagnostics_.error(
+                type_error::attribute,
+                file,
+                attr.span,
+                std::format("unknown attribute `@{}`", name)
+            );
+        }
+    }
+
     void collect_def(DefId id) {
         const Def& def = resolved_.package.defs[id];
+        validate_attributes(def);
 
         switch (def.kind) {
         case DefKind::Struct:

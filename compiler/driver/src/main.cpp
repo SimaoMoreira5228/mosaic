@@ -12,6 +12,7 @@
 #include "ast/dump.hpp"
 #include "c_backend.hpp"
 #include "c_compdb.hpp"
+#include "c_import_inspect.hpp"
 #include "check.hpp"
 #include "check/check.hpp"
 #include "diagnostics.hpp"
@@ -53,8 +54,8 @@ int usage() {
            "[file.mos...]\n"
         << "       mosaic check [--verify-each] [--format=json|sarif] [--target <triple>] "
            "[--sysroot <dir>] [file.mos...]\n"
-        << "       mosaic test [--interp] [--trace] [--target <triple>] [--sysroot <dir>] "
-           "[file.mos|directory...]\n"
+        << "       mosaic test [--interp] [--trace] [--filter <text>] [--target <triple>] "
+           "[--sysroot <dir>] [file.mos|directory...]\n"
         << "       mosaic run [--watch] [--watch-interval-ms <n>] [--trace] [--via-c] "
            "[--cc <compiler>] [--cflag <flag>] "
            "[--target <triple>] [--sysroot <dir>] [file.mos|directory...]\n"
@@ -67,6 +68,7 @@ int usage() {
         << "       mosaic tree\n"
         << "       mosaic vendor\n"
         << "       mosaic c-import compdb [-o compile_commands.json]\n"
+        << "       mosaic c-import inspect [--strip-prefix <p>] <name|header>\n"
         << "       mosaic update [dependency]\n"
         << "       mosaic lsp\n"
         << "       (with no paths, the nearest mosaic.toml is used)\n";
@@ -445,6 +447,11 @@ int main(int argc, char** argv) {
         if (argc >= 3 && std::string_view(argv[2]) == "compdb") {
             return mosaic::driver::compdb_command(std::vector<std::string>(argv + 3, argv + argc));
         }
+        if (argc >= 3 && std::string_view(argv[2]) == "inspect") {
+            return mosaic::driver::inspect_c_import_command(
+                std::vector<std::string>(argv + 3, argv + argc)
+            );
+        }
         return usage();
     }
     if (command == "vendor") {
@@ -536,6 +543,7 @@ int main(int argc, char** argv) {
     if (command == "test") {
         bool trace = false;
         bool interp = false;
+        std::string filter;
         std::string target;
         std::string sysroot;
         std::vector<std::string> paths;
@@ -546,6 +554,10 @@ int main(int argc, char** argv) {
                 trace = true;
             } else if (argument == "--interp") {
                 interp = true;
+            } else if (argument == "--filter" && i + 1 < argc) {
+                filter = argv[++i];
+            } else if (argument.starts_with("--filter=")) {
+                filter = std::string(argument.substr(9));
             } else if (argument == "--target" && i + 1 < argc) {
                 target = argv[++i];
             } else if (argument.starts_with("--target=")) {
@@ -566,7 +578,7 @@ int main(int argc, char** argv) {
             }
         }
 
-        return mosaic::driver::test_command(paths, trace, target, sysroot, interp);
+        return mosaic::driver::test_command(paths, trace, target, sysroot, interp, filter);
     }
     if (command == "run" && std::string_view(argc > 2 ? argv[2] : "") == "--via-c") {
         for (int i = 3; i < argc; ++i) {
