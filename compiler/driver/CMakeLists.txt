@@ -6,6 +6,7 @@ add_executable(mosaic
     src/c_imports.cpp
     src/c_import_inspect.cpp
     src/cache.cpp
+    src/checkfree.cpp
     src/diagnostics_json.cpp
     src/diagnostics_sarif.cpp
     src/explain.cpp
@@ -83,6 +84,9 @@ if(MOSAIC_BUILD_TESTS)
     add_test(NAME import_c.check_with_source
         COMMAND mosaic check ${import_tests}/with_source.mos
     )
+    add_test(NAME import_c.check_extern_c
+        COMMAND mosaic check ${import_tests}/extern_c.mos
+    )
     add_test(NAME import_c.check_bitfields_interp
         COMMAND mosaic check ${import_tests}/bitfields_interp.mos
     )
@@ -123,7 +127,7 @@ if(MOSAIC_BUILD_TESTS)
     foreach(c_compiler IN ITEMS clang gcc)
         find_program(c_compiler_path ${c_compiler})
         if(c_compiler_path)
-            foreach(import_name IN ITEMS math records time unions callbacks bitfields strip_prefix with_source)
+            foreach(import_name IN ITEMS math records time unions callbacks bitfields strip_prefix with_source extern_c)
                 set(c_warning_flags "--cflag -Wall --cflag -Wextra --cflag -Werror")
                 if(import_name STREQUAL "callbacks")
                     # The importer drops pointee `const`; the callback call is
@@ -203,6 +207,13 @@ if(MOSAIC_BUILD_TESTS)
             -DMOSAIC=$<TARGET_FILE:mosaic>
             -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_cache
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cache.cmake
+    )
+
+    add_test(NAME driver.checkfree
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_checkfree
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/checkfree.cmake
     )
 
     add_test(NAME driver.c_import_inspect

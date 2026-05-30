@@ -6,6 +6,32 @@ namespace mosaic::front {
 ItemId Parser::parse_item() {
     const ItemHeader header = parse_item_header();
 
+    if (at_identifier("extern") && kind_at(1) == TokenKind::String) {
+        advance();
+
+        std::string language;
+        decode_string(text_of(peek()), language);
+        if (language != "C") {
+            error_expected(parse_error::item, "`\"C\"` after `extern`");
+        }
+        advance();
+
+        if (!at_fn_start()) {
+            error_expected(parse_error::item, "`fn` after `extern \"C\"`");
+            skip_item();
+            return add_item(header, ErrorItem{});
+        }
+
+        ItemData data = parse_fn();
+        auto& function = std::get<FnItem>(data);
+        function.is_extern_c = true;
+        if (function.body.valid()) {
+            error_expected(parse_error::item, "an extern function without a body");
+            function.body = {};
+        }
+        return add_item(header, data);
+    }
+
     switch (kind_at()) {
     case TokenKind::Fn:
     case TokenKind::Static:

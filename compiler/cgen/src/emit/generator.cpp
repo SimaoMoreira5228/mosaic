@@ -676,6 +676,9 @@ bool Generator::is_c_function(sema::DefId def) const {
     if (sig == nullptr || sig->has_body) {
         return false;
     }
+    if (sig->is_extern_c) {
+        return true;
+    }
 
     const sema::ModuleId module = env_.package.unit_modules[data.unit];
     if (module.value >= env_.package.modules.size()) {

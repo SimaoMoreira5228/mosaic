@@ -13,6 +13,7 @@
 #include "abi/abi.hpp"
 #include "cache.hpp"
 #include "check.hpp"
+#include "checkfree.hpp"
 #include "emit.hpp"
 #include "lower/lower.hpp"
 #include "pipeline.hpp"
@@ -45,6 +46,7 @@ bool lower_and_check(Compilation& compilation, mir::Mir& mir) {
         static_cast<void>(own::check(mir, env, compilation.diagnostics, own::Options{}));
     }
 
+    enforce_checkfree(mir, env, compilation.diagnostics);
     print_diagnostics(compilation);
     return !compilation.diagnostics.has_errors();
 }

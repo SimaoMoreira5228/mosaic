@@ -39,6 +39,8 @@ struct FnSig {
     std::string c_symbol;
     std::string deprecated;
     bool must_use = false;
+    bool checkfree = false;
+    bool is_extern_c = false;
     std::optional<BitfieldAccess> bitfield;
 };
 

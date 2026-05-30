@@ -40,6 +40,8 @@ struct AdtInfo {
     bool repr_c = false;
     bool is_union = false;
     bool is_state = false;
+    TypeKind tag = TypeKind::I32;
+    bool tag_set = false;
 };
 
 struct VariantRef {

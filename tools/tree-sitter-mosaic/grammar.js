@@ -119,6 +119,7 @@ module.exports = grammar({
     // Items
 
     _item: $ => choice(
+      $.extern_function_item,
       $.function_item,
       $.struct_item,
       $.enum_item,
@@ -152,6 +153,19 @@ module.exports = grammar({
       field('parameters', $.parameters),
       optional(seq('->', field('return_type', $._type))),
       choice(field('body', $.block), ';'),
+    ),
+
+    extern_function_item: $ => seq(
+      repeat($.attribute),
+      optional('pub'),
+      'extern',
+      $.string_literal,
+      'fn',
+      field('name', $.identifier),
+      optional($.generic_parameters),
+      field('parameters', $.parameters),
+      optional(seq('->', field('return_type', $._type))),
+      ';',
     ),
 
     parameters: $ => seq(

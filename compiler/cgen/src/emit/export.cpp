@@ -100,7 +100,8 @@ void Generator::emit_export(sema::DefId def) {
             break;
         case AbiKind::Enum:
             exports_ << "    " << internal << ' ' << local << " = { 0 };\n";
-            exports_ << "    " << local << ".tag = (uint32_t)" << argument << ";\n";
+            exports_ << "    " << local << ".tag = (" << lowered_params[i].name << ')' << argument
+                     << ";\n";
             break;
         case AbiKind::EnumValue: {
             const EnumValueInfo* info = abi_.enum_value_info(params[i]);
@@ -113,7 +114,8 @@ void Generator::emit_export(sema::DefId def) {
             }
 
             exports_ << "    " << internal << ' ' << local << " = { 0 };\n";
-            exports_ << "    " << local << ".tag = (uint32_t)" << argument << ".tag;\n";
+            exports_ << "    " << local << ".tag = (" << info->tag_name << ')' << argument
+                     << ".tag;\n";
             for (std::size_t arm_index = 0; arm_index < info->arms.size(); ++arm_index) {
                 const EnumArm& arm = info->arms[arm_index];
                 std::string member = "u.v";
@@ -259,7 +261,7 @@ void Generator::emit_export(sema::DefId def) {
             exports_ << "return (const char*)mo_ret.ptr;\n";
             break;
         case AbiKind::Enum:
-            exports_ << "return (int32_t)mo_ret.tag;\n";
+            exports_ << "return (" << ret->name << ")mo_ret.tag;\n";
             break;
         case AbiKind::EnumValue: {
             const EnumValueInfo* info = abi_.enum_value_info(result);
@@ -273,7 +275,7 @@ void Generator::emit_export(sema::DefId def) {
 
             exports_ << "{\n";
             exports_ << "        " << ret->name << " mo_out = { 0 };\n";
-            exports_ << "        mo_out.tag = (int32_t)mo_ret.tag;\n";
+            exports_ << "        mo_out.tag = (" << info->tag_name << ")mo_ret.tag;\n";
             for (std::size_t arm_index = 0; arm_index < info->arms.size(); ++arm_index) {
                 const EnumArm& arm = info->arms[arm_index];
                 std::string member = "u.v";

@@ -30,9 +30,7 @@ void Abi::define_types() {
     }
 
     for (const EnumValueInfo& info : enum_values_) {
-        definitions_ << "typedef struct " << info.name
-                     << " {\n"
-                        "    int32_t tag;\n";
+        definitions_ << "typedef struct " << info.name << " {\n    " << info.tag_name << " tag;\n";
         if (!info.arms.empty()) {
             definitions_ << "    union {\n";
             for (const EnumArm& arm : info.arms) {
@@ -90,12 +88,12 @@ void Abi::define_types() {
     for (const EnumInfo& enum_info : enums_) {
         const std::string internal(ctypes_.name(enum_info.type));
 
-        definitions_ << "_Static_assert(sizeof(" << internal
-                     << ") == sizeof(int32_t), \"enum ABI size does not match int32_t\");\n";
+        definitions_ << "_Static_assert(sizeof(" << internal << ") == sizeof(" << enum_info.tag_name
+                     << "), \"enum ABI size does not match its declared repr\");\n";
         definitions_ << "_Static_assert(offsetof(" << internal
                      << ", tag) == 0, \"enum ABI tag is not first\");\n";
-        definitions_ << "_Static_assert(_Alignof(" << internal
-                     << ") == _Alignof(int32_t), \"enum ABI alignment is wrong\");\n";
+        definitions_ << "_Static_assert(_Alignof(" << internal << ") == _Alignof("
+                     << enum_info.tag_name << "), \"enum ABI alignment is wrong\");\n";
     }
 
     for (const StructInfo& info : structs_) {

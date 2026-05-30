@@ -19,7 +19,7 @@ struct Explanation {
     std::string_view rejected;
 };
 
-constexpr std::array<Explanation, 14> explanations = {{
+constexpr std::array<Explanation, 15> explanations = {{
     Explanation{
         .code = "E-CLEANUP-PENDING-MOVE",
         .summary = "moving a value that a defer or errdefer still has to release",
@@ -326,6 +326,27 @@ module shapes;
 
 pub struct Point {
     x: i32;
+}
+)",
+    },
+    Explanation{
+        .code = "E-CHECKFREE",
+        .summary = "a `@checkfree` function still contains a bounds or slice check",
+        .detail =
+            "`@checkfree` promises that no bounds or slice check remains in the function. This "
+            "compiler has no bounds-check elimination pass yet, so the promise holds only for "
+            "functions with no index or slice operations. `mosaic check --bce-report` lists the "
+            "checks that remain.",
+        .accepted = R"(
+@checkfree
+fn constant() -> i32 {
+    return 1;
+}
+)",
+        .rejected = R"(
+@checkfree
+fn first(xs: slice<i32>) -> i32 {
+    return xs[0];
 }
 )",
     },

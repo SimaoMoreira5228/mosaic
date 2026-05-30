@@ -229,7 +229,7 @@ void Machine::eval_aggregate(const mir::Aggregate& aggregate, Loc dest) {
             memory_.copy(scratch + field.offset, source.address, layouts_.size_of(field.type));
         } else {
             if (layout.is_enum) {
-                memory_.store<std::uint32_t>(scratch, variant);
+                memory_.store_sized(scratch, layout.tag_size, variant);
             }
 
             const std::size_t count =
@@ -267,7 +267,7 @@ void Machine::eval_discriminant(const mir::Discriminant& discriminant, Loc dest)
     const Layout layout = layouts_.of(target.type);
     std::uint64_t tag = 0;
     if (layout.is_enum) {
-        tag = memory_.load<std::uint32_t>(target.address);
+        tag = memory_.load_sized(target.address, layout.tag_size);
     }
     memory_.store_sized(dest.address, layouts_.size_of(dest.type), tag);
 }

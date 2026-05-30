@@ -41,6 +41,10 @@ TEST(ParserItems, CImports) {
         item_dump("import c \"x.h\" with \"x.c\" as sq strip_prefix(\"x_\");"),
         "(import c \"x.h\" with \"x.c\" as sq strip \"x_\")\n"
     );
+    EXPECT_EQ(
+        item_dump("extern \"C\" fn puts(value: raw<c_char>) -> c_int;"),
+        "(fn extern \"C\" puts (value:(raw c_char)) -> c_int)\n"
+    );
 }
 
 TEST(ParserItems, ModuleNamedCIsStillAPath) {

@@ -17,6 +17,7 @@
 #include "types/errors.hpp"
 #include "types/export.hpp"
 #include "types/print.hpp"
+#include "types/repr.hpp"
 #include "types/state.hpp"
 
 namespace mosaic::sema {
@@ -239,73 +240,12 @@ class Collector {
         }
     }
 
-    void apply_repr(AdtInfo* info, const Def& def, bool is_enum) {
-        const front::Ast& ast = resolved_.package.ast(def.unit);
-        const base::FileId file = resolved_.package.units[def.unit].file;
-
-        for (const front::Attr& attr : ast.attrs[item_of(def).attrs]) {
-            if (interner_.resolve(attr.name) != "repr") {
-                continue;
-            }
-
-            if (is_enum) {
-                diagnostics_.error(
-                    type_error::repr,
-                    file,
-                    attr.span,
-                    "`@repr` is only supported on structs"
-                );
-                continue;
-            }
-
-            const std::span<const front::ExprId> args = ast.expr_lists[attr.args];
-            if (args.size() != 1) {
-                diagnostics_
-                    .error(type_error::repr, file, attr.span, "`@repr` needs exactly one argument");
-                continue;
-            }
-
-            const auto* name = std::get_if<front::NameExpr>(&ast.exprs[args[0]].data);
-            const std::string_view layout =
-                name != nullptr ? interner_.resolve(name->name) : std::string_view{};
-            if (layout != "C" && layout != "union") {
-                diagnostics_.error(
-                    type_error::repr,
-                    file,
-                    ast.exprs[args[0]].span,
-                    "only `@repr(C)` and `@repr(union)` are supported"
-                );
-                continue;
-            }
-
-            if (info == nullptr) {
-                continue;
-            }
-
-            if (info->repr_c || info->is_union) {
-                const bool duplicate =
-                    (layout == "C" && info->repr_c) || (layout == "union" && info->is_union);
-                diagnostics_.error(
-                    type_error::repr,
-                    file,
-                    attr.span,
-                    duplicate ? std::format("duplicate `@repr({})`", layout)
-                              : "`@repr(C)` and `@repr(union)` are mutually exclusive"
-                );
-                continue;
-            }
-
-            info->is_union = layout == "union";
-            info->repr_c = layout == "C";
-        }
-    }
-
     void collect_struct(DefId id, const Def& def) {
         const auto& decl = std::get<front::StructItem>(item_of(def).data);
         const front::Ast& ast = resolved_.package.ast(def.unit);
         AdtInfo* info = typed_.adts.find(id);
 
-        apply_repr(info, def, false);
+        repr::apply(info, resolved_.package, interner_, diagnostics_, def, false);
         apply_state_attributes(resolved_.package, interner_, diagnostics_, def, info, false);
         if (info != nullptr && info->is_state && !info->repr_c) {
             diagnostics_.error(
@@ -362,7 +302,7 @@ class Collector {
         const front::Ast& ast = resolved_.package.ast(def.unit);
         AdtInfo* info = typed_.adts.find(id);
 
-        apply_repr(info, def, true);
+        repr::apply(info, resolved_.package, interner_, diagnostics_, def, true);
         apply_state_attributes(resolved_.package, interner_, diagnostics_, def, info, true);
         info->first = static_cast<std::uint32_t>(typed_.adts.variants.size());
         info->count = decl.variants.count;
@@ -396,6 +336,7 @@ class Collector {
             );
         }
 
+        repr::validate_tag_range(info, resolved_.package, diagnostics_, def);
         apply_derives(id, def);
     }
 
@@ -437,6 +378,8 @@ class Collector {
                 .c_symbol = {},
                 .deprecated = {},
                 .must_use = false,
+                .checkfree = false,
+                .is_extern_c = false,
                 .bitfield = std::nullopt,
             }
         );
@@ -472,6 +415,8 @@ class Collector {
         std::string c_symbol;
         std::string deprecated;
         bool must_use = false;
+        bool checkfree = false;
+        const bool is_extern_c = fn->is_extern_c;
         std::optional<BitfieldAccess> bitfield;
 
         const base::FileId file = resolved_.package.units[def.unit].file;
@@ -485,6 +430,8 @@ class Collector {
                 is_c_variadic = true;
             } else if (attr_name == "must_use") {
                 must_use = true;
+            } else if (attr_name == "checkfree") {
+                checkfree = true;
             } else if (attr_name == "deprecated") {
                 const std::span<const front::ExprId> args = ast.expr_lists[attr.args];
                 if (args.size() == 1) {
@@ -587,6 +534,8 @@ class Collector {
                 .c_symbol = std::move(c_symbol),
                 .deprecated = std::move(deprecated),
                 .must_use = must_use,
+                .checkfree = checkfree,
+                .is_extern_c = is_extern_c,
                 .bitfield = bitfield,
             }
         );

@@ -204,14 +204,17 @@ void Layouts::compute_adt(RType type, Layout& layout) {
             return;
         }
     } else {
-        built = scalar(tag_size, tag_size);
+        const std::uint32_t tag_bytes = sema::integer_bits(info->tag) / 8;
+        built = scalar(tag_bytes, tag_bytes);
+        built.tag_size = tag_bytes;
+        built.tag = info->tag;
         built.is_enum = true;
 
         for (const sema::VariantInfo& variant : typed_.adts.variants_of(*info)) {
             std::vector<RType> types;
             groups.emplace_back();
             if (!payload_types(typed_.adts.payload(variant), types) ||
-                !place_fields(types, tag_size, built, groups.back())) {
+                !place_fields(types, tag_bytes, built, groups.back())) {
                 return;
             }
         }

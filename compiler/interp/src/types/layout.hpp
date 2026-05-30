@@ -22,6 +22,8 @@ struct Layout {
     std::uint32_t align = 1;
     std::uint32_t shape = 0;
     std::uint32_t variants = 0;
+    std::uint32_t tag_size = 4;
+    sema::TypeKind tag = sema::TypeKind::I32;
     bool is_enum = false;
     bool is_union = false;
     LayoutState state = LayoutState::Unset;
@@ -35,8 +37,6 @@ struct Field {
     std::uint32_t offset = 0;
     RType type;
 };
-
-inline constexpr std::uint32_t tag_size = 4;
 
 class Layouts {
   public:

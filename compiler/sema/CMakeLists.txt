@@ -43,6 +43,7 @@ add_library(mosaic_sema
     src/types/lower.cpp
     src/types/prelude.cpp
     src/types/print.cpp
+    src/types/repr.cpp
     src/types/state.cpp
     src/types/subst.cpp
     src/types/table.cpp
@@ -59,6 +60,7 @@ if(MOSAIC_BUILD_TESTS)
         tests/check_closures.cpp
         tests/check_control.cpp
         tests/check_distinct.cpp
+        tests/check_enum_repr.cpp
         tests/check_export.cpp
         tests/check_generics.cpp
         tests/check_index.cpp

@@ -101,7 +101,7 @@ std::expected<void, Error> emit_header(const mir::Mir& mir, const mir::Env& env,
     }
 
     for (const EnumValueInfo& info : abi.enum_values()) {
-        out += "typedef struct " + info.name + " {\n    int32_t tag;\n";
+        out += "typedef struct " + info.name + " {\n    " + info.tag_name + " tag;\n";
         if (!info.arms.empty()) {
             out += "    union {\n";
             for (const EnumArm& arm : info.arms) {
@@ -163,9 +163,9 @@ std::expected<void, Error> emit_header(const mir::Mir& mir, const mir::Env& env,
             ", tag) == 0,\n"
             "    \"enum ABI tag is not first\");\n"
             "static_assert(sizeof(((" +
-            info.name +
-            "*)0)->tag) == sizeof(int32_t),\n"
-            "    \"enum ABI tag is not int32_t\");\n";
+            info.name + "*)0)->tag) == sizeof(" + info.tag_name +
+            "),\n"
+            "    \"enum ABI tag width does not match its declared repr\");\n";
         for (const EnumArm& arm : info.arms) {
             std::string member = "u.v";
             member += std::to_string(arm.variant);
@@ -173,11 +173,12 @@ std::expected<void, Error> emit_header(const mir::Mir& mir, const mir::Env& env,
             out += info.name;
             out += ", ";
             out += member;
-            out += ") >= sizeof(int32_t),\n"
-                   "    \"enum ABI union arm overlaps the tag\");\n"
-                   "static_assert(sizeof(";
+            out += ") >= sizeof(" + info.tag_name +
+                "),\n"
+                "    \"enum ABI union arm overlaps the tag\");\n"
+                "static_assert(sizeof(";
             out += info.name;
-            out += ") >= sizeof(int32_t) + sizeof(((";
+            out += ") >= sizeof(" + info.tag_name + ") + sizeof(((";
             out += info.name;
             out += "*)0)->";
             out += member;

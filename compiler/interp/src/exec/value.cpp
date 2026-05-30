@@ -97,10 +97,12 @@ bool Machine::equal(RType type, std::uint64_t lhs, std::uint64_t rhs) {
         std::uint32_t variant = 0;
 
         if (layout.is_enum) {
-            variant = memory_.load<std::uint32_t>(lhs);
-            if (variant != memory_.load<std::uint32_t>(rhs) || variant >= layout.variants) {
+            const std::uint64_t left = memory_.load_sized(lhs, layout.tag_size);
+            const std::uint64_t right = memory_.load_sized(rhs, layout.tag_size);
+            if (left != right || left >= layout.variants) {
                 return false;
             }
+            variant = static_cast<std::uint32_t>(left);
         }
 
         for (std::uint32_t i = 0; i < layouts_.field_count(layout, variant); ++i) {

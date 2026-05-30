@@ -15,6 +15,7 @@
 #include "c_import_inspect.hpp"
 #include "check.hpp"
 #include "check/check.hpp"
+#include "checkfree.hpp"
 #include "diagnostics.hpp"
 #include "dump/dump.hpp"
 #include "explain.hpp"
@@ -52,8 +53,8 @@ int usage() {
         << "       mosaic explain <CODE>\n"
         << "       mosaic emit-mir [--verify] [--target <triple>] [--sysroot <dir>] "
            "[file.mos...]\n"
-        << "       mosaic check [--verify-each] [--format=json|sarif] [--target <triple>] "
-           "[--sysroot <dir>] [file.mos...]\n"
+        << "       mosaic check [--verify-each] [--bce-report] [--format=json|sarif] "
+           "[--target <triple>] [--sysroot <dir>] [file.mos...]\n"
         << "       mosaic test [--interp] [--trace] [--filter <text>] [--target <triple>] "
            "[--sysroot <dir>] [file.mos|directory...]\n"
         << "       mosaic run [--watch] [--watch-interval-ms <n>] [--trace] [--via-c] "
@@ -127,6 +128,7 @@ struct MirMode {
     bool emit = false;
     bool verify = false;
     bool ownership = false;
+    bool bce_report = false;
 };
 
 void run_mir(
@@ -152,6 +154,11 @@ void run_mir(
             }
         }
     }
+
+    if (mode.bce_report) {
+        mosaic::driver::report_remaining_checks(mir, env, sources);
+    }
+    mosaic::driver::enforce_checkfree(mir, env, diagnostics);
 
     if (mode.ownership) {
         static_cast<void>(
@@ -376,6 +383,8 @@ int main(int argc, char** argv) {
             const std::string_view argument = argv[i];
             if (argument == "--verify-each") {
                 mode.verify = true;
+            } else if (argument == "--bce-report") {
+                mode.bce_report = true;
             } else if (argument == "--target" && i + 1 < argc) {
                 target = argv[++i];
             } else if (argument.starts_with("--target=")) {

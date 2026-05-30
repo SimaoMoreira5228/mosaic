@@ -46,6 +46,7 @@ struct FnItem {
     bool is_static = false;
     bool is_unsafe = false;
     bool is_const = false;
+    bool is_extern_c = false;
     base::Span name_span{};
 };
 

@@ -70,6 +70,36 @@ pub fn is_fast(mode: Mode) -> bool {
     }
 }
 
+@repr(u8)
+pub enum Tiny {
+    Zero,
+    One,
+    Two,
+}
+
+@export("mosaic_tiny_next")
+pub fn tiny_next(value: Tiny) -> Tiny {
+    match value {
+        Tiny.Zero => { return Tiny.One; }
+        Tiny.One => { return Tiny.Two; }
+        Tiny.Two => { return Tiny.Zero; }
+    }
+}
+
+@repr(i16)
+pub enum Signed {
+    Empty,
+    Value(i32),
+}
+
+@export("mosaic_signed_inc")
+pub fn signed_inc(value: Signed) -> Signed {
+    match value {
+        Signed.Empty => { return Signed.Empty; }
+        Signed.Value(inner) => { return Signed.Value(inner + 1); }
+    }
+}
+
 @export("mosaic_identity_raw")
 pub fn identity_raw(pointer: raw<void>) -> raw<void> {
     return pointer;
@@ -172,6 +202,11 @@ foreach(needle
     "int32_t* mosaic_pick(int32_t*);"
     "int32_t mosaic_mode_next(int32_t);"
     "uint8_t mosaic_is_fast(int32_t);"
+    "uint8_t mosaic_tiny_next(uint8_t);"
+    "typedef struct mosaic_enum_Signed {"
+    "int16_t tag;"
+    "mosaic_enum_Signed mosaic_signed_inc(mosaic_enum_Signed);"
+    "static_assert(sizeof(((mosaic_enum_Signed*)0)->tag) == sizeof(int16_t),"
     "void* mosaic_identity_raw(void*);"
     "typedef struct mosaic_Point mosaic_Point;"
     "mosaic_Point mosaic_point_add(mosaic_Point, mosaic_Point);"
@@ -250,6 +285,30 @@ int main(void) {
     }
     if (mosaic_is_fast(2) != 1) {
         return 13;
+    }
+
+    if (mosaic_tiny_next(0) != 1) {
+        return 30;
+    }
+    if (mosaic_tiny_next(1) != 2) {
+        return 31;
+    }
+    if (mosaic_tiny_next(2) != 0) {
+        return 32;
+    }
+
+    mosaic_enum_Signed signed_empty;
+    signed_empty.tag = 0;
+    mosaic_enum_Signed signed_out = mosaic_signed_inc(signed_empty);
+    if (signed_out.tag != 0) {
+        return 33;
+    }
+    mosaic_enum_Signed signed_value;
+    signed_value.tag = 1;
+    signed_value.u.v1.f0 = 41;
+    signed_out = mosaic_signed_inc(signed_value);
+    if (signed_out.tag != 1 || signed_out.u.v1.f0 != 42) {
+        return 34;
     }
 
     int32_t marker = 0;

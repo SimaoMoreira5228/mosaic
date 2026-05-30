@@ -218,10 +218,76 @@ TEST(Emit, ExportsPayloadFreeEnumsAndVoidPointers) {
 
     ASSERT_TRUE(emitted.result.has_value());
     EXPECT_NE(emitted.out.find("int32_t c_next(int32_t a1)"), std::string::npos);
-    EXPECT_NE(emitted.out.find("mo_a1.tag = (uint32_t)a1;"), std::string::npos);
+    EXPECT_NE(emitted.out.find("mo_a1.tag = (int32_t)a1;"), std::string::npos);
     EXPECT_NE(emitted.out.find("return (int32_t)mo_ret.tag;"), std::string::npos);
     EXPECT_NE(emitted.out.find("void* c_ptr(void* a1)"), std::string::npos);
     EXPECT_NE(emitted.out.find("_Static_assert(sizeof(mo_t"), std::string::npos);
+}
+
+TEST(Emit, ExportsEnumsWithDeclaredTagReprs) {
+    const Emitted emitted(
+        "@repr(u8) pub enum Tiny { Zero, One, Two }\n"
+        "@export(\"c_next\") pub fn next(value: Tiny) -> Tiny {\n"
+        "    return match value {\n"
+        "        Tiny.Zero => Tiny.One,\n"
+        "        Tiny.One => Tiny.Two,\n"
+        "        Tiny.Two => Tiny.Zero,\n"
+        "    };\n"
+        "}\n"
+        "@repr(i16) pub enum Signed { Empty, Value(i32) }\n"
+        "@export(\"c_signed\") pub fn signed_next(value: Signed) -> Signed {\n"
+        "    return match value {\n"
+        "        Signed.Empty => Signed.Empty,\n"
+        "        Signed.Value(inner) => Signed.Value(inner + 1),\n"
+        "    };\n"
+        "}\n",
+        Options{
+            .library = true,
+            .includes = {},
+            .accessor_decls = {},
+            .accessors = {},
+            .layouts = {}
+        }
+    );
+
+    ASSERT_TRUE(emitted.result.has_value());
+    EXPECT_NE(emitted.out.find("struct mo_t0_Tiny {\n    uint8_t tag;"), std::string::npos);
+    EXPECT_NE(emitted.out.find("struct mo_t1_Signed {\n    int16_t tag;"), std::string::npos);
+    EXPECT_NE(emitted.out.find("uint8_t c_next(uint8_t a1)"), std::string::npos);
+    EXPECT_NE(emitted.out.find("mo_a1.tag = (uint8_t)a1;"), std::string::npos);
+    EXPECT_NE(emitted.out.find("return (uint8_t)mo_ret.tag;"), std::string::npos);
+    EXPECT_NE(
+        emitted.out.find("mosaic_enum_Signed c_signed(mosaic_enum_Signed a1)"),
+        std::string::npos
+    );
+    EXPECT_NE(emitted.out.find("mo_a1.tag = (int16_t)a1.tag;"), std::string::npos);
+    EXPECT_NE(emitted.out.find("mo_out.tag = (int16_t)mo_ret.tag;"), std::string::npos);
+    EXPECT_NE(
+        emitted.out.find("_Static_assert(sizeof(mo_t0_Tiny) == sizeof(uint8_t),"),
+        std::string::npos
+    );
+
+    const mir::Env env{
+        .package = emitted.resolved.package,
+        .typed = emitted.typed,
+        .interner = emitted.interner,
+    };
+    std::string header;
+    const auto result = emit_header(emitted.mir, env, header);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_NE(header.find("uint8_t c_next(uint8_t);"), std::string::npos);
+    EXPECT_NE(
+        header.find("typedef struct mosaic_enum_Signed {\n    int16_t tag;"),
+        std::string::npos
+    );
+    EXPECT_NE(
+        header.find("sizeof(((mosaic_enum_Signed*)0)->tag) == sizeof(int16_t)"),
+        std::string::npos
+    );
+    EXPECT_NE(
+        header.find("offsetof(mosaic_enum_Signed, u.v1) >= sizeof(int16_t)"),
+        std::string::npos
+    );
 }
 
 TEST(Emit, ExportsEnumsWithPayloads) {

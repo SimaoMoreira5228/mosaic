@@ -292,7 +292,7 @@ void CTypes::define_record(RType type) {
 
     definitions_ << (layout.is_union ? "union " : "struct ") << self << " {\n";
     if (layout.is_enum) {
-        definitions_ << "    uint32_t tag;\n";
+        definitions_ << "    " << tag_name(layout.tag) << " tag;\n";
         if (payload) {
             definitions_ << "    union {\n" << body.view() << "    } u;\n";
         }

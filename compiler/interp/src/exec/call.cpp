@@ -286,7 +286,8 @@ bool Machine::is_error_variant(const Loc& value) {
         return false;
     }
 
-    const auto tag = memory_.load<std::uint32_t>(value.address);
+    const Layout layout = layouts_.of(value.type);
+    const auto tag = memory_.load_sized(value.address, layout.tag_size);
     const auto variants = typed.adts.variants_of(*info);
     return tag < variants.size() && variants[tag].name == *err;
 }

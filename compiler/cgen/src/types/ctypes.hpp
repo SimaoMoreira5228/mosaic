@@ -22,6 +22,10 @@ class CTypes {
 
     [[nodiscard]] std::string_view name(RType type);
 
+    [[nodiscard]] std::string_view tag_name(sema::TypeKind kind) const {
+        return scalar_name(kind);
+    }
+
     void define_all();
 
     [[nodiscard]] const Buffer& forwards() const {

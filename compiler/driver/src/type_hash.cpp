@@ -37,6 +37,7 @@ std::string canonical_layout(
     append_field(text, "repr", info.repr_c ? "C" : "");
 
     if (info.is_enum) {
+        append_field(text, "tag", std::to_string(static_cast<unsigned>(info.tag)));
         for (const sema::VariantInfo& variant : typed.adts.variants_of(info)) {
             append_field(text, "variant", interner.resolve(variant.name));
             for (const sema::Payload& payload : typed.adts.payload(variant)) {

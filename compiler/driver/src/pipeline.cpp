@@ -1,4 +1,5 @@
 #include "pipeline.hpp"
+#include "checkfree.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -248,6 +249,7 @@ int run_program(Compilation& compilation, bool trace) {
         );
     }
 
+    mosaic::driver::enforce_checkfree(mir, env, compilation.diagnostics);
     print_diagnostics(compilation);
     if (compilation.diagnostics.has_errors()) {
         return exit_failure;

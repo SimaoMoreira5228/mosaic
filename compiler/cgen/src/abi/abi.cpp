@@ -330,7 +330,18 @@ std::optional<AbiType> Abi::lower_enum_value(RType type, sema::DefId def) {
 
     enum_state_[def.value] = 1;
 
-    EnumValueInfo result{.type = type, .name = name, .arms = {}};
+    const sema::AdtInfo* info = env_.typed.adts.find(def);
+    if (info == nullptr) {
+        enum_state_[def.value] = 0;
+        return std::nullopt;
+    }
+
+    EnumValueInfo result{
+        .type = type,
+        .name = name,
+        .tag_name = std::string(ctypes_.tag_name(info->tag)),
+        .arms = {},
+    };
     for (std::uint32_t variant = 0; variant < layout.variants; ++variant) {
         const std::uint32_t count = layouts_.field_count(layout, variant);
         if (count == 0) {
@@ -578,15 +589,16 @@ std::optional<AbiType> Abi::lower(RType type) {
             return lower_enum_value(type, def);
         }
 
+        const std::string tag_name(ctypes_.tag_name(info->tag));
         const auto known = std::ranges::find_if(enums_, [&](const EnumInfo& enum_info) {
             return enum_info.type == type;
         });
         if (known == enums_.end()) {
-            enums_.push_back(EnumInfo{.type = type});
+            enums_.push_back(EnumInfo{.type = type, .tag_name = tag_name});
         }
         return AbiType{
             .kind = AbiKind::Enum,
-            .name = "int32_t",
+            .name = tag_name,
             .type = type,
             .inner = {},
         };

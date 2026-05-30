@@ -1,0 +1,69 @@
+module enum_repr;
+
+@repr(u8)
+@derive(Copy, Eq)
+enum Tiny {
+    A,
+    B,
+    C,
+    D,
+}
+
+@repr(u8)
+@derive(Copy, Eq)
+enum Small {
+    Empty,
+    Number(u32),
+    Pair { x: u16, y: u16 },
+}
+
+@repr(i16)
+@derive(Copy, Eq)
+enum Signed {
+    Zero,
+    Value(i64),
+}
+
+fn describe(value: Tiny) -> i32 {
+    return match value {
+        Tiny.A => 10,
+        Tiny.B => 20,
+        Tiny.C => 30,
+        Tiny.D => 40,
+    };
+}
+
+fn main() {
+    print(size_of<Tiny>());
+    print(size_of<Small>());
+    print(size_of<Signed>());
+
+    let tiny = Tiny.C;
+    print(tiny as i32);
+    print(describe(tiny));
+    print(tiny == Tiny.C);
+    print(tiny == Tiny.A);
+
+    let number = Small.Number(0x11223344);
+    print(size_of<Small>());
+    print(number == Small.Number(0x11223344));
+    print(number == Small.Empty);
+    match number {
+        Small.Empty => { print(0); }
+        Small.Number(value) => { print(value); }
+        Small.Pair { x, y } => { print((x as i32) * 1000 + (y as i32)); }
+    }
+
+    let pair = Small.Pair { x: 7, y: 9 };
+    match pair {
+        Small.Pair { x, y } => { print((x as i32) * 1000 + (y as i32)); }
+        _ => { print(-1); }
+    }
+
+    let signed = Signed.Value(-1234567890123);
+    print(signed == Signed.Value(-1234567890123));
+    match signed {
+        Signed.Zero => { print(0); }
+        Signed.Value(value) => { print(value); }
+    }
+}

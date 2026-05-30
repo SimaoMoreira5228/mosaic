@@ -20,7 +20,8 @@ void Machine::eval_cast(const mir::Cast& cast, Loc dest) {
         memory_.store_sized(dest.address, layouts_.size_of(dest.type), load_scalar(source));
         return;
     case mir::CastKind::EnumToInt: {
-        const auto tag = memory_.load<std::uint32_t>(source.address);
+        const Layout layout = layouts_.of(source.type);
+        const auto tag = memory_.load_sized(source.address, layout.tag_size);
         memory_.store_sized(dest.address, layouts_.size_of(dest.type), tag);
         return;
     }

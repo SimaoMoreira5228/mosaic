@@ -76,6 +76,7 @@ struct EnumArm {
 struct EnumValueInfo {
     RType type;
     std::string name;
+    std::string tag_name;
     std::vector<EnumArm> arms;
 };
 
@@ -89,6 +90,7 @@ class Abi {
 
     struct EnumInfo {
         RType type;
+        std::string tag_name;
     };
 
     Abi(interp::TypeStore& types, interp::Layouts& layouts, CTypes& ctypes, const mir::Env& env) :

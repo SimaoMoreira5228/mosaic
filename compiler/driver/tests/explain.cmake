@@ -13,6 +13,7 @@ set(codes
     E-STATE
     E-MODULE-ATTR
     E-TYPE-ATTR
+    E-CHECKFREE
 )
 
 foreach(code IN LISTS codes)

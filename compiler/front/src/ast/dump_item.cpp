@@ -293,6 +293,9 @@ void Dumper::emit(const FnItem& node, const Item& owner, int) {
     if (node.is_const) {
         out_ += " const";
     }
+    if (node.is_extern_c) {
+        out_ += " extern \"C\"";
+    }
 
     space();
     name(node.name);

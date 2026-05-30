@@ -41,6 +41,7 @@ inline constexpr std::string_view derive = "E-TYPE-DERIVE";
 inline constexpr std::string_view export_abi = "E-TYPE-EXPORT";
 inline constexpr std::string_view repr = "E-TYPE-REPR";
 inline constexpr std::string_view attribute = "E-TYPE-ATTR";
+inline constexpr std::string_view checkfree = "E-CHECKFREE";
 inline constexpr std::string_view bitfield = "E-BITFIELD";
 inline constexpr std::string_view state = "E-STATE";
 inline constexpr std::string_view unused_result = "W-TYPE-UNUSED-RESULT";
