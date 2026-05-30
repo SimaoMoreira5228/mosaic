@@ -19,6 +19,7 @@
 #include "lower/lower.hpp"
 #include "package/resolve.hpp"
 #include "parser/parser.hpp"
+#include "project/manifest.hpp"
 #include "project/resolve.hpp"
 #include "run.hpp"
 #include "source_io.hpp"
@@ -78,6 +79,58 @@ void add_parsed(Compilation& compilation, base::FileId file) {
     );
 }
 
+void check_profile(Compilation& compilation) {
+    const auto rank = [](std::string_view profile) {
+        if (profile == "core") {
+            return 0;
+        }
+        if (profile == "alloc") {
+            return 1;
+        }
+        return 2;
+    };
+
+    const int allowed = rank(compilation.set.profile);
+    for (std::size_t unit = 0; unit < compilation.set.asts.size(); ++unit) {
+        const front::Ast& ast = compilation.set.asts[unit];
+        for (const front::Import& import : ast.imports[ast.module.imports]) {
+            if (import.is_c || import.path.count == 0) {
+                continue;
+            }
+
+            std::string path;
+            for (const base::Symbol segment : ast.symbol_lists[import.path]) {
+                if (!path.empty()) {
+                    path += '.';
+                }
+                path += compilation.interner.resolve(segment);
+            }
+            if (!path.starts_with("std.")) {
+                continue;
+            }
+
+            const std::string_view module(path);
+            const int required = module.starts_with("std.core.") ? 0
+                : module.starts_with("std.alloc.")               ? 1
+                                                                 : 2;
+            if (required <= allowed) {
+                continue;
+            }
+
+            compilation.diagnostics.error(
+                "E-BUILD-PROFILE",
+                compilation.set.files[unit],
+                import.span,
+                std::format(
+                    "package profile `{}` cannot import `{}`; raise the profile",
+                    compilation.set.profile,
+                    path
+                )
+            );
+        }
+    }
+}
+
 void finish_analysis(Compilation& compilation) {
     compilation.set.target = compilation.target;
     compilation.set.sysroot = compilation.sysroot;
@@ -102,6 +155,11 @@ void finish_analysis(Compilation& compilation) {
         compilation.interner,
         compilation.diagnostics
     );
+    if (compilation.diagnostics.has_errors()) {
+        return;
+    }
+
+    check_profile(compilation);
     if (compilation.diagnostics.has_errors()) {
         return;
     }
@@ -131,6 +189,18 @@ void finish_analysis(Compilation& compilation) {
 }
 
 bool analyze(Compilation& compilation, const std::vector<std::string>& paths) {
+    if (!paths.empty()) {
+        std::string error;
+        const std::optional<std::filesystem::path> manifest = find_project_manifest(paths.front());
+        if (manifest) {
+            const std::optional<Manifest> loaded = load_manifest(*manifest, error);
+            if (loaded) {
+                compilation.set.profile = loaded->profile;
+                compilation.set.edition = loaded->edition;
+            }
+        }
+    }
+
     for (const std::string& path : paths) {
         const auto added = load_source(path, compilation.sources);
         if (!added) {

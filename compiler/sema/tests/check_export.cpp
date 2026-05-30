@@ -137,4 +137,19 @@ TEST(Export, RejectsMalformedAttributes) {
     expect_errors("@export(\"f\") fn f();", {"E-TYPE-EXPORT"});
 }
 
+TEST(Export, AcceptsDistinctScalars) {
+    expect_ok(
+        "distinct type ItemId = i32;\n"
+        "@export(\"f\") fn f(value: ItemId) -> ItemId { return value; }"
+    );
+}
+
+TEST(Export, RejectsDistinctUnsupportedUnderlying) {
+    expect_errors(
+        "distinct type Name = string;\n"
+        "@export(\"f\") fn f(value: Name) {}",
+        {"E-TYPE-EXPORT"}
+    );
+}
+
 }

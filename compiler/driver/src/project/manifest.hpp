@@ -31,6 +31,9 @@ struct CLibrary {
 struct Manifest {
     std::filesystem::path root;
     std::string name;
+    std::string version = "0.1.0";
+    std::string edition = "2026";
+    std::string profile = "std";
     std::vector<std::string> sources{"src"};
     std::vector<Dependency> dependencies;
     std::vector<Dependency> patches;

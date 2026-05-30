@@ -1,4 +1,5 @@
 #include <charconv>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -7,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 #include "ast/dump.hpp"
@@ -53,8 +55,9 @@ int usage() {
         << "       mosaic explain <CODE>\n"
         << "       mosaic emit-mir [--verify] [--target <triple>] [--sysroot <dir>] "
            "[file.mos...]\n"
-        << "       mosaic check [--verify-each] [--bce-report] [--format=json|sarif] "
-           "[--target <triple>] [--sysroot <dir>] [file.mos...]\n"
+        << "       mosaic check [--verify-each] [--bce-report] [--watch] "
+           "[--watch-interval-ms <n>] [--format=json|sarif] [--target <triple>] "
+           "[--sysroot <dir>] [file.mos...]\n"
         << "       mosaic test [--interp] [--trace] [--filter <text>] [--target <triple>] "
            "[--sysroot <dir>] [file.mos|directory...]\n"
         << "       mosaic run [--watch] [--watch-interval-ms <n>] [--trace] [--via-c] "
@@ -168,6 +171,39 @@ void run_mir(
 
     if (mode.emit) {
         std::cout << mosaic::mir::dump(mir, env);
+    }
+}
+
+int check_command(
+    const std::vector<std::string>& paths,
+    MirMode mode,
+    mosaic::driver::DiagnosticFormat format,
+    std::string_view target,
+    std::string_view sysroot
+);
+
+int check_watch_command(
+    const std::vector<std::string>& initial_paths,
+    MirMode mode,
+    mosaic::driver::DiagnosticFormat format,
+    std::string_view target,
+    std::string_view sysroot,
+    int interval_ms
+) {
+    std::vector<std::string> paths = initial_paths;
+    std::cerr << "watching " << paths.size() << " file(s)\n";
+
+    const std::chrono::milliseconds interval(interval_ms);
+    while (true) {
+        const int result = check_command(paths, mode, format, target, sysroot);
+        std::cerr << (result == exit_ok ? "check ok\n" : "check failed\n");
+        std::cerr.flush();
+
+        std::vector<mosaic::driver::FileStamp> stamps = mosaic::driver::stamps_of(paths);
+        while (!mosaic::driver::any_file_changed(paths, stamps)) {
+            std::this_thread::sleep_for(interval);
+        }
+        paths = mosaic::driver::expand_paths(initial_paths);
     }
 }
 
@@ -376,6 +412,8 @@ int main(int argc, char** argv) {
     if (command == "check") {
         MirMode mode{.ownership = true};
         mosaic::driver::DiagnosticFormat format = mosaic::driver::DiagnosticFormat::Human;
+        bool watch = false;
+        int watch_interval_ms = 200;
         std::string target;
         std::string sysroot;
         std::vector<std::string> paths;
@@ -385,6 +423,30 @@ int main(int argc, char** argv) {
                 mode.verify = true;
             } else if (argument == "--bce-report") {
                 mode.bce_report = true;
+            } else if (argument == "--watch") {
+                watch = true;
+            } else if (argument == "--watch-interval-ms" && i + 1 < argc) {
+                try {
+                    watch_interval_ms = std::stoi(argv[++i]);
+                } catch (...) {
+                    std::cerr << "error: --watch-interval-ms needs a positive integer\n";
+                    return exit_usage;
+                }
+                if (watch_interval_ms <= 0) {
+                    std::cerr << "error: --watch-interval-ms needs a positive integer\n";
+                    return exit_usage;
+                }
+            } else if (argument.starts_with("--watch-interval-ms=")) {
+                try {
+                    watch_interval_ms = std::stoi(std::string(argument.substr(20)));
+                } catch (...) {
+                    std::cerr << "error: --watch-interval-ms needs a positive integer\n";
+                    return exit_usage;
+                }
+                if (watch_interval_ms <= 0) {
+                    std::cerr << "error: --watch-interval-ms needs a positive integer\n";
+                    return exit_usage;
+                }
             } else if (argument == "--target" && i + 1 < argc) {
                 target = argv[++i];
             } else if (argument.starts_with("--target=")) {
@@ -413,6 +475,9 @@ int main(int argc, char** argv) {
             if (paths.empty()) {
                 return exit_failure;
             }
+        }
+        if (watch) {
+            return check_watch_command(paths, mode, format, target, sysroot, watch_interval_ms);
         }
         return check_command(paths, mode, format, target, sysroot);
     }

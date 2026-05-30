@@ -47,6 +47,7 @@ struct Typed {
     Signatures sigs;
     ClosureTable closures;
     std::vector<UnitTypes> units;
+    std::vector<std::string> deprecations;
 };
 
 [[nodiscard]] std::string

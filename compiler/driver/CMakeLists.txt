@@ -209,6 +209,13 @@ if(MOSAIC_BUILD_TESTS)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cache.cmake
     )
 
+    add_test(NAME driver.profile
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_profile
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/profile.cmake
+    )
+
     add_test(NAME driver.checkfree
         COMMAND ${CMAKE_COMMAND}
             -DMOSAIC=$<TARGET_FILE:mosaic>
@@ -250,6 +257,13 @@ if(MOSAIC_BUILD_TESTS)
                 -DMOSAIC=$<TARGET_FILE:mosaic>
                 -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_watch
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/watch.cmake
+        )
+
+        add_test(NAME driver.check_watch
+            COMMAND ${CMAKE_COMMAND}
+                -DMOSAIC=$<TARGET_FILE:mosaic>
+                -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_check_watch
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_watch.cmake
         )
     endif()
 

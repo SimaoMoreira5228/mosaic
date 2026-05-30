@@ -29,6 +29,8 @@ struct SourceSet {
     std::string c_accessor_decls;
     std::string c_accessors;
     std::string standard = "c11";
+    std::string profile = "std";
+    std::string edition = "2026";
     std::string target;
     std::string sysroot;
     std::vector<CImportUnit> c_units;

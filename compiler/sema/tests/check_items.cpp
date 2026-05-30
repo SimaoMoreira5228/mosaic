@@ -635,12 +635,22 @@ TEST(Attributes, MustUseWarnsOnMethod) {
 
 TEST(Attributes, UnknownItemAttributeIsRejected) {
     expect_errors("@must_ues fn f() {}", {"E-TYPE-ATTR"});
-    expect_errors("@deprecated(\"old\") struct S { x: i32; }", {"E-TYPE-ATTR"});
 }
 
 TEST(Attributes, FunctionAttributesAreAccepted) {
     expect_ok("@inline @must_use @checkfree fn f() -> i32 { return 1; }");
     expect_ok("@noinline @deprecated(\"old\") fn f() {}");
+}
+
+TEST(Attributes, DeprecatedTypeAndConstantWarn) {
+    const Checked checked(
+        "@deprecated(\"use New\")\n"
+        "struct Old { x: i32; }\n"
+        "@deprecated(\"use LIMIT\")\n"
+        "const N: i32 = 1;\n"
+        "fn f() -> i32 { let value: Old = Old { x: 1 }; return value.x + N; }\n"
+    );
+    EXPECT_EQ(checked.warnings(), errors({"W-TYPE-DEPRECATED", "W-TYPE-DEPRECATED"}));
 }
 
 }

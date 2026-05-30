@@ -116,6 +116,15 @@ bool exportable_enum_payload(
         }
         return true;
     }
+    case TypeKind::Distinct:
+        return exportable_enum_payload(
+            typed,
+            package,
+            interner,
+            TypeRef{typed.types.node(type).b},
+            why,
+            depth + 1
+        );
     default:
         return unsupported();
     }
@@ -253,8 +262,7 @@ bool exportable_field(const Typed& typed, TypeRef type, std::string& why, std::s
         why = "function pointer fields have no exported ABI lowering";
         return false;
     case TypeKind::Distinct:
-        why = "distinct fields have no exported ABI lowering";
-        return false;
+        return exportable_field(typed, TypeRef{typed.types.node(type).b}, why, depth + 1);
     case TypeKind::Param:
     case TypeKind::SelfParam:
         why = "exported structs cannot be generic";
@@ -432,8 +440,15 @@ bool exportable_value(
         why = "function pointers and closures cannot cross the exported boundary yet";
         return false;
     case TypeKind::Distinct:
-        why = "distinct types have no exported ABI lowering";
-        return false;
+        return exportable_value(
+            typed,
+            package,
+            interner,
+            TypeRef{typed.types.node(type).b},
+            behind_pointer,
+            why,
+            depth + 1
+        );
     case TypeKind::Param:
     case TypeKind::SelfParam:
         why = "exported functions cannot be generic";

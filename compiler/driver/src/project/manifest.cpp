@@ -351,9 +351,19 @@ bool assign_package(
     }
     if (key == "version" || key == "edition" || key == "profile") {
         std::size_t cursor = 0;
-        std::string ignored;
-        if (!read_string(value, cursor, ignored)) {
-            error = std::format("`package.{}` must be a string", key);
+        std::string parsed;
+        if (!read_string(value, cursor, parsed) || parsed.empty()) {
+            error = std::format("`package.{}` must be a non-empty string", key);
+            return false;
+        }
+        if (key == "version") {
+            manifest.version = std::move(parsed);
+        } else if (key == "edition") {
+            manifest.edition = std::move(parsed);
+        } else if (parsed == "core" || parsed == "alloc" || parsed == "std") {
+            manifest.profile = std::move(parsed);
+        } else {
+            error = "`package.profile` must be `core`, `alloc` or `std`";
             return false;
         }
         return true;

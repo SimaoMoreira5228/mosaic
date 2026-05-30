@@ -140,6 +140,19 @@ TypeRef TypeLowerer::lower_path(std::uint32_t unit, front::TypeId id) {
     const DefId def{resolution.id};
     const Def& data = resolved_.package.defs[def];
 
+    if (def.value < typed_.deprecations.size() && !typed_.deprecations[def.value].empty()) {
+        diagnostics_.warning(
+            type_error::deprecated,
+            resolved_.package.units[unit].file,
+            resolved_.package.ast(unit).types[id].span,
+            std::format(
+                "`{}` is deprecated: {}",
+                interner_.resolve(data.name),
+                typed_.deprecations[def.value]
+            )
+        );
+    }
+
     if (data.kind == DefKind::Struct || data.kind == DefKind::Enum) {
         return lower_adt(unit, id, def);
     }

@@ -50,6 +50,8 @@ class Collector {
             typed_.units[unit].prepare(package.ast(unit), resolved_.units[unit].locals.size());
         }
 
+        typed_.deprecations.assign(package.defs.size(), {});
+        collect_deprecations();
         register_adts();
         collect_builtin_variants(typed_, resolved_.package, interner_);
         lowerer_.lower_all();
@@ -131,6 +133,34 @@ class Collector {
         }
     }
 
+    void collect_deprecations() {
+        const Package& package = resolved_.package;
+        for (std::uint32_t index = 0; index < package.defs.size(); ++index) {
+            const Def& def = package.defs[DefId{index}];
+            if (!def.item.valid() || def.unit >= package.units.size()) {
+                continue;
+            }
+
+            const front::Ast& ast = package.ast(def.unit);
+            for (const front::Attr& attr : ast.attrs[package.ast(def.unit).items[def.item].attrs]) {
+                if (interner_.resolve(attr.name) != "deprecated") {
+                    continue;
+                }
+
+                const std::span<const front::ExprId> args = ast.expr_lists[attr.args];
+                if (args.size() != 1) {
+                    continue;
+                }
+                const auto* literal = std::get_if<front::LiteralExpr>(&ast.exprs[args[0]].data);
+                if (literal == nullptr || literal->literal.kind != front::LiteralKind::String) {
+                    continue;
+                }
+
+                typed_.deprecations[index] = std::string(ast.strings[literal->literal.bytes()]);
+            }
+        }
+    }
+
     void validate_attributes(const Def& def) {
         if (!def.item.valid() || def.unit >= resolved_.package.units.size()) {
             return;
@@ -148,10 +178,16 @@ class Collector {
                     name == "checkfree" || name == "used";
             }
             if (std::holds_alternative<front::StructItem>(data)) {
-                return name == "repr" || name == "derive" || name == "state";
+                return name == "repr" || name == "derive" || name == "state" ||
+                    name == "deprecated";
             }
             if (std::holds_alternative<front::EnumItem>(data)) {
-                return name == "repr" || name == "derive" || name == "state";
+                return name == "repr" || name == "derive" || name == "state" ||
+                    name == "deprecated";
+            }
+            if (std::holds_alternative<front::ConstItem>(data) ||
+                std::holds_alternative<front::TypeAliasItem>(data)) {
+                return name == "deprecated";
             }
             return false;
         };

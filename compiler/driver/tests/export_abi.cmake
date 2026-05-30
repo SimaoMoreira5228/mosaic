@@ -172,6 +172,13 @@ pub fn shape_grow(shape: Shape, by: i32) -> Shape {
 pub fn shape_ptr(shape: raw<Shape>) -> raw<Shape> {
     return shape;
 }
+
+distinct type ItemId = i32;
+
+@export("mosaic_item_id")
+pub fn item_id(value: ItemId) -> ItemId {
+    return value;
+}
 ]=])
 
 execute_process(
@@ -223,6 +230,7 @@ foreach(needle
     "} v2;"
     "mosaic_enum_Shape mosaic_shape_grow(mosaic_enum_Shape, int32_t);"
     "mosaic_enum_Shape* mosaic_shape_ptr(mosaic_enum_Shape*);"
+    "int32_t mosaic_item_id(int32_t);"
     "static_assert(offsetof(mosaic_enum_Shape, u.v1) >= sizeof(int32_t),"
     "static_assert(sizeof(mosaic_string_view) == sizeof(void*) + sizeof(size_t),"
 )
@@ -255,6 +263,10 @@ int main(void) {
     }
     if (mosaic_greet(text) != text) {
         return 4;
+    }
+
+    if (mosaic_item_id(9) != 9) {
+        return 5;
     }
 
     int32_t value = 7;

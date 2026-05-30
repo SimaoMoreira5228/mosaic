@@ -305,6 +305,8 @@ std::string generated_c_key(const Compilation& compilation, bool library, bool s
     key.field(split ? "split" : "whole");
     key.field(tests ? "tests" : "program");
     key.field(set.standard);
+    key.field(set.profile);
+    key.field(set.edition);
     key.field(set.target);
     key.field(set.sysroot);
 

@@ -70,6 +70,18 @@ TypeRef BodyChecker::value_of_def(DefId def, base::Span span, front::List<front:
                               : primitive(TypeKind::Error);
     }
     case DefKind::Const: {
+        if (def.value < ctx_.typed.deprecations.size() &&
+            !ctx_.typed.deprecations[def.value].empty()) {
+            warning(
+                type_error::deprecated,
+                span,
+                std::format(
+                    "`{}` is deprecated: {}",
+                    text(data.name),
+                    ctx_.typed.deprecations[def.value]
+                )
+            );
+        }
         const TypeRef type = ctx_.typed.sigs.value(def);
         return type.valid() ? type : primitive(TypeKind::Error);
     }
