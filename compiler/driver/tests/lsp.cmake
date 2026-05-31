@@ -51,6 +51,20 @@ function(definition_payload id uri line character out)
     )
 endfunction()
 
+function(semantic_tokens_payload id uri out)
+    set(${out}
+        "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"textDocument/semanticTokens/full\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"}}}"
+        PARENT_SCOPE
+    )
+endfunction()
+
+function(inlay_hint_payload id uri start_line start_character end_line end_character out)
+    set(${out}
+        "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"textDocument/inlayHint\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"},\"range\":{\"start\":{\"line\":${start_line},\"character\":${start_character}},\"end\":{\"line\":${end_line},\"character\":${end_character}}}}}"
+        PARENT_SCOPE
+    )
+endfunction()
+
 function(completion_payload id uri line character out)
     set(${out}
         "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"textDocument/completion\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"},\"position\":{\"line\":${line},\"character\":${character}}}}"
@@ -527,3 +541,139 @@ expect_contains("${fixes_action_chunk}" "\"kind\":\"quickfix\"")
 expect_contains("${fixes_action_chunk}" "\"title\":\"add @repr(C)\"")
 expect_contains("${fixes_action_chunk}" "\"documentChanges\":[{\"textDocument\":{\"uri\":\"${fixes_main_uri}\"},\"edits\":[{\"range\":{\"start\":{\"line\":2,\"character\":0},\"end\":{\"line\":2,\"character\":0}},\"newText\":\"@repr(C)\\n\"}]}]")
 expect_contains("${fixes_output}" "\"id\":41,\"result\":[]")
+
+function(semantic_data_chunk output id out)
+    set(marker "\"id\":${id},\"result\":{\"data\":[")
+    string(FIND "${output}" "${marker}" start)
+    if(start EQUAL -1)
+        message(FATAL_ERROR "missing semantic tokens response ${id}:\n${output}")
+    endif()
+    string(LENGTH "${marker}" marker_length)
+    math(EXPR begin "${start} + ${marker_length}")
+    string(SUBSTRING "${output}" ${begin} -1 tail)
+    string(FIND "${tail}" "]" stop)
+    if(stop EQUAL -1)
+        message(FATAL_ERROR "unterminated semantic tokens data ${id}:\n${output}")
+    endif()
+    string(SUBSTRING "${tail}" 0 ${stop} chunk)
+    set(${out} "${chunk}" PARENT_SCOPE)
+endfunction()
+
+function(decode_semantic_tokens chunk out)
+    string(REGEX MATCHALL "[0-9]+" numbers "${chunk}")
+    list(LENGTH numbers total)
+    if(total EQUAL 0)
+        message(FATAL_ERROR "semantic tokens are empty")
+    endif()
+    math(EXPR remainder "${total} % 5")
+    if(NOT remainder EQUAL 0)
+        message(FATAL_ERROR "semantic tokens are not a multiple of five: ${chunk}")
+    endif()
+
+    math(EXPR groups "${total} / 5")
+    math(EXPR last "${groups} - 1")
+    set(line 0)
+    set(character 0)
+    set(decoded "")
+    foreach(i RANGE 0 ${last})
+        math(EXPR base "${i} * 5")
+        math(EXPR a "${base} + 1")
+        math(EXPR b "${base} + 2")
+        math(EXPR c "${base} + 3")
+        math(EXPR d "${base} + 4")
+        list(GET numbers ${base} line_delta)
+        list(GET numbers ${a} start_delta)
+        list(GET numbers ${b} length)
+        list(GET numbers ${c} token_type)
+        list(GET numbers ${d} modifiers)
+
+        if(line_delta LESS 0)
+            message(FATAL_ERROR "negative line delta in semantic tokens: ${chunk}")
+        endif()
+        math(EXPR line "${line} + ${line_delta}")
+        if(line_delta EQUAL 0)
+            if(start_delta LESS 0)
+                message(FATAL_ERROR "negative start delta in semantic tokens: ${chunk}")
+            endif()
+            math(EXPR character "${character} + ${start_delta}")
+        else()
+            set(character ${start_delta})
+        endif()
+
+        list(APPEND decoded "${line}:${character}:${length}:${token_type}:${modifiers}")
+    endforeach()
+    set(${out} "${decoded}" PARENT_SCOPE)
+endfunction()
+
+function(expect_token tokens expected)
+    list(FIND ${tokens} "${expected}" found)
+    if(found EQUAL -1)
+        message(FATAL_ERROR "missing token ${expected} in ${${tokens}}: ${${tokens}}")
+    endif()
+endfunction()
+
+set(tokens_root "${WORK_DIR}/tokens_project")
+file(MAKE_DIRECTORY "${tokens_root}/src")
+file(WRITE "${tokens_root}/mosaic.toml" [=[
+[package]
+name = "tokens"
+sources = ["src"]
+]=])
+file(WRITE "${tokens_root}/src/main.mos" "module sample;\n\nstruct Point {\n    x: i32;\n    y: i32;\n}\n\nfn make(value: i32) -> Point {\n    let local = value;\n    return Point { x: local, y: value };\n}\n\n// a comment\nfn main() -> i32 {\n    let p = make(7);\n    let text = \"hello\";\n    return p.x + 1;\n}\n")
+file(READ "${tokens_root}/src/main.mos" tokens_main_text)
+set(tokens_main_uri "file://${tokens_root}/src/main.mos")
+
+set(input "")
+append_frame("${initialize}")
+append_frame("${initialized}")
+did_open_payload("${tokens_main_uri}" "${tokens_main_text}" tokens_open)
+append_frame("${tokens_open}")
+semantic_tokens_payload(50 "${tokens_main_uri}" semantic_tokens)
+inlay_hint_payload(51 "${tokens_main_uri}" 0 0 30 0 inlay_whole)
+inlay_hint_payload(52 "${tokens_main_uri}" 0 0 1 0 inlay_outside)
+semantic_tokens_payload(53 "file://${tokens_root}/src/missing.mos" semantic_unknown)
+inlay_hint_payload(54 "file://${tokens_root}/src/missing.mos" 0 0 30 0 inlay_unknown)
+set(malformed_tokens "{\"jsonrpc\":\"2.0\",\"id\":55,\"method\":\"textDocument/semanticTokens/full\",\"params\":{}}")
+set(malformed_hints "{\"jsonrpc\":\"2.0\",\"id\":56,\"method\":\"textDocument/inlayHint\",\"params\":{\"textDocument\":{}}}")
+foreach(payload IN ITEMS
+    "${semantic_tokens}"
+    "${inlay_whole}"
+    "${inlay_outside}"
+    "${semantic_unknown}"
+    "${inlay_unknown}"
+    "${malformed_tokens}"
+    "${malformed_hints}"
+    "${shutdown}"
+    "${exit_message}"
+)
+    append_frame("${payload}")
+endforeach()
+run_lsp("${input}" tokens_output)
+
+expect_contains("${tokens_output}" "\"semanticTokensProvider\":{\"legend\":{\"tokenTypes\":[\"namespace\",\"type\",\"enum\",\"enumMember\",\"struct\",\"typeParameter\",\"parameter\",\"variable\",\"property\",\"function\",\"method\",\"keyword\",\"string\",\"number\",\"operator\",\"comment\"],\"tokenModifiers\":[]},\"full\":true}")
+expect_contains("${tokens_output}" "\"inlayHintProvider\":{\"resolveProvider\":false}")
+
+semantic_data_chunk("${tokens_output}" 50 semantic_chunk)
+decode_semantic_tokens("${semantic_chunk}" semantic_decoded)
+list(LENGTH semantic_decoded semantic_count)
+if(semantic_count LESS 20)
+    message(FATAL_ERROR "expected a populated semantic token stream, got ${semantic_count}: ${semantic_decoded}")
+endif()
+expect_token(semantic_decoded "7:0:2:11:0")
+expect_token(semantic_decoded "7:3:4:9:0")
+expect_token(semantic_decoded "7:8:5:6:0")
+expect_token(semantic_decoded "8:8:5:7:0")
+expect_token(semantic_decoded "12:0:12:15:0")
+expect_token(semantic_decoded "15:15:7:12:0")
+
+id_chunk("${tokens_output}" 51 52 inlay_whole_chunk)
+expect_contains("${inlay_whole_chunk}" "{\"position\":{\"line\":8,\"character\":13},\"label\":\": i32\",\"kind\":1}")
+expect_contains("${inlay_whole_chunk}" "{\"position\":{\"line\":14,\"character\":9},\"label\":\": Point\",\"kind\":1}")
+expect_contains("${inlay_whole_chunk}" "{\"position\":{\"line\":14,\"character\":17},\"label\":\"value:\",\"kind\":2}")
+expect_contains("${tokens_output}" "\"id\":52,\"result\":[]")
+
+id_chunk("${tokens_output}" 53 54 semantic_unknown_chunk)
+expect_contains("${semantic_unknown_chunk}" "\"result\":{\"data\":[]}")
+expect_contains("${tokens_output}" "\"id\":54,\"result\":[]")
+expect_contains("${tokens_output}" "\"id\":55,\"result\":{\"data\":[]}")
+expect_contains("${tokens_output}" "\"id\":56,\"result\":[]")

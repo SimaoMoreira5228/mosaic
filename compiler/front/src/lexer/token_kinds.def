@@ -17,6 +17,8 @@ MOSAIC_TOKEN_SPECIAL(String, "string literal")
 MOSAIC_TOKEN_SPECIAL(CString, "c string literal")
 MOSAIC_TOKEN_SPECIAL(Char, "character literal")
 MOSAIC_TOKEN_SPECIAL(Label, "label")
+MOSAIC_TOKEN_SPECIAL(LineComment, "line comment")
+MOSAIC_TOKEN_SPECIAL(BlockComment, "block comment")
 
 MOSAIC_TOKEN_KEYWORD(As, "as")
 MOSAIC_TOKEN_KEYWORD(Break, "break")

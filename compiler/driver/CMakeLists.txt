@@ -1,10 +1,12 @@
 add_executable(mosaic
     src/main.cpp
+    src/commands.cpp
     src/c_backend.cpp
     src/build.cpp
     src/c_compdb.cpp
     src/c_imports.cpp
     src/c_import_inspect.cpp
+    src/c_analyze.cpp
     src/cache.cpp
     src/checkfree.cpp
     src/diagnostics_json.cpp
@@ -23,10 +25,12 @@ add_executable(mosaic
     src/lsp/diagnostics.cpp
     src/lsp/features.cpp
     src/lsp/framing.cpp
+    src/lsp/inlay_hints.cpp
     src/lsp/json.cpp
     src/lsp/position.cpp
     src/lsp/references.cpp
     src/lsp/semantic.cpp
+    src/lsp/semantic_tokens.cpp
     src/lsp/server.cpp
     src/lsp/symbols.cpp
     src/lsp/uri.cpp
@@ -40,7 +44,7 @@ add_executable(mosaic
 )
 target_include_directories(mosaic PRIVATE src)
 target_compile_definitions(mosaic PRIVATE MOSAIC_VERSION="${PROJECT_VERSION}")
-target_link_libraries(mosaic PRIVATE mosaic::front mosaic::fmt mosaic::sema mosaic::mir mosaic::own mosaic::interp mosaic::cgen mosaic::stdlib mosaic::c_import)
+target_link_libraries(mosaic PRIVATE mosaic::front mosaic::fmt mosaic::sema mosaic::mir mosaic::own mosaic::interp mosaic::cgen mosaic::stdlib mosaic::c_import mosaic::c_analyze)
 mosaic_target_warnings(mosaic)
 
 if(MOSAIC_BUILD_TESTS)
@@ -229,6 +233,13 @@ if(MOSAIC_BUILD_TESTS)
             -DMOSAIC=$<TARGET_FILE:mosaic>
             -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_c_import_inspect
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/c_import_inspect.cmake
+    )
+
+    add_test(NAME driver.c_analyze
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_c_analyze
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/c_analyze.cmake
     )
 
     add_test(NAME driver.tests_runner

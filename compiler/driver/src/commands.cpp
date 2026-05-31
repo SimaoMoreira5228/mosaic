@@ -1,0 +1,382 @@
+#include <charconv>
+#include <chrono>
+#include <cstdint>
+#include <iostream>
+#include <iterator>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <vector>
+
+#include "ast/dump.hpp"
+#include "c_backend.hpp"
+#include "check.hpp"
+#include "checkfree.hpp"
+#include "diagnostics.hpp"
+#include "dump/dump.hpp"
+#include "format.hpp"
+#include "interner.hpp"
+#include "lexer/lexer.hpp"
+#include "lower/lower.hpp"
+#include "parser/parser.hpp"
+#include "pipeline.hpp"
+#include "project/resolve.hpp"
+#include "source_io.hpp"
+#include "source_map.hpp"
+#include "verify/verify.hpp"
+#include "watch.hpp"
+
+#include "commands.hpp"
+
+namespace mosaic::driver {
+
+namespace {
+
+bool verify_failed = false;
+
+void run_mir(
+    const mosaic::sema::Resolved& resolved,
+    const mosaic::sema::Typed& typed,
+    mosaic::base::Interner& interner,
+    mosaic::base::Diagnostics& diagnostics,
+    const mosaic::base::SourceMap& sources,
+    MirMode mode
+) {
+    const mosaic::mir::Mir mir =
+        mosaic::mir::lower_package(resolved, typed, interner, diagnostics, sources);
+    if (diagnostics.has_errors()) {
+        return;
+    }
+
+    const mosaic::mir::Env env{.package = resolved.package, .typed = typed, .interner = interner};
+    if (mode.verify) {
+        for (const mosaic::mir::Body& body : mir.bodies) {
+            for (const auto& error : mosaic::mir::verify(body, env)) {
+                std::cerr << "mir verify: " << mosaic::mir::render(error, body, env) << '\n';
+                verify_failed = true;
+            }
+        }
+    }
+
+    if (mode.bce_report) {
+        mosaic::driver::report_remaining_checks(mir, env, sources);
+    }
+    mosaic::driver::enforce_checkfree(mir, env, diagnostics);
+
+    if (mode.ownership) {
+        static_cast<void>(
+            mosaic::own::check(mir, env, diagnostics, mosaic::own::Options{.validate = mode.verify})
+        );
+    }
+
+    if (mode.emit) {
+        std::cout << mosaic::mir::dump(mir, env);
+    }
+}
+
+enum class FmtOutcome : std::uint8_t {
+    Unchanged,
+    Changed,
+    Failed,
+};
+
+FmtOutcome format_path(const std::string& path, bool check) {
+    mosaic::base::SourceMap sources;
+    std::string contents;
+
+    if (path == "-") {
+        contents.assign(std::istreambuf_iterator<char>(std::cin), std::istreambuf_iterator<char>());
+    } else if (!mosaic::driver::read_file(path, contents)) {
+        std::cerr << "error: cannot read " << path << '\n';
+        return FmtOutcome::Failed;
+    }
+
+    const std::string original = contents;
+    const auto added = sources.add(path, std::move(contents));
+    if (!added) {
+        std::cerr << "error: " << path << " is too large or is not valid UTF-8\n";
+        return FmtOutcome::Failed;
+    }
+
+    mosaic::base::Diagnostics diagnostics;
+    const auto formatted =
+        mosaic::fmt::format_source(*added, sources.file(*added).text(), diagnostics);
+
+    for (const auto& diagnostic : diagnostics.all()) {
+        std::cerr << mosaic::base::render(diagnostic, sources);
+    }
+
+    if (!formatted) {
+        std::cerr << "error: " << path << ": "
+                  << mosaic::fmt::format_error_message(formatted.error()) << '\n';
+        return FmtOutcome::Failed;
+    }
+
+    if (path == "-") {
+        std::cout << *formatted;
+        return FmtOutcome::Unchanged;
+    }
+
+    if (*formatted == original) {
+        return FmtOutcome::Unchanged;
+    }
+
+    if (check) {
+        std::cout << path << '\n';
+        return FmtOutcome::Changed;
+    }
+
+    if (!mosaic::driver::write_file(path, *formatted)) {
+        std::cerr << "error: cannot write " << path << '\n';
+        return FmtOutcome::Failed;
+    }
+    return FmtOutcome::Changed;
+}
+
+}
+
+int usage() {
+    std::cerr
+        << "usage: mosaic <lex|parse> <file.mos>\n"
+        << "       mosaic fmt [--check] <file.mos|->...\n"
+        << "       mosaic explain <CODE>\n"
+        << "       mosaic emit-mir [--verify] [--target <triple>] [--sysroot <dir>] "
+           "[file.mos...]\n"
+        << "       mosaic check [--verify-each] [--bce-report] [--watch] "
+           "[--watch-interval-ms <n>] [--format=json|sarif] [--target <triple>] "
+           "[--sysroot <dir>] [file.mos...]\n"
+        << "       mosaic test [--interp] [--trace] [--list] [--jobs <n>] [--filter <text>] "
+           "[--target <triple>] [--sysroot <dir>] [file.mos|directory...]\n"
+        << "       mosaic run [--watch] [--watch-interval-ms <n>] [--trace] [--via-c] "
+           "[--cc <compiler>] [--cflag <flag>] "
+           "[--target <triple>] [--sysroot <dir>] [file.mos|directory...]\n"
+        << "       mosaic emit-c [--library] [--target <triple>] [--sysroot <dir>] "
+           "[--split <dir>] [file.mos|directory...] [-o out.c]\n"
+        << "       mosaic emit-header [--target <triple>] [--sysroot <dir>] "
+           "[file.mos|directory...] [-o out.h]\n"
+        << "       mosaic build [file.mos|directory...] [-o <exe>] [--shared] [--cc <compiler>] "
+           "[--cflag <flag>] [--target <triple>] [--sysroot <dir>] [--timings]\n"
+        << "       mosaic tree\n"
+        << "       mosaic vendor\n"
+        << "       mosaic c-import compdb [-o compile_commands.json]\n"
+        << "       mosaic c-import inspect [--strip-prefix <p>] <name|header>\n"
+        << "       mosaic c-analyze [--format=json|human] [-I<dir>] [-D<name>[=<value>]] "
+           "[--std <standard>] [--target <triple>] <file.c|file.h>...\n"
+        << "       mosaic update [dependency]\n"
+        << "       mosaic lsp\n"
+        << "       (with no paths, the nearest mosaic.toml is used)\n";
+    return exit_usage;
+}
+
+int lex_command(const std::string& path) {
+    mosaic::base::SourceMap sources;
+    const auto added = mosaic::driver::load_source(path, sources);
+    if (!added) {
+        return exit_failure;
+    }
+
+    const mosaic::base::SourceFile& file = sources.file(*added);
+    mosaic::base::Diagnostics diagnostics;
+    const auto tokens = mosaic::front::tokenize(*added, file.text(), diagnostics);
+
+    for (const auto& token : tokens) {
+        const auto where = file.line_column(token.start);
+        std::cout << where.line << ':' << where.byte_column << '\t'
+                  << mosaic::front::token_kind_name(token.kind) << '\t' << file.slice(token.span())
+                  << '\n';
+    }
+
+    for (const auto& diagnostic : diagnostics.all()) {
+        std::cerr << mosaic::base::render(diagnostic, sources);
+    }
+    return diagnostics.has_errors() ? exit_failure : exit_ok;
+}
+
+int parse_command(const std::string& path) {
+    mosaic::base::SourceMap sources;
+    const auto added = mosaic::driver::load_source(path, sources);
+    if (!added) {
+        return exit_failure;
+    }
+
+    const mosaic::base::SourceFile& file = sources.file(*added);
+    mosaic::base::Diagnostics diagnostics;
+    mosaic::base::Interner interner;
+    const mosaic::front::Ast ast = mosaic::front::parse(*added, file.text(), interner, diagnostics);
+
+    for (const auto& diagnostic : diagnostics.all()) {
+        std::cerr << mosaic::base::render(diagnostic, sources);
+    }
+
+    if (diagnostics.has_errors()) {
+        return exit_failure;
+    }
+
+    std::cout << mosaic::front::dump(ast, interner);
+    return exit_ok;
+}
+
+int check_command(
+    const std::vector<std::string>& paths,
+    MirMode mode,
+    mosaic::driver::DiagnosticFormat format,
+    std::string_view target,
+    std::string_view sysroot
+);
+
+int check_watch_command(
+    const std::vector<std::string>& initial_paths,
+    MirMode mode,
+    mosaic::driver::DiagnosticFormat format,
+    std::string_view target,
+    std::string_view sysroot,
+    int interval_ms
+) {
+    std::vector<std::string> paths = initial_paths;
+    std::cerr << "watching " << paths.size() << " file(s)\n";
+
+    const std::chrono::milliseconds interval(interval_ms);
+    while (true) {
+        const int result = check_command(paths, mode, format, target, sysroot);
+        std::cerr << (result == exit_ok ? "check ok\n" : "check failed\n");
+        std::cerr.flush();
+
+        std::vector<mosaic::driver::FileStamp> stamps = mosaic::driver::stamps_of(paths);
+        while (!mosaic::driver::any_file_changed(paths, stamps)) {
+            std::this_thread::sleep_for(interval);
+        }
+        paths = mosaic::driver::expand_paths(initial_paths);
+    }
+}
+
+int check_command(
+    const std::vector<std::string>& paths,
+    MirMode mode,
+    mosaic::driver::DiagnosticFormat format,
+    std::string_view target,
+    std::string_view sysroot
+) {
+    Compilation compilation;
+    compilation.target = std::string(target);
+    compilation.sysroot = std::string(sysroot);
+    if (!mosaic::driver::analyze(compilation, paths)) {
+        mosaic::driver::print_diagnostics(compilation, format);
+        return exit_failure;
+    }
+
+    if (!compilation.diagnostics.has_errors()) {
+        run_mir(
+            compilation.resolved,
+            compilation.typed,
+            compilation.interner,
+            compilation.diagnostics,
+            compilation.sources,
+            mode
+        );
+    }
+
+    mosaic::driver::print_diagnostics(compilation, format);
+    return compilation.diagnostics.has_errors() || verify_failed ? exit_failure : exit_ok;
+}
+
+int run_command(
+    const std::vector<std::string>& paths,
+    bool trace,
+    std::string_view target,
+    std::string_view sysroot
+) {
+    Compilation compilation;
+    compilation.target = std::string(target);
+    compilation.sysroot = std::string(sysroot);
+    if (!mosaic::driver::analyze(compilation, paths)) {
+        return exit_failure;
+    }
+
+    return mosaic::driver::run_program(compilation, trace);
+}
+
+int fmt_command(const std::vector<std::string>& arguments) {
+    bool check = false;
+    std::vector<std::string> paths;
+
+    for (const std::string& argument : arguments) {
+        if (argument == "--check") {
+            check = true;
+        } else {
+            paths.push_back(argument);
+        }
+    }
+
+    if (paths.empty()) {
+        return usage();
+    }
+
+    bool failed = false;
+    bool differs = false;
+    for (const std::string& path : paths) {
+        const FmtOutcome outcome = format_path(path, check);
+        failed = failed || outcome == FmtOutcome::Failed;
+        differs = differs || outcome == FmtOutcome::Changed;
+    }
+
+    if (failed || (check && differs)) {
+        return exit_failure;
+    }
+    return exit_ok;
+}
+
+mosaic::driver::CArguments parse_c_arguments(int argc, char** argv) {
+    mosaic::driver::CArguments parsed;
+
+    for (int i = 2; i < argc; ++i) {
+        const std::string_view argument = argv[i];
+        const bool has_value = i + 1 < argc;
+
+        if (argument == "--via-c") {
+            parsed.via_c = true;
+        } else if (argument == "--timings") {
+            parsed.timings = true;
+        } else if (argument == "--library") {
+            parsed.library = true;
+        } else if (argument == "--shared") {
+            parsed.shared = true;
+        } else if (argument == "-o" && has_value) {
+            parsed.output = argv[++i];
+        } else if (argument == "--cc" && has_value) {
+            parsed.compiler = argv[++i];
+        } else if (argument == "--target" && has_value) {
+            parsed.target = argv[++i];
+        } else if (argument.starts_with("--target=")) {
+            parsed.target = std::string(argument.substr(9));
+        } else if (argument == "--sysroot" && has_value) {
+            parsed.sysroot = argv[++i];
+        } else if (argument.starts_with("--sysroot=")) {
+            parsed.sysroot = std::string(argument.substr(10));
+        } else if (argument == "--split" && has_value) {
+            parsed.split = argv[++i];
+        } else if (argument.starts_with("--split=")) {
+            parsed.split = std::string(argument.substr(8));
+        } else if (argument == "--cflag" && has_value) {
+            parsed.flags.emplace_back(argv[++i]);
+        } else if (argument.starts_with("-")) {
+            parsed.valid = false;
+        } else {
+            parsed.paths.emplace_back(argument);
+        }
+    }
+
+    parsed.paths = mosaic::driver::expand_paths(parsed.paths);
+    return parsed;
+}
+
+std::vector<std::string> project_paths() {
+    const std::optional<mosaic::driver::Project> project =
+        mosaic::driver::current_project_or_report();
+    if (!project) {
+        return {};
+    }
+    return project->sources;
+}
+
+}

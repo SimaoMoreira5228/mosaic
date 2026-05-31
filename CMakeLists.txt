@@ -41,6 +41,7 @@ add_subdirectory(compiler/interp)
 add_subdirectory(compiler/cgen)
 add_subdirectory(compiler/stdlib)
 add_subdirectory(compiler/c-import)
+add_subdirectory(compiler/c-analyze)
 add_subdirectory(compiler/driver)
 
 if(MOSAIC_BUILD_TESTS)

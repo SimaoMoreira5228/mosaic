@@ -13,7 +13,12 @@ namespace mosaic::front {
 
 class Lexer {
   public:
-    Lexer(base::FileId file, std::string_view text, base::Diagnostics& diagnostics);
+    Lexer(
+        base::FileId file,
+        std::string_view text,
+        base::Diagnostics& diagnostics,
+        bool retain_trivia = false
+    );
 
     [[nodiscard]] Token next();
 
@@ -29,6 +34,7 @@ class Lexer {
     bool eat(char expected);
 
     void skip_trivia();
+    void skip_whitespace();
     void skip_block_comment();
 
     [[nodiscard]] Token make(TokenKind kind, std::size_t start) const;
@@ -51,9 +57,13 @@ class Lexer {
     std::string_view text_;
     base::Diagnostics& diagnostics_;
     std::size_t pos_ = 0;
+    bool retain_trivia_ = false;
 };
 
 [[nodiscard]] std::vector<Token>
 tokenize(base::FileId file, std::string_view text, base::Diagnostics& diagnostics);
+
+[[nodiscard]] std::vector<Token>
+tokenize_with_trivia(base::FileId file, std::string_view text, base::Diagnostics& diagnostics);
 
 }

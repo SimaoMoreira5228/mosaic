@@ -182,6 +182,14 @@ void Server::handle_request(std::string_view method, const Json& id, const Json*
         completion_request(id, params);
         return;
     }
+    if (method == "textDocument/semanticTokens/full") {
+        semantic_tokens_request(id, params);
+        return;
+    }
+    if (method == "textDocument/inlayHint") {
+        inlay_hint_request(id, params);
+        return;
+    }
     if (method == "textDocument/references") {
         references_request(id, params);
         return;
@@ -253,6 +261,25 @@ void Server::initialize(const Json& id) {
     completion.set("triggerCharacters", std::move(triggers));
 
     capabilities.set("completionProvider", std::move(completion));
+
+    Json token_types = Json::array();
+    for (const std::string_view name : semantic_token_types()) {
+        token_types.push(Json::string(std::string(name)));
+    }
+
+    Json legend = Json::object();
+    legend.set("tokenTypes", std::move(token_types));
+    legend.set("tokenModifiers", Json::array());
+
+    Json semantic = Json::object();
+    semantic.set("legend", std::move(legend));
+    semantic.set("full", Json::boolean(true));
+
+    capabilities.set("semanticTokensProvider", std::move(semantic));
+
+    Json inlay = Json::object();
+    inlay.set("resolveProvider", Json::boolean(false));
+    capabilities.set("inlayHintProvider", std::move(inlay));
 
     Json info = Json::object();
     info.set("name", Json::string("mosaic"));
@@ -356,6 +383,50 @@ void Server::completion_request(const Json& id, const Json* params) {
     result.set("isIncomplete", Json::boolean(false));
     result.set("items", std::move(items));
     respond(id, std::move(result));
+}
+
+void Server::semantic_tokens_request(const Json& id, const Json* params) {
+    static const Json empty = [] {
+        Json result = Json::object();
+        result.set("data", Json::array());
+        return result;
+    }();
+
+    const Json* text_document = field(params, "textDocument");
+    const std::string uri = string_field(text_document, "uri");
+    if (uri.empty() || !documents_.contains(uri)) {
+        respond(id, empty);
+        return;
+    }
+
+    const auto found = documents_.find(uri);
+    const std::vector<Document> documents = gather_documents(project_key(found->second));
+    AnalysisSnapshot snapshot = analyze_snapshot(documents);
+    if (!snapshot.error.empty()) {
+        respond(id, empty);
+        return;
+    }
+
+    respond(id, semantic_tokens_result(snapshot.compilation, uri));
+}
+
+void Server::inlay_hint_request(const Json& id, const Json* params) {
+    const Json* text_document = field(params, "textDocument");
+    const std::string uri = string_field(text_document, "uri");
+    if (uri.empty() || field(params, "range") == nullptr || !documents_.contains(uri)) {
+        respond(id, Json::array());
+        return;
+    }
+
+    const auto found = documents_.find(uri);
+    const std::vector<Document> documents = gather_documents(project_key(found->second));
+    AnalysisSnapshot snapshot = analyze_snapshot(documents);
+    if (!snapshot.error.empty()) {
+        respond(id, Json::array());
+        return;
+    }
+
+    respond(id, inlay_hints_result(snapshot.compilation, uri, range_field(params)));
 }
 
 void Server::references_request(const Json& id, const Json* params) {

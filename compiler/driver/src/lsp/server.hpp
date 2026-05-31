@@ -11,9 +11,11 @@
 #include "lsp/completion.hpp"
 #include "lsp/diagnostics.hpp"
 #include "lsp/features.hpp"
+#include "lsp/inlay_hints.hpp"
 #include "lsp/json.hpp"
 #include "lsp/position.hpp"
 #include "lsp/references.hpp"
+#include "lsp/semantic_tokens.hpp"
 
 namespace mosaic::lsp {
 
@@ -36,6 +38,10 @@ class Server {
     void definition_request(const Json& id, const Json* params);
 
     void completion_request(const Json& id, const Json* params);
+
+    void semantic_tokens_request(const Json& id, const Json* params);
+
+    void inlay_hint_request(const Json& id, const Json* params);
 
     void references_request(const Json& id, const Json* params);
 

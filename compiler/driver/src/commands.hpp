@@ -1,0 +1,54 @@
+#pragma once
+
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "c_backend.hpp"
+#include "pipeline.hpp"
+
+namespace mosaic::driver {
+
+struct MirMode {
+    bool emit = false;
+    bool verify = false;
+    bool ownership = false;
+    bool bce_report = false;
+};
+
+int usage();
+
+int lex_command(const std::string& path);
+int parse_command(const std::string& path);
+
+int check_command(
+    const std::vector<std::string>& paths,
+    MirMode mode,
+    DiagnosticFormat format,
+    std::string_view target,
+    std::string_view sysroot
+);
+
+int check_watch_command(
+    const std::vector<std::string>& initial_paths,
+    MirMode mode,
+    DiagnosticFormat format,
+    std::string_view target,
+    std::string_view sysroot,
+    int interval_ms
+);
+
+int run_command(
+    const std::vector<std::string>& paths,
+    bool trace,
+    std::string_view target,
+    std::string_view sysroot
+);
+
+int fmt_command(const std::vector<std::string>& arguments);
+
+CArguments parse_c_arguments(int argc, char** argv);
+
+std::vector<std::string> project_paths();
+
+}

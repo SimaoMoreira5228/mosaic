@@ -1,0 +1,80 @@
+#pragma once
+
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include <cstdint>
+
+namespace mosaic::c_analyze {
+
+enum class StorageClass : std::uint8_t {
+    None,
+    Static,
+    Extern,
+};
+
+enum class Tier : std::uint8_t {
+    A,
+    Summary,
+};
+
+struct FunctionSummary {
+    std::string name;
+    std::string return_type;
+    std::vector<std::string> parameter_types;
+    bool has_body = false;
+    StorageClass storage_class = StorageClass::None;
+    std::vector<std::string> callees;
+    std::vector<std::string> allocators;
+    bool inline_assembly = false;
+    bool indirect_calls = false;
+    Tier tier = Tier::Summary;
+};
+
+struct GlobalSummary {
+    std::string name;
+    std::string type;
+    bool is_static = false;
+};
+
+struct RecordSummary {
+    std::string name;
+    bool complete = false;
+};
+
+struct EnumSummary {
+    std::string name;
+    bool complete = false;
+};
+
+struct MacroSummary {
+    std::string name;
+    bool function_like = false;
+};
+
+struct Options {
+    std::vector<std::string> include_dirs;
+    std::vector<std::string> defines;
+    std::string standard = "c11";
+    std::string target;
+};
+
+struct Summary {
+    std::string path;
+    bool had_diagnostics = false;
+    std::string error;
+    std::vector<std::string> diagnostics;
+    std::vector<FunctionSummary> functions;
+    std::vector<GlobalSummary> globals;
+    std::vector<RecordSummary> records;
+    std::vector<EnumSummary> enums;
+    std::vector<MacroSummary> macros;
+};
+
+[[nodiscard]] Summary summarize(std::string_view source_path, const Options& options);
+
+[[nodiscard]] const char* tier_name(Tier tier);
+[[nodiscard]] const char* storage_class_name(StorageClass storage_class);
+
+}

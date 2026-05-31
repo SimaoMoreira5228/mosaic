@@ -61,8 +61,12 @@ std::uint32_t offset(std::size_t value) {
 
 }
 
-Lexer::Lexer(base::FileId file, std::string_view text, base::Diagnostics& diagnostics) :
-    file_(file), text_(text), diagnostics_(diagnostics) {
+Lexer::Lexer(
+    base::FileId file,
+    std::string_view text,
+    base::Diagnostics& diagnostics,
+    bool retain_trivia
+) : file_(file), text_(text), diagnostics_(diagnostics), retain_trivia_(retain_trivia) {
 }
 
 bool Lexer::eat(char expected) {
@@ -86,7 +90,26 @@ void Lexer::error(std::string_view code, std::size_t start, std::size_t end, std
 }
 
 Token Lexer::next() {
-    skip_trivia();
+    if (retain_trivia_) {
+        skip_whitespace();
+        if (at_end()) {
+            return make(TokenKind::EndOfFile, pos_);
+        }
+        if (peek() == '/' && peek(1) == '/') {
+            const std::size_t start = pos_;
+            while (!at_end() && peek() != '\n') {
+                ++pos_;
+            }
+            return make(TokenKind::LineComment, start);
+        }
+        if (peek() == '/' && peek(1) == '*') {
+            const std::size_t start = pos_;
+            skip_block_comment();
+            return make(TokenKind::BlockComment, start);
+        }
+    } else {
+        skip_trivia();
+    }
 
     const std::size_t start = pos_;
     if (at_end()) {
@@ -136,6 +159,12 @@ void Lexer::skip_trivia() {
         }
 
         return;
+    }
+}
+
+void Lexer::skip_whitespace() {
+    while (!at_end() && is_whitespace(peek())) {
+        ++pos_;
     }
 }
 
@@ -507,6 +536,22 @@ tokenize(base::FileId file, std::string_view text, base::Diagnostics& diagnostic
     tokens.reserve(text.size() / 4 + 1);
 
     Lexer lexer(file, text, diagnostics);
+    while (true) {
+        const Token token = lexer.next();
+        tokens.push_back(token);
+        if (token.kind == TokenKind::EndOfFile) {
+            break;
+        }
+    }
+    return tokens;
+}
+
+std::vector<Token>
+tokenize_with_trivia(base::FileId file, std::string_view text, base::Diagnostics& diagnostics) {
+    std::vector<Token> tokens;
+    tokens.reserve(text.size() / 4 + 1);
+
+    Lexer lexer(file, text, diagnostics, true);
     while (true) {
         const Token token = lexer.next();
         tokens.push_back(token);
