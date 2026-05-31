@@ -83,6 +83,7 @@ TypeRef BodyChecker::check_struct_literal(front::ExprId id, const front::StructL
     std::span<const Payload> payload;
     if (variant.valid()) {
         const VariantInfo& data = ctx_.typed.adts.variants_of(*info)[variant.index];
+        warn_deprecated_variant(data, span_of(expr.path));
         payload = ctx_.typed.adts.payload(data);
         if (data.kind != front::VariantKind::Struct) {
             error(
@@ -139,6 +140,18 @@ TypeRef BodyChecker::check_struct_literal(front::ExprId id, const front::StructL
         }
         seen[index] = true;
 
+        if (!payload[index].deprecated.empty()) {
+            warning(
+                type_error::deprecated,
+                init.name_span,
+                std::format(
+                    "field `{}` is deprecated: {}",
+                    text(init.name),
+                    payload[index].deprecated
+                )
+            );
+        }
+
         const base::Span where = init.value.valid() ? span_of(init.value) : init.span;
         static_cast<void>(coerce(value, subst.apply(payload[index].type), where));
     }
@@ -183,7 +196,15 @@ TypeRef BodyChecker::check_struct_literal(front::ExprId id, const front::StructL
 TypeRef BodyChecker::check_field(front::ExprId id, const front::FieldExpr& expr) {
     const Resolution& resolution = res_.of(id);
     if (resolution.resolved()) {
-        return value_of(resolution, span_of(id), {});
+        const std::string_view member = text(expr.name);
+        return value_of(
+            resolution,
+            base::Span{
+                expr.name_offset,
+                expr.name_offset + static_cast<std::uint32_t>(member.size())
+            },
+            {}
+        );
     }
 
     const TypeRef base = check_expr(expr.base);
@@ -191,6 +212,17 @@ TypeRef BodyChecker::check_field(front::ExprId id, const front::FieldExpr& expr)
 
     if (hit.found) {
         out_.members[id.value] = hit.index;
+        if (!hit.deprecated.empty()) {
+            const std::string_view member = text(expr.name);
+            warning(
+                type_error::deprecated,
+                base::Span{
+                    expr.name_offset,
+                    expr.name_offset + static_cast<std::uint32_t>(member.size())
+                },
+                std::format("field `{}` is deprecated: {}", member, hit.deprecated)
+            );
+        }
         return hit.type;
     }
     if (hit.opaque) {
@@ -276,7 +308,7 @@ FieldHit BodyChecker::find_field(TypeRef base, base::Symbol name, base::Span spa
             );
             scratch_.resize(mark);
 
-            return FieldHit::found_at(subst.apply(fields[i].type), i);
+            return FieldHit::found_at(subst.apply(fields[i].type), i, fields[i].deprecated);
         }
 
         return FieldHit{};

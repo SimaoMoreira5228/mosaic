@@ -1,8 +1,12 @@
 #include "types/export.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <format>
+#include <optional>
+#include <string>
 #include <variant>
+#include <vector>
 
 #include "types/errors.hpp"
 #include "types/print.hpp"
@@ -21,9 +25,35 @@ namespace {
 
 constexpr std::size_t max_export_depth = 64;
 
-bool exportable_field(const Typed& typed, TypeRef type, std::string& why, std::size_t depth);
+struct ExportProblem {
+    std::string why;
+    std::optional<DefId> plain_struct;
+    bool ambiguous = false;
+};
 
-bool exportable_repr_struct(const Typed& typed, TypeRef type, std::string& why, std::size_t depth);
+struct ExportName {
+    std::string symbol;
+    std::uint32_t unit = 0;
+};
+
+void note_plain_struct(ExportProblem& problem, DefId def) {
+    if (!problem.plain_struct) {
+        problem.plain_struct = def;
+        return;
+    }
+    if (*problem.plain_struct != def) {
+        problem.ambiguous = true;
+    }
+}
+
+bool exportable_field(const Typed& typed, TypeRef type, ExportProblem& problem, std::size_t depth);
+
+bool exportable_repr_struct(
+    const Typed& typed,
+    TypeRef type,
+    ExportProblem& problem,
+    std::size_t depth
+);
 
 bool exportable_value(
     const Typed& typed,
@@ -31,7 +61,7 @@ bool exportable_value(
     const base::Interner& interner,
     TypeRef type,
     bool behind_pointer,
-    std::string& why,
+    ExportProblem& problem,
     std::size_t depth
 );
 
@@ -40,20 +70,20 @@ bool exportable_enum_payload(
     const Package& package,
     const base::Interner& interner,
     TypeRef type,
-    std::string& why,
+    ExportProblem& problem,
     std::size_t depth
 ) {
     if (depth > max_export_depth) {
-        why = "the enum payload nests too deeply or is recursive";
+        problem.why = "the enum payload nests too deeply or is recursive";
         return false;
     }
     if (!type.valid()) {
-        why = "an enum payload type is unresolved";
+        problem.why = "an enum payload type is unresolved";
         return false;
     }
 
     const auto unsupported = [&] {
-        why = std::format(
+        problem.why = std::format(
             "the enum payload type `{}` has no exported ABI lowering; enum payloads must be "
             "scalars, pointers or `@repr(C)` structs",
             type_name(typed, package, interner, type)
@@ -70,19 +100,19 @@ bool exportable_enum_payload(
     case TypeKind::Ref:
     case TypeKind::RefMut:
     case TypeKind::Raw:
-        if (exportable_value(typed, package, interner, type, false, why, depth + 1)) {
+        if (exportable_value(typed, package, interner, type, false, problem, depth + 1)) {
             return true;
         }
-        why = std::format(
+        problem.why = std::format(
             "the enum payload pointer `{}` has no exported ABI lowering: {}",
             type_name(typed, package, interner, type),
-            why
+            problem.why
         );
         return false;
     case TypeKind::Adt: {
         const DefId def = typed.types.adt_def(type);
         if (def == typed.prelude.option || def == typed.prelude.result) {
-            why = std::format(
+            problem.why = std::format(
                 "the enum payload type `{}` is a nested `Option`/`Result`, which has no "
                 "exported ABI lowering",
                 type_name(typed, package, interner, type)
@@ -92,25 +122,25 @@ bool exportable_enum_payload(
 
         const AdtInfo* info = typed.adts.find(def);
         if (info == nullptr) {
-            why = std::format(
+            problem.why = std::format(
                 "the enum payload type `{}` has no available layout",
                 type_name(typed, package, interner, type)
             );
             return false;
         }
         if (info->is_enum) {
-            why = std::format(
+            problem.why = std::format(
                 "the enum payload type `{}` is an enum, which has no exported ABI lowering "
                 "inside another enum",
                 type_name(typed, package, interner, type)
             );
             return false;
         }
-        if (!exportable_repr_struct(typed, type, why, depth + 1)) {
-            why = std::format(
+        if (!exportable_repr_struct(typed, type, problem, depth + 1)) {
+            problem.why = std::format(
                 "the enum payload struct `{}` has no exported ABI lowering: {}",
                 type_name(typed, package, interner, type),
-                why
+                problem.why
             );
             return false;
         }
@@ -122,7 +152,7 @@ bool exportable_enum_payload(
             package,
             interner,
             TypeRef{typed.types.node(type).b},
-            why,
+            problem,
             depth + 1
         );
     default:
@@ -130,13 +160,18 @@ bool exportable_enum_payload(
     }
 }
 
-bool exportable_payload(const Typed& typed, TypeRef type, std::string& why, std::size_t depth) {
+bool exportable_payload(
+    const Typed& typed,
+    TypeRef type,
+    ExportProblem& problem,
+    std::size_t depth
+) {
     if (depth > max_export_depth) {
-        why = "the type nests too deeply or is recursive";
+        problem.why = "the type nests too deeply or is recursive";
         return false;
     }
     if (!type.valid()) {
-        why = "the payload type is unresolved";
+        problem.why = "the payload type is unresolved";
         return false;
     }
 
@@ -146,65 +181,73 @@ bool exportable_payload(const Typed& typed, TypeRef type, std::string& why, std:
     }
 
     if (kind != TypeKind::Adt) {
-        why = "only scalars and `@repr(C)` structs are supported as `Option`/`Result` payloads";
+        problem.why =
+            "only scalars and `@repr(C)` structs are supported as `Option`/`Result` payloads";
         return false;
     }
 
     const DefId def = typed.types.adt_def(type);
     if (def == typed.prelude.option || def == typed.prelude.result) {
-        why = "nested `Option`/`Result` payloads have no exported ABI lowering";
+        problem.why = "nested `Option`/`Result` payloads have no exported ABI lowering";
         return false;
     }
 
     const AdtInfo* info = typed.adts.find(def);
     if (info == nullptr || info->is_enum) {
-        why = "only scalars and `@repr(C)` structs are supported as `Option`/`Result` payloads";
+        problem.why =
+            "only scalars and `@repr(C)` structs are supported as `Option`/`Result` payloads";
         return false;
     }
-    return exportable_repr_struct(typed, type, why, depth + 1);
+    return exportable_repr_struct(typed, type, problem, depth + 1);
 }
 
-bool exportable_repr_struct(const Typed& typed, TypeRef type, std::string& why, std::size_t depth) {
+bool exportable_repr_struct(
+    const Typed& typed,
+    TypeRef type,
+    ExportProblem& problem,
+    std::size_t depth
+) {
     const DefId def = typed.types.adt_def(type);
     const AdtInfo* info = typed.adts.find(def);
     if (info == nullptr || info->is_enum) {
-        why = "the struct layout is not available";
+        problem.why = "the struct layout is not available";
         return false;
     }
     if (info->is_union) {
-        why = "a union has no exported ABI lowering; pass a `raw<T>` instead";
+        problem.why = "a union has no exported ABI lowering; pass a `raw<T>` instead";
         return false;
     }
     if (!info->repr_c) {
-        why = "a plain struct has no exported ABI lowering; add `@repr(C)`";
+        problem.why = "a plain struct has no exported ABI lowering; add `@repr(C)`";
+        note_plain_struct(problem, def);
         return false;
     }
     if (!typed.types.args(type).empty()) {
-        why = "generic structs have no exported ABI lowering";
+        problem.why = "generic structs have no exported ABI lowering";
         return false;
     }
 
     const std::span<const Payload> fields = typed.adts.fields(*info);
     if (fields.empty()) {
-        why = "an empty `@repr(C)` struct has no exported ABI lowering";
+        problem.why = "an empty `@repr(C)` struct has no exported ABI lowering";
         return false;
     }
 
     for (const Payload& field : fields) {
-        if (!exportable_field(typed, field.type, why, depth + 1)) {
+        if (!exportable_field(typed, field.type, problem, depth + 1)) {
             return false;
         }
     }
     return true;
 }
 
-bool exportable_field(const Typed& typed, TypeRef type, std::string& why, std::size_t depth) {
+bool exportable_field(const Typed& typed, TypeRef type, ExportProblem& problem, std::size_t depth) {
     if (depth > max_export_depth) {
-        why = "the struct nests too deeply or is recursive";
+        problem.why = "the struct nests too deeply or is recursive";
         return false;
     }
     if (!type.valid()) {
-        why = "a field type is unresolved";
+        problem.why = "a field type is unresolved";
         return false;
     }
 
@@ -212,7 +255,7 @@ bool exportable_field(const Typed& typed, TypeRef type, std::string& why, std::s
 
     switch (kind) {
     case TypeKind::Array:
-        return exportable_field(typed, typed.types.element(type), why, depth + 1);
+        return exportable_field(typed, typed.types.element(type), problem, depth + 1);
     case TypeKind::Raw:
     case TypeKind::Ref:
     case TypeKind::RefMut: {
@@ -221,55 +264,56 @@ bool exportable_field(const Typed& typed, TypeRef type, std::string& why, std::s
             return true;
         }
         if (typed.types.kind(inner) == TypeKind::Array) {
-            why = "pointers to arrays have no exported ABI lowering";
+            problem.why = "pointers to arrays have no exported ABI lowering";
             return false;
         }
-        return exportable_field(typed, inner, why, depth + 1);
+        return exportable_field(typed, inner, problem, depth + 1);
     }
     case TypeKind::String:
     case TypeKind::StringView:
     case TypeKind::CStringView:
-        why = "string fields have no exported ABI lowering; store a `raw<...>` pointer instead";
+        problem.why =
+            "string fields have no exported ABI lowering; store a `raw<...>` pointer instead";
         return false;
     case TypeKind::Slice:
     case TypeKind::SliceMut:
-        why = "slice fields have no exported ABI lowering";
+        problem.why = "slice fields have no exported ABI lowering";
         return false;
     case TypeKind::Adt: {
         const DefId def = typed.types.adt_def(type);
         if (def == typed.prelude.option) {
-            why = "`Option` fields have no exported ABI lowering";
+            problem.why = "`Option` fields have no exported ABI lowering";
             return false;
         }
 
         const AdtInfo* info = typed.adts.find(def);
         if (info == nullptr) {
-            why = "the struct layout is not available";
+            problem.why = "the struct layout is not available";
             return false;
         }
         if (info->is_enum) {
-            why = "enum fields have no exported ABI lowering yet";
+            problem.why = "enum fields have no exported ABI lowering yet";
             return false;
         }
-        return exportable_repr_struct(typed, type, why, depth + 1);
+        return exportable_repr_struct(typed, type, problem, depth + 1);
     }
     case TypeKind::Void:
     case TypeKind::Never:
-        why = "a field cannot have type `void`";
+        problem.why = "a field cannot have type `void`";
         return false;
     case TypeKind::Fn:
     case TypeKind::Closure:
-        why = "function pointer fields have no exported ABI lowering";
+        problem.why = "function pointer fields have no exported ABI lowering";
         return false;
     case TypeKind::Distinct:
-        return exportable_field(typed, TypeRef{typed.types.node(type).b}, why, depth + 1);
+        return exportable_field(typed, TypeRef{typed.types.node(type).b}, problem, depth + 1);
     case TypeKind::Param:
     case TypeKind::SelfParam:
-        why = "exported structs cannot be generic";
+        problem.why = "exported structs cannot be generic";
         return false;
     case TypeKind::Error:
     case TypeKind::Infer:
-        why = "a field type is unresolved";
+        problem.why = "a field type is unresolved";
         return false;
     default:
         break;
@@ -279,7 +323,7 @@ bool exportable_field(const Typed& typed, TypeRef type, std::string& why, std::s
         return true;
     }
 
-    why = "the field type has no C representation";
+    problem.why = "the field type has no C representation";
     return false;
 }
 
@@ -289,15 +333,15 @@ bool exportable_value(
     const base::Interner& interner,
     TypeRef type,
     bool behind_pointer,
-    std::string& why,
+    ExportProblem& problem,
     std::size_t depth
 ) {
     if (depth > max_export_depth) {
-        why = "the type nests too deeply or is recursive";
+        problem.why = "the type nests too deeply or is recursive";
         return false;
     }
     if (!type.valid()) {
-        why = "the type is unresolved";
+        problem.why = "the type is unresolved";
         return false;
     }
 
@@ -306,19 +350,19 @@ bool exportable_value(
     switch (kind) {
     case TypeKind::Void:
     case TypeKind::Never:
-        why = kind == TypeKind::Void ? "`void` is only valid as the return type"
-                                     : "the never type has no C representation";
+        problem.why = kind == TypeKind::Void ? "`void` is only valid as the return type"
+                                             : "the never type has no C representation";
         return false;
     case TypeKind::String:
-        why = "owning `string` values stay on the Mosaic side; pass `string_view` or "
-              "`c_string_view`";
+        problem.why = "owning `string` values stay on the Mosaic side; pass `string_view` or "
+                      "`c_string_view`";
         return false;
     case TypeKind::StringView:
         return true;
     case TypeKind::CStringView:
         if (behind_pointer) {
-            why = "a pointer to `c_string_view` cannot be lowered: the internal value is a "
-                  "pointer and length pair, not a `const char*`";
+            problem.why = "a pointer to `c_string_view` cannot be lowered: the internal value is a "
+                          "pointer and length pair, not a `const char*`";
             return false;
         }
         return true;
@@ -330,7 +374,7 @@ bool exportable_value(
             interner,
             typed.types.inner(type),
             true,
-            why,
+            problem,
             depth + 1
         );
     case TypeKind::Raw: {
@@ -338,13 +382,13 @@ bool exportable_value(
         if (typed.types.kind(inner) == TypeKind::Void) {
             return true;
         }
-        return exportable_value(typed, package, interner, inner, true, why, depth + 1);
+        return exportable_value(typed, package, interner, inner, true, problem, depth + 1);
     }
     case TypeKind::Slice:
     case TypeKind::SliceMut: {
         const TypeRef element = typed.types.element(type);
         if (!scalar_kind(typed.types.kind(element))) {
-            why = "slice elements must be integers, floats, `bool` or `char`";
+            problem.why = "slice elements must be integers, floats, `bool` or `char`";
             return false;
         }
         return true;
@@ -354,51 +398,61 @@ bool exportable_value(
         if (def == typed.prelude.option) {
             const std::span<const TypeRef> args = typed.types.args(type);
             if (args.size() != 1) {
-                why = "`Option` needs exactly one type argument";
+                problem.why = "`Option` needs exactly one type argument";
                 return false;
             }
 
             if (is_reference(typed.types.kind(args[0]))) {
                 if (behind_pointer) {
-                    why = "a pointer to `Option<&T>` cannot be lowered: the internal value is "
-                          "a tagged struct, not a pointer";
+                    problem.why =
+                        "a pointer to `Option<&T>` cannot be lowered: the internal value is "
+                        "a tagged struct, not a pointer";
                     return false;
                 }
-                return exportable_value(typed, package, interner, args[0], true, why, depth + 1);
+                return exportable_value(
+                    typed,
+                    package,
+                    interner,
+                    args[0],
+                    true,
+                    problem,
+                    depth + 1
+                );
             }
 
             if (behind_pointer) {
-                why = "a pointer to `Option<T>` cannot be lowered: the exported tag layout "
-                      "differs from the internal layout";
+                problem.why = "a pointer to `Option<T>` cannot be lowered: the exported tag layout "
+                              "differs from the internal layout";
                 return false;
             }
-            return exportable_payload(typed, args[0], why, depth + 1);
+            return exportable_payload(typed, args[0], problem, depth + 1);
         }
 
         if (def == typed.prelude.result) {
             const std::span<const TypeRef> args = typed.types.args(type);
             if (args.size() != 2) {
-                why = "`Result` needs exactly two type arguments";
+                problem.why = "`Result` needs exactly two type arguments";
                 return false;
             }
             if (behind_pointer) {
-                why = "a pointer to `Result<T, E>` cannot be lowered: the exported tag layout "
-                      "differs from the internal layout";
+                problem.why =
+                    "a pointer to `Result<T, E>` cannot be lowered: the exported tag layout "
+                    "differs from the internal layout";
                 return false;
             }
-            return exportable_payload(typed, args[0], why, depth + 1) &&
-                exportable_payload(typed, args[1], why, depth + 1);
+            return exportable_payload(typed, args[0], problem, depth + 1) &&
+                exportable_payload(typed, args[1], problem, depth + 1);
         }
 
         const AdtInfo* info = typed.adts.find(def);
         if (info == nullptr) {
-            why = "the type layout is not available";
+            problem.why = "the type layout is not available";
             return false;
         }
 
         if (info->is_enum) {
             if (!typed.types.args(type).empty()) {
-                why = "generic enums have no exported ABI lowering";
+                problem.why = "generic enums have no exported ABI lowering";
                 return false;
             }
 
@@ -420,7 +474,7 @@ bool exportable_value(
                             package,
                             interner,
                             payload.type,
-                            why,
+                            problem,
                             depth + 1
                         )) {
                         return false;
@@ -430,14 +484,14 @@ bool exportable_value(
             return true;
         }
 
-        return exportable_repr_struct(typed, type, why, depth + 1);
+        return exportable_repr_struct(typed, type, problem, depth + 1);
     }
     case TypeKind::Array:
-        why = "arrays have no exported ABI lowering; use a slice";
+        problem.why = "arrays have no exported ABI lowering; use a slice";
         return false;
     case TypeKind::Fn:
     case TypeKind::Closure:
-        why = "function pointers and closures cannot cross the exported boundary yet";
+        problem.why = "function pointers and closures cannot cross the exported boundary yet";
         return false;
     case TypeKind::Distinct:
         return exportable_value(
@@ -446,16 +500,16 @@ bool exportable_value(
             interner,
             TypeRef{typed.types.node(type).b},
             behind_pointer,
-            why,
+            problem,
             depth + 1
         );
     case TypeKind::Param:
     case TypeKind::SelfParam:
-        why = "exported functions cannot be generic";
+        problem.why = "exported functions cannot be generic";
         return false;
     case TypeKind::Error:
     case TypeKind::Infer:
-        why = "the type is unresolved";
+        problem.why = "the type is unresolved";
         return false;
     default:
         break;
@@ -465,10 +519,8 @@ bool exportable_value(
         return true;
     }
 
-    why = "the type has no C representation";
+    problem.why = "the type has no C representation";
     return false;
-}
-
 }
 
 bool exportable_type(
@@ -477,9 +529,138 @@ bool exportable_type(
     const base::Interner& interner,
     TypeRef type,
     bool behind_pointer,
-    std::string& why
+    ExportProblem& problem
 ) {
-    return exportable_value(typed, package, interner, type, behind_pointer, why, 0);
+    return exportable_value(typed, package, interner, type, behind_pointer, problem, 0);
+}
+
+std::optional<base::Fix> repr_fix(const Package& package, const ExportProblem& problem) {
+    if (!problem.plain_struct || problem.ambiguous) {
+        return std::nullopt;
+    }
+
+    const DefId def = *problem.plain_struct;
+    if (!def.valid() || def.value >= package.defs.size()) {
+        return std::nullopt;
+    }
+
+    const Def& decl = package.defs[def];
+    if (decl.unit >= package.units.size() || decl.span.empty()) {
+        return std::nullopt;
+    }
+
+    return base::Fix{
+        .description = "add @repr(C)",
+        .edits = {
+            base::FixEdit{
+                .file = package.units[decl.unit].file,
+                .span = base::Span{.start = decl.span.start, .end = decl.span.start},
+                .text = "@repr(C)\n",
+            },
+        },
+    };
+}
+
+}
+
+void validate_exports(
+    const Package& package,
+    const Typed& typed,
+    const base::Interner& interner,
+    base::Diagnostics& diagnostics,
+    std::span<const ExportSite> sites
+) {
+    std::vector<ExportName> export_names;
+
+    for (std::uint32_t index = 0; index < package.defs.size(); ++index) {
+        const DefId id{index};
+        const FnSig* sig = typed.sigs.fn(id);
+        if (sig == nullptr || sig->export_name.empty()) {
+            continue;
+        }
+
+        const Def& def = package.defs[id];
+        const base::FileId file = package.units[def.unit].file;
+
+        base::Span span;
+        for (const ExportSite& site : sites) {
+            if (site.def == id) {
+                span = site.span;
+                break;
+            }
+        }
+
+        bool ok = true;
+
+        const std::span<const TypeRef> params = typed.types.args(sig->type);
+        for (std::size_t param = 0; param < params.size(); ++param) {
+            ExportProblem problem;
+            if (exportable_type(typed, package, interner, params[param], false, problem)) {
+                continue;
+            }
+
+            diagnostics.error(
+                type_error::export_abi,
+                file,
+                span,
+                std::format(
+                    "cannot export `{}`: parameter {} has type `{}` and {}",
+                    sig->export_name,
+                    param + 1,
+                    type_name(typed, package, interner, params[param]),
+                    problem.why
+                ),
+                repr_fix(package, problem)
+            );
+            ok = false;
+        }
+
+        const TypeRef ret = typed.types.ret(sig->type);
+        ExportProblem ret_problem;
+        if (typed.types.kind(ret) != TypeKind::Void &&
+            !exportable_type(typed, package, interner, ret, false, ret_problem)) {
+            diagnostics.error(
+                type_error::export_abi,
+                file,
+                span,
+                std::format(
+                    "cannot export `{}`: the return type `{}` {}",
+                    sig->export_name,
+                    type_name(typed, package, interner, ret),
+                    ret_problem.why
+                ),
+                repr_fix(package, ret_problem)
+            );
+            ok = false;
+        }
+
+        if (!ok) {
+            continue;
+        }
+
+        const auto duplicate = std::ranges::find_if(export_names, [&](const ExportName& name) {
+            return name.unit == def.unit && name.symbol == sig->export_name;
+        });
+        if (duplicate != export_names.end()) {
+            diagnostics.error(
+                type_error::export_abi,
+                file,
+                span,
+                std::format(
+                    "the C symbol `{}` is already exported by another function",
+                    sig->export_name
+                )
+            );
+            continue;
+        }
+
+        export_names.push_back(
+            ExportName{
+                .symbol = sig->export_name,
+                .unit = def.unit,
+            }
+        );
+    }
 }
 
 std::optional<std::string> export_symbol(

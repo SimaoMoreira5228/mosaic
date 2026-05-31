@@ -1,7 +1,11 @@
+#include <format>
+#include <optional>
 #include <variant>
 
 #include "lower/adt.hpp"
 #include "lower/lowerer.hpp"
+#include "types/const_eval.hpp"
+#include "types/errors.hpp"
 
 namespace mosaic::mir {
 
@@ -175,12 +179,11 @@ LocalId FunctionLowerer::build_deref(front::ExprId id, std::size_t mark) {
     return root;
 }
 
-bool FunctionLowerer::constant_in_range(front::ExprId index, sema::TypeRef array) const {
-    const auto* literal = std::get_if<front::LiteralExpr>(&ast_.exprs[index].data);
-    if (literal == nullptr || literal->literal.kind != front::LiteralKind::Integer) {
-        return false;
+std::optional<std::uint64_t> FunctionLowerer::constant_index(front::ExprId index) const {
+    if (!index.valid()) {
+        return std::nullopt;
     }
-    return literal->literal.integer() < body_.types.array_length(array);
+    return sema::ConstEval(ctx_.resolved).eval(unit_, index);
 }
 
 LocalId FunctionLowerer::index_local(front::ExprId index) {
@@ -246,7 +249,25 @@ LocalId FunctionLowerer::build_index(front::ExprId id, std::size_t mark) {
     }
 
     const LocalId position = index_local(index.index);
-    const bool checked = !(array && constant_in_range(index.index, base));
+    bool checked = true;
+    if (array) {
+        const std::optional<std::uint64_t> constant = constant_index(index.index);
+        if (constant) {
+            const std::uint64_t length = body_.types.array_length(base);
+            checked = false;
+            if (*constant >= length) {
+                report(
+                    sema::type_error::index_range,
+                    span_of(index.index),
+                    std::format(
+                        "index {} is out of range for an array of length {}",
+                        *constant,
+                        length
+                    )
+                );
+            }
+        }
+    }
     if (checked) {
         emit_bounds_check(snapshot_place(root, mark), position, span_of(id));
     }

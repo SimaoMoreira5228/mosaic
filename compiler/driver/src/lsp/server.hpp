@@ -7,6 +7,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "lsp/code_actions.hpp"
 #include "lsp/completion.hpp"
 #include "lsp/diagnostics.hpp"
 #include "lsp/features.hpp"
@@ -39,6 +40,8 @@ class Server {
     void references_request(const Json& id, const Json* params);
 
     void rename_request(const Json& id, const Json* params);
+
+    void code_action_request(const Json& id, const Json* params);
 
     void did_open(const Json* params);
 

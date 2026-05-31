@@ -18,6 +18,7 @@ add_executable(mosaic
     src/source_io.cpp
     src/std_imports.cpp
     src/toolchain.cpp
+    src/lsp/code_actions.cpp
     src/lsp/completion.cpp
     src/lsp/diagnostics.cpp
     src/lsp/features.cpp

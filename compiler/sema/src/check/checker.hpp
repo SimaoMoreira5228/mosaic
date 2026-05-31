@@ -87,12 +87,15 @@ struct FieldHit {
     std::uint32_t index = 0;
     bool found = false;
     bool opaque = false;
+    std::string_view deprecated;
 
-    [[nodiscard]] static FieldHit found_at(TypeRef type, std::uint32_t index) {
+    [[nodiscard]] static FieldHit
+    found_at(TypeRef type, std::uint32_t index, std::string_view deprecated = {}) {
         FieldHit hit;
         hit.type = type;
         hit.index = index;
         hit.found = true;
+        hit.deprecated = deprecated;
         return hit;
     }
 
@@ -215,8 +218,10 @@ class BodyChecker {
     value_of(const Resolution& resolution, base::Span span, front::List<front::TypeId> generics);
     [[nodiscard]] TypeRef
     value_of_def(DefId def, base::Span span, front::List<front::TypeId> generics);
-    [[nodiscard]] TypeRef self_field(const Resolution& resolution);
+    [[nodiscard]] TypeRef self_field(const Resolution& resolution, base::Span span);
     [[nodiscard]] TypeRef variant_value(VariantRef variant, base::Span span);
+    void warn_deprecated_field(const Payload& field, base::Span span);
+    void warn_deprecated_variant(const VariantInfo& variant, base::Span span);
     [[nodiscard]] TypeRef instantiate(
         const FnSig& sig,
         front::List<front::TypeId> explicit_args,

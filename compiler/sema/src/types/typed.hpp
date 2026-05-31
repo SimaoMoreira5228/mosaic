@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "ast/ids.hpp"
@@ -47,7 +48,7 @@ struct Typed {
     Signatures sigs;
     ClosureTable closures;
     std::vector<UnitTypes> units;
-    std::vector<std::string> deprecations;
+    std::vector<std::string_view> deprecations;
 };
 
 [[nodiscard]] std::string

@@ -226,7 +226,7 @@ class FunctionLowerer {
     [[nodiscard]] Place lower_scrutinee(front::ExprId id, sema::TypeRef& type);
     [[nodiscard]] Place peeled(const Place& place, sema::TypeRef& type);
     [[nodiscard]] LocalId index_local(front::ExprId index);
-    [[nodiscard]] bool constant_in_range(front::ExprId index, sema::TypeRef array) const;
+    [[nodiscard]] std::optional<std::uint64_t> constant_index(front::ExprId index) const;
     void emit_bounds_check(const Place& base, LocalId index, base::Span span);
     void lower_slice_into(
         const Place& dest,

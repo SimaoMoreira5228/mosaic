@@ -144,7 +144,7 @@ class Parser {
     [[nodiscard]] bool at_fn_start() const;
     [[nodiscard]] bool at_field_start() const;
     Field parse_field(const ItemHeader& header);
-    Variant parse_variant();
+    Variant parse_variant(List<Attr> attrs);
     List<TypeId> parse_conformance();
 
     ItemData parse_fn();

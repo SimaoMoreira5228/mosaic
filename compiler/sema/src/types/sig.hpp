@@ -5,6 +5,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <unordered_set>
 #include <vector>
 
@@ -37,7 +38,7 @@ struct FnSig {
     front::ItemId item;
     std::string export_name;
     std::string c_symbol;
-    std::string deprecated;
+    std::string_view deprecated;
     bool must_use = false;
     bool checkfree = false;
     bool is_extern_c = false;

@@ -357,7 +357,8 @@ fn first(xs: slice<i32>) -> i32 {
             "Attributes are item-specific. Functions accept `@inline`, `@noinline`, `@checkfree`, "
             "`@must_use`, `@deprecated`, `@export`, `@c_global`, `@c_variadic`, `@c_symbol`, "
             "`@bitfield` and `@used`. Structs accept `@repr`, `@derive` and `@state`; enums "
-            "accept `@repr` and `@derive`. A typo is an error instead of being ignored.",
+            "accept `@repr` and `@derive`. Struct fields and enum variants accept `@deprecated`. "
+            "A typo is an error instead of being ignored.",
         .accepted = R"(
 @inline
 fn square(x: u32) -> u32 {

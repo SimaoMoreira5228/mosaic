@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -16,17 +17,35 @@ enum class Severity : std::uint8_t {
     Note,
 };
 
+struct FixEdit {
+    FileId file;
+    Span span;
+    std::string text;
+};
+
+struct Fix {
+    std::string description;
+    std::vector<FixEdit> edits;
+};
+
 struct Diagnostic {
     Severity severity = Severity::Error;
     std::string_view code;
     FileId file;
     Span span;
     std::string message;
+    std::optional<Fix> fix;
 };
 
 class Diagnostics {
   public:
-    void error(std::string_view code, FileId file, Span span, std::string message);
+    void error(
+        std::string_view code,
+        FileId file,
+        Span span,
+        std::string message,
+        std::optional<Fix> fix = std::nullopt
+    );
 
     void warning(std::string_view code, FileId file, Span span, std::string message);
 

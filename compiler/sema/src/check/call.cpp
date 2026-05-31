@@ -464,18 +464,22 @@ TypeRef BodyChecker::check_path_call(front::ExprId id, const front::MethodCallEx
     const Resolution& resolution = res_.of(id);
     const auto args = ast().expr_lists[expr.args];
 
-    const TypeRef callee = value_of(resolution, span_of(id), expr.generics);
-
-    const FnSig* sig = sig_of(resolution);
-    if (sig != nullptr && sig->is_unsafe) {
-        require_unsafe(span_of(id), "call to an unsafe function");
-    }
-
     const bool is_def = resolution.kind == ResKind::Item || resolution.kind == ResKind::Builtin;
     const bool constructor = is_def && variant_of(DefId{resolution.id}).valid();
     const std::string_view name = resolution.kind == ResKind::Item
         ? text(package_.defs[DefId{resolution.id}].name)
         : std::string_view{};
+    const std::string_view member = text(expr.name);
+    const base::Span callee_span = constructor
+        ? base::Span{expr.name_offset, expr.name_offset + static_cast<std::uint32_t>(member.size())}
+        : span_of(id);
+
+    const TypeRef callee = value_of(resolution, callee_span, expr.generics);
+
+    const FnSig* sig = sig_of(resolution);
+    if (sig != nullptr && sig->is_unsafe) {
+        require_unsafe(span_of(id), "call to an unsafe function");
+    }
 
     if (sig != nullptr && !sig->deprecated.empty()) {
         warning(

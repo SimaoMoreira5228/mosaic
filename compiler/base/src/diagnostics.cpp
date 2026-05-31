@@ -18,7 +18,13 @@ std::string_view severity_name(Severity severity) {
     return "error";
 }
 
-void Diagnostics::error(std::string_view code, FileId file, Span span, std::string message) {
+void Diagnostics::error(
+    std::string_view code,
+    FileId file,
+    Span span,
+    std::string message,
+    std::optional<Fix> fix
+) {
     items_.push_back(
         Diagnostic{
             .severity = Severity::Error,
@@ -26,6 +32,7 @@ void Diagnostics::error(std::string_view code, FileId file, Span span, std::stri
             .file = file,
             .span = span,
             .message = std::move(message),
+            .fix = std::move(fix),
         }
     );
     ++error_count_;
@@ -39,6 +46,7 @@ void Diagnostics::warning(std::string_view code, FileId file, Span span, std::st
             .file = file,
             .span = span,
             .message = std::move(message),
+            .fix = std::nullopt,
         }
     );
 }
@@ -51,6 +59,7 @@ void Diagnostics::note(std::string_view code, FileId file, Span span, std::strin
             .file = file,
             .span = span,
             .message = std::move(message),
+            .fix = std::nullopt,
         }
     );
 }

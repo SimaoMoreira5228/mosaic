@@ -39,13 +39,24 @@ bool bool_field(const Json* object, std::string_view name, bool fallback = false
     return value->as_bool(fallback);
 }
 
-Position position_field(const Json* params) {
-    const Json* position = field(params, "position");
-    const std::int64_t line = std::max<std::int64_t>(0, integer_field(position, "line"));
-    const std::int64_t character = std::max<std::int64_t>(0, integer_field(position, "character"));
+Position position_of(const Json* object) {
+    const std::int64_t line = std::max<std::int64_t>(0, integer_field(object, "line"));
+    const std::int64_t character = std::max<std::int64_t>(0, integer_field(object, "character"));
     return Position{
         .line = static_cast<std::uint32_t>(line),
         .character = static_cast<std::uint32_t>(character),
+    };
+}
+
+Position position_field(const Json* params) {
+    return position_of(field(params, "position"));
+}
+
+Range range_field(const Json* params) {
+    const Json* range = field(params, "range");
+    return Range{
+        .start = position_of(field(range, "start")),
+        .end = position_of(field(range, "end")),
     };
 }
 
@@ -62,6 +73,31 @@ Json range_json(const Range& range) {
     json.set("start", std::move(start));
     json.set("end", std::move(end));
     return json;
+}
+
+Json workspace_edit_json(const WorkspaceEdit& edit) {
+    Json changes = Json::array();
+    for (const TextDocumentEdit& document : edit.documents) {
+        Json text_document_edit = Json::object();
+
+        Json target = Json::object();
+        target.set("uri", Json::string(document.uri));
+        text_document_edit.set("textDocument", std::move(target));
+
+        Json edits = Json::array();
+        for (const TextEdit& text_edit : document.edits) {
+            Json entry = Json::object();
+            entry.set("range", range_json(text_edit.range));
+            entry.set("newText", Json::string(text_edit.new_text));
+            edits.push(std::move(entry));
+        }
+        text_document_edit.set("edits", std::move(edits));
+        changes.push(std::move(text_document_edit));
+    }
+
+    Json result = Json::object();
+    result.set("documentChanges", std::move(changes));
+    return result;
 }
 
 }
@@ -154,6 +190,10 @@ void Server::handle_request(std::string_view method, const Json& id, const Json*
         rename_request(id, params);
         return;
     }
+    if (method == "textDocument/codeAction") {
+        code_action_request(id, params);
+        return;
+    }
     if (method == "shutdown") {
         shutting_down_ = true;
         respond(id, Json::null());
@@ -203,6 +243,7 @@ void Server::initialize(const Json& id) {
     capabilities.set("definitionProvider", Json::boolean(true));
     capabilities.set("referencesProvider", Json::boolean(true));
     capabilities.set("renameProvider", Json::boolean(true));
+    capabilities.set("codeActionProvider", Json::boolean(true));
 
     Json triggers = Json::array();
     triggers.push(Json::string("."));
@@ -382,27 +423,37 @@ void Server::rename_request(const Json& id, const Json* params) {
         return;
     }
 
-    Json changes = Json::array();
-    for (const TextDocumentEdit& document : edit->documents) {
-        Json text_document_edit = Json::object();
+    respond(id, workspace_edit_json(*edit));
+}
 
-        Json target = Json::object();
-        target.set("uri", Json::string(document.uri));
-        text_document_edit.set("textDocument", std::move(target));
-
-        Json edits = Json::array();
-        for (const TextEdit& text_edit : document.edits) {
-            Json entry = Json::object();
-            entry.set("range", range_json(text_edit.range));
-            entry.set("newText", Json::string(text_edit.new_text));
-            edits.push(std::move(entry));
-        }
-        text_document_edit.set("edits", std::move(edits));
-        changes.push(std::move(text_document_edit));
+void Server::code_action_request(const Json& id, const Json* params) {
+    const Json* text_document = field(params, "textDocument");
+    const std::string uri = string_field(text_document, "uri");
+    if (uri.empty() || field(params, "range") == nullptr || !documents_.contains(uri)) {
+        respond(id, Json::array());
+        return;
     }
 
-    Json result = Json::object();
-    result.set("documentChanges", std::move(changes));
+    const auto found = documents_.find(uri);
+    const std::vector<Document> documents = gather_documents(project_key(found->second));
+    AnalysisSnapshot snapshot = analyze_snapshot(documents);
+    if (!snapshot.error.empty()) {
+        respond(id, Json::array());
+        return;
+    }
+
+    driver::check_ownership(snapshot.compilation);
+    const std::vector<CodeAction> actions =
+        code_actions(snapshot.compilation, uri, range_field(params));
+
+    Json result = Json::array();
+    for (const CodeAction& action : actions) {
+        Json item = Json::object();
+        item.set("title", Json::string(action.title));
+        item.set("kind", Json::string("quickfix"));
+        item.set("edit", workspace_edit_json(action.edit));
+        result.push(std::move(item));
+    }
     respond(id, std::move(result));
 }
 

@@ -1,7 +1,9 @@
 #include "test_runner.hpp"
 
 #include <algorithm>
+#include <cerrno>
 #include <cstdint>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -11,6 +13,13 @@
 #include <utility>
 #include <vector>
 
+#ifndef _WIN32
+#include <fcntl.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
+
 #include "c_backend.hpp"
 #include "check.hpp"
 #include "lower/lower.hpp"
@@ -18,12 +27,22 @@
 #include "run.hpp"
 #include "toolchain.hpp"
 
+#ifndef _WIN32
+extern char** environ;
+#endif
+
 namespace mosaic::driver {
 
 namespace {
 
 struct TestCase {
     std::uint32_t body = 0;
+    std::string module;
+    std::string name;
+};
+
+struct NativeCase {
+    std::size_t index = 0;
     std::string module;
     std::string name;
 };
@@ -63,29 +82,15 @@ std::vector<TestCase> collect_tests(const Compilation& compilation, const mir::M
     return tests;
 }
 
-void print_captured(const std::string& text, std::string_view label) {
-    if (text.empty()) {
-        return;
-    }
-
-    std::cerr << "  " << label << ":\n";
-    std::istringstream stream(text);
-    std::string line;
-    while (std::getline(stream, line)) {
-        std::cerr << "    " << line << '\n';
-    }
-}
-
-}
-
-int run_interp_tests(
+int prepare_tests(
     const std::vector<std::string>& paths,
-    bool trace,
     std::string_view target,
     std::string_view sysroot,
-    std::string_view filter
+    std::string_view filter,
+    Compilation& compilation,
+    mir::Mir& mir,
+    std::vector<TestCase>& tests
 ) {
-    Compilation compilation;
     compilation.target = std::string(target);
     compilation.sysroot = std::string(sysroot);
 
@@ -100,7 +105,7 @@ int run_interp_tests(
         return exit_failure;
     }
 
-    const mir::Mir mir = mir::lower_package(
+    mir = mir::lower_package(
         compilation.resolved,
         compilation.typed,
         compilation.interner,
@@ -123,14 +128,183 @@ int run_interp_tests(
         return exit_failure;
     }
 
-    std::vector<TestCase> tests = collect_tests(compilation, mir);
+    tests = collect_tests(compilation, mir);
     std::erase_if(tests, [&](const TestCase& test) {
         return !matches_filter(test.module, test.name, filter);
     });
+    return exit_ok;
+}
+
+void print_test_name(std::string_view module, std::string_view name) {
+    std::cout << module << "::" << name << '\n';
+}
+
+int list_tests(
+    const std::vector<std::string>& paths,
+    std::string_view target,
+    std::string_view sysroot,
+    std::string_view filter
+) {
+    Compilation compilation;
+    mir::Mir mir;
+    std::vector<TestCase> tests;
+
+    const int prepared = prepare_tests(paths, target, sysroot, filter, compilation, mir, tests);
+    if (prepared != exit_ok) {
+        return prepared;
+    }
+
     if (tests.empty()) {
         std::cout << "no tests found\n";
         return exit_ok;
     }
+
+    for (const TestCase& test : tests) {
+        print_test_name(test.module, test.name);
+    }
+    return exit_ok;
+}
+
+void print_captured(const std::string& text, std::string_view label) {
+    if (text.empty()) {
+        return;
+    }
+
+    std::cerr << "  " << label << ":\n";
+    std::istringstream stream(text);
+    std::string line;
+    while (std::getline(stream, line)) {
+        std::cerr << "    " << line << '\n';
+    }
+}
+
+std::string read_text(const std::filesystem::path& path) {
+    std::ifstream stream(path, std::ios::binary);
+    if (!stream) {
+        return {};
+    }
+
+    std::ostringstream text;
+    text << stream.rdbuf();
+    return text.str();
+}
+
+std::vector<NativeCase> read_test_list(const std::string& path) {
+    std::vector<NativeCase> tests;
+    std::ifstream list(path);
+    std::string line;
+    std::size_t index = 0;
+    while (std::getline(list, line)) {
+        const std::size_t tab = line.find('\t');
+        if (tab == std::string::npos) {
+            ++index;
+            continue;
+        }
+
+        tests.push_back(
+            NativeCase{
+                .index = index,
+                .module = line.substr(0, tab),
+                .name = line.substr(tab + 1),
+            }
+        );
+        ++index;
+    }
+    return tests;
+}
+
+#ifndef _WIN32
+int spawn_captured(
+    const std::vector<std::string>& argv,
+    const std::filesystem::path& output,
+    const std::filesystem::path& errors
+) {
+    posix_spawn_file_actions_t actions;
+    if (posix_spawn_file_actions_init(&actions) != 0) {
+        return -1;
+    }
+
+    int status = posix_spawn_file_actions_addopen(
+        &actions,
+        STDOUT_FILENO,
+        output.c_str(),
+        O_WRONLY | O_CREAT | O_TRUNC,
+        0644
+    );
+    if (status == 0) {
+        status = posix_spawn_file_actions_addopen(
+            &actions,
+            STDERR_FILENO,
+            errors.c_str(),
+            O_WRONLY | O_CREAT | O_TRUNC,
+            0644
+        );
+    }
+
+    std::vector<char*> pointers;
+    pointers.reserve(argv.size() + 1);
+    for (const std::string& argument : argv) {
+        pointers.push_back(const_cast<char*>(argument.c_str()));
+    }
+    pointers.push_back(nullptr);
+
+    pid_t child = 0;
+    if (status == 0) {
+        status = posix_spawnp(&child, pointers[0], &actions, nullptr, pointers.data(), environ);
+    }
+    posix_spawn_file_actions_destroy(&actions);
+    if (status != 0) {
+        return -1;
+    }
+    return static_cast<int>(child);
+}
+
+int wait_captured(int child) {
+    if (child < 0) {
+        return -1;
+    }
+
+    int status = 0;
+    while (waitpid(static_cast<pid_t>(child), &status, 0) < 0) {
+        if (errno != EINTR) {
+            return -1;
+        }
+    }
+    if (WIFEXITED(status)) {
+        return WEXITSTATUS(status);
+    }
+    return WIFSIGNALED(status) ? 128 + WTERMSIG(status) : -1;
+}
+#endif
+
+}
+
+int run_interp_tests(
+    const std::vector<std::string>& paths,
+    bool trace,
+    std::string_view target,
+    std::string_view sysroot,
+    std::string_view filter
+) {
+    Compilation compilation;
+    mir::Mir mir;
+    std::vector<TestCase> tests;
+
+    const int prepared = prepare_tests(paths, target, sysroot, filter, compilation, mir, tests);
+    if (prepared != exit_ok) {
+        return prepared;
+    }
+
+    if (tests.empty()) {
+        std::cout << "no tests found\n";
+        return exit_ok;
+    }
+
+    const mir::Env env{
+        .package = compilation.resolved.package,
+        .typed = compilation.typed,
+        .interner = compilation.interner,
+    };
 
     std::size_t passed = 0;
     std::size_t failed = 0;
@@ -176,7 +350,8 @@ int run_native_tests(
     const std::vector<std::string>& paths,
     std::string_view target,
     std::string_view sysroot,
-    std::string_view filter
+    std::string_view filter,
+    int jobs
 ) {
     std::random_device entropy;
     std::error_code error;
@@ -210,18 +385,9 @@ int run_native_tests(
         return exit_failure;
     }
 
-    std::vector<std::pair<std::string, std::string>> tests;
-    std::ifstream list(list_path);
-    std::string line;
-    while (std::getline(list, line)) {
-        const std::size_t tab = line.find('\t');
-        if (tab == std::string::npos) {
-            continue;
-        }
-        tests.emplace_back(line.substr(0, tab), line.substr(tab + 1));
-    }
-    std::erase_if(tests, [&](const auto& test) {
-        return !matches_filter(test.first, test.second, filter);
+    std::vector<NativeCase> tests = read_test_list(list_path);
+    std::erase_if(tests, [&](const NativeCase& test) {
+        return !matches_filter(test.module, test.name, filter);
     });
 
     if (tests.empty()) {
@@ -233,21 +399,71 @@ int run_native_tests(
     std::size_t passed = 0;
     std::size_t failed = 0;
 
-    for (std::size_t index = 0; index < tests.size(); ++index) {
-        const int code = run_process({binary, "--case", std::to_string(index)});
+    const auto report = [&](const NativeCase& test,
+                            int code,
+                            const std::string& output,
+                            const std::string& errors) {
         if (code == 0) {
             ++passed;
-            continue;
-        }
-        if (code == 1) {
+        } else if (code == 1) {
             ++failed;
-            continue;
+        } else {
+            std::cout << "test " << test.module << "::" << test.name << " ... FAILED (exit " << code
+                      << ")\n";
+            ++failed;
         }
 
-        std::cout << "test " << tests[index].first << "::" << tests[index].second
-                  << " ... FAILED (exit " << code << ")\n";
-        ++failed;
+        std::cout << output;
+        std::cout.flush();
+        std::cerr << errors;
+    };
+
+#ifndef _WIN32
+    struct Running {
+        std::size_t test = 0;
+        int child = -1;
+    };
+
+    const std::size_t limit = static_cast<std::size_t>(jobs);
+    std::deque<Running> running;
+    std::size_t next = 0;
+
+    while (next < tests.size() || !running.empty()) {
+        while (next < tests.size() && running.size() < limit) {
+            const std::size_t position = next;
+            const std::filesystem::path output =
+                scratch / ("case" + std::to_string(position) + ".out");
+            const std::filesystem::path errors =
+                scratch / ("case" + std::to_string(position) + ".err");
+            running.push_back(
+                Running{
+                    .test = position,
+                    .child = spawn_captured(
+                        {binary, "--case", std::to_string(tests[position].index)},
+                        output,
+                        errors
+                    ),
+                }
+            );
+            ++next;
+        }
+
+        const Running current = running.front();
+        running.pop_front();
+
+        const std::filesystem::path output =
+            scratch / ("case" + std::to_string(current.test) + ".out");
+        const std::filesystem::path errors =
+            scratch / ("case" + std::to_string(current.test) + ".err");
+        const int code = wait_captured(current.child);
+        report(tests[current.test], code, read_text(output), read_text(errors));
     }
+#else
+    for (const NativeCase& test : tests) {
+        const int code = run_process({binary, "--case", std::to_string(test.index)});
+        report(test, code, {}, {});
+    }
+#endif
 
     std::cout << '\n'
               << tests.size() << " test" << (tests.size() == 1 ? "" : "s") << ": " << passed
@@ -265,8 +481,19 @@ int test_command(
     std::string_view target,
     std::string_view sysroot,
     bool interp,
+    bool list,
+    int jobs,
     std::string_view filter
 ) {
+    if (jobs < 1) {
+        std::cerr << "error: --jobs expects a positive integer\n";
+        return exit_usage;
+    }
+
+    if (list) {
+        return list_tests(paths, target, sysroot, filter);
+    }
+
     if (interp) {
         return run_interp_tests(paths, trace, target, sysroot, filter);
     }
@@ -276,7 +503,7 @@ int test_command(
         return exit_usage;
     }
 
-    return run_native_tests(paths, target, sysroot, filter);
+    return run_native_tests(paths, target, sysroot, filter, jobs);
 }
 
 }

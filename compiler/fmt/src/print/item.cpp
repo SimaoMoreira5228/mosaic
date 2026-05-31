@@ -334,6 +334,7 @@ DocId Printer::print_enum(const front::EnumItem& node) {
 
 DocId Printer::print_variant(const front::Variant& variant) {
     const std::size_t mark = arena_.mark();
+    arena_.push(print_raw_attrs());
     arena_.push(cursor_.take(TokenKind::Identifier));
 
     if (variant.kind == front::VariantKind::Tuple) {

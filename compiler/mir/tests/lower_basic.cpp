@@ -138,6 +138,22 @@ TEST(LowerBasic, ConstantIndexIntoArrayNeedsNoCheck) {
     EXPECT_TRUE(Lowered::has(lowered.text("f"), "unchecked"));
 }
 
+TEST(LowerBasic, ConstEvaluatedIndexIntoArrayNeedsNoCheck) {
+    const Lowered lowered(
+        "const I: usize = 1;\n"
+        "fn f(xs: i32[4]) -> i32 { return xs[I] + xs[1 + 1]; }"
+    );
+    expect_valid(lowered);
+    EXPECT_FALSE(Lowered::has(lowered.text("f"), "trap(bounds_check)"));
+    EXPECT_EQ(Lowered::count(lowered.text("f"), "unchecked"), 2U);
+}
+
+TEST(LowerBasic, ConstantIndexIntoSlicesNeedsCheck) {
+    const Lowered lowered("fn f(xs: slice<i32>) -> i32 { return xs[1]; }");
+    expect_valid(lowered);
+    EXPECT_TRUE(Lowered::has(lowered.text("f"), "trap(bounds_check)"));
+}
+
 TEST(LowerBasic, SlicingChecksBothEnds) {
     const Lowered lowered(
         "fn f(xs: slice<i32>, a: usize, b: usize) -> slice<i32> { return xs[a:b]; }"

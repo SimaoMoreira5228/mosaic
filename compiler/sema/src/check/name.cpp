@@ -50,7 +50,7 @@ TypeRef BodyChecker::value_of(
         return locals_[resolution.id].valid() ? locals_[resolution.id] : primitive(TypeKind::Error);
     case ResKind::Field:
         note_capture(0, false);
-        return self_field(resolution);
+        return self_field(resolution, span);
     case ResKind::Item:
     case ResKind::Builtin:
         return value_of_def(DefId{resolution.id}, span, generics);
@@ -95,7 +95,7 @@ TypeRef BodyChecker::value_of_def(DefId def, base::Span span, front::List<front:
     }
 }
 
-TypeRef BodyChecker::self_field(const Resolution& resolution) {
+TypeRef BodyChecker::self_field(const Resolution& resolution, base::Span span) {
     const AdtInfo* info = ctx_.typed.adts.find(DefId{resolution.aux});
     if (info == nullptr) {
         return primitive(TypeKind::Error);
@@ -106,6 +106,8 @@ TypeRef BodyChecker::self_field(const Resolution& resolution) {
     if (index >= fields.size()) {
         return primitive(TypeKind::Error);
     }
+
+    warn_deprecated_field(fields[index], span);
 
     const TypeRef declared = fields[index].type;
     const bool generic = info->param_count > 0 && self_.valid() && kind(self_) == TypeKind::Adt;
@@ -142,6 +144,7 @@ TypeRef BodyChecker::variant_value(VariantRef variant, base::Span span) {
     subst.add(info->unit, info->param_base, args);
 
     const VariantInfo& data = ctx_.typed.adts.variants_of(*info)[variant.index];
+    warn_deprecated_variant(data, span);
     TypeRef result = adt;
 
     if (data.kind == front::VariantKind::Struct) {
@@ -163,6 +166,30 @@ TypeRef BodyChecker::variant_value(VariantRef variant, base::Span span) {
 
     scratch_.resize(mark);
     return result;
+}
+
+void BodyChecker::warn_deprecated_field(const Payload& field, base::Span span) {
+    if (field.deprecated.empty()) {
+        return;
+    }
+
+    warning(
+        type_error::deprecated,
+        span,
+        std::format("field `{}` is deprecated: {}", text(field.name), field.deprecated)
+    );
+}
+
+void BodyChecker::warn_deprecated_variant(const VariantInfo& variant, base::Span span) {
+    if (variant.deprecated.empty()) {
+        return;
+    }
+
+    warning(
+        type_error::deprecated,
+        span,
+        std::format("variant `{}` is deprecated: {}", text(variant.name), variant.deprecated)
+    );
 }
 
 void BodyChecker::add_bounds(

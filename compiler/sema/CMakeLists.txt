@@ -41,6 +41,7 @@ add_library(mosaic_sema
     src/types/finalize.cpp
     src/types/infer.cpp
     src/types/lower.cpp
+    src/types/member_attrs.cpp
     src/types/prelude.cpp
     src/types/print.cpp
     src/types/repr.cpp

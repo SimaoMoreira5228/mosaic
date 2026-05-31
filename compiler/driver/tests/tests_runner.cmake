@@ -60,6 +60,115 @@ if(NOT failing_err MATCHES "assertion failed")
 endif()
 
 execute_process(
+    COMMAND "${MOSAIC}" test --list
+    WORKING_DIRECTORY "${project}"
+    OUTPUT_VARIABLE list_out
+    ERROR_VARIABLE list_err
+    RESULT_VARIABLE list_code
+)
+if(NOT list_code EQUAL 0)
+    message(FATAL_ERROR "--list failed (${list_code}): ${list_out}${list_err}")
+endif()
+string(REGEX MATCHALL "app::adds" list_adds "${list_out}")
+string(REGEX MATCHALL "app::fails" list_fails "${list_out}")
+list(LENGTH list_adds list_adds_count)
+list(LENGTH list_fails list_fails_count)
+if(NOT list_adds_count EQUAL 1 OR NOT list_fails_count EQUAL 1)
+    message(FATAL_ERROR "--list did not print both cases once: ${list_out}${list_err}")
+endif()
+if(list_out MATCHES "\\.\\.\\." OR list_out MATCHES "hidden output")
+    message(FATAL_ERROR "--list ran the tests instead of listing them: ${list_out}${list_err}")
+endif()
+
+execute_process(
+    COMMAND "${MOSAIC}" test --list --filter adds
+    WORKING_DIRECTORY "${project}"
+    OUTPUT_VARIABLE list_filter_out
+    ERROR_VARIABLE list_filter_err
+    RESULT_VARIABLE list_filter_code
+)
+if(NOT list_filter_code EQUAL 0)
+    message(FATAL_ERROR "filtered --list failed: ${list_filter_out}${list_filter_err}")
+endif()
+if(NOT list_filter_out MATCHES "app::adds" OR list_filter_out MATCHES "app::fails")
+    message(FATAL_ERROR "--list --filter selected the wrong cases: ${list_filter_out}")
+endif()
+
+execute_process(
+    COMMAND "${MOSAIC}" test --list --filter no_such_test
+    WORKING_DIRECTORY "${project}"
+    OUTPUT_VARIABLE list_empty_out
+    ERROR_VARIABLE list_empty_err
+    RESULT_VARIABLE list_empty_code
+)
+if(NOT list_empty_code EQUAL 0)
+    message(FATAL_ERROR "empty --list failed: ${list_empty_out}${list_empty_err}")
+endif()
+if(NOT list_empty_out MATCHES "no tests found")
+    message(FATAL_ERROR "empty --list did not report no tests: ${list_empty_out}")
+endif()
+
+execute_process(
+    COMMAND "${MOSAIC}" test --jobs 2
+    WORKING_DIRECTORY "${project}"
+    OUTPUT_VARIABLE jobs_out
+    ERROR_VARIABLE jobs_err
+    RESULT_VARIABLE jobs_code
+)
+if(jobs_code EQUAL 0)
+    message(FATAL_ERROR "parallel run with a failing test passed:\n${jobs_out}${jobs_err}")
+endif()
+string(REGEX MATCHALL "test app::adds \\.\\.\\. ok" jobs_ok "${jobs_out}")
+string(REGEX MATCHALL "test app::fails \\.\\.\\. FAILED" jobs_failed "${jobs_out}")
+string(REGEX MATCHALL "why it failed" jobs_reason "${jobs_err}")
+list(LENGTH jobs_ok jobs_ok_count)
+list(LENGTH jobs_failed jobs_failed_count)
+list(LENGTH jobs_reason jobs_reason_count)
+if(NOT jobs_ok_count EQUAL 1 OR NOT jobs_failed_count EQUAL 1)
+    message(FATAL_ERROR "parallel run garbled the case lines: ${jobs_out}${jobs_err}")
+endif()
+if(NOT jobs_reason_count EQUAL 1)
+    message(FATAL_ERROR "parallel run duplicated the failure output: ${jobs_out}${jobs_err}")
+endif()
+if(NOT jobs_out MATCHES "1 passed, 1 failed")
+    message(FATAL_ERROR "parallel summary is wrong: ${jobs_out}${jobs_err}")
+endif()
+if(jobs_out MATCHES "hidden output")
+    message(FATAL_ERROR "parallel run leaked passing test output: ${jobs_out}")
+endif()
+
+execute_process(
+    COMMAND "${MOSAIC}" test --jobs 2 --filter fails
+    WORKING_DIRECTORY "${project}"
+    OUTPUT_VARIABLE jobs_filter_out
+    ERROR_VARIABLE jobs_filter_err
+    RESULT_VARIABLE jobs_filter_code
+)
+if(jobs_filter_code EQUAL 0)
+    message(FATAL_ERROR "parallel filtered run with a failing test passed")
+endif()
+if(jobs_filter_out MATCHES "app::adds")
+    message(FATAL_ERROR "parallel filter did not select the failing case only: ${jobs_filter_out}")
+endif()
+if(NOT jobs_filter_out MATCHES "0 passed, 1 failed")
+    message(FATAL_ERROR "parallel filtered summary is wrong: ${jobs_filter_out}")
+endif()
+
+execute_process(
+    COMMAND "${MOSAIC}" test --jobs 0
+    WORKING_DIRECTORY "${project}"
+    OUTPUT_VARIABLE jobs_zero_out
+    ERROR_VARIABLE jobs_zero_err
+    RESULT_VARIABLE jobs_zero_code
+)
+if(jobs_zero_code EQUAL 0)
+    message(FATAL_ERROR "a zero job count was accepted")
+endif()
+if(NOT jobs_zero_err MATCHES "positive integer")
+    message(FATAL_ERROR "a zero job count was not rejected clearly: ${jobs_zero_err}")
+endif()
+
+execute_process(
     COMMAND "${MOSAIC}" test --interp
     WORKING_DIRECTORY "${project}"
     OUTPUT_VARIABLE interp_out

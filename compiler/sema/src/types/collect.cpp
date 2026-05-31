@@ -16,7 +16,7 @@
 #include "types/collect_builtins.hpp"
 #include "types/errors.hpp"
 #include "types/export.hpp"
-#include "types/print.hpp"
+#include "types/member_attrs.hpp"
 #include "types/repr.hpp"
 #include "types/state.hpp"
 
@@ -60,7 +60,7 @@ class Collector {
             collect_def(DefId{i});
         }
         collect_builtin_adts(typed_, resolved_.package, interner_);
-        validate_exports();
+        validate_exports(resolved_.package, typed_, interner_, diagnostics_, export_sites_);
         validate_state_structs(resolved_.package, diagnostics_, typed_.adts);
     }
 
@@ -156,7 +156,7 @@ class Collector {
                     continue;
                 }
 
-                typed_.deprecations[index] = std::string(ast.strings[literal->literal.bytes()]);
+                typed_.deprecations[index] = ast.strings[literal->literal.bytes()];
             }
         }
     }
@@ -295,13 +295,18 @@ class Collector {
         info->first = static_cast<std::uint32_t>(typed_.adts.payloads.size());
         info->count = decl.fields.count;
 
+        const base::FileId file = resolved_.package.units[def.unit].file;
+
         for (const front::Field& field : ast.fields[decl.fields]) {
+            const std::string_view deprecated =
+                deprecated_member_reason(ast, interner_, diagnostics_, file, field.attrs, "field");
             typed_.adts.payloads.push_back(
                 Payload{
                     .name = field.name,
                     .type = lowered(def, field.type),
                     .span = field.span,
                     .name_span = field.name_span,
+                    .deprecated = deprecated,
                 }
             );
         }
@@ -343,8 +348,18 @@ class Collector {
         info->first = static_cast<std::uint32_t>(typed_.adts.variants.size());
         info->count = decl.variants.count;
 
+        const base::FileId file = resolved_.package.units[def.unit].file;
+
         for (const front::Variant& variant : ast.variants[decl.variants]) {
             const auto first = static_cast<std::uint32_t>(typed_.adts.payloads.size());
+            const std::string_view deprecated = deprecated_member_reason(
+                ast,
+                interner_,
+                diagnostics_,
+                file,
+                variant.attrs,
+                "variant"
+            );
 
             for (const front::TypeId element : ast.type_lists[variant.elements]) {
                 typed_.adts.payloads.push_back(
@@ -368,6 +383,7 @@ class Collector {
                     .kind = variant.kind,
                     .first = first,
                     .count = static_cast<std::uint32_t>(typed_.adts.payloads.size()) - first,
+                    .deprecated = deprecated,
                 }
             );
         }
@@ -449,7 +465,7 @@ class Collector {
         bool has_bitfield = false;
         std::string export_name;
         std::string c_symbol;
-        std::string deprecated;
+        std::string_view deprecated;
         bool must_use = false;
         bool checkfree = false;
         const bool is_extern_c = fn->is_extern_c;
@@ -473,7 +489,7 @@ class Collector {
                 if (args.size() == 1) {
                     const auto* literal = std::get_if<front::LiteralExpr>(&ast.exprs[args[0]].data);
                     if (literal != nullptr && literal->literal.kind == front::LiteralKind::String) {
-                        deprecated = std::string(ast.strings[literal->literal.bytes()]);
+                        deprecated = ast.strings[literal->literal.bytes()];
                     }
                 }
             } else if (attr_name == "c_symbol") {
@@ -544,7 +560,7 @@ class Collector {
                 }
 
                 export_name = *symbol;
-                export_sites_.push_back({id, attr.span});
+                export_sites_.push_back(ExportSite{.def = id, .span = attr.span});
             }
         }
 
@@ -568,112 +584,13 @@ class Collector {
                 .item = def.item,
                 .export_name = std::move(export_name),
                 .c_symbol = std::move(c_symbol),
-                .deprecated = std::move(deprecated),
+                .deprecated = deprecated,
                 .must_use = must_use,
                 .checkfree = checkfree,
                 .is_extern_c = is_extern_c,
                 .bitfield = bitfield,
             }
         );
-    }
-
-    void validate_exports() {
-        for (std::uint32_t index = 0; index < resolved_.package.defs.size(); ++index) {
-            const DefId id{index};
-            const FnSig* sig = typed_.sigs.fn(id);
-            if (sig == nullptr || sig->export_name.empty()) {
-                continue;
-            }
-
-            const Def& def = resolved_.package.defs[id];
-            const base::FileId file = resolved_.package.units[def.unit].file;
-            const base::Span span = export_site(id);
-
-            bool ok = true;
-            std::string why;
-
-            const std::span<const TypeRef> params = typed_.types.args(sig->type);
-            for (std::size_t param = 0; param < params.size(); ++param) {
-                if (exportable_type(
-                        typed_,
-                        resolved_.package,
-                        interner_,
-                        params[param],
-                        false,
-                        why
-                    )) {
-                    continue;
-                }
-
-                diagnostics_.error(
-                    type_error::export_abi,
-                    file,
-                    span,
-                    std::format(
-                        "cannot export `{}`: parameter {} has type `{}` and {}",
-                        sig->export_name,
-                        param + 1,
-                        type_name(typed_, resolved_.package, interner_, params[param]),
-                        why
-                    )
-                );
-                ok = false;
-            }
-
-            const TypeRef ret = typed_.types.ret(sig->type);
-            if (typed_.types.kind(ret) != TypeKind::Void &&
-                !exportable_type(typed_, resolved_.package, interner_, ret, false, why)) {
-                diagnostics_.error(
-                    type_error::export_abi,
-                    file,
-                    span,
-                    std::format(
-                        "cannot export `{}`: the return type `{}` {}",
-                        sig->export_name,
-                        type_name(typed_, resolved_.package, interner_, ret),
-                        why
-                    )
-                );
-                ok = false;
-            }
-
-            if (!ok) {
-                continue;
-            }
-
-            const auto duplicate = std::ranges::find_if(export_names_, [&](const ExportName& name) {
-                return name.unit == def.unit && name.symbol == sig->export_name;
-            });
-            if (duplicate != export_names_.end()) {
-                diagnostics_.error(
-                    type_error::export_abi,
-                    file,
-                    span,
-                    std::format(
-                        "the C symbol `{}` is already exported by another function",
-                        sig->export_name
-                    )
-                );
-                continue;
-            }
-
-            export_names_.push_back(
-                ExportName{
-                    .symbol = sig->export_name,
-                    .unit = def.unit,
-                    .span = span,
-                }
-            );
-        }
-    }
-
-    [[nodiscard]] base::Span export_site(DefId def) const {
-        for (const auto& [site, span] : export_sites_) {
-            if (site == def) {
-                return span;
-            }
-        }
-        return {};
     }
 
     void collect_const(DefId id, const Def& def) {
@@ -744,8 +661,7 @@ class Collector {
     Typed& typed_;
     TypeLowerer lowerer_;
     std::vector<TypeRef> scratch_;
-    std::vector<ExportName> export_names_;
-    std::vector<std::pair<DefId, base::Span>> export_sites_;
+    std::vector<ExportSite> export_sites_;
 };
 
 }

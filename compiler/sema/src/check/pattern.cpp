@@ -173,6 +173,7 @@ void BodyChecker::check_constructor(
     }
 
     const VariantInfo& data = ctx_.typed.adts.variants_of(*info)[variant.index];
+    warn_deprecated_variant(data, span);
     const auto payload = ctx_.typed.adts.payload(data);
     const bool tuple_shape = data.kind == front::VariantKind::Tuple;
 
@@ -237,7 +238,9 @@ void BodyChecker::check_struct_pattern(
     std::span<const Payload> payload;
     if (variant.valid()) {
         adt = adt_for_variant(variant, expected, span);
-        payload = ctx_.typed.adts.payload(ctx_.typed.adts.variants_of(*info)[variant.index]);
+        const VariantInfo& data = ctx_.typed.adts.variants_of(*info)[variant.index];
+        warn_deprecated_variant(data, span);
+        payload = ctx_.typed.adts.payload(data);
     } else {
         const std::size_t mark = scratch_.size();
         for (std::uint32_t i = 0; i < info->param_count; ++i) {

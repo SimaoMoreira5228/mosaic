@@ -136,6 +136,7 @@ Field Parser::parse_field(const ItemHeader& header) {
         .type = type,
         .is_pub = header.is_pub,
         .name_span = name_span,
+        .attrs = header.attrs,
     };
 }
 
@@ -226,12 +227,13 @@ ItemData Parser::parse_enum() {
 
     while (!at(TokenKind::RightBrace) && !at(TokenKind::EndOfFile)) {
         const std::size_t before = pos_;
+        const List<Attr> attrs = parse_attrs();
 
         if (!at(TokenKind::Identifier)) {
             error_expected(parse_error::item, "enum variant");
             skip_member();
         } else {
-            variants.push(parse_variant());
+            variants.push(parse_variant(attrs));
             if (!eat(TokenKind::Comma) && !at(TokenKind::RightBrace)) {
                 error_expected(parse_error::expected, "`,` or `}`");
                 skip_member();
@@ -248,12 +250,14 @@ ItemData Parser::parse_enum() {
     return item;
 }
 
-Variant Parser::parse_variant() {
-    const std::uint32_t start = start_offset();
+Variant Parser::parse_variant(List<Attr> attrs) {
+    const std::uint32_t start =
+        attrs.empty() ? start_offset() : ast_.attrs[attrs].front().span.start;
 
     Variant variant;
     variant.name_span = peek().span();
     variant.name = symbol_of(advance());
+    variant.attrs = attrs;
 
     if (eat(TokenKind::LeftParen)) {
         variant.kind = VariantKind::Tuple;
@@ -287,6 +291,7 @@ Variant Parser::parse_variant() {
                     .type = type,
                     .is_pub = false,
                     .name_span = span_from(name_start),
+                    .attrs = {},
                 }
             );
 

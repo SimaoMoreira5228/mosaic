@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -15,19 +16,17 @@
 
 namespace mosaic::sema {
 
-struct ExportName {
-    std::string symbol;
-    std::uint32_t unit = 0;
+struct ExportSite {
+    DefId def;
     base::Span span;
 };
 
-[[nodiscard]] bool exportable_type(
-    const Typed& typed,
+void validate_exports(
     const Package& package,
+    const Typed& typed,
     const base::Interner& interner,
-    TypeRef type,
-    bool behind_pointer,
-    std::string& why
+    base::Diagnostics& diagnostics,
+    std::span<const ExportSite> sites
 );
 
 [[nodiscard]] std::optional<std::string> export_symbol(

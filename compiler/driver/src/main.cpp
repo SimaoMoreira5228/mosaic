@@ -58,8 +58,8 @@ int usage() {
         << "       mosaic check [--verify-each] [--bce-report] [--watch] "
            "[--watch-interval-ms <n>] [--format=json|sarif] [--target <triple>] "
            "[--sysroot <dir>] [file.mos...]\n"
-        << "       mosaic test [--interp] [--trace] [--filter <text>] [--target <triple>] "
-           "[--sysroot <dir>] [file.mos|directory...]\n"
+        << "       mosaic test [--interp] [--trace] [--list] [--jobs <n>] [--filter <text>] "
+           "[--target <triple>] [--sysroot <dir>] [file.mos|directory...]\n"
         << "       mosaic run [--watch] [--watch-interval-ms <n>] [--trace] [--via-c] "
            "[--cc <compiler>] [--cflag <flag>] "
            "[--target <triple>] [--sysroot <dir>] [file.mos|directory...]\n"
@@ -617,6 +617,8 @@ int main(int argc, char** argv) {
     if (command == "test") {
         bool trace = false;
         bool interp = false;
+        bool list = false;
+        int jobs = 1;
         std::string filter;
         std::string target;
         std::string sysroot;
@@ -628,6 +630,27 @@ int main(int argc, char** argv) {
                 trace = true;
             } else if (argument == "--interp") {
                 interp = true;
+            } else if (argument == "--list") {
+                list = true;
+            } else if (argument == "--jobs" || argument.starts_with("--jobs=")) {
+                std::string_view value;
+                if (argument == "--jobs") {
+                    if (i + 1 >= argc) {
+                        std::cerr << "error: --jobs expects a positive integer\n";
+                        return exit_usage;
+                    }
+                    value = argv[++i];
+                } else {
+                    value = argument.substr(7);
+                }
+
+                const auto parsed =
+                    std::from_chars(value.data(), value.data() + value.size(), jobs);
+                if (parsed.ec != std::errc{} || parsed.ptr != value.data() + value.size() ||
+                    jobs <= 0) {
+                    std::cerr << "error: --jobs expects a positive integer\n";
+                    return exit_usage;
+                }
             } else if (argument == "--filter" && i + 1 < argc) {
                 filter = argv[++i];
             } else if (argument.starts_with("--filter=")) {
@@ -652,7 +675,16 @@ int main(int argc, char** argv) {
             }
         }
 
-        return mosaic::driver::test_command(paths, trace, target, sysroot, interp, filter);
+        return mosaic::driver::test_command(
+            paths,
+            trace,
+            target,
+            sysroot,
+            interp,
+            list,
+            jobs,
+            filter
+        );
     }
     if (command == "run" && std::string_view(argc > 2 ? argv[2] : "") == "--via-c") {
         for (int i = 3; i < argc; ++i) {

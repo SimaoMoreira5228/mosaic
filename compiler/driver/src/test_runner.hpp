@@ -12,6 +12,8 @@ int test_command(
     std::string_view target,
     std::string_view sysroot,
     bool interp,
+    bool list,
+    int jobs,
     std::string_view filter
 );
 

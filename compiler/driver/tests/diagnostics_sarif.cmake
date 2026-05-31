@@ -109,6 +109,90 @@ if(NOT fix_error)
     message(FATAL_ERROR "SARIF result carries an invented fixes payload")
 endif()
 
+file(WRITE "${WORK_DIR}/fix.mos" [=[
+struct Point {
+    x: i32;
+}
+
+@export("point_x")
+fn point_x(p: Point) -> i32 {
+    return p.x;
+}
+]=])
+
+execute_process(
+    COMMAND "${MOSAIC}" check --format=sarif "${WORK_DIR}/fix.mos"
+    OUTPUT_VARIABLE fix_sarif
+    RESULT_VARIABLE fix_code
+)
+if(fix_code EQUAL 0)
+    message(FATAL_ERROR "check --format=sarif accepted an exported plain struct")
+endif()
+
+json_get("${fix_sarif}" fix_rule runs 0 results 0 ruleId)
+string(JSON fix_count ERROR_VARIABLE json_error LENGTH "${fix_sarif}" runs 0 results 0 fixes)
+if(json_error)
+    message(FATAL_ERROR "missing SARIF fixes: ${json_error}\n${fix_sarif}")
+endif()
+json_get("${fix_sarif}" fix_description runs 0 results 0 fixes 0 description text)
+string(JSON fix_change_count ERROR_VARIABLE json_error
+    LENGTH "${fix_sarif}" runs 0 results 0 fixes 0 artifactChanges
+)
+if(json_error)
+    message(FATAL_ERROR "missing artifactChanges: ${json_error}\n${fix_sarif}")
+endif()
+json_get("${fix_sarif}" fix_uri
+    runs 0 results 0 fixes 0 artifactChanges 0 artifactLocation uri
+)
+string(JSON fix_replacement_count ERROR_VARIABLE json_error
+    LENGTH "${fix_sarif}" runs 0 results 0 fixes 0 artifactChanges 0 replacements
+)
+if(json_error)
+    message(FATAL_ERROR "missing replacements: ${json_error}\n${fix_sarif}")
+endif()
+json_get("${fix_sarif}" fix_start_line
+    runs 0 results 0 fixes 0 artifactChanges 0 replacements 0 deletedRegion startLine
+)
+json_get("${fix_sarif}" fix_start_column
+    runs 0 results 0 fixes 0 artifactChanges 0 replacements 0 deletedRegion startColumn
+)
+json_get("${fix_sarif}" fix_end_line
+    runs 0 results 0 fixes 0 artifactChanges 0 replacements 0 deletedRegion endLine
+)
+json_get("${fix_sarif}" fix_end_column
+    runs 0 results 0 fixes 0 artifactChanges 0 replacements 0 deletedRegion endColumn
+)
+json_get("${fix_sarif}" fix_text
+    runs 0 results 0 fixes 0 artifactChanges 0 replacements 0 insertedContent text
+)
+
+if(NOT fix_rule STREQUAL "E-TYPE-EXPORT")
+    message(FATAL_ERROR "unexpected fix rule '${fix_rule}'")
+endif()
+if(NOT fix_count EQUAL 1 OR NOT fix_change_count EQUAL 1 OR NOT fix_replacement_count EQUAL 1)
+    message(FATAL_ERROR "expected one fix, change and replacement, got ${fix_count}/${fix_change_count}/${fix_replacement_count}")
+endif()
+if(NOT fix_description STREQUAL "add @repr(C)")
+    message(FATAL_ERROR "unexpected fix description '${fix_description}'")
+endif()
+if(NOT fix_uri MATCHES "fix\\.mos$")
+    message(FATAL_ERROR "unexpected fix uri '${fix_uri}'")
+endif()
+if(NOT fix_start_line EQUAL 1 OR NOT fix_start_column EQUAL 1)
+    message(FATAL_ERROR "unexpected fix start ${fix_start_line}:${fix_start_column}")
+endif()
+if(NOT fix_end_line EQUAL 1 OR NOT fix_end_column EQUAL 1)
+    message(FATAL_ERROR "unexpected fix end ${fix_end_line}:${fix_end_column}")
+endif()
+string(ASCII 10 newline)
+string(LENGTH "${fix_text}" fix_text_length)
+string(SUBSTRING "${fix_text}" 0 8 fix_text_body)
+string(SUBSTRING "${fix_text}" 8 1 fix_text_last)
+if(NOT fix_text_length EQUAL 9 OR NOT fix_text_body STREQUAL "@repr(C)" OR
+    NOT fix_text_last STREQUAL "${newline}")
+    message(FATAL_ERROR "unexpected inserted content '${fix_text}'")
+endif()
+
 execute_process(
     COMMAND "${MOSAIC}" check --format=sarif "${WORK_DIR}/duplicate.mos"
     OUTPUT_VARIABLE duplicate_sarif

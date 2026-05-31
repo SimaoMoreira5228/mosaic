@@ -68,6 +68,90 @@ void append_position(
     out += " }";
 }
 
+void append_edit(
+    std::string& out,
+    const base::FixEdit& edit,
+    const base::SourceMap& sources,
+    const std::string& indent
+) {
+    const base::SourceFile& file = sources.file(edit.file);
+    const base::LineColumn start = file.line_column(edit.span.start);
+    const base::LineColumn end = file.line_column(edit.span.end);
+    const std::string inner = indent + "  ";
+
+    out += indent;
+    out += "{\n";
+
+    out += inner;
+    out += "\"file\": ";
+    append_json_string(out, file.path());
+    out += ",\n";
+
+    out += inner;
+    out += "\"byte_start\": ";
+    out += std::to_string(edit.span.start);
+    out += ",\n";
+
+    out += inner;
+    out += "\"byte_end\": ";
+    out += std::to_string(edit.span.end);
+    out += ",\n";
+
+    append_position(out, inner, "start", start);
+    out += ",\n";
+    append_position(out, inner, "end", end);
+    out += ",\n";
+
+    out += inner;
+    out += "\"text\": ";
+    append_json_string(out, edit.text);
+    out += "\n";
+
+    out += indent;
+    out += '}';
+}
+
+void append_fix(
+    std::string& out,
+    const base::Fix& fix,
+    const base::SourceMap& sources,
+    const std::string& indent
+) {
+    const std::string entry = indent + "  ";
+    const std::string fields = entry + "  ";
+
+    out += indent;
+    out += "\"fixes\": [\n";
+
+    out += entry;
+    out += "{\n";
+
+    out += fields;
+    out += "\"description\": ";
+    append_json_string(out, fix.description);
+    out += ",\n";
+
+    out += fields;
+    out += "\"edits\": [";
+    if (fix.edits.empty()) {
+        out += "]\n";
+    } else {
+        out += "\n";
+        for (std::size_t i = 0; i < fix.edits.size(); ++i) {
+            append_edit(out, fix.edits[i], sources, fields + "  ");
+            out += i + 1 == fix.edits.size() ? "\n" : ",\n";
+        }
+        out += fields;
+        out += "]\n";
+    }
+
+    out += entry;
+    out += "}\n";
+
+    out += indent;
+    out += "]";
+}
+
 void write_diagnostic(
     std::string& out,
     const base::Diagnostic& diagnostic,
@@ -117,6 +201,11 @@ void write_diagnostic(
     out += "\"message\": ";
     append_json_string(out, diagnostic.message);
     out += ",\n";
+
+    if (diagnostic.fix) {
+        append_fix(out, *diagnostic.fix, sources, inner);
+        out += ",\n";
+    }
 
     out += inner;
     out += "\"notes\": [";

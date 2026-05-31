@@ -73,6 +73,13 @@ function(rename_payload id uri line character new_name out)
     )
 endfunction()
 
+function(code_action_payload id uri start_line start_character end_line end_character out)
+    set(${out}
+        "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"textDocument/codeAction\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"},\"range\":{\"start\":{\"line\":${start_line},\"character\":${start_character}},\"end\":{\"line\":${end_line},\"character\":${end_character}}},\"context\":{\"diagnostics\":[]}}}"
+        PARENT_SCOPE
+    )
+endfunction()
+
 function(count_occurrences haystack needle out)
     set(count 0)
     set(rest "${haystack}")
@@ -474,3 +481,49 @@ endif()
 id_chunk("${references_output}" 34 35 rename_whitespace_chunk)
 expect_contains("${rename_whitespace_chunk}" "\"result\":null")
 expect_contains("${references_output}" "\"id\":35,\"result\":null")
+
+set(fixes_root "${WORK_DIR}/fixes_project")
+file(MAKE_DIRECTORY "${fixes_root}/src")
+file(WRITE "${fixes_root}/mosaic.toml" [=[
+[package]
+name = "fixes"
+sources = ["src"]
+]=])
+file(WRITE "${fixes_root}/src/main.mos" [=[
+module main;
+
+struct Point {
+    x: i32;
+}
+
+@export("point_x")
+fn point_x(p: Point) -> i32 {
+    return p.x;
+}
+]=])
+file(READ "${fixes_root}/src/main.mos" fixes_main_text)
+set(fixes_main_uri "file://${fixes_root}/src/main.mos")
+
+set(input "")
+append_frame("${initialize}")
+append_frame("${initialized}")
+did_open_payload("${fixes_main_uri}" "${fixes_main_text}" fixes_open)
+append_frame("${fixes_open}")
+code_action_payload(40 "${fixes_main_uri}" 6 0 6 18 fixes_action)
+code_action_payload(41 "${fixes_main_uri}" 8 4 8 4 fixes_unrelated)
+foreach(payload IN ITEMS
+    "${fixes_action}"
+    "${fixes_unrelated}"
+    "${shutdown}"
+    "${exit_message}"
+)
+    append_frame("${payload}")
+endforeach()
+run_lsp("${input}" fixes_output)
+
+expect_contains("${fixes_output}" "\"codeActionProvider\":true")
+id_chunk("${fixes_output}" 40 41 fixes_action_chunk)
+expect_contains("${fixes_action_chunk}" "\"kind\":\"quickfix\"")
+expect_contains("${fixes_action_chunk}" "\"title\":\"add @repr(C)\"")
+expect_contains("${fixes_action_chunk}" "\"documentChanges\":[{\"textDocument\":{\"uri\":\"${fixes_main_uri}\"},\"edits\":[{\"range\":{\"start\":{\"line\":2,\"character\":0},\"end\":{\"line\":2,\"character\":0}},\"newText\":\"@repr(C)\\n\"}]}]")
+expect_contains("${fixes_output}" "\"id\":41,\"result\":[]")

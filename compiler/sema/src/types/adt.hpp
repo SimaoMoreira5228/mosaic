@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <limits>
 #include <span>
+#include <string_view>
 #include <vector>
 
 #include "ast/item.hpp"
@@ -19,6 +20,7 @@ struct Payload {
     TypeRef type;
     base::Span span;
     base::Span name_span{};
+    std::string_view deprecated{};
 };
 
 struct VariantInfo {
@@ -26,6 +28,7 @@ struct VariantInfo {
     front::VariantKind kind = front::VariantKind::Unit;
     std::uint32_t first = 0;
     std::uint32_t count = 0;
+    std::string_view deprecated{};
 };
 
 struct AdtInfo {

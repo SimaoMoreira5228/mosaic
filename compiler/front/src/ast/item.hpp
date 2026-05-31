@@ -56,6 +56,7 @@ struct Field {
     TypeId type;
     bool is_pub = false;
     base::Span name_span{};
+    List<Attr> attrs;
 };
 
 struct StructItem {
@@ -80,6 +81,7 @@ struct Variant {
     List<TypeId> elements;
     List<Field> fields;
     base::Span name_span{};
+    List<Attr> attrs;
 };
 
 struct EnumItem {

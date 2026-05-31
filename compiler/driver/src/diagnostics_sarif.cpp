@@ -35,14 +35,17 @@ void append_region(
     std::string& out,
     const std::string& indent,
     const base::SourceFile& file,
-    base::Span span
+    base::Span span,
+    std::string_view name = "region"
 ) {
     const base::LineColumn start = file.line_column(span.start);
     const base::LineColumn end = file.line_column(span.end);
     const std::string inner = indent + "  ";
 
     out += indent;
-    out += "\"region\": {\n";
+    out += '"';
+    out += name;
+    out += "\": {\n";
 
     out += inner;
     out += "\"startLine\": ";
@@ -134,6 +137,116 @@ void append_related_location(
     out += '}';
 }
 
+void append_fix(
+    std::string& out,
+    const base::Fix& fix,
+    const base::SourceMap& sources,
+    const std::string& indent
+) {
+    const std::string inner = indent + "  ";
+    const std::string change = inner + "  ";
+    const std::string replacement = change + "  ";
+
+    out += indent;
+    out += "\"fixes\": [\n";
+
+    out += inner;
+    out += "{\n";
+
+    out += inner;
+    out += "  \"description\": {\n";
+    out += inner;
+    out += "    \"text\": ";
+    append_json_string(out, fix.description);
+    out += "\n";
+    out += inner;
+    out += "  },\n";
+
+    out += inner;
+    out += "  \"artifactChanges\": [\n";
+
+    std::size_t written = 0;
+    for (std::size_t i = 0; i < fix.edits.size(); ++i) {
+        const auto duplicate = std::ranges::find_if(
+            fix.edits.begin(),
+            fix.edits.begin() + static_cast<std::ptrdiff_t>(i),
+            [&](const base::FixEdit& earlier) {
+                return earlier.file == fix.edits[i].file;
+            }
+        );
+        if (duplicate != fix.edits.begin() + static_cast<std::ptrdiff_t>(i)) {
+            continue;
+        }
+
+        const base::SourceFile& file = sources.file(fix.edits[i].file);
+        if (written > 0) {
+            out += ",\n";
+        }
+        ++written;
+
+        out += change;
+        out += "{\n";
+
+        out += change;
+        out += "  \"artifactLocation\": {\n";
+        out += change;
+        out += "    \"uri\": ";
+        append_json_string(out, file.path());
+        out += "\n";
+        out += change;
+        out += "  },\n";
+
+        out += change;
+        out += "  \"replacements\": [\n";
+
+        std::size_t replacements = 0;
+        for (const base::FixEdit& edit : fix.edits) {
+            if (edit.file != fix.edits[i].file) {
+                continue;
+            }
+            if (replacements > 0) {
+                out += ",\n";
+            }
+            ++replacements;
+
+            out += replacement;
+            out += "{\n";
+
+            append_region(out, replacement + "  ", file, edit.span, "deletedRegion");
+            out += ",\n";
+
+            out += replacement;
+            out += "  \"insertedContent\": {\n";
+            out += replacement;
+            out += "    \"text\": ";
+            append_json_string(out, edit.text);
+            out += "\n";
+            out += replacement;
+            out += "  }\n";
+
+            out += replacement;
+            out += '}';
+        }
+
+        out += "\n";
+        out += change;
+        out += "  ]\n";
+
+        out += change;
+        out += '}';
+    }
+
+    out += "\n";
+    out += inner;
+    out += "  ]\n";
+
+    out += inner;
+    out += "}\n";
+
+    out += indent;
+    out += "]";
+}
+
 void write_result(
     std::string& out,
     const base::Diagnostic& diagnostic,
@@ -186,6 +299,11 @@ void write_result(
 
     out += inner;
     out += "]";
+
+    if (diagnostic.fix) {
+        out += ",\n";
+        append_fix(out, *diagnostic.fix, sources, inner);
+    }
 
     if (!notes.empty()) {
         out += ",\n";

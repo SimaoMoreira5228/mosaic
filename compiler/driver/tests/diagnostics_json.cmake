@@ -110,6 +110,75 @@ if(NOT note_severity STREQUAL "note")
     message(FATAL_ERROR "unexpected note severity '${note_severity}'")
 endif()
 
+string(JSON bad_fix_count ERROR_VARIABLE bad_fix_error GET "${json}" diagnostics 0 fixes)
+if(NOT bad_fix_error)
+    message(FATAL_ERROR "a diagnostic without a fix carries a fixes payload")
+endif()
+
+file(WRITE "${WORK_DIR}/fix.mos" [=[
+struct Point {
+    x: i32;
+}
+
+@export("point_x")
+fn point_x(p: Point) -> i32 {
+    return p.x;
+}
+]=])
+
+execute_process(
+    COMMAND "${MOSAIC}" check --format=json "${WORK_DIR}/fix.mos"
+    OUTPUT_VARIABLE fix_json
+    RESULT_VARIABLE fix_result
+)
+if(fix_result EQUAL 0)
+    message(FATAL_ERROR "check --format=json accepted an exported plain struct")
+endif()
+
+json_get("${fix_json}" fix_code diagnostics 0 code)
+string(JSON fix_count ERROR_VARIABLE json_error LENGTH "${fix_json}" diagnostics 0 fixes)
+if(json_error)
+    message(FATAL_ERROR "invalid fixes array: ${json_error}\n${fix_json}")
+endif()
+json_get("${fix_json}" fix_description diagnostics 0 fixes 0 description)
+string(JSON fix_edit_count ERROR_VARIABLE json_error LENGTH "${fix_json}" diagnostics 0 fixes 0 edits)
+if(json_error)
+    message(FATAL_ERROR "invalid fix edits array: ${json_error}\n${fix_json}")
+endif()
+json_get("${fix_json}" fix_file diagnostics 0 fixes 0 edits 0 file)
+json_get("${fix_json}" fix_byte_start diagnostics 0 fixes 0 edits 0 byte_start)
+json_get("${fix_json}" fix_byte_end diagnostics 0 fixes 0 edits 0 byte_end)
+json_get("${fix_json}" fix_line diagnostics 0 fixes 0 edits 0 start line)
+json_get("${fix_json}" fix_column diagnostics 0 fixes 0 edits 0 start column)
+json_get("${fix_json}" fix_text diagnostics 0 fixes 0 edits 0 text)
+
+if(NOT fix_code STREQUAL "E-TYPE-EXPORT")
+    message(FATAL_ERROR "unexpected fix code '${fix_code}'")
+endif()
+if(NOT fix_count EQUAL 1 OR NOT fix_edit_count EQUAL 1)
+    message(FATAL_ERROR "expected one fix with one edit, got ${fix_count}/${fix_edit_count}")
+endif()
+if(NOT fix_description STREQUAL "add @repr(C)")
+    message(FATAL_ERROR "unexpected fix description '${fix_description}'")
+endif()
+if(NOT fix_file MATCHES "fix\\.mos$")
+    message(FATAL_ERROR "unexpected fix file '${fix_file}'")
+endif()
+if(NOT fix_byte_start EQUAL 0 OR NOT fix_byte_end EQUAL 0)
+    message(FATAL_ERROR "unexpected fix byte range ${fix_byte_start}..${fix_byte_end}")
+endif()
+if(NOT fix_line EQUAL 1 OR NOT fix_column EQUAL 1)
+    message(FATAL_ERROR "unexpected fix position ${fix_line}:${fix_column}")
+endif()
+string(ASCII 10 newline)
+string(LENGTH "${fix_text}" fix_text_length)
+string(SUBSTRING "${fix_text}" 0 8 fix_text_body)
+string(SUBSTRING "${fix_text}" 8 1 fix_text_last)
+if(NOT fix_text_length EQUAL 9 OR NOT fix_text_body STREQUAL "@repr(C)" OR
+    NOT fix_text_last STREQUAL "${newline}")
+    message(FATAL_ERROR "unexpected fix text '${fix_text}'")
+endif()
+
 execute_process(
     COMMAND "${MOSAIC}" check --format=json "${WORK_DIR}/good.mos"
     OUTPUT_VARIABLE clean_json
