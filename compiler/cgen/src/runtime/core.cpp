@@ -5,6 +5,7 @@ namespace mosaic::cgen {
 std::string_view runtime_prelude() {
     return R"MOSAIC(#include <inttypes.h>
 #include <math.h>
+#include <stdalign.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -17,6 +18,8 @@ typedef struct mo_str {
     uint8_t* ptr;
     uint64_t len;
 } mo_str;
+
+typedef mo_str mo_bytes;
 
 typedef struct mo_loc {
     const char* file;

@@ -44,6 +44,7 @@ constexpr std::array builtins = {
     BuiltinSpec{"c_double", BuiltinKind::Primitive},
     BuiltinSpec{"c_size", BuiltinKind::Primitive},
     BuiltinSpec{"c_string_view", BuiltinKind::Primitive},
+    BuiltinSpec{"byte_view", BuiltinKind::Primitive},
     BuiltinSpec{"string", BuiltinKind::Type},
     BuiltinSpec{"slice", BuiltinKind::Type},
     BuiltinSpec{"slice_mut", BuiltinKind::Type},

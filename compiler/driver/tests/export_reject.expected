@@ -5,6 +5,8 @@
 @stderr enum payload type `fn(i32) -> i32` has no exported ABI lowering
 @stderr enum payload type `Inner` is an enum
 @stderr string fields
+@stderr a pointer to `byte_view` cannot be lowered
+@stderr a pointer to `string_view` cannot be lowered
 @stderr E-TYPE-REPR
 @stderr only scalars
 @exit 1

@@ -183,7 +183,8 @@ void Verifier::check_place(const Place& place) {
             break;
         case ProjectionKind::Index:
             if (current_kind == sema::TypeKind::String ||
-                current_kind == sema::TypeKind::StringView) {
+                current_kind == sema::TypeKind::StringView ||
+                current_kind == sema::TypeKind::ByteView) {
                 if (!same(projection.type, sema::TypeTable::primitive(sema::TypeKind::U8))) {
                     fail("index projection has the wrong type");
                 }

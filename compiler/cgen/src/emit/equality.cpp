@@ -20,7 +20,7 @@ std::string Generator::eq_call(RType type, std::string_view lhs, std::string_vie
     }
 
     if (kind == sema::TypeKind::String || kind == sema::TypeKind::StringView ||
-        kind == sema::TypeKind::CStringView) {
+        kind == sema::TypeKind::CStringView || kind == sema::TypeKind::ByteView) {
         return "mo_str_eq(" + std::string(lhs) + ", " + std::string(rhs) + ")";
     }
 

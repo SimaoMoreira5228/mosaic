@@ -107,6 +107,15 @@ void Generator::emit_coerce(const Val& source, const Val& dest) {
     const sema::TypeKind from = types_.kind(source.type);
     const sema::TypeKind to = types_.kind(dest.type);
     const bool to_slice = to == sema::TypeKind::Slice || to == sema::TypeKind::SliceMut;
+    const auto view = [](sema::TypeKind kind) {
+        return kind == sema::TypeKind::StringView || kind == sema::TypeKind::ByteView;
+    };
+
+    if (view(from) && view(to)) {
+        body_ << "    " << text(dest) << " = (" << ctypes_.name(dest.type) << "){ " << text(source)
+              << ".ptr, " << text(source) << ".len };\n";
+        return;
+    }
 
     if (from == sema::TypeKind::CStringView && to == sema::TypeKind::Raw) {
         body_ << "    " << text(dest) << " = (" << ctypes_.name(dest.type) << ")" << text(source)

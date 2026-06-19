@@ -11,6 +11,7 @@ TEST(Export, AcceptedSignatures) {
         "@export(\"h\") fn h(a: &i32, b: &mut i32, c: raw<i32>) {}\n"
         "@export(\"i\") fn i(a: Option<&i32>, b: Option<&mut i32>) -> Option<&i32> { return a; }\n"
         "@export(\"j\") fn j(a: c_string_view, b: string_view) -> c_string_view { return a; }\n"
+        "@export(\"jb\") fn jb(a: byte_view) -> byte_view { return a; }\n"
         "@export(\"k\") fn k(a: slice<i32>, b: slice_mut<u8>) -> slice<i32> { return a; }\n"
         "@export(\"l\") fn l() {}\n"
         "enum Mode { Off, Slow, Fast }\n"
@@ -21,6 +22,9 @@ TEST(Export, AcceptedSignatures) {
         "@export(\"o\") fn o(a: Option<i32>, b: Result<i32, i32>) -> Result<i32, i32> { return b; "
         "}\n"
         "@export(\"p\") fn p(a: Option<P>, b: Result<P, i32>) -> Option<P> { return a; }\n"
+        "@repr(C, packed) struct Packed { a: u8; b: u32; }\n"
+        "@repr(C, align(16)) struct Aligned { a: u8; b: u64; }\n"
+        "@export(\"q\") fn q(a: Packed, b: Aligned) -> Packed { return a; }\n"
     );
 }
 
@@ -72,6 +76,8 @@ TEST(Export, RejectsUnsupportedTypes) {
         {"E-TYPE-EXPORT"}
     );
     expect_errors("@export(\"f\") fn f(v: &c_string_view) {}", {"E-TYPE-EXPORT"});
+    expect_errors("@export(\"f\") fn f(v: &string_view) {}", {"E-TYPE-EXPORT"});
+    expect_errors("@export(\"f\") fn f(v: &byte_view) {}", {"E-TYPE-EXPORT"});
     expect_errors("@export(\"f\") fn f(v: &Option<&i32>) {}", {"E-TYPE-EXPORT"});
     expect_errors("@export(\"f\") fn f(v: fn(i32) -> i32) {}", {"E-TYPE-EXPORT"});
     expect_errors(

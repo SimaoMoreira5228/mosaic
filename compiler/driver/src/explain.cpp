@@ -245,8 +245,9 @@ pub fn takes(value: Plain) {
         .summary = "a `@repr` attribute is malformed or used on the wrong item",
         .detail =
             "`@repr(C)` marks a struct for the C layout and exported ABI. `@repr(union)` marks "
-            "overlapping fields. There is no packed repr. `@repr` on an enum or with any other "
-            "argument is rejected.",
+            "overlapping fields. `@repr(C, packed)` removes internal padding and "
+            "`@repr(C, align(N))` raises the alignment; both need an explicit `@repr(C)`. "
+            "`@repr` on an enum accepts only an integer type.",
         .accepted = R"(
 @repr(C)
 pub struct Point {

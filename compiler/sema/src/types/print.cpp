@@ -15,7 +15,7 @@ constexpr std::array<std::string_view, primitive_count> primitive_names = {
     "i16",     "i32",        "i64",     "isize",    "u8",          "u16",           "u32",
     "u64",     "usize",      "f32",     "f64",      "c_char",      "c_short",       "c_int",
     "c_long",  "c_longlong", "c_uchar", "c_ushort", "c_uint",      "c_ulong",       "c_ulonglong",
-    "c_float", "c_double",   "c_size",  "string",   "string_view", "c_string_view",
+    "c_float", "c_double",   "c_size",  "string",   "string_view", "c_string_view", "byte_view",
 };
 
 }

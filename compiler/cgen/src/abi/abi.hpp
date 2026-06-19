@@ -21,6 +21,7 @@ enum class AbiKind : std::uint8_t {
     Scalar,
     Pointer,
     StringView,
+    ByteView,
     Slice,
     CString,
     OptionRef,
@@ -47,6 +48,10 @@ struct StructInfo {
     RType type;
     std::string name;
     std::vector<StructField> fields;
+    std::string attribute;
+    std::string align_prefix;
+    std::uint32_t size = 0;
+    std::uint32_t align = 1;
 };
 
 struct PayloadInfo {
@@ -107,6 +112,10 @@ class Abi {
 
     [[nodiscard]] bool uses_string_view() const {
         return string_view_;
+    }
+
+    [[nodiscard]] bool uses_byte_view() const {
+        return byte_view_;
     }
 
     [[nodiscard]] const std::vector<SliceInfo>& slices() const {
@@ -176,6 +185,7 @@ class Abi {
     CTypes& ctypes_;
     const mir::Env& env_;
     bool string_view_ = false;
+    bool byte_view_ = false;
     std::vector<SliceInfo> slices_;
     std::vector<EnumInfo> enums_;
     std::vector<EnumValueInfo> enum_values_;

@@ -275,6 +275,10 @@ bool exportable_field(const Typed& typed, TypeRef type, ExportProblem& problem, 
         problem.why =
             "string fields have no exported ABI lowering; store a `raw<...>` pointer instead";
         return false;
+    case TypeKind::ByteView:
+        problem.why =
+            "byte view fields have no exported ABI lowering; store a `raw<...>` pointer instead";
+        return false;
     case TypeKind::Slice:
     case TypeKind::SliceMut:
         problem.why = "slice fields have no exported ABI lowering";
@@ -358,6 +362,18 @@ bool exportable_value(
                       "`c_string_view`";
         return false;
     case TypeKind::StringView:
+        if (behind_pointer) {
+            problem.why = "a pointer to `string_view` cannot be lowered: the borrowed view is "
+                          "passed by value";
+            return false;
+        }
+        return true;
+    case TypeKind::ByteView:
+        if (behind_pointer) {
+            problem.why = "a pointer to `byte_view` cannot be lowered: the borrowed view is "
+                          "passed by value";
+            return false;
+        }
         return true;
     case TypeKind::CStringView:
         if (behind_pointer) {

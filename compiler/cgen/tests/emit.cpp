@@ -181,6 +181,33 @@ TEST(Emit, ExportsLowerSlicesAndStrings) {
     EXPECT_NE(emitted.out.find("_Static_assert(sizeof(mosaic_string_view)"), std::string::npos);
 }
 
+TEST(Emit, ExportsByteViews) {
+    const Emitted emitted(
+        "@export(\"c_bytes\") pub fn bytes(data: byte_view) -> byte_view { return data; }\n",
+        Options{
+            .library = true,
+            .includes = {},
+            .accessor_decls = {},
+            .accessors = {},
+            .layouts = {}
+        }
+    );
+
+    ASSERT_TRUE(emitted.result.has_value());
+    EXPECT_NE(emitted.out.find("typedef struct mosaic_byte_view"), std::string::npos);
+    EXPECT_NE(emitted.out.find("mosaic_byte_view c_bytes(mosaic_byte_view a1)"), std::string::npos);
+    EXPECT_NE(
+        emitted.out.find(
+            "_Static_assert(offsetof(mosaic_byte_view, len) == offsetof(mo_bytes, len)"
+        ),
+        std::string::npos
+    );
+    EXPECT_NE(
+        emitted.out.find("return (mosaic_byte_view){ (const uint8_t*)mo_ret.ptr"),
+        std::string::npos
+    );
+}
+
 TEST(Emit, ExportsOptionReferencesAsNullPointers) {
     const Emitted emitted(
         "@export(\"c_pick\") pub fn pick(v: Option<&i32>) -> Option<&i32> { return v; }\n",
@@ -682,6 +709,39 @@ TEST(Emit, HeaderDescribesExports) {
     EXPECT_NE(header.find("const char* c_name(const char*);"), std::string::npos);
     EXPECT_NE(header.find("typedef struct mosaic_string_view"), std::string::npos);
     EXPECT_NE(header.find("static_assert(offsetof(mosaic_string_view, len)"), std::string::npos);
+}
+
+TEST(Emit, PackedAndAlignedStructsCarryLayoutAttributes) {
+    const Emitted emitted(
+        "@repr(C, packed) pub struct Packed { tag: u8; wide: u64; }\n"
+        "@repr(C, align(16)) pub struct Aligned { tag: u8; wide: u64; }\n"
+        "@export(\"c_packed\") pub fn get_packed(value: Packed) -> u64 { return value.wide; }\n"
+        "@export(\"c_aligned\") pub fn get_aligned(value: Aligned) -> u64 { return value.wide; }\n",
+        Options{
+            .library = true,
+            .includes = {},
+            .accessor_decls = {},
+            .accessors = {},
+            .layouts = {}
+        }
+    );
+
+    ASSERT_TRUE(emitted.result.has_value());
+    EXPECT_NE(emitted.out.find("} __attribute__((packed));"), std::string::npos);
+    EXPECT_NE(emitted.out.find("alignas(16) uint8_t tag;"), std::string::npos);
+
+    const mir::Env env{
+        .package = emitted.resolved.package,
+        .typed = emitted.typed,
+        .interner = emitted.interner
+    };
+    std::string header;
+    const auto result = emit_header(emitted.mir, env, header);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_NE(header.find("static_assert(sizeof(mosaic_Packed) == 9,"), std::string::npos);
+    EXPECT_NE(header.find("static_assert(alignof(mosaic_Packed) == 1,"), std::string::npos);
+    EXPECT_NE(header.find("static_assert(sizeof(mosaic_Aligned) == 16,"), std::string::npos);
+    EXPECT_NE(header.find("static_assert(alignof(mosaic_Aligned) == 16,"), std::string::npos);
 }
 
 }

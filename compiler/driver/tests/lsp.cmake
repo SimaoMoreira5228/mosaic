@@ -94,6 +94,35 @@ function(code_action_payload id uri start_line start_character end_line end_char
     )
 endfunction()
 
+function(document_symbol_payload id uri out)
+    set(${out}
+        "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"textDocument/documentSymbol\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"}}}"
+        PARENT_SCOPE
+    )
+endfunction()
+
+function(workspace_symbol_payload id query out)
+    escape_json("${query}" escaped_query)
+    set(${out}
+        "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"workspace/symbol\",\"params\":{\"query\":\"${escaped_query}\"}}"
+        PARENT_SCOPE
+    )
+endfunction()
+
+function(signature_help_payload id uri line character out)
+    set(${out}
+        "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"textDocument/signatureHelp\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"},\"position\":{\"line\":${line},\"character\":${character}}}}"
+        PARENT_SCOPE
+    )
+endfunction()
+
+function(folding_range_payload id uri out)
+    set(${out}
+        "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"textDocument/foldingRange\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"}}}"
+        PARENT_SCOPE
+    )
+endfunction()
+
 function(count_occurrences haystack needle out)
     set(count 0)
     set(rest "${haystack}")
@@ -677,3 +706,136 @@ expect_contains("${semantic_unknown_chunk}" "\"result\":{\"data\":[]}")
 expect_contains("${tokens_output}" "\"id\":54,\"result\":[]")
 expect_contains("${tokens_output}" "\"id\":55,\"result\":{\"data\":[]}")
 expect_contains("${tokens_output}" "\"id\":56,\"result\":[]")
+
+set(symbols_root "${WORK_DIR}/symbols_project")
+file(MAKE_DIRECTORY "${symbols_root}/src")
+file(WRITE "${symbols_root}/mosaic.toml" [=[
+[package]
+name = "symbols"
+sources = ["src"]
+]=])
+file(WRITE "${symbols_root}/src/main.mos" [=[module sample;
+
+struct Point {
+    x: i32;
+    y: i32;
+}
+
+enum Color {
+    Red,
+    Green
+}
+
+const LIMIT: i32 = 3;
+
+fn one_line() -> i32 { return 1; }
+
+fn make(value: i32) -> Point {
+    let tmp = value;
+    return Point { x: tmp, y: value };
+}
+
+test "adds" {
+    let p = make(7);
+    let local = p.x;
+}
+]=])
+file(READ "${symbols_root}/src/main.mos" symbols_main_text)
+set(symbols_main_uri "file://${symbols_root}/src/main.mos")
+set(symbols_missing_uri "file://${symbols_root}/src/missing.mos")
+set(symbols_shutdown [=[{"jsonrpc":"2.0","id":74,"method":"shutdown"}]=])
+
+set(input "")
+append_frame("${initialize}")
+append_frame("${initialized}")
+did_open_payload("${symbols_main_uri}" "${symbols_main_text}" symbols_open)
+append_frame("${symbols_open}")
+document_symbol_payload(60 "${symbols_main_uri}" symbols_document)
+workspace_symbol_payload(61 "make" symbols_workspace_make)
+workspace_symbol_payload(62 "" symbols_workspace_empty)
+workspace_symbol_payload(63 "zzz" symbols_workspace_missing)
+signature_help_payload(64 "${symbols_main_uri}" 22 17 symbols_signature_inside)
+signature_help_payload(65 "${symbols_main_uri}" 1 0 symbols_signature_outside)
+folding_range_payload(66 "${symbols_main_uri}" symbols_folding)
+document_symbol_payload(67 "${symbols_missing_uri}" symbols_document_unknown)
+signature_help_payload(68 "${symbols_missing_uri}" 0 0 symbols_signature_unknown)
+folding_range_payload(69 "${symbols_missing_uri}" symbols_folding_unknown)
+set(malformed_document_symbol
+    "{\"jsonrpc\":\"2.0\",\"id\":70,\"method\":\"textDocument/documentSymbol\",\"params\":{}}"
+)
+set(malformed_workspace_symbol
+    "{\"jsonrpc\":\"2.0\",\"id\":71,\"method\":\"workspace/symbol\",\"params\":{}}"
+)
+set(malformed_signature_help
+    "{\"jsonrpc\":\"2.0\",\"id\":72,\"method\":\"textDocument/signatureHelp\",\"params\":{\"textDocument\":{}}}"
+)
+set(malformed_folding_range
+    "{\"jsonrpc\":\"2.0\",\"id\":73,\"method\":\"textDocument/foldingRange\",\"params\":{\"textDocument\":{}}}"
+)
+foreach(payload IN ITEMS
+    "${symbols_document}"
+    "${symbols_workspace_make}"
+    "${symbols_workspace_empty}"
+    "${symbols_workspace_missing}"
+    "${symbols_signature_inside}"
+    "${symbols_signature_outside}"
+    "${symbols_folding}"
+    "${symbols_document_unknown}"
+    "${symbols_signature_unknown}"
+    "${symbols_folding_unknown}"
+    "${malformed_document_symbol}"
+    "${malformed_workspace_symbol}"
+    "${malformed_signature_help}"
+    "${malformed_folding_range}"
+    "${symbols_shutdown}"
+    "${exit_message}"
+)
+    append_frame("${payload}")
+endforeach()
+run_lsp("${input}" symbols_output)
+
+expect_contains("${symbols_output}" "\"documentSymbolProvider\":true")
+expect_contains("${symbols_output}" "\"workspaceSymbolProvider\":true")
+expect_contains("${symbols_output}" "\"foldingRangeProvider\":true")
+expect_contains("${symbols_output}" "\"signatureHelpProvider\":{\"triggerCharacters\":[\"(\",\",\"]}")
+
+id_chunk("${symbols_output}" 60 61 symbols_document_chunk)
+expect_contains("${symbols_document_chunk}" "\"name\":\"sample\",\"kind\":2")
+expect_contains("${symbols_document_chunk}" "\"name\":\"make\",\"kind\":12,\"range\":{\"start\":{\"line\":16,\"character\":0},\"end\":{\"line\":19,\"character\":1}},\"selectionRange\":{\"start\":{\"line\":16,\"character\":3},\"end\":{\"line\":16,\"character\":7}}")
+expect_contains("${symbols_document_chunk}" "\"name\":\"Point\",\"kind\":23")
+expect_contains("${symbols_document_chunk}" "\"name\":\"x\",\"kind\":8")
+expect_contains("${symbols_document_chunk}" "\"name\":\"Red\",\"kind\":22")
+
+id_chunk("${symbols_output}" 61 62 symbols_workspace_chunk)
+expect_contains("${symbols_workspace_chunk}" "\"name\":\"make\",\"kind\":12,\"location\":{\"uri\":\"${symbols_main_uri}\",\"range\":{\"start\":{\"line\":16,\"character\":0},\"end\":{\"line\":19,\"character\":1}}}")
+
+id_chunk("${symbols_output}" 62 63 symbols_workspace_empty_chunk)
+expect_contains("${symbols_workspace_empty_chunk}" "\"result\":[]")
+id_chunk("${symbols_output}" 63 64 symbols_workspace_missing_chunk)
+expect_contains("${symbols_workspace_missing_chunk}" "\"result\":[]")
+
+id_chunk("${symbols_output}" 64 65 symbols_signature_chunk)
+expect_contains("${symbols_signature_chunk}" "\"label\":\"make(value: i32) -> Point\"")
+expect_contains("${symbols_signature_chunk}" "\"label\":\"value: i32\"")
+expect_contains("${symbols_signature_chunk}" "\"activeParameter\":0")
+id_chunk("${symbols_output}" 65 66 symbols_signature_outside_chunk)
+expect_contains("${symbols_signature_outside_chunk}" "\"result\":null")
+
+id_chunk("${symbols_output}" 66 67 symbols_folding_chunk)
+expect_contains("${symbols_folding_chunk}" "{\"startLine\":2,\"endLine\":5}")
+expect_contains("${symbols_folding_chunk}" "{\"startLine\":7,\"endLine\":10}")
+expect_contains("${symbols_folding_chunk}" "{\"startLine\":16,\"endLine\":19}")
+expect_contains("${symbols_folding_chunk}" "{\"startLine\":21,\"endLine\":24}")
+expect_absent("${symbols_folding_chunk}" "{\"startLine\":14,\"endLine\":14}")
+
+id_chunk("${symbols_output}" 67 68 symbols_document_unknown_chunk)
+expect_contains("${symbols_document_unknown_chunk}" "\"result\":[]")
+id_chunk("${symbols_output}" 68 69 symbols_signature_unknown_chunk)
+expect_contains("${symbols_signature_unknown_chunk}" "\"result\":null")
+id_chunk("${symbols_output}" 69 70 symbols_folding_unknown_chunk)
+expect_contains("${symbols_folding_unknown_chunk}" "\"result\":[]")
+
+expect_contains("${symbols_output}" "\"id\":70,\"result\":[]")
+expect_contains("${symbols_output}" "\"id\":71,\"result\":[]")
+expect_contains("${symbols_output}" "\"id\":72,\"result\":null")
+expect_contains("${symbols_output}" "\"id\":73,\"result\":[]")

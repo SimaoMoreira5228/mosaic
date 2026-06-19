@@ -14,7 +14,8 @@ constexpr std::size_t max_deref_steps = 8;
 
 bool is_len_receiver(TypeKind kind) {
     return kind == TypeKind::String || kind == TypeKind::StringView ||
-        kind == TypeKind::CStringView || is_slice(kind) || kind == TypeKind::Array;
+        kind == TypeKind::CStringView || kind == TypeKind::ByteView || is_slice(kind) ||
+        kind == TypeKind::Array;
 }
 
 bool is_printable(TypeKind kind) {

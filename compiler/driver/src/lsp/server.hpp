@@ -49,6 +49,14 @@ class Server {
 
     void code_action_request(const Json& id, const Json* params);
 
+    void document_symbol_request(const Json& id, const Json* params);
+
+    void workspace_symbol_request(const Json& id, const Json* params);
+
+    void signature_help_request(const Json& id, const Json* params);
+
+    void folding_range_request(const Json& id, const Json* params);
+
     void did_open(const Json* params);
 
     void did_change(const Json* params);

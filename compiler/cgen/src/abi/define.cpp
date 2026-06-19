@@ -13,6 +13,13 @@ void Abi::define_types() {
                         "} mosaic_string_view;\n";
     }
 
+    if (byte_view_) {
+        definitions_ << "typedef struct mosaic_byte_view {\n"
+                        "    const uint8_t* ptr;\n"
+                        "    size_t len;\n"
+                        "} mosaic_byte_view;\n";
+    }
+
     for (const SliceInfo& slice : slices_) {
         definitions_ << "typedef struct " << slice.name << " {\n    " << ctypes_.name(slice.element)
                      << "* ptr;\n    size_t len;\n} " << slice.name << ";\n";
@@ -23,10 +30,14 @@ void Abi::define_types() {
     }
     for (const StructInfo& info : structs_) {
         definitions_ << "struct " << info.name << " {\n";
-        for (const StructField& field : info.fields) {
-            definitions_ << "    " << field.declaration << ";\n";
+        for (std::size_t index = 0; index < info.fields.size(); ++index) {
+            definitions_ << "    ";
+            if (index == 0) {
+                definitions_ << info.align_prefix;
+            }
+            definitions_ << info.fields[index].declaration << ";\n";
         }
-        definitions_ << "};\n";
+        definitions_ << "}" << info.attribute << ";\n";
     }
 
     for (const EnumValueInfo& info : enum_values_) {
@@ -70,6 +81,17 @@ void Abi::define_types() {
                         "offsetof(mo_str, len), \"string_view ABI length offset is wrong\");\n";
         definitions_ << "_Static_assert(_Alignof(mosaic_string_view) == _Alignof(mo_str), "
                         "\"string_view ABI alignment is wrong\");\n";
+    }
+
+    if (byte_view_) {
+        definitions_ << "_Static_assert(sizeof(mosaic_byte_view) == sizeof(mo_bytes), "
+                        "\"byte_view ABI size does not match its Mosaic representation\");\n";
+        definitions_ << "_Static_assert(offsetof(mosaic_byte_view, ptr) == "
+                        "offsetof(mo_bytes, ptr), \"byte_view ABI pointer offset is wrong\");\n";
+        definitions_ << "_Static_assert(offsetof(mosaic_byte_view, len) == "
+                        "offsetof(mo_bytes, len), \"byte_view ABI length offset is wrong\");\n";
+        definitions_ << "_Static_assert(_Alignof(mosaic_byte_view) == _Alignof(mo_bytes), "
+                        "\"byte_view ABI alignment is wrong\");\n";
     }
 
     for (const SliceInfo& slice : slices_) {

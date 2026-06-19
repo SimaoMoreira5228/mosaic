@@ -137,7 +137,7 @@ Val Generator::local_val(mir::LocalId local, std::uint32_t slot_index) {
     return Val{.slot = slot_index, .type = frame_.locals[local.value], .ok = true};
 }
 
-Val Generator::place_val(const mir::Place& place, std::uint32_t slot_index) {
+Val Generator::place_val(const mir::Place& place, std::uint32_t slot_index, bool address) {
     Val value = local_val(place.local, slot_index);
     Buffer& out = slot(slot_index);
     std::uint32_t variant = 0;
@@ -164,11 +164,23 @@ Val Generator::place_val(const mir::Place& place, std::uint32_t slot_index) {
                 return Val{};
             }
 
-            if (layout.is_enum) {
-                out << ".u.v" << chosen;
+            const interp::Field field = layouts_.field(layout, chosen, projection.value);
+            const sema::AdtInfo* info = kind == sema::TypeKind::Adt
+                ? env_.typed.adts.find(sema::DefId{types_.node(value.type).a})
+                : nullptr;
+
+            if (address && info != nullptr && info->packed) {
+                const std::string aggregate(out.view());
+                out.clear();
+                out << "(*(" << ctypes_.name(field.type) << "*)((uint8_t*)&" << aggregate << " + "
+                    << field.offset << "))";
+            } else {
+                if (layout.is_enum) {
+                    out << ".u.v" << chosen;
+                }
+                out << ".f" << projection.value;
             }
-            out << ".f" << projection.value;
-            value.type = layouts_.field(layout, chosen, projection.value).type;
+            value.type = field.type;
             break;
         }
         case mir::ProjectionKind::Deref: {
@@ -190,7 +202,8 @@ Val Generator::place_val(const mir::Place& place, std::uint32_t slot_index) {
             const bool array = kind == sema::TypeKind::Array;
             const bool slice = kind == sema::TypeKind::Slice || kind == sema::TypeKind::SliceMut;
             const bool bytes = kind == sema::TypeKind::String ||
-                kind == sema::TypeKind::StringView || kind == sema::TypeKind::CStringView;
+                kind == sema::TypeKind::StringView || kind == sema::TypeKind::CStringView ||
+                kind == sema::TypeKind::ByteView;
             const sema::TypeKind position = types_.kind(frame_.locals[projection.value]);
 
             if ((!array && !slice && !bytes) || !sema::is_integer(position)) {

@@ -56,8 +56,27 @@ struct MacroSummary {
 struct Options {
     std::vector<std::string> include_dirs;
     std::vector<std::string> defines;
+    std::vector<std::string> undefines;
     std::string standard = "c11";
     std::string target;
+    std::string sysroot;
+};
+
+enum class DiagnosticSeverity : std::uint8_t {
+    Note,
+    Remark,
+    Warning,
+    Error,
+    Fatal,
+};
+
+struct Diagnostic {
+    std::string file;
+    std::string message;
+    std::string id;
+    std::uint32_t line = 0;
+    std::uint32_t column = 0;
+    DiagnosticSeverity severity = DiagnosticSeverity::Note;
 };
 
 struct Summary {
@@ -65,6 +84,7 @@ struct Summary {
     bool had_diagnostics = false;
     std::string error;
     std::vector<std::string> diagnostics;
+    std::vector<Diagnostic> structured;
     std::vector<FunctionSummary> functions;
     std::vector<GlobalSummary> globals;
     std::vector<RecordSummary> records;
@@ -76,5 +96,6 @@ struct Summary {
 
 [[nodiscard]] const char* tier_name(Tier tier);
 [[nodiscard]] const char* storage_class_name(StorageClass storage_class);
+[[nodiscard]] const char* diagnostic_severity_name(DiagnosticSeverity severity);
 
 }

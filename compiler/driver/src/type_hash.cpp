@@ -35,6 +35,8 @@ std::string canonical_layout(
     std::string text;
     append_field(text, "kind", info.is_union ? "union" : (info.is_enum ? "enum" : "struct"));
     append_field(text, "repr", info.repr_c ? "C" : "");
+    append_field(text, "packed", info.packed ? "1" : "");
+    append_field(text, "align", std::to_string(info.align));
 
     if (info.is_enum) {
         append_field(text, "tag", std::to_string(static_cast<unsigned>(info.tag)));

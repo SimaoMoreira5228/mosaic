@@ -42,6 +42,8 @@ struct AdtInfo {
     std::uint32_t count = 0;
     bool repr_c = false;
     bool is_union = false;
+    bool packed = false;
+    std::uint32_t align = 0;
     bool is_state = false;
     TypeKind tag = TypeKind::I32;
     bool tag_set = false;

@@ -86,6 +86,7 @@ void Generator::emit_export(sema::DefId def) {
                      << ";\n";
             break;
         case AbiKind::StringView:
+        case AbiKind::ByteView:
             exports_ << "    " << internal << ' ' << local << " = (" << internal << "){ (uint8_t*)"
                      << argument << ".ptr, (uint64_t)" << argument << ".len };\n";
             break;
@@ -251,6 +252,10 @@ void Generator::emit_export(sema::DefId def) {
             break;
         case AbiKind::StringView:
             exports_ << "return (mosaic_string_view){ (const uint8_t*)mo_ret.ptr, "
+                        "(size_t)mo_ret.len };\n";
+            break;
+        case AbiKind::ByteView:
+            exports_ << "return (mosaic_byte_view){ (const uint8_t*)mo_ret.ptr, "
                         "(size_t)mo_ret.len };\n";
             break;
         case AbiKind::Slice:

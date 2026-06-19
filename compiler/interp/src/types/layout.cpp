@@ -88,6 +88,7 @@ void Layouts::compute(RType type) {
     case sema::TypeKind::String:
     case sema::TypeKind::StringView:
     case sema::TypeKind::CStringView:
+    case sema::TypeKind::ByteView:
         layout = scalar(fat_size, pointer_size);
         break;
     case sema::TypeKind::Array: {
@@ -136,6 +137,27 @@ bool Layouts::place_fields(
     }
 
     layout.size = std::max(layout.size, cursor);
+    return true;
+}
+
+bool Layouts::place_packed_fields(
+    std::span<const RType> types,
+    Layout& layout,
+    std::vector<Field>& out
+) {
+    std::uint32_t cursor = 0;
+
+    for (const RType type : types) {
+        const Layout part = of(type);
+        if (!part.ok()) {
+            return false;
+        }
+
+        out.push_back(Field{.offset = cursor, .type = type});
+        cursor += part.size;
+    }
+
+    layout.size = cursor;
     return true;
 }
 
@@ -200,7 +222,10 @@ void Layouts::compute_adt(RType type, Layout& layout) {
             if (!place_union_fields(types, built, groups.back())) {
                 return;
             }
-        } else if (!place_fields(types, 0, built, groups.back())) {
+        } else if (
+            info->packed ? !place_packed_fields(types, built, groups.back())
+                         : !place_fields(types, 0, built, groups.back())
+        ) {
             return;
         }
     } else {
@@ -218,6 +243,14 @@ void Layouts::compute_adt(RType type, Layout& layout) {
                 return;
             }
         }
+    }
+
+    if (info->align != 0) {
+        built.align = std::max(built.align, info->align);
+    }
+
+    if (built.size == 0) {
+        built.size = 1;
     }
 
     commit(built, groups);

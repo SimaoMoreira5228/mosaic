@@ -2,6 +2,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
+#include <filesystem>
 #include <iostream>
 #include <optional>
 #include <string>
@@ -9,6 +11,8 @@
 #include <utility>
 #include <vector>
 
+#include "c_analyze_compdb.hpp"
+#include "c_analyze_sarif.hpp"
 #include "diagnostics_json.hpp"
 #include "pipeline.hpp"
 #include "summary.hpp"
@@ -20,6 +24,7 @@ namespace {
 enum class OutputFormat : std::uint8_t {
     Human,
     Json,
+    Sarif,
 };
 
 std::optional<std::string> option_value(
@@ -180,6 +185,38 @@ void append_macros(std::string& out, const std::vector<c_analyze::MacroSummary>&
     out += "  ]";
 }
 
+void append_diagnostics(std::string& out, const std::vector<c_analyze::Diagnostic>& diagnostics) {
+    out += "  \"diagnostics\": [";
+    if (!diagnostics.empty()) {
+        out += '\n';
+    }
+    for (std::size_t index = 0; index < diagnostics.size(); ++index) {
+        const c_analyze::Diagnostic& diagnostic = diagnostics[index];
+        out += "    {\n";
+        out += "      \"file\": ";
+        append_json_string(out, diagnostic.file);
+        out += ",\n";
+        out += "      \"line\": ";
+        out += std::to_string(diagnostic.line);
+        out += ",\n";
+        out += "      \"column\": ";
+        out += std::to_string(diagnostic.column);
+        out += ",\n";
+        out += "      \"severity\": ";
+        append_json_string(out, c_analyze::diagnostic_severity_name(diagnostic.severity));
+        out += ",\n";
+        out += "      \"message\": ";
+        append_json_string(out, diagnostic.message);
+        out += ",\n";
+        out += "      \"id\": ";
+        append_json_string(out, diagnostic.id);
+        out += "\n";
+        out += "    }";
+        out += index + 1 == diagnostics.size() ? "\n" : ",\n";
+    }
+    out += "  ]";
+}
+
 void append_summary(std::string& out, const c_analyze::Summary& summary) {
     out += "{\n";
     out += "  \"path\": ";
@@ -187,6 +224,8 @@ void append_summary(std::string& out, const c_analyze::Summary& summary) {
     out += ",\n";
     out += "  \"had_diagnostics\": ";
     out += summary.had_diagnostics ? "true" : "false";
+    out += ",\n";
+    append_diagnostics(out, summary.structured);
     out += ",\n";
     out += "  \"functions\": [";
     if (!summary.functions.empty()) {
@@ -261,9 +300,9 @@ void print_function_human(const c_analyze::FunctionSummary& function) {
     }
 }
 
-void print_human(const std::vector<c_analyze::Summary>& summaries) {
+void print_human(const std::vector<const c_analyze::Summary*>& summaries) {
     for (std::size_t file = 0; file < summaries.size(); ++file) {
-        const c_analyze::Summary& summary = summaries[file];
+        const c_analyze::Summary& summary = *summaries[file];
         if (summaries.size() > 1) {
             if (file != 0) {
                 std::cout << '\n';
@@ -285,6 +324,7 @@ int c_analyze_command(const std::vector<std::string>& arguments) {
     OutputFormat format = OutputFormat::Human;
     c_analyze::Options options;
     std::vector<std::string> paths;
+    std::optional<std::string> compdb_path;
 
     for (std::size_t index = 0; index < arguments.size(); ++index) {
         const std::string_view argument = arguments[index];
@@ -293,11 +333,19 @@ int c_analyze_command(const std::vector<std::string>& arguments) {
                 format = OutputFormat::Human;
             } else if (*format_value == "json") {
                 format = OutputFormat::Json;
+            } else if (*format_value == "sarif") {
+                format = OutputFormat::Sarif;
             } else {
                 std::cerr << "error: unsupported --format '" << *format_value
-                          << "'; supported formats: human, json\n";
+                          << "'; supported formats: human, json, sarif\n";
                 return exit_usage;
             }
+        } else if (auto compdb_value = option_value(argument, "--compdb", '\0', arguments, index)) {
+            if (compdb_path) {
+                std::cerr << "error: --compdb may only be given once\n";
+                return exit_usage;
+            }
+            compdb_path = std::move(*compdb_value);
         } else if (
             auto include_dir = option_value(argument, "--include-dir", 'I', arguments, index)
         ) {
@@ -316,44 +364,98 @@ int c_analyze_command(const std::vector<std::string>& arguments) {
         }
     }
 
-    if (paths.empty()) {
-        std::cerr << "error: c-analyze needs at least one C source or header\n";
+    if (compdb_path && !paths.empty()) {
+        std::cerr << "error: cannot combine --compdb with direct source files\n";
         return exit_usage;
+    }
+    if (!compdb_path) {
+        std::size_t databases = 0;
+        for (const std::string& path : paths) {
+            if (std::filesystem::path(path).filename() == "compile_commands.json") {
+                ++databases;
+            }
+        }
+        if (databases != 0 && databases == 1 && paths.size() == 1) {
+            compdb_path = std::move(paths.front());
+            paths.clear();
+        } else if (databases != 0) {
+            std::cerr << "error: cannot mix a compilation database with direct source files\n";
+            return exit_usage;
+        }
+    }
+    if (compdb_path && compdb_path->empty()) {
+        std::cerr << "error: --compdb needs a path\n";
+        return exit_usage;
+    }
+    if (!compdb_path && paths.empty()) {
+        std::cerr << "error: c-analyze needs at least one C source, header or compilation "
+                     "database\n";
+        return exit_usage;
+    }
+
+    std::vector<AnalysisInput> inputs;
+    if (compdb_path) {
+        std::expected<std::vector<AnalysisInput>, std::string> loaded =
+            load_compilation_database(*compdb_path);
+        if (!loaded) {
+            std::cerr << "error: " << loaded.error() << '\n';
+            return exit_failure;
+        }
+        if (loaded->empty()) {
+            std::cerr << "error: compilation database '" << *compdb_path << "' has no entries\n";
+            return exit_failure;
+        }
+        inputs = std::move(*loaded);
+    } else {
+        inputs.reserve(paths.size());
+        for (std::string& path : paths) {
+            inputs.push_back(AnalysisInput{.path = std::move(path), .options = options});
+        }
     }
 
     bool failed = false;
     std::vector<c_analyze::Summary> summaries;
-    summaries.reserve(paths.size());
-    for (const std::string& path : paths) {
-        c_analyze::Summary summary = c_analyze::summarize(path, options);
+    summaries.reserve(inputs.size());
+    for (const AnalysisInput& input : inputs) {
+        c_analyze::Summary summary = c_analyze::summarize(input.path, input.options);
         for (const std::string& diagnostic : summary.diagnostics) {
             std::cerr << diagnostic << '\n';
         }
         if (!summary.error.empty()) {
-            std::cerr << "error: " << path << ": " << summary.error << '\n';
+            std::cerr << "error: " << input.path << ": " << summary.error << '\n';
             failed = true;
-            continue;
         }
         summaries.push_back(std::move(summary));
     }
 
-    if (format == OutputFormat::Json) {
-        if (summaries.size() == 1) {
-            std::string json;
-            append_summary(json, summaries.front());
-            std::cout << json << '\n';
-        } else {
-            std::cout << "[\n";
-            for (std::size_t index = 0; index < summaries.size(); ++index) {
-                std::string json;
-                append_summary(json, summaries[index]);
-                std::cout << indented(json, "  ");
-                std::cout << (index + 1 == summaries.size() ? "\n" : ",\n");
-            }
-            std::cout << "]\n";
-        }
+    if (format == OutputFormat::Sarif) {
+        std::cout << c_analyze_sarif(summaries);
     } else {
-        print_human(summaries);
+        std::vector<const c_analyze::Summary*> successful;
+        successful.reserve(summaries.size());
+        for (const c_analyze::Summary& summary : summaries) {
+            if (summary.error.empty()) {
+                successful.push_back(&summary);
+            }
+        }
+        if (format == OutputFormat::Json) {
+            if (successful.size() == 1) {
+                std::string json;
+                append_summary(json, *successful.front());
+                std::cout << json << '\n';
+            } else {
+                std::cout << "[\n";
+                for (std::size_t index = 0; index < successful.size(); ++index) {
+                    std::string json;
+                    append_summary(json, *successful[index]);
+                    std::cout << indented(json, "  ");
+                    std::cout << (index + 1 == successful.size() ? "\n" : ",\n");
+                }
+                std::cout << "]\n";
+            }
+        } else {
+            print_human(successful);
+        }
     }
 
     return failed ? exit_failure : exit_ok;

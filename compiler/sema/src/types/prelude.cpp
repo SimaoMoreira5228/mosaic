@@ -49,6 +49,7 @@ constexpr std::array type_names = {
     TypeName{"c_double", TypeKind::CDouble},
     TypeName{"c_size", TypeKind::CSize},
     TypeName{"c_string_view", TypeKind::CStringView},
+    TypeName{"byte_view", TypeKind::ByteView},
 };
 
 constexpr std::array interface_names = {

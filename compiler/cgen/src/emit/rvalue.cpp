@@ -18,6 +18,10 @@ bool is_text(sema::TypeKind kind) {
         kind == sema::TypeKind::CStringView;
 }
 
+bool is_byte_view(sema::TypeKind kind) {
+    return kind == sema::TypeKind::ByteView;
+}
+
 bool is_slice_kind(sema::TypeKind kind) {
     return kind == sema::TypeKind::Slice || kind == sema::TypeKind::SliceMut;
 }
@@ -269,7 +273,7 @@ void Generator::emit_aggregate(const mir::Aggregate& aggregate, const Val& dest)
 }
 
 void Generator::emit_borrow(const mir::Borrow& borrow, const Val& dest) {
-    const Val target = place_val(borrow.place, 1);
+    const Val target = place_val(borrow.place, 1, true);
     if (!target.ok) {
         return;
     }
@@ -311,7 +315,7 @@ void Generator::emit_len(const mir::Len& len, const Val& dest) {
 
     if (kind == sema::TypeKind::Array) {
         body_ << "UINT64_C(" << types_.array_length(target.type) << ");\n";
-    } else if (is_slice_kind(kind) || is_text(kind)) {
+    } else if (is_slice_kind(kind) || is_text(kind) || is_byte_view(kind)) {
         body_ << text(target) << ".len;\n";
     } else {
         body_.clear();
@@ -342,7 +346,7 @@ void Generator::emit_subslice(const mir::Subslice& subslice, const Val& dest) {
     const bool array = kind == sema::TypeKind::Array;
     const bool bytes = is_text(kind);
 
-    if (!array && !bytes && !is_slice_kind(kind)) {
+    if (!array && !bytes && !is_slice_kind(kind) && !is_byte_view(kind)) {
         line_fault("E-INTERP-PROJECTION", "slicing a value that is not an array, slice or string");
         return;
     }

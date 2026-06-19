@@ -58,6 +58,7 @@ mosaic_target_warnings(mosaic_sema)
 if(MOSAIC_BUILD_TESTS)
     mosaic_add_unit_tests(mosaic_sema_tests
         tests/check_bitfield.cpp
+        tests/check_bytes.cpp
         tests/check_closures.cpp
         tests/check_control.cpp
         tests/check_distinct.cpp
@@ -70,6 +71,7 @@ if(MOSAIC_BUILD_TESTS)
         tests/check_match.cpp
         tests/check_ops.cpp
         tests/check_programs.cpp
+        tests/check_repr.cpp
         tests/imports.cpp
         tests/items.cpp
         tests/names.cpp

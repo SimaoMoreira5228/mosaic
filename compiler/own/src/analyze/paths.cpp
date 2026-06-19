@@ -166,6 +166,7 @@ bool Analyzer::holds_refs(sema::TypeRef type, std::size_t depth) const {
     case sema::TypeKind::SliceMut:
     case sema::TypeKind::StringView:
     case sema::TypeKind::CStringView:
+    case sema::TypeKind::ByteView:
     case sema::TypeKind::Closure:
         return true;
     case sema::TypeKind::Distinct:

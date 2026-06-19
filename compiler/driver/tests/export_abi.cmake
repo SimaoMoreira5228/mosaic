@@ -29,6 +29,21 @@ pub fn text_len(text: string_view) -> usize {
     return text.len();
 }
 
+@export("mosaic_bytes_len")
+pub fn bytes_len(data: byte_view) -> usize {
+    return data.len();
+}
+
+@export("mosaic_bytes_first")
+pub fn bytes_first(data: byte_view) -> u8 {
+    return data[0];
+}
+
+@export("mosaic_bytes_all")
+pub fn bytes_all(data: byte_view) -> byte_view {
+    return data;
+}
+
 @export("mosaic_greet")
 pub fn greet(name: c_string_view) -> c_string_view {
     return name;
@@ -204,6 +219,13 @@ foreach(needle
     "int32_t mosaic_add(int32_t, int32_t);"
     "int64_t mosaic_sum(mosaic_slice_int32_t);"
     "uint64_t mosaic_text_len(mosaic_string_view);"
+    "typedef struct mosaic_byte_view {"
+    "uint64_t mosaic_bytes_len(mosaic_byte_view);"
+    "uint8_t mosaic_bytes_first(mosaic_byte_view);"
+    "mosaic_byte_view mosaic_bytes_all(mosaic_byte_view);"
+    "static_assert(offsetof(mosaic_byte_view, ptr) == 0,"
+    "static_assert(offsetof(mosaic_byte_view, len) == sizeof(void*),"
+    "static_assert(sizeof(mosaic_byte_view) == sizeof(void*) + sizeof(size_t),"
     "const char* mosaic_greet(const char*);"
     "int32_t mosaic_deref_or(int32_t*, int32_t);"
     "int32_t* mosaic_pick(int32_t*);"
@@ -260,6 +282,19 @@ int main(void) {
     mosaic_string_view view = {(const uint8_t*)text, 5};
     if (mosaic_text_len(view) != 5) {
         return 3;
+    }
+
+    const uint8_t raw[] = {0x68, 0x69, 0x00, 0xC3};
+    mosaic_byte_view bytes = {raw, 4};
+    if (mosaic_bytes_len(bytes) != 4) {
+        return 35;
+    }
+    if (mosaic_bytes_first(bytes) != 0x68) {
+        return 36;
+    }
+    mosaic_byte_view bytes_out = mosaic_bytes_all(bytes);
+    if (bytes_out.ptr != raw || bytes_out.len != 4) {
+        return 37;
     }
     if (mosaic_greet(text) != text) {
         return 4;

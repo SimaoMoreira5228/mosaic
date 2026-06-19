@@ -214,7 +214,21 @@ std::optional<AbiType> Abi::lower_struct(RType type) {
 
     struct_state_[def.value] = 1;
 
-    StructInfo result{.type = type, .name = name, .fields = {}};
+    const interp::Layout layout = layouts_.of(type);
+    if (!layout.ok()) {
+        struct_state_[def.value] = 0;
+        return std::nullopt;
+    }
+
+    StructInfo result{
+        .type = type,
+        .name = name,
+        .fields = {},
+        .attribute = ctypes_.record_attribute(type),
+        .align_prefix = ctypes_.align_prefix(type),
+        .size = layout.size,
+        .align = layout.align,
+    };
     const std::span<const sema::Payload> fields = env_.typed.adts.fields(*info);
     if (fields.empty()) {
         struct_state_[def.value] = 0;
@@ -461,6 +475,7 @@ std::optional<AbiType> Abi::lower_pointee(RType type) {
     }
     if (lowered->kind == AbiKind::CString || lowered->kind == AbiKind::OptionRef ||
         lowered->kind == AbiKind::OptionValue || lowered->kind == AbiKind::ResultValue ||
+        lowered->kind == AbiKind::StringView || lowered->kind == AbiKind::ByteView ||
         lowered->kind == AbiKind::Void) {
         return std::nullopt;
     }
@@ -483,6 +498,14 @@ std::optional<AbiType> Abi::lower(RType type) {
         return AbiType{
             .kind = AbiKind::StringView,
             .name = "mosaic_string_view",
+            .type = type,
+            .inner = {},
+        };
+    case sema::TypeKind::ByteView:
+        byte_view_ = true;
+        return AbiType{
+            .kind = AbiKind::ByteView,
+            .name = "mosaic_byte_view",
             .type = type,
             .inner = {},
         };

@@ -312,7 +312,7 @@ bool Analyzer::views_pointee(const mir::Place& place) const {
         projections.empty() ? body_->locals[place.local.value].type : projections.back().type;
     const sema::TypeKind type_kind = body_->types.kind(type);
     return sema::is_slice(type_kind) || type_kind == sema::TypeKind::StringView ||
-        sema::is_reference(type_kind);
+        type_kind == sema::TypeKind::ByteView || sema::is_reference(type_kind);
 }
 
 bool Analyzer::owns_storage(const mir::Place& place) const {
@@ -321,7 +321,8 @@ bool Analyzer::owns_storage(const mir::Place& place) const {
     for (const mir::Projection& projection : body_->projections_of(place)) {
         const sema::TypeKind current_kind = body_->types.kind(current);
         const bool through_view = projection.kind == mir::ProjectionKind::Index &&
-            (sema::is_slice(current_kind) || current_kind == sema::TypeKind::StringView);
+            (sema::is_slice(current_kind) || current_kind == sema::TypeKind::StringView ||
+             current_kind == sema::TypeKind::ByteView);
         if (projection.kind == mir::ProjectionKind::Deref || through_view) {
             return false;
         }

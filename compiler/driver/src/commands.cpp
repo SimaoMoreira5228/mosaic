@@ -161,8 +161,9 @@ int usage() {
         << "       mosaic vendor\n"
         << "       mosaic c-import compdb [-o compile_commands.json]\n"
         << "       mosaic c-import inspect [--strip-prefix <p>] <name|header>\n"
-        << "       mosaic c-analyze [--format=json|human] [-I<dir>] [-D<name>[=<value>]] "
-           "[--std <standard>] [--target <triple>] <file.c|file.h>...\n"
+        << "       mosaic c-analyze [--format=json|human|sarif] [--compdb <db>] [-I<dir>] "
+           "[-D<name>[=<value>]] [--std <standard>] [--target <triple>] "
+           "<file.c|file.h|compile_commands.json>...\n"
         << "       mosaic update [dependency]\n"
         << "       mosaic lsp\n"
         << "       (with no paths, the nearest mosaic.toml is used)\n";

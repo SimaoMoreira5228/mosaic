@@ -390,7 +390,8 @@ TypeRef BodyChecker::check_index(front::ExprId id, const front::IndexExpr& expr)
         return TypeRef{node.a};
     }
 
-    if (node.kind == TypeKind::String || node.kind == TypeKind::StringView) {
+    if (node.kind == TypeKind::String || node.kind == TypeKind::StringView ||
+        node.kind == TypeKind::ByteView) {
         return primitive(TypeKind::U8);
     }
 
@@ -434,6 +435,8 @@ TypeRef BodyChecker::check_slice(front::ExprId id, const front::SliceExpr& expr)
     case TypeKind::StringView:
     case TypeKind::String:
         return primitive(TypeKind::StringView);
+    case TypeKind::ByteView:
+        return primitive(TypeKind::ByteView);
     case TypeKind::Error:
     case TypeKind::Infer:
     case TypeKind::Param:

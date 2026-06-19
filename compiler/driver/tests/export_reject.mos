@@ -77,3 +77,13 @@ fn bad_option_payload(value: Option<string>) {}
 
 @export("bad_result_payload")
 fn bad_result_payload(value: Result<i32, slice<i32>>) {}
+
+@export("bad_byte_ptr")
+fn bad_byte_ptr(value: &byte_view) -> usize {
+    return value.len();
+}
+
+@export("bad_string_ptr")
+fn bad_string_ptr(value: &string_view) -> usize {
+    return value.len();
+}

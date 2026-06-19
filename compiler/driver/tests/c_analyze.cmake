@@ -199,3 +199,220 @@ string(FIND "${broken_err}" "error:" broken_position)
 if(broken_position EQUAL -1)
     message(FATAL_ERROR "parse failure diagnostic is unclear: ${broken_err}")
 endif()
+
+set(project "${WORK_DIR}/compdb")
+set(include_dir "${project}/include dir")
+file(MAKE_DIRECTORY "${include_dir}")
+file(WRITE "${include_dir}/value.h" "#define HEADER_VALUE 5\n")
+set(compdb_source "${project}/sample.c")
+file(
+    WRITE "${compdb_source}"
+    [=[
+#include "value.h"
+
+#ifdef VALUE
+int configured(void) {
+    return VALUE + HEADER_VALUE;
+}
+#warning "compdb diagnostic marker"
+#endif
+]=]
+)
+set(compdb_extra "${project}/extra.c")
+file(
+    WRITE "${compdb_extra}"
+    [=[
+#include "value.h"
+
+int extra(void) {
+    return VALUE + HEADER_VALUE;
+}
+]=]
+)
+
+set(compdb "${project}/compile_commands.json")
+set(compdb_text [=[
+[
+  {
+    "directory": "__PROJECT__",
+    "file": "sample.c",
+    "arguments": ["clang", "-std=c11", "-I__INCLUDE__", "-DVALUE=7", "-c", "sample.c", "-o", "sample.o"]
+  },
+  {
+    "directory": "__PROJECT__",
+    "file": "sample.c",
+    "arguments": ["clang", "-std=c11", "-I__INCLUDE__", "-DVALUE=7", "-c", "sample.c"]
+  },
+  {
+    "directory": "__PROJECT__",
+    "file": "extra.c",
+    "command": "clang -std=c11 -I '__INCLUDE__' -DVALUE=7 -c 'extra.c' -o 'extra.o'"
+  }
+]
+]=])
+string(REPLACE "__PROJECT__" "${project}" compdb_text "${compdb_text}")
+string(REPLACE "__INCLUDE__" "${include_dir}" compdb_text "${compdb_text}")
+file(WRITE "${compdb}" "${compdb_text}")
+
+execute_process(
+    COMMAND "${MOSAIC}" c-analyze --format=json --compdb "${compdb}"
+    OUTPUT_VARIABLE compdb_json
+    ERROR_VARIABLE compdb_err
+    RESULT_VARIABLE compdb_code
+)
+if(NOT compdb_code EQUAL 0)
+    message(FATAL_ERROR "c-analyze compilation database failed: ${compdb_err}")
+endif()
+
+string(JSON compdb_count ERROR_VARIABLE compdb_error LENGTH "${compdb_json}")
+if(compdb_error)
+    message(FATAL_ERROR "compilation database output is not a JSON array: ${compdb_error}\n${compdb_json}")
+endif()
+if(NOT compdb_count EQUAL 2)
+    message(FATAL_ERROR "compilation database should deduplicate to 2 units, got ${compdb_count}\n${compdb_json}")
+endif()
+
+json_get("${compdb_json}" compdb_path 0 path)
+string(FIND "${compdb_path}" "compdb/sample.c" compdb_path_position)
+if(compdb_path_position EQUAL -1)
+    message(FATAL_ERROR "compilation database summary has the wrong path: ${compdb_path}")
+endif()
+
+set(found_configured FALSE)
+set(found_extra FALSE)
+math(EXPR compdb_last "${compdb_count} - 1")
+foreach(unit RANGE 0 ${compdb_last})
+    string(JSON unit_functions ERROR_VARIABLE unit_error LENGTH "${compdb_json}" ${unit} functions)
+    if(unit_error)
+        message(FATAL_ERROR "unit ${unit} has no functions array: ${unit_error}")
+    endif()
+    if(unit_functions GREATER 0)
+        math(EXPR unit_last "${unit_functions} - 1")
+        foreach(function_index RANGE 0 ${unit_last})
+            json_get("${compdb_json}" unit_function ${unit} functions ${function_index} name)
+            if(unit_function STREQUAL "configured")
+                set(found_configured TRUE)
+            endif()
+            if(unit_function STREQUAL "extra")
+                set(found_extra TRUE)
+            endif()
+        endforeach()
+    endif()
+endforeach()
+if(NOT found_configured)
+    message(FATAL_ERROR "-DVALUE=7 was not applied from the compilation database\n${compdb_json}")
+endif()
+if(NOT found_extra)
+    message(FATAL_ERROR "the shell-split command entry was not analyzed\n${compdb_json}")
+endif()
+
+string(JSON compdb_diagnostic_count ERROR_VARIABLE compdb_diagnostic_error
+    LENGTH "${compdb_json}" 0 diagnostics)
+if(compdb_diagnostic_error OR compdb_diagnostic_count LESS 1)
+    message(FATAL_ERROR "structured diagnostics are missing: ${compdb_diagnostic_error}\n${compdb_json}")
+endif()
+json_get("${compdb_json}" compdb_diagnostic_severity 0 diagnostics 0 severity)
+if(NOT compdb_diagnostic_severity STREQUAL "warning")
+    message(FATAL_ERROR "expected a warning diagnostic, got '${compdb_diagnostic_severity}'")
+endif()
+json_get("${compdb_json}" compdb_diagnostic_file 0 diagnostics 0 file)
+string(FIND "${compdb_diagnostic_file}" "sample.c" compdb_diagnostic_path)
+if(compdb_diagnostic_path EQUAL -1)
+    message(FATAL_ERROR "structured diagnostic has the wrong file: ${compdb_diagnostic_file}")
+endif()
+json_get("${compdb_json}" compdb_diagnostic_line 0 diagnostics 0 line)
+if(compdb_diagnostic_line LESS 1)
+    message(FATAL_ERROR "structured diagnostic has no 1-based line: ${compdb_diagnostic_line}")
+endif()
+
+execute_process(
+    COMMAND "${MOSAIC}" c-analyze --format=sarif "${compdb}"
+    OUTPUT_VARIABLE sarif
+    ERROR_VARIABLE sarif_err
+    RESULT_VARIABLE sarif_code
+)
+if(NOT sarif_code EQUAL 0)
+    message(FATAL_ERROR "c-analyze --format=sarif failed: ${sarif_err}")
+endif()
+string(JSON sarif_run_count ERROR_VARIABLE sarif_error LENGTH "${sarif}" runs)
+if(sarif_error OR NOT sarif_run_count EQUAL 1)
+    message(FATAL_ERROR "SARIF should have one run: ${sarif_error}\n${sarif}")
+endif()
+json_get("${sarif}" sarif_rule runs 0 tool driver rules 0 id)
+if(NOT sarif_rule STREQUAL "CA000")
+    message(FATAL_ERROR "SARIF rule is not CA000: ${sarif_rule}\n${sarif}")
+endif()
+string(JSON sarif_result_count ERROR_VARIABLE sarif_result_error LENGTH "${sarif}" runs 0 results)
+if(sarif_result_error OR sarif_result_count LESS 1)
+    message(FATAL_ERROR "SARIF has no results: ${sarif_result_error}\n${sarif}")
+endif()
+
+set(found_marker FALSE)
+math(EXPR sarif_last "${sarif_result_count} - 1")
+foreach(result_index RANGE 0 ${sarif_last})
+    json_get("${sarif}" sarif_message runs 0 results ${result_index} message text)
+    string(FIND "${sarif_message}" "compdb diagnostic marker" marker_position)
+    if(NOT marker_position EQUAL -1)
+        set(found_marker TRUE)
+    endif()
+    json_get("${sarif}" sarif_level runs 0 results ${result_index} level)
+    if(NOT sarif_level STREQUAL "warning")
+        message(FATAL_ERROR "unexpected SARIF level '${sarif_level}'")
+    endif()
+    json_get("${sarif}" sarif_location runs 0 results ${result_index} locations 0 physicalLocation artifactLocation uri)
+    string(FIND "${sarif_location}" "sample.c" sarif_location_position)
+    if(sarif_location_position EQUAL -1)
+        message(FATAL_ERROR "SARIF location has the wrong file: ${sarif_location}")
+    endif()
+    json_get("${sarif}" sarif_line runs 0 results ${result_index} locations 0 physicalLocation region startLine)
+    if(sarif_line LESS 1)
+        message(FATAL_ERROR "SARIF location has no 1-based line: ${sarif_line}")
+    endif()
+endforeach()
+if(NOT found_marker)
+    message(FATAL_ERROR "SARIF has no result for the #warning diagnostic\n${sarif}")
+endif()
+
+execute_process(
+    COMMAND "${MOSAIC}" c-analyze --compdb "${compdb}" "${compdb_source}"
+    OUTPUT_VARIABLE mixed_out
+    ERROR_VARIABLE mixed_err
+    RESULT_VARIABLE mixed_code
+)
+if(mixed_code EQUAL 0)
+    message(FATAL_ERROR "c-analyze mixed --compdb with direct files")
+endif()
+string(FIND "${mixed_err}" "cannot combine" mixed_position)
+if(mixed_position EQUAL -1)
+    message(FATAL_ERROR "mixing --compdb and direct files is unclear: ${mixed_err}")
+endif()
+
+execute_process(
+    COMMAND "${MOSAIC}" c-analyze --compdb "${project}/missing_compile_commands.json"
+    OUTPUT_VARIABLE missing_db_out
+    ERROR_VARIABLE missing_db_err
+    RESULT_VARIABLE missing_db_code
+)
+if(missing_db_code EQUAL 0)
+    message(FATAL_ERROR "c-analyze accepted a missing compilation database")
+endif()
+string(FIND "${missing_db_err}" "cannot read compilation database" missing_db_position)
+if(missing_db_position EQUAL -1)
+    message(FATAL_ERROR "missing compilation database error is unclear: ${missing_db_err}")
+endif()
+
+set(empty_compdb "${project}/empty_compile_commands.json")
+file(WRITE "${empty_compdb}" "[]\n")
+execute_process(
+    COMMAND "${MOSAIC}" c-analyze --format=json --compdb "${empty_compdb}"
+    OUTPUT_VARIABLE empty_db_out
+    ERROR_VARIABLE empty_db_err
+    RESULT_VARIABLE empty_db_code
+)
+if(empty_db_code EQUAL 0)
+    message(FATAL_ERROR "c-analyze accepted an empty compilation database")
+endif()
+string(FIND "${empty_db_err}" "has no entries" empty_db_position)
+if(empty_db_position EQUAL -1)
+    message(FATAL_ERROR "empty compilation database error is unclear: ${empty_db_err}")
+endif()

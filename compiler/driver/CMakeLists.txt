@@ -7,6 +7,8 @@ add_executable(mosaic
     src/c_imports.cpp
     src/c_import_inspect.cpp
     src/c_analyze.cpp
+    src/c_analyze_compdb.cpp
+    src/c_analyze_sarif.cpp
     src/cache.cpp
     src/checkfree.cpp
     src/diagnostics_json.cpp
@@ -23,17 +25,22 @@ add_executable(mosaic
     src/lsp/code_actions.cpp
     src/lsp/completion.cpp
     src/lsp/diagnostics.cpp
+    src/lsp/document_symbols.cpp
     src/lsp/features.cpp
+    src/lsp/folding.cpp
     src/lsp/framing.cpp
     src/lsp/inlay_hints.cpp
     src/lsp/json.cpp
+    src/lsp/params.cpp
     src/lsp/position.cpp
     src/lsp/references.cpp
     src/lsp/semantic.cpp
     src/lsp/semantic_tokens.cpp
     src/lsp/server.cpp
+    src/lsp/signature_help.cpp
     src/lsp/symbols.cpp
     src/lsp/uri.cpp
+    src/lsp/workspace_symbols.cpp
     src/project/digest.cpp
     src/project/git.cpp
     src/project/lock.cpp
@@ -263,6 +270,14 @@ if(MOSAIC_BUILD_TESTS)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/type_layouts.cmake
     )
 
+    add_test(NAME driver.repr_layout
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DGOLDEN=${CMAKE_CURRENT_SOURCE_DIR}/../interp/tests/golden/repr_layout.mos
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_repr_layout
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/repr_layout.cmake
+    )
+
     if(UNIX)
         add_test(NAME driver.watch
             COMMAND ${CMAKE_COMMAND}
@@ -319,6 +334,13 @@ if(MOSAIC_BUILD_TESTS)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/split_c.cmake
     )
 
+    add_test(NAME driver.bytes
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_bytes
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/bytes.cmake
+    )
+
     add_test(NAME lsp.diagnostics
         COMMAND ${CMAKE_COMMAND}
             -DMOSAIC=$<TARGET_FILE:mosaic>
@@ -344,6 +366,13 @@ if(MOSAIC_BUILD_TESTS)
                     -DCC=${c_compiler_path}
                     -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/export_abi/${c_compiler}
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/export_abi.cmake
+            )
+            add_test(NAME export_repr.${c_compiler}
+                COMMAND ${CMAKE_COMMAND}
+                    -DMOSAIC=$<TARGET_FILE:mosaic>
+                    -DCC=${c_compiler_path}
+                    -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/export_repr/${c_compiler}
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/export_repr.cmake
             )
         endif()
         unset(c_compiler_path CACHE)

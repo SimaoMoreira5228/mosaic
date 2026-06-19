@@ -1,0 +1,168 @@
+module std.core.bytes;
+
+import std.core.option;
+
+extend string_view {
+    pub fn as_bytes(&self) -> byte_view {
+        return *self as byte_view;
+    }
+}
+
+extend byte_view {
+    pub fn is_empty(&self) -> bool {
+        return self.len() == 0;
+    }
+
+    pub fn byte_at(&self, index: usize) -> Option<u8> {
+        if index >= self.len() {
+            return None;
+        }
+        return Some(self[index]);
+    }
+
+    pub fn starts_with(&self, prefix: byte_view) -> bool {
+        if prefix.len() > self.len() {
+            return false;
+        }
+
+        var i: usize = 0;
+        while i < prefix.len() {
+            if self[i] != prefix[i] {
+                return false;
+            }
+            i += 1;
+        }
+        return true;
+    }
+
+    pub fn ends_with(&self, suffix: byte_view) -> bool {
+        if suffix.len() > self.len() {
+            return false;
+        }
+
+        let offset = self.len() - suffix.len();
+        var i: usize = 0;
+        while i < suffix.len() {
+            if self[offset + i] != suffix[i] {
+                return false;
+            }
+            i += 1;
+        }
+        return true;
+    }
+
+    pub fn find(&self, needle: byte_view) -> Option<usize> {
+        if needle.len() > self.len() {
+            return None;
+        }
+
+        let last = self.len() - needle.len();
+        var start: usize = 0;
+        while start <= last {
+            var i: usize = 0;
+            while i < needle.len() && self[start + i] == needle[i] {
+                i += 1;
+            }
+            if i == needle.len() {
+                return Some(start);
+            }
+            start += 1;
+        }
+        return None;
+    }
+
+    pub fn each_byte<F: Fn(u8)>(&self, f: F) {
+        var i: usize = 0;
+        while i < self.len() {
+            f(self[i]);
+            i += 1;
+        }
+    }
+
+    pub fn as_str(&self) -> Option<string_view> {
+        if !is_utf8(*self) {
+            return None;
+        }
+        return Some(unsafe { *self as string_view });
+    }
+}
+
+fn continuation(byte: u8) -> bool {
+    return byte >= 128 && byte <= 191;
+}
+
+fn between(byte: u8, low: u8, high: u8) -> bool {
+    return byte >= low && byte <= high;
+}
+
+fn is_utf8(bytes: byte_view) -> bool {
+    var i: usize = 0;
+    while i < bytes.len() {
+        let lead = bytes[i];
+        if lead < 128 {
+            i += 1;
+            continue;
+        }
+
+        if lead >= 194 && lead <= 223 {
+            if i + 1 >= bytes.len() || !continuation(bytes[i + 1]) {
+                return false;
+            }
+            i += 2;
+            continue;
+        }
+
+        if lead >= 224 && lead <= 239 {
+            if i + 2 >= bytes.len() {
+                return false;
+            }
+
+            let second = bytes[i + 1];
+            if lead == 224 {
+                if !between(second, 160, 191) {
+                    return false;
+                }
+            } else if lead == 237 {
+                if !between(second, 128, 159) {
+                    return false;
+                }
+            } else if !continuation(second) {
+                return false;
+            }
+
+            if !continuation(bytes[i + 2]) {
+                return false;
+            }
+            i += 3;
+            continue;
+        }
+
+        if lead >= 240 && lead <= 244 {
+            if i + 3 >= bytes.len() {
+                return false;
+            }
+
+            let second = bytes[i + 1];
+            if lead == 240 {
+                if !between(second, 144, 191) {
+                    return false;
+                }
+            } else if lead == 244 {
+                if !between(second, 128, 143) {
+                    return false;
+                }
+            } else if !continuation(second) {
+                return false;
+            }
+
+            if !continuation(bytes[i + 2]) || !continuation(bytes[i + 3]) {
+                return false;
+            }
+            i += 4;
+            continue;
+        }
+
+        return false;
+    }
+    return true;
+}

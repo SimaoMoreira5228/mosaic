@@ -221,7 +221,8 @@ bool Generator::emit_compare(mir::BinaryOp op, const Val& lhs, const Val& rhs, c
         return true;
     }
 
-    const bool words = kind == sema::TypeKind::String || kind == sema::TypeKind::StringView;
+    const bool words = kind == sema::TypeKind::String || kind == sema::TypeKind::StringView ||
+        kind == sema::TypeKind::ByteView;
     if (!words) {
         return false;
     }

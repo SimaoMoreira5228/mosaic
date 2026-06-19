@@ -45,6 +45,7 @@ enum class TypeKind : std::uint8_t {
     String,
     StringView,
     CStringView,
+    ByteView,
     Ref,
     RefMut,
     Raw,
@@ -60,8 +61,7 @@ enum class TypeKind : std::uint8_t {
     Infer,
 };
 
-inline constexpr std::uint32_t primitive_count =
-    static_cast<std::uint32_t>(TypeKind::CStringView) + 1;
+inline constexpr std::uint32_t primitive_count = static_cast<std::uint32_t>(TypeKind::ByteView) + 1;
 
 struct TypeNode {
     TypeKind kind = TypeKind::Error;

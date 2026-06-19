@@ -316,7 +316,8 @@ bool BodyChecker::supports_operator(front::BinaryOp op, TypeRef type) {
                                        : node.kind == TypeKind::Raw || is_reference(node.kind);
     case OpGroup::Ordering:
         return is_numeric(node.kind) || node.kind == TypeKind::Char ||
-            node.kind == TypeKind::StringView || node.kind == TypeKind::String;
+            node.kind == TypeKind::StringView || node.kind == TypeKind::String ||
+            node.kind == TypeKind::ByteView;
     default:
         return false;
     }
@@ -582,6 +583,12 @@ TypeRef BodyChecker::check_cast(const front::CastExpr& expr) {
     if (kind(to) == TypeKind::Raw && integral) {
         require_unsafe(span_of(expr.operand), "converting an integer to a pointer");
     }
+    if (source.kind == TypeKind::ByteView && kind(to) == TypeKind::StringView) {
+        require_unsafe(
+            span_of(expr.operand),
+            "reinterpreting bytes as UTF-8 text without validation"
+        );
+    }
 
     return to;
 }
@@ -633,6 +640,10 @@ bool BodyChecker::castable(TypeRef from, TypeRef to) {
     if (right.kind == TypeKind::Raw) {
         return is_reference(left.kind) || left.kind == TypeKind::Usize ||
             left.kind == TypeKind::Isize;
+    }
+    if ((left.kind == TypeKind::StringView && right.kind == TypeKind::ByteView) ||
+        (left.kind == TypeKind::ByteView && right.kind == TypeKind::StringView)) {
+        return true;
     }
 
     return false;
@@ -690,7 +701,8 @@ PlaceInfo BodyChecker::place_of(front::ExprId id) {
         base_kind == TypeKind::Raw) {
         return PlaceInfo::of(PlaceKind::Mutable);
     }
-    const bool text = base_kind == TypeKind::String || base_kind == TypeKind::StringView;
+    const bool text = base_kind == TypeKind::String || base_kind == TypeKind::StringView ||
+        base_kind == TypeKind::ByteView;
     if (base_kind == TypeKind::Ref || base_kind == TypeKind::Slice || text) {
         return PlaceInfo::of(PlaceKind::Shared);
     }

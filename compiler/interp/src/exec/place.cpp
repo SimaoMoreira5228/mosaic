@@ -98,7 +98,7 @@ void Machine::mark_assigned(const mir::Place& place) {
 bool Machine::is_sequence(sema::TypeKind kind) const {
     return kind == sema::TypeKind::Slice || kind == sema::TypeKind::SliceMut ||
         kind == sema::TypeKind::String || kind == sema::TypeKind::StringView ||
-        kind == sema::TypeKind::CStringView;
+        kind == sema::TypeKind::CStringView || kind == sema::TypeKind::ByteView;
 }
 
 }

@@ -168,7 +168,7 @@ class Generator {
     [[nodiscard]] bool emit_args(const mir::Call& call, std::uint32_t first);
     void store(const Val& dest, const Val& source);
 
-    [[nodiscard]] Val place_val(const mir::Place& place, std::uint32_t slot);
+    [[nodiscard]] Val place_val(const mir::Place& place, std::uint32_t slot, bool address = false);
     [[nodiscard]] Val operand_val(const mir::Operand& operand, std::uint32_t slot);
     [[nodiscard]] Val constant_val(mir::ConstId id, std::uint32_t slot);
     [[nodiscard]] Val item_val(const mir::Constant& constant, RType type, std::uint32_t slot);

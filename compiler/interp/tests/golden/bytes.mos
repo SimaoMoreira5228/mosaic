@@ -1,0 +1,42 @@
+module bytes;
+
+import std.core.bytes;
+import std.core.option;
+
+fn main() {
+    let text = "héllo wörld";
+    let bytes = text.as_bytes();
+
+    print(bytes.len());
+    print(bytes.is_empty());
+    print(bytes[0]);
+    print(bytes[1]);
+    print(bytes[2]);
+
+    let head = bytes[0:7];
+    print(head.len());
+    head.each_byte() { print(it); };
+
+    print(bytes.find("wör".as_bytes()).unwrap());
+    print(bytes.starts_with("hé".as_bytes()));
+    print(bytes.ends_with("ld".as_bytes()));
+    print(bytes.byte_at(bytes.len()).is_none());
+    print(bytes.byte_at(0).unwrap());
+
+    match head.as_str() {
+        Some(view) => { print(view.len()); }
+        None => { print(99); }
+    }
+
+    let broken = bytes[0:2];
+    print(broken.as_str().is_none());
+
+    let valid = "é".as_bytes();
+    match valid.as_str() {
+        Some(view) => {
+            print(view[1]);
+            print(view.len());
+        }
+        None => { print(0); }
+    }
+}

@@ -16,7 +16,7 @@ bool primitive_has_class(TypeKind kind, InterfaceClass wanted) {
         return kind != TypeKind::Void && kind != TypeKind::Never;
     case InterfaceClass::Ordered:
         return is_numeric(kind) || kind == TypeKind::Char || kind == TypeKind::StringView ||
-            kind == TypeKind::String;
+            kind == TypeKind::String || kind == TypeKind::ByteView;
     case InterfaceClass::Arithmetic:
         return is_numeric(kind);
     case InterfaceClass::Opaque:

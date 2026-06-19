@@ -71,6 +71,8 @@ class Layouts {
         std::vector<Field>& out
     );
     [[nodiscard]] bool
+    place_packed_fields(std::span<const RType> types, Layout& layout, std::vector<Field>& out);
+    [[nodiscard]] bool
     place_union_fields(std::span<const RType> types, Layout& layout, std::vector<Field>& out);
 
     void commit(Layout& layout, const std::vector<std::vector<Field>>& groups);

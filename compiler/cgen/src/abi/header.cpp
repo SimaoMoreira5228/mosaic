@@ -80,6 +80,14 @@ std::expected<void, Error> emit_header(const mir::Mir& mir, const mir::Env& env,
                "\n";
     }
 
+    if (abi.uses_byte_view()) {
+        out += "typedef struct mosaic_byte_view {\n"
+               "    const uint8_t* ptr;\n"
+               "    size_t len;\n"
+               "} mosaic_byte_view;\n"
+               "\n";
+    }
+
     for (const Abi::SliceInfo& slice : abi.slices()) {
         out += "typedef struct " + slice.name + " {\n    " +
             std::string(ctypes.name(slice.element)) + "* ptr;\n    size_t len;\n} " + slice.name +
@@ -94,10 +102,22 @@ std::expected<void, Error> emit_header(const mir::Mir& mir, const mir::Env& env,
     }
     for (const StructInfo& info : abi.structs()) {
         out += "struct " + info.name + " {\n";
-        for (const StructField& field : info.fields) {
-            out += "    " + field.declaration + ";\n";
+        for (std::size_t index = 0; index < info.fields.size(); ++index) {
+            out += "    ";
+            if (index == 0) {
+                out += info.align_prefix;
+            }
+            out += info.fields[index].declaration;
+            out += ";\n";
         }
-        out += "};\n\n";
+        out += "}" + info.attribute + ";\n\n";
+    }
+
+    for (const StructInfo& info : abi.structs()) {
+        out += "static_assert(sizeof(" + info.name + ") == " + std::to_string(info.size) +
+            ",\n    \"" + info.name + " ABI size does not match its computed layout\");\n";
+        out += "static_assert(alignof(" + info.name + ") == " + std::to_string(info.align) +
+            ",\n    \"" + info.name + " ABI alignment does not match its computed layout\");\n\n";
     }
 
     for (const EnumValueInfo& info : abi.enum_values()) {
@@ -136,6 +156,18 @@ std::expected<void, Error> emit_header(const mir::Mir& mir, const mir::Env& env,
                "    \"string_view ABI size is wrong for this target\");\n"
                "static_assert(alignof(mosaic_string_view) == alignof(void*),\n"
                "    \"string_view ABI alignment is wrong for this target\");\n"
+               "\n";
+    }
+
+    if (abi.uses_byte_view()) {
+        out += "static_assert(offsetof(mosaic_byte_view, ptr) == 0,\n"
+               "    \"byte_view ABI pointer is not first\");\n"
+               "static_assert(offsetof(mosaic_byte_view, len) == sizeof(void*),\n"
+               "    \"byte_view ABI length has unexpected padding\");\n"
+               "static_assert(sizeof(mosaic_byte_view) == sizeof(void*) + sizeof(size_t),\n"
+               "    \"byte_view ABI size is wrong for this target\");\n"
+               "static_assert(alignof(mosaic_byte_view) == alignof(void*),\n"
+               "    \"byte_view ABI alignment is wrong for this target\");\n"
                "\n";
     }
 

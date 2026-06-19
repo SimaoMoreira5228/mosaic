@@ -227,7 +227,8 @@ bool Machine::eval_compare(mir::BinaryOp op, const Loc& lhs, const Loc& rhs, Loc
         return true;
     }
 
-    const bool text = kind == sema::TypeKind::String || kind == sema::TypeKind::StringView;
+    const bool text = kind == sema::TypeKind::String || kind == sema::TypeKind::StringView ||
+        kind == sema::TypeKind::ByteView;
     if (!text) {
         return false;
     }

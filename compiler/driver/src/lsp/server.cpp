@@ -6,101 +6,9 @@
 #include <utility>
 
 #include "lsp/framing.hpp"
+#include "lsp/params.hpp"
 
 namespace mosaic::lsp {
-
-namespace {
-
-const Json* field(const Json* object, std::string_view name) {
-    return object != nullptr ? object->find(name) : nullptr;
-}
-
-std::string string_field(const Json* object, std::string_view name, std::string fallback = {}) {
-    const Json* value = field(object, name);
-    if (value == nullptr || !value->is_string()) {
-        return fallback;
-    }
-    return value->as_string();
-}
-
-std::int64_t integer_field(const Json* object, std::string_view name, std::int64_t fallback = 0) {
-    const Json* value = field(object, name);
-    if (value == nullptr || !value->is_number()) {
-        return fallback;
-    }
-    return value->as_integer(fallback);
-}
-
-bool bool_field(const Json* object, std::string_view name, bool fallback = false) {
-    const Json* value = field(object, name);
-    if (value == nullptr || !value->is_bool()) {
-        return fallback;
-    }
-    return value->as_bool(fallback);
-}
-
-Position position_of(const Json* object) {
-    const std::int64_t line = std::max<std::int64_t>(0, integer_field(object, "line"));
-    const std::int64_t character = std::max<std::int64_t>(0, integer_field(object, "character"));
-    return Position{
-        .line = static_cast<std::uint32_t>(line),
-        .character = static_cast<std::uint32_t>(character),
-    };
-}
-
-Position position_field(const Json* params) {
-    return position_of(field(params, "position"));
-}
-
-Range range_field(const Json* params) {
-    const Json* range = field(params, "range");
-    return Range{
-        .start = position_of(field(range, "start")),
-        .end = position_of(field(range, "end")),
-    };
-}
-
-Json range_json(const Range& range) {
-    Json start = Json::object();
-    start.set("line", Json::integer(static_cast<std::int64_t>(range.start.line)));
-    start.set("character", Json::integer(static_cast<std::int64_t>(range.start.character)));
-
-    Json end = Json::object();
-    end.set("line", Json::integer(static_cast<std::int64_t>(range.end.line)));
-    end.set("character", Json::integer(static_cast<std::int64_t>(range.end.character)));
-
-    Json json = Json::object();
-    json.set("start", std::move(start));
-    json.set("end", std::move(end));
-    return json;
-}
-
-Json workspace_edit_json(const WorkspaceEdit& edit) {
-    Json changes = Json::array();
-    for (const TextDocumentEdit& document : edit.documents) {
-        Json text_document_edit = Json::object();
-
-        Json target = Json::object();
-        target.set("uri", Json::string(document.uri));
-        text_document_edit.set("textDocument", std::move(target));
-
-        Json edits = Json::array();
-        for (const TextEdit& text_edit : document.edits) {
-            Json entry = Json::object();
-            entry.set("range", range_json(text_edit.range));
-            entry.set("newText", Json::string(text_edit.new_text));
-            edits.push(std::move(entry));
-        }
-        text_document_edit.set("edits", std::move(edits));
-        changes.push(std::move(text_document_edit));
-    }
-
-    Json result = Json::object();
-    result.set("documentChanges", std::move(changes));
-    return result;
-}
-
-}
 
 Server::Server(std::istream& input, std::ostream& output) : input_(input), output_(output) {
 }
@@ -202,6 +110,22 @@ void Server::handle_request(std::string_view method, const Json& id, const Json*
         code_action_request(id, params);
         return;
     }
+    if (method == "textDocument/documentSymbol") {
+        document_symbol_request(id, params);
+        return;
+    }
+    if (method == "workspace/symbol") {
+        workspace_symbol_request(id, params);
+        return;
+    }
+    if (method == "textDocument/signatureHelp") {
+        signature_help_request(id, params);
+        return;
+    }
+    if (method == "textDocument/foldingRange") {
+        folding_range_request(id, params);
+        return;
+    }
     if (method == "shutdown") {
         shutting_down_ = true;
         respond(id, Json::null());
@@ -252,6 +176,17 @@ void Server::initialize(const Json& id) {
     capabilities.set("referencesProvider", Json::boolean(true));
     capabilities.set("renameProvider", Json::boolean(true));
     capabilities.set("codeActionProvider", Json::boolean(true));
+    capabilities.set("documentSymbolProvider", Json::boolean(true));
+    capabilities.set("workspaceSymbolProvider", Json::boolean(true));
+    capabilities.set("foldingRangeProvider", Json::boolean(true));
+
+    Json signature_triggers = Json::array();
+    signature_triggers.push(Json::string("("));
+    signature_triggers.push(Json::string(","));
+
+    Json signature_help = Json::object();
+    signature_help.set("triggerCharacters", std::move(signature_triggers));
+    capabilities.set("signatureHelpProvider", std::move(signature_help));
 
     Json triggers = Json::array();
     triggers.push(Json::string("."));

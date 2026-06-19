@@ -26,6 +26,9 @@ class CTypes {
         return scalar_name(kind);
     }
 
+    [[nodiscard]] std::string record_attribute(RType type);
+    [[nodiscard]] std::string align_prefix(RType type);
+
     void define_all();
 
     [[nodiscard]] const Buffer& forwards() const {

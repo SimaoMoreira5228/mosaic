@@ -250,13 +250,25 @@ std::string_view severity_name(clang::DiagnosticsEngine::Level level) {
     return "diagnostic";
 }
 
+DiagnosticSeverity severity_kind(clang::DiagnosticsEngine::Level level) {
+    switch (level) {
+    case clang::DiagnosticsEngine::Remark:
+        return DiagnosticSeverity::Remark;
+    case clang::DiagnosticsEngine::Warning:
+        return DiagnosticSeverity::Warning;
+    case clang::DiagnosticsEngine::Error:
+        return DiagnosticSeverity::Error;
+    case clang::DiagnosticsEngine::Fatal:
+        return DiagnosticSeverity::Fatal;
+    default:
+        return DiagnosticSeverity::Note;
+    }
+}
+
 class Diagnostics : public clang::DiagnosticConsumer {
   public:
-    Diagnostics(
-        const std::string& path,
-        std::vector<std::string>& messages,
-        bool& had_diagnostics
-    ) : path_(path), messages_(messages), had_diagnostics_(had_diagnostics) {
+    Diagnostics(clang::CompilerInstance& instance, Summary& summary) :
+        instance_(instance), summary_(summary) {
     }
 
     void HandleDiagnostic(
@@ -266,7 +278,7 @@ class Diagnostics : public clang::DiagnosticConsumer {
         if (level == clang::DiagnosticsEngine::Ignored) {
             return;
         }
-        had_diagnostics_ = true;
+        summary_.had_diagnostics = true;
         if (level == clang::DiagnosticsEngine::Warning) {
             ++NumWarnings;
         } else if (
@@ -275,20 +287,45 @@ class Diagnostics : public clang::DiagnosticConsumer {
             ++NumErrors;
         }
 
-        std::string message = path_;
+        llvm::SmallString<256> text;
+        diagnostic.FormatDiagnostic(text);
+
+        std::string message = summary_.path;
         message += ": ";
         message += severity_name(level);
         message += ": ";
-        llvm::SmallString<256> text;
-        diagnostic.FormatDiagnostic(text);
         message.append(text.data(), text.size());
-        messages_.push_back(std::move(message));
+        summary_.diagnostics.push_back(std::move(message));
+
+        Diagnostic record;
+        record.message.assign(text.data(), text.size());
+        record.severity = severity_kind(level);
+        const unsigned id = diagnostic.getID();
+        const llvm::StringRef option =
+            instance_.getDiagnostics().getDiagnosticIDs()->getWarningOptionForDiag(id);
+        if (option.empty()) {
+            record.id = std::to_string(id);
+        } else {
+            record.id = option.str();
+        }
+
+        const clang::SourceLocation location = diagnostic.getLocation();
+        if (location.isValid()) {
+            const clang::SourceManager& sources = instance_.getSourceManager();
+            const clang::PresumedLoc presumed =
+                sources.getPresumedLoc(sources.getExpansionLoc(location));
+            if (!presumed.isInvalid()) {
+                record.file = presumed.getFilename();
+                record.line = presumed.getLine();
+                record.column = presumed.getColumn();
+            }
+        }
+        summary_.structured.push_back(std::move(record));
     }
 
   private:
-    const std::string& path_;
-    std::vector<std::string>& messages_;
-    bool& had_diagnostics_;
+    clang::CompilerInstance& instance_;
+    Summary& summary_;
 };
 
 class Consumer : public clang::ASTConsumer {
@@ -318,10 +355,7 @@ class Action : public clang::ASTFrontendAction {
     }
 
     bool BeginSourceFileAction(clang::CompilerInstance& instance) override {
-        instance.getDiagnostics().setClient(
-            new Diagnostics(summary_.path, summary_.diagnostics, summary_.had_diagnostics),
-            true
-        );
+        instance.getDiagnostics().setClient(new Diagnostics(instance, summary_), true);
         return true;
     }
 
@@ -354,8 +388,14 @@ Summary summarize(std::string_view source_path, const Options& options) {
     if (!options.target.empty()) {
         arguments.push_back("--target=" + options.target);
     }
+    if (!options.sysroot.empty()) {
+        arguments.push_back("--sysroot=" + options.sysroot);
+    }
     for (const std::string& define : options.defines) {
         arguments.push_back("-D" + define);
+    }
+    for (const std::string& undefine : options.undefines) {
+        arguments.push_back("-U" + undefine);
     }
     for (const std::string& directory : options.include_dirs) {
         arguments.push_back("-I" + directory);
@@ -387,6 +427,22 @@ const char* storage_class_name(StorageClass storage_class) {
         return "none";
     }
     return "none";
+}
+
+const char* diagnostic_severity_name(DiagnosticSeverity severity) {
+    switch (severity) {
+    case DiagnosticSeverity::Note:
+        return "note";
+    case DiagnosticSeverity::Remark:
+        return "remark";
+    case DiagnosticSeverity::Warning:
+        return "warning";
+    case DiagnosticSeverity::Error:
+        return "error";
+    case DiagnosticSeverity::Fatal:
+        return "fatal error";
+    }
+    return "note";
 }
 
 }

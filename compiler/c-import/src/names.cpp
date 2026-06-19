@@ -15,14 +15,14 @@ constexpr std::string_view keyword_names[] = {
 };
 
 constexpr std::string_view reserved_names[] = {
-    "void",        "bool",    "char",       "byte",    "string",   "string_view", "c_string_view",
-    "i8",          "i16",     "i32",        "i64",     "isize",    "u8",          "u16",
-    "u32",         "u64",     "usize",      "f32",     "f64",      "c_char",      "c_short",
-    "c_int",       "c_long",  "c_longlong", "c_uchar", "c_ushort", "c_uint",      "c_ulong",
-    "c_ulonglong", "c_float", "c_double",   "c_size",  "Option",   "Result",      "slice",
-    "slice_mut",   "Copy",    "Eq",         "Ordered", "Add",      "Sub",         "Mul",
-    "Div",         "Rem",     "Allocator",  "From",    "Fn",       "Flat",        "Index",
-    "Self",        "error",
+    "void",      "bool",        "char",    "byte",       "string",  "string_view", "c_string_view",
+    "byte_view", "i8",          "i16",     "i32",        "i64",     "isize",       "u8",
+    "u16",       "u32",         "u64",     "usize",      "f32",     "f64",         "c_char",
+    "c_short",   "c_int",       "c_long",  "c_longlong", "c_uchar", "c_ushort",    "c_uint",
+    "c_ulong",   "c_ulonglong", "c_float", "c_double",   "c_size",  "Option",      "Result",
+    "slice",     "slice_mut",   "Copy",    "Eq",         "Ordered", "Add",         "Sub",
+    "Mul",       "Div",         "Rem",     "Allocator",  "From",    "Fn",          "Flat",
+    "Index",     "Self",        "error",
 };
 
 }

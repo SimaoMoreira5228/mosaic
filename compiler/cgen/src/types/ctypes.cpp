@@ -1,6 +1,7 @@
 #include "types/ctypes.hpp"
 
 #include <algorithm>
+#include <format>
 
 namespace mosaic::cgen {
 
@@ -8,6 +9,7 @@ namespace {
 
 constexpr std::string_view unit_name = "mo_unit";
 constexpr std::string_view text_name = "mo_str";
+constexpr std::string_view bytes_name = "mo_bytes";
 
 }
 
@@ -22,6 +24,46 @@ void CTypes::assign(RType type, std::string_view text, State state) {
     entry.length = static_cast<std::uint32_t>(text.size());
     entry.state = state;
     pool_ += text;
+}
+
+std::string CTypes::record_attribute(RType type) {
+    if (store_.kind(type) != sema::TypeKind::Adt) {
+        return {};
+    }
+
+    const sema::AdtInfo* info = env_.typed.adts.find(sema::DefId{store_.node(type).a});
+    if (info == nullptr || !info->packed) {
+        return {};
+    }
+
+    if (info->align <= 1) {
+        return " __attribute__((packed))";
+    }
+
+    const interp::Layout layout = layouts_.of(type);
+    if (!layout.ok()) {
+        return {};
+    }
+
+    return std::format(" __attribute__((packed, aligned({})))", layout.align);
+}
+
+std::string CTypes::align_prefix(RType type) {
+    if (store_.kind(type) != sema::TypeKind::Adt) {
+        return {};
+    }
+
+    const sema::AdtInfo* info = env_.typed.adts.find(sema::DefId{store_.node(type).a});
+    if (info == nullptr || info->packed || info->align == 0) {
+        return {};
+    }
+
+    const interp::Layout layout = layouts_.of(type);
+    if (!layout.ok() || layout.align <= 1) {
+        return {};
+    }
+
+    return std::format("alignas({}) ", layout.align);
 }
 
 std::string_view CTypes::scalar_name(sema::TypeKind kind) const {
@@ -103,6 +145,9 @@ std::string_view CTypes::name(RType type) {
     case sema::TypeKind::StringView:
     case sema::TypeKind::CStringView:
         assign(type, text_name, State::Defined);
+        return view(type);
+    case sema::TypeKind::ByteView:
+        assign(type, bytes_name, State::Defined);
         return view(type);
     case sema::TypeKind::Ref:
     case sema::TypeKind::RefMut:
@@ -269,6 +314,8 @@ void CTypes::define_record(RType type) {
     }
 
     const std::string self(view(type));
+    const std::string attribute = record_attribute(type);
+    const std::string align = align_prefix(type);
     Buffer body;
     bool payload = false;
 
@@ -297,14 +344,18 @@ void CTypes::define_record(RType type) {
             definitions_ << "    union {\n" << body.view() << "    } u;\n";
         }
     } else if (!payload) {
-        definitions_ << "    uint8_t pad;\n";
+        definitions_ << "    " << align << "uint8_t pad;\n";
     } else {
         for (std::uint32_t i = 0; i < layouts_.field_count(layout, 0); ++i) {
             const RType member = layouts_.field(layout, 0, i).type;
-            definitions_ << "    " << name(member) << " f" << i << ";\n";
+            definitions_ << "    ";
+            if (i == 0) {
+                definitions_ << align;
+            }
+            definitions_ << name(member) << " f" << i << ";\n";
         }
     }
-    definitions_ << "};\n";
+    definitions_ << "}" << attribute << ";\n";
 }
 
 }

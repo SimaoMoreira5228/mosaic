@@ -97,6 +97,10 @@ std::optional<CastKind> cast_kind(sema::TypeKind from, sema::TypeKind to) {
     if (sema::is_reference(from) && to == TypeKind::Raw) {
         return CastKind::RefToPtr;
     }
+    if ((from == TypeKind::StringView && to == TypeKind::ByteView) ||
+        (from == TypeKind::ByteView && to == TypeKind::StringView)) {
+        return CastKind::Coerce;
+    }
     return std::nullopt;
 }
 

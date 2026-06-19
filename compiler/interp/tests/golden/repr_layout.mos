@@ -1,0 +1,83 @@
+module repr_layout;
+
+@repr(C, packed)
+struct Packed {
+    tag: u8;
+    wide: u64;
+    half: u16;
+}
+
+@repr(C, align(16))
+struct Aligned {
+    tag: u8;
+    wide: u64;
+}
+
+@repr(C, packed, align(8))
+struct Mixed {
+    tag: u8;
+    half: u16;
+}
+
+@repr(C, packed, align(2))
+struct NarrowAlign {
+    wide: u64;
+    tag: u8;
+}
+
+fn main() {
+    print(size_of<Packed>());
+    print(align_of<Packed>());
+    print(size_of<Aligned>());
+    print(align_of<Aligned>());
+    print(size_of<Mixed>());
+    print(align_of<Mixed>());
+    print(size_of<NarrowAlign>());
+    print(align_of<NarrowAlign>());
+    print(size_of<Packed[3]>());
+    print(size_of<Aligned[2]>());
+    print(align_of<Aligned[2]>());
+
+    var packed = Packed { tag: 7, wide: 0x1122334455667788, half: 9 };
+    let packed_base = &packed as raw<Packed> as usize;
+    print((&packed.tag as raw<u8> as usize) - packed_base);
+    print((&packed.wide as raw<u64> as usize) - packed_base);
+    print((&packed.half as raw<u16> as usize) - packed_base);
+
+    var aligned = Aligned { tag: 3, wide: 5 };
+    let aligned_base = &aligned as raw<Aligned> as usize;
+    print((&aligned.tag as raw<u8> as usize) - aligned_base);
+    print((&aligned.wide as raw<u64> as usize) - aligned_base);
+
+    var mixed = Mixed { tag: 1, half: 2 };
+    let mixed_base = &mixed as raw<Mixed> as usize;
+    print((&mixed.tag as raw<u8> as usize) - mixed_base);
+    print((&mixed.half as raw<u16> as usize) - mixed_base);
+
+    var narrow = NarrowAlign { wide: 11, tag: 12 };
+    let narrow_base = &narrow as raw<NarrowAlign> as usize;
+    print((&narrow.wide as raw<u64> as usize) - narrow_base);
+    print((&narrow.tag as raw<u8> as usize) - narrow_base);
+    print(narrow.wide);
+    print(narrow.tag);
+
+    print(packed.tag);
+    print(packed.wide);
+    print(packed.half);
+    packed.tag = 8;
+    packed.wide = packed.wide + 1;
+    packed.half = packed.half + 1;
+    print(packed.tag);
+    print(packed.wide);
+    print(packed.half);
+
+    print(aligned.tag);
+    print(aligned.wide);
+    aligned.wide = 6;
+    print(aligned.wide);
+
+    print(mixed.tag);
+    print(mixed.half);
+    mixed.half = 4;
+    print(mixed.half);
+}

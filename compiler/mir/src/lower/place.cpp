@@ -241,8 +241,8 @@ LocalId FunctionLowerer::build_index(front::ExprId id, std::size_t mark) {
     const sema::TypeKind base_kind = kind(base);
 
     const bool array = base_kind == sema::TypeKind::Array;
-    const bool text =
-        base_kind == sema::TypeKind::String || base_kind == sema::TypeKind::StringView;
+    const bool text = base_kind == sema::TypeKind::String ||
+        base_kind == sema::TypeKind::StringView || base_kind == sema::TypeKind::ByteView;
     if (!array && !text && !sema::is_slice(base_kind)) {
         report_unsupported(span_of(id), "indexing this type");
         return root;
@@ -351,7 +351,8 @@ void FunctionLowerer::lower_slice_into(
 
     const sema::TypeKind base_kind = kind(base);
     const bool sliceable = base_kind == sema::TypeKind::Array || sema::is_slice(base_kind) ||
-        base_kind == sema::TypeKind::String || base_kind == sema::TypeKind::StringView;
+        base_kind == sema::TypeKind::String || base_kind == sema::TypeKind::StringView ||
+        base_kind == sema::TypeKind::ByteView;
     if (!sliceable) {
         assign_unsupported(dest, dest_type, id, "slicing this type");
         return;

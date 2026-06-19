@@ -27,7 +27,7 @@ namespace mosaic::driver {
 
 namespace {
 
-constexpr std::uint64_t cache_format_version = 15;
+constexpr std::uint64_t cache_format_version = 16;
 
 constexpr std::string_view compiler_version = MOSAIC_VERSION;
 
