@@ -61,7 +61,8 @@ std::string generated_c_key(
     const Compilation& compilation,
     bool library,
     bool split = false,
-    bool tests = false
+    bool tests = false,
+    bool debug = false
 );
 
 struct HeaderFile {
@@ -73,7 +74,8 @@ std::optional<std::vector<HeaderFile>> header_dependencies(
     const std::vector<std::string>& compiler,
     const std::vector<std::string>& flags,
     const std::string& standard,
-    const std::string& source
+    const std::string& source,
+    bool debug = false
 );
 
 struct ObjectKey {
@@ -87,6 +89,7 @@ struct ObjectKey {
     std::string source_path;
     std::string source_contents;
     std::vector<HeaderFile> headers;
+    bool debug = false;
 };
 
 std::string object_key(const ObjectKey& inputs);

@@ -353,6 +353,7 @@ int main(int argc, char** argv) {
     if (command == "run") {
         bool trace = false;
         bool watch = false;
+        bool debug = false;
         int watch_interval_ms = 200;
         std::string target;
         std::string sysroot;
@@ -361,6 +362,8 @@ int main(int argc, char** argv) {
             const std::string_view argument = argv[i];
             if (argument == "--trace") {
                 trace = true;
+            } else if (argument == "--debug") {
+                debug = true;
             } else if (argument == "--via-c") {
                 if (watch) {
                     std::cerr << "error: --watch cannot be combined with --via-c; hot watch always "
@@ -426,6 +429,15 @@ int main(int argc, char** argv) {
                     .sysroot = sysroot,
                 }
             );
+        }
+        if (debug) {
+            mosaic::driver::CArguments arguments;
+            arguments.paths = paths;
+            arguments.via_c = true;
+            arguments.debug = true;
+            arguments.target = target;
+            arguments.sysroot = sysroot;
+            return mosaic::driver::build_command(arguments);
         }
         return run_command(paths, trace, target, sysroot);
     }

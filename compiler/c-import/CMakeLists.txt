@@ -25,6 +25,7 @@ add_library(mosaic_c_import
     src/types.cpp
     src/emit.cpp
     src/macro_expression.cpp
+    src/macro_function.cpp
     src/macro_literals.cpp
     src/macros.cpp
 )
@@ -51,3 +52,10 @@ if(CLANG_EXECUTABLE)
 endif()
 
 mosaic_target_warnings(mosaic_c_import)
+
+if(MOSAIC_BUILD_TESTS)
+    mosaic_add_unit_tests(mosaic_c_import_tests
+        tests/macro_function.cpp
+    )
+    target_link_libraries(mosaic_c_import_tests PRIVATE mosaic::c_import)
+endif()

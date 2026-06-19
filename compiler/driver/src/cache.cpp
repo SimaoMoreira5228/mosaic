@@ -27,7 +27,7 @@ namespace mosaic::driver {
 
 namespace {
 
-constexpr std::uint64_t cache_format_version = 16;
+constexpr std::uint64_t cache_format_version = 17;
 
 constexpr std::string_view compiler_version = MOSAIC_VERSION;
 
@@ -296,7 +296,8 @@ void DriverCache::collect() const {
     std::filesystem::last_write_time(marker, now, error);
 }
 
-std::string generated_c_key(const Compilation& compilation, bool library, bool split, bool tests) {
+std::string
+generated_c_key(const Compilation& compilation, bool library, bool split, bool tests, bool debug) {
     const SourceSet& set = compilation.set;
     CacheKey key;
     key.field(std::to_string(cache_format_version));
@@ -304,6 +305,7 @@ std::string generated_c_key(const Compilation& compilation, bool library, bool s
     key.field(library ? "library" : "executable");
     key.field(split ? "split" : "whole");
     key.field(tests ? "tests" : "program");
+    key.field(debug ? "debug" : "optimized");
     key.field(set.standard);
     key.field(set.profile);
     key.field(set.edition);
@@ -437,10 +439,11 @@ std::optional<std::vector<HeaderFile>> header_dependencies(
     const std::vector<std::string>& compiler,
     const std::vector<std::string>& flags,
     const std::string& standard,
-    const std::string& source
+    const std::string& source,
+    bool debug
 ) {
     const std::optional<std::string> output =
-        capture_process(dependency_command(compiler, source, standard, flags));
+        capture_process(dependency_command(compiler, source, standard, flags, debug));
     if (!output) {
         return std::nullopt;
     }
@@ -474,6 +477,7 @@ std::string object_key(const ObjectKey& inputs) {
     key.field(inputs.standard);
     key.field(inputs.target);
     key.field(inputs.sysroot);
+    key.field(inputs.debug ? "debug" : "optimized");
     add_strings(key, inputs.compiler);
     add_strings(key, inputs.flags);
     add_strings(key, inputs.defines);

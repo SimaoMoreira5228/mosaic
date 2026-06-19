@@ -80,6 +80,8 @@ class Generator {
         std::vector<base::Span> entry_span;
         std::vector<std::uint32_t> moved;
         base::Span last;
+        base::FileId line_file;
+        std::uint32_t line_number = 0;
     };
 
     void fail(std::string_view code, std::string message);
@@ -124,6 +126,7 @@ class Generator {
     void emit_block(mir::BlockId id);
     void emit_statement(const mir::Statement& statement);
     void emit_terminator(const mir::Terminator& terminator);
+    void write_line(Buffer& out, base::Span span);
     void emit_entry(std::uint32_t body);
 
     void emit_assign(const mir::Assign& assign);

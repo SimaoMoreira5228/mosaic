@@ -1,4 +1,5 @@
 #include "macro_expression.hpp"
+#include "macro_function.hpp"
 #include "macro_literals.hpp"
 
 #include <cstdint>
@@ -107,6 +108,27 @@ void Translation::assign_macros() {
     }
 }
 
+void Translation::assign_function_macros() {
+    for (FunctionMacroEntry& macro : function_macros_) {
+        FunctionMacro translated;
+        if (!translate_function_macro(macro.info, preprocessor_, translated)) {
+            continue;
+        }
+
+        const std::string mapped(mapped_name(macro.name));
+        if (listed(macro.name) || !identifier(macro.name) || !identifier(mapped) ||
+            !used_.insert(mapped).second) {
+            continue;
+        }
+
+        macro.output_name = mapped;
+        macro.params = std::move(translated.params);
+        macro.expression = std::move(translated.expression);
+        macro.returns_bool = translated.returns_bool;
+        macro.emit = true;
+    }
+}
+
 namespace {
 
 std::string escaped_text(const std::string& text) {
@@ -197,6 +219,37 @@ void Translation::emit_macros() {
         }
 
         out_ += ";\n";
+        emitted = true;
+    }
+
+    if (emitted) {
+        out_ += '\n';
+    }
+}
+
+void Translation::emit_function_macros() {
+    bool emitted = false;
+
+    for (const FunctionMacroEntry& macro : function_macros_) {
+        if (!macro.emit) {
+            continue;
+        }
+
+        out_ += "pub fn ";
+        out_ += macro.output_name;
+        out_ += '(';
+        for (std::size_t i = 0; i < macro.params.size(); ++i) {
+            if (i > 0) {
+                out_ += ", ";
+            }
+            out_ += macro.params[i];
+            out_ += ": i64";
+        }
+        out_ += ") -> ";
+        out_ += macro.returns_bool ? "bool" : "i64";
+        out_ += " {\n    return ";
+        out_ += macro.expression;
+        out_ += ";\n}\n\n";
         emitted = true;
     }
 

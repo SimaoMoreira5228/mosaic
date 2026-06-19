@@ -25,6 +25,7 @@ struct CArguments {
     bool tests = false;
     bool run_output = true;
     bool timings = false;
+    bool debug = false;
     bool valid = true;
 };
 
@@ -51,7 +52,8 @@ std::optional<GeneratedC> generate_c(
     const std::vector<std::string>& paths,
     bool library,
     std::string_view target = {},
-    std::string_view sysroot = {}
+    std::string_view sysroot = {},
+    bool debug = false
 );
 
 std::optional<GeneratedSplit> generate_c_modules(
@@ -59,7 +61,8 @@ std::optional<GeneratedSplit> generate_c_modules(
     bool library,
     std::string_view target = {},
     std::string_view sysroot = {},
-    bool tests = false
+    bool tests = false,
+    bool debug = false
 );
 
 std::string module_file_name(std::string_view path);

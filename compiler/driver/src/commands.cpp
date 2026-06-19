@@ -148,7 +148,7 @@ int usage() {
            "[--sysroot <dir>] [file.mos...]\n"
         << "       mosaic test [--interp] [--trace] [--list] [--jobs <n>] [--filter <text>] "
            "[--target <triple>] [--sysroot <dir>] [file.mos|directory...]\n"
-        << "       mosaic run [--watch] [--watch-interval-ms <n>] [--trace] [--via-c] "
+        << "       mosaic run [--watch] [--watch-interval-ms <n>] [--trace] [--debug] [--via-c] "
            "[--cc <compiler>] [--cflag <flag>] "
            "[--target <triple>] [--sysroot <dir>] [file.mos|directory...]\n"
         << "       mosaic emit-c [--library] [--target <triple>] [--sysroot <dir>] "
@@ -156,7 +156,7 @@ int usage() {
         << "       mosaic emit-header [--target <triple>] [--sysroot <dir>] "
            "[file.mos|directory...] [-o out.h]\n"
         << "       mosaic build [file.mos|directory...] [-o <exe>] [--shared] [--cc <compiler>] "
-           "[--cflag <flag>] [--target <triple>] [--sysroot <dir>] [--timings]\n"
+           "[--cflag <flag>] [--debug] [--target <triple>] [--sysroot <dir>] [--timings]\n"
         << "       mosaic tree\n"
         << "       mosaic vendor\n"
         << "       mosaic c-import compdb [-o compile_commands.json]\n"
@@ -338,6 +338,8 @@ mosaic::driver::CArguments parse_c_arguments(int argc, char** argv) {
             parsed.via_c = true;
         } else if (argument == "--timings") {
             parsed.timings = true;
+        } else if (argument == "--debug") {
+            parsed.debug = true;
         } else if (argument == "--library") {
             parsed.library = true;
         } else if (argument == "--shared") {

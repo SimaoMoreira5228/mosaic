@@ -189,11 +189,17 @@ std::vector<std::string> compile_command(
     const std::string& source,
     const std::string& output,
     const std::string& standard,
-    const std::vector<std::string>& flags
+    const std::vector<std::string>& flags,
+    bool debug
 ) {
     std::vector<std::string> argv = compiler;
     argv.push_back("-std=" + standard);
-    argv.emplace_back("-O2");
+    if (debug) {
+        argv.emplace_back("-O0");
+        argv.emplace_back("-g");
+    } else {
+        argv.emplace_back("-O2");
+    }
     argv.insert(argv.end(), flags.begin(), flags.end());
     argv.emplace_back("-o");
     argv.push_back(output);
@@ -207,11 +213,17 @@ std::vector<std::string> object_command(
     const std::string& source,
     const std::string& object,
     const std::string& standard,
-    const std::vector<std::string>& flags
+    const std::vector<std::string>& flags,
+    bool debug
 ) {
     std::vector<std::string> argv = compiler;
     argv.push_back("-std=" + standard);
-    argv.emplace_back("-O2");
+    if (debug) {
+        argv.emplace_back("-O0");
+        argv.emplace_back("-g");
+    } else {
+        argv.emplace_back("-O2");
+    }
     argv.insert(argv.end(), flags.begin(), flags.end());
     argv.emplace_back("-c");
     argv.push_back(source);
@@ -224,11 +236,16 @@ std::vector<std::string> dependency_command(
     const std::vector<std::string>& compiler,
     const std::string& source,
     const std::string& standard,
-    const std::vector<std::string>& flags
+    const std::vector<std::string>& flags,
+    bool debug
 ) {
     std::vector<std::string> argv = compiler;
     argv.push_back("-std=" + standard);
-    argv.emplace_back("-O2");
+    if (debug) {
+        argv.emplace_back("-O0");
+    } else {
+        argv.emplace_back("-O2");
+    }
     argv.insert(argv.end(), flags.begin(), flags.end());
     argv.emplace_back("-MM");
     argv.push_back(source);

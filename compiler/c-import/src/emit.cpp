@@ -49,6 +49,7 @@ void Translation::emit() {
     emit_functions();
     emit_variables();
     emit_macros();
+    emit_function_macros();
 }
 
 void Translation::emit_records() {

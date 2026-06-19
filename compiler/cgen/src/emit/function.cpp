@@ -62,6 +62,7 @@ void Generator::emit_instance(std::uint32_t id) {
     body_.clear();
     frame_.moved.clear();
     frame_.last = base::Span{};
+    frame_.line_number = 0;
 
     for (std::uint32_t block = 0; block < body.blocks.size(); ++block) {
         emit_block(mir::BlockId{block});
@@ -101,6 +102,7 @@ void Generator::emit_instance(std::uint32_t id) {
     }
 
     functions_ << body_.view() << "}\n\n";
+    frame_.line_number = 0;
 
     if (!failed_) {
         module_ranges_.push_back(
@@ -336,6 +338,7 @@ void Generator::emit_block(mir::BlockId id) {
 void Generator::emit_statement(const mir::Statement& statement) {
     frame_.last = statement.span.empty() ? frame_.last : statement.span;
     frame_.moved.clear();
+    write_line(body_, statement.span);
 
     if (const auto* assign = std::get_if<mir::Assign>(&statement.data)) {
         emit_assign(*assign);
@@ -350,6 +353,7 @@ void Generator::emit_statement(const mir::Statement& statement) {
 void Generator::emit_terminator(const mir::Terminator& terminator) {
     frame_.last = terminator.span.empty() ? frame_.last : terminator.span;
     frame_.moved.clear();
+    write_line(body_, terminator.span);
 
     bool blind_successor = false;
     mir::for_each_successor(*frame_.body, terminator, [&](mir::BlockId next) {
@@ -399,6 +403,44 @@ void Generator::emit_terminator(const mir::Terminator& terminator) {
         },
         terminator.data
     );
+}
+
+void Generator::write_line(Buffer& out, base::Span span) {
+    if (span.empty() || frame_.body == nullptr) {
+        return;
+    }
+
+    const std::uint32_t unit = frame_.body->unit;
+    if (unit >= env_.package.units.size()) {
+        return;
+    }
+
+    const base::FileId id = env_.package.units[unit].file;
+    if (id.value >= sources_.size()) {
+        return;
+    }
+
+    const base::SourceFile& file = sources_.file(id);
+    if (span.start > file.text().size()) {
+        return;
+    }
+
+    const base::LineColumn where = file.line_column(span.start);
+    if (where.line == 0 || (frame_.line_file == id && frame_.line_number == where.line)) {
+        return;
+    }
+
+    frame_.line_file = id;
+    frame_.line_number = where.line;
+
+    out << "#line " << where.line << " \"";
+    for (const char character : file.path()) {
+        if (character == '\\' || character == '"') {
+            out << '\\';
+        }
+        out << character;
+    }
+    out << "\"\n";
 }
 
 void Generator::emit_branch(const mir::Branch& branch) {

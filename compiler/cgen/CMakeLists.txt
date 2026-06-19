@@ -28,6 +28,7 @@ mosaic_target_warnings(mosaic_cgen)
 if(MOSAIC_BUILD_TESTS)
     mosaic_add_unit_tests(mosaic_cgen_tests
         tests/emit.cpp
+        tests/emit_exports.cpp
     )
     target_link_libraries(mosaic_cgen_tests PRIVATE mosaic::cgen mosaic::own)
 endif()

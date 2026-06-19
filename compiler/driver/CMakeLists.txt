@@ -136,6 +136,18 @@ if(MOSAIC_BUILD_TESTS)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/../interp/tests/run_golden.cmake
     )
 
+    find_program(driver_c_compiler NAMES clang gcc)
+    if(driver_c_compiler)
+        add_test(NAME driver.c_macro_functions
+            COMMAND ${CMAKE_COMMAND}
+                -DMOSAIC=$<TARGET_FILE:mosaic>
+                -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_c_macro_functions
+                -DCC=${driver_c_compiler}
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/c_macro_functions.cmake
+        )
+    endif()
+    unset(driver_c_compiler CACHE)
+
     foreach(c_compiler IN ITEMS clang gcc)
         find_program(c_compiler_path ${c_compiler})
         if(c_compiler_path)
@@ -332,6 +344,14 @@ if(MOSAIC_BUILD_TESTS)
             -DCC=${CMAKE_C_COMPILER}
             -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_split_c
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/split_c.cmake
+    )
+
+    add_test(NAME driver.source_maps
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DCC=${CMAKE_C_COMPILER}
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_source_maps
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/source_maps.cmake
     )
 
     add_test(NAME driver.bytes

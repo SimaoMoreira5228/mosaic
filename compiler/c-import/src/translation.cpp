@@ -192,7 +192,7 @@ void Translation::register_macros() {
         }
 
         const clang::MacroInfo* info = directive->getMacroInfo();
-        if (info == nullptr || !info->isObjectLike()) {
+        if (info == nullptr) {
             continue;
         }
 
@@ -200,7 +200,21 @@ void Translation::register_macros() {
         if (!macro_candidate(name)) {
             continue;
         }
-        macros_.push_back(MacroEntry{.name = name, .output_name = {}, .info = info, .text = {}});
+        if (info->isObjectLike()) {
+            macros_.push_back(
+                MacroEntry{.name = name, .output_name = {}, .info = info, .text = {}}
+            );
+        } else if (info->isFunctionLike() && !name.starts_with('_')) {
+            function_macros_.push_back(
+                FunctionMacroEntry{
+                    .name = name,
+                    .output_name = {},
+                    .info = info,
+                    .params = {},
+                    .expression = {},
+                }
+            );
+        }
     }
 }
 
@@ -212,6 +226,7 @@ void Translation::assign_names() {
     assign_aliases();
     assign_variables();
     assign_macros();
+    assign_function_macros();
 }
 
 void Translation::assign_functions() {

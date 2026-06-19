@@ -1,5 +1,7 @@
 module std.io;
 
+import std.core.bytes;
+import std.core.result;
 import std.core.slices;
 
 pub struct Stdout {}
@@ -32,4 +34,246 @@ extend Stdout {
     pub fn lines<T: Copy>(&self, items: slice<T>) {
         items.each() { print(*it); };
     }
+}
+
+pub enum IoError {
+    NoSpace,
+    InvalidInput,
+    Other,
+}
+
+pub interface Reader {
+    fn read(&mut self, buffer: slice_mut<u8>) -> Result<usize, IoError>;
+}
+
+pub interface Writer {
+    fn write(&mut self, bytes: slice<u8>) -> Result<usize, IoError>;
+}
+
+pub struct BufferReader {
+    bytes: byte_view;
+    position: usize;
+}
+
+extend BufferReader : Reader {
+    pub fn new(bytes: byte_view) -> BufferReader {
+        return BufferReader { bytes: bytes, position: 0 };
+    }
+
+    pub fn read(&mut self, buffer: slice_mut<u8>) -> Result<usize, IoError> {
+        let available = self.bytes.len() - self.position;
+        if available == 0 || buffer.len() == 0 {
+            return Ok(0);
+        }
+
+        var limit = buffer.len();
+        if available < limit {
+            limit = available;
+        }
+
+        var count: usize = 0;
+        while count < limit {
+            buffer[count] = self.bytes[self.position + count];
+            count += 1;
+        }
+        self.position += count;
+        return Ok(count);
+    }
+
+    pub fn remaining(&self) -> usize {
+        return self.bytes.len() - self.position;
+    }
+
+    pub fn position(&self) -> usize {
+        return self.position;
+    }
+
+    pub fn is_empty(&self) -> bool {
+        return self.position == self.bytes.len();
+    }
+}
+
+pub struct BufferWriter {
+    buffer: slice_mut<u8>;
+    written: usize;
+}
+
+extend BufferWriter : Writer {
+    pub fn new(buffer: slice_mut<u8>) -> BufferWriter {
+        return BufferWriter { buffer: buffer, written: 0 };
+    }
+
+    pub fn write(&mut self, bytes: slice<u8>) -> Result<usize, IoError> {
+        if bytes.len() == 0 {
+            return Ok(0);
+        }
+        if self.written >= self.buffer.len() {
+            return Err(IoError.NoSpace);
+        }
+
+        let room = self.buffer.len() - self.written;
+        var limit = bytes.len();
+        if room < limit {
+            limit = room;
+        }
+
+        var count: usize = 0;
+        while count < limit {
+            self.buffer[self.written + count] = bytes[count];
+            count += 1;
+        }
+        self.written += count;
+        return Ok(count);
+    }
+
+    pub fn written(&self) -> usize {
+        return self.written;
+    }
+
+    pub fn remaining(&self) -> usize {
+        return self.buffer.len() - self.written;
+    }
+
+    pub fn is_empty(&self) -> bool {
+        return self.written == 0;
+    }
+
+    pub fn view(&self) -> slice<u8> {
+        return self.buffer[:self.written];
+    }
+
+    pub fn reset(&mut self) {
+        self.written = 0;
+    }
+}
+
+pub fn write_all<W: Writer>(writer: &mut W, bytes: slice<u8>) -> Result<usize, IoError> {
+    var total: usize = 0;
+    while total < bytes.len() {
+        let count = match writer.write(bytes[total:]) {
+            Ok(written) => written,
+            Err(error) => return Err(error),
+        };
+        if count == 0 {
+            return Err(IoError.Other);
+        }
+        total += count;
+    }
+    return Ok(total);
+}
+
+pub fn write_str<W: Writer>(writer: &mut W, text: string_view) -> Result<usize, IoError> {
+    var chunk: u8[16] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    let bytes = text.as_bytes();
+    var total: usize = 0;
+    while total < bytes.len() {
+        var limit = bytes.len() - total;
+        if limit > chunk.len() {
+            limit = chunk.len();
+        }
+
+        var i: usize = 0;
+        while i < limit {
+            chunk[i] = bytes[total + i];
+            i += 1;
+        }
+
+        let count = match writer.write(chunk[:limit]) {
+            Ok(written) => written,
+            Err(error) => return Err(error),
+        };
+        if count == 0 {
+            return Err(IoError.Other);
+        }
+        total += count;
+    }
+    return Ok(total);
+}
+
+fn format_decimal(value: u64, out: slice_mut<u8>) -> usize {
+    var count: usize = 0;
+    var rest = value;
+    if rest == 0 {
+        out[0] = 48;
+        count = 1;
+    }
+    while rest > 0 && count < out.len() {
+        out[count] = (rest % 10) as u8 + 48;
+        count += 1;
+        rest /= 10;
+    }
+
+    var low: usize = 0;
+    var high: usize = count;
+    while low + 1 < high {
+        high -= 1;
+        let held = out[low];
+        out[low] = out[high];
+        out[high] = held;
+        low += 1;
+    }
+    return count;
+}
+
+pub fn write_u64<W: Writer>(writer: &mut W, value: u64) -> Result<usize, IoError> {
+    var digits: u8[20] = [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+    ];
+    let out = &mut digits;
+    let count = format_decimal(value, out[:]);
+    return write_all(writer, digits[:count]);
+}
+
+pub fn write_i64<W: Writer>(writer: &mut W, value: i64) -> Result<usize, IoError> {
+    if value >= 0 {
+        return write_u64(writer, value as u64);
+    }
+
+    var digits: u8[21] = [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+    ];
+    digits[0] = 45;
+    let magnitude = ((-(value + 1)) as u64) + 1;
+    let out = &mut digits;
+    let count = format_decimal(magnitude, out[1:]) + 1;
+    return write_all(writer, digits[:count]);
 }

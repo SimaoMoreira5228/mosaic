@@ -178,7 +178,8 @@ std::optional<GeneratedC> generate_c(
     const std::vector<std::string>& paths,
     bool library,
     std::string_view target,
-    std::string_view sysroot
+    std::string_view sysroot,
+    bool debug
 ) {
     Compilation compilation;
     compilation.target = std::string(target);
@@ -193,7 +194,7 @@ std::optional<GeneratedC> generate_c(
     if (!compilation.diagnostics.has_errors()) {
         cache = DriverCache::open();
         if (cache) {
-            key = generated_c_key(compilation, library);
+            key = generated_c_key(compilation, library, false, false, debug);
             if (std::optional<std::string> cached = cache->load(key)) {
                 return GeneratedC{
                     .text = std::move(*cached),
@@ -265,7 +266,8 @@ std::optional<GeneratedSplit> generate_c_modules(
     bool library,
     std::string_view target,
     std::string_view sysroot,
-    bool tests
+    bool tests,
+    bool debug
 ) {
     Compilation compilation;
     compilation.target = std::string(target);
@@ -283,7 +285,7 @@ std::optional<GeneratedSplit> generate_c_modules(
     if (!compilation.diagnostics.has_errors()) {
         cache = DriverCache::open();
         if (cache) {
-            key = generated_c_key(compilation, library, true, tests);
+            key = generated_c_key(compilation, library, true, tests, debug);
             if (std::optional<std::string> cached = cache->load(key)) {
                 if (!deserialize_split(*cached, split)) {
                     split = {};
@@ -432,7 +434,9 @@ int emit_c_command(const CArguments& arguments) {
             arguments.paths,
             arguments.library,
             arguments.target,
-            arguments.sysroot
+            arguments.sysroot,
+            false,
+            arguments.debug
         );
         if (!split) {
             return exit_failure;
@@ -440,8 +444,13 @@ int emit_c_command(const CArguments& arguments) {
         return emit_split(split->split, arguments.split);
     }
 
-    const auto generated =
-        generate_c(arguments.paths, arguments.library, arguments.target, arguments.sysroot);
+    const auto generated = generate_c(
+        arguments.paths,
+        arguments.library,
+        arguments.target,
+        arguments.sysroot,
+        arguments.debug
+    );
     if (!generated) {
         return exit_failure;
     }

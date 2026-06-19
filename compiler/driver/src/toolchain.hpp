@@ -20,7 +20,8 @@ namespace mosaic::driver {
     const std::string& source,
     const std::string& output,
     const std::string& standard,
-    const std::vector<std::string>& flags
+    const std::vector<std::string>& flags,
+    bool debug = false
 );
 
 [[nodiscard]] std::vector<std::string> object_command(
@@ -28,14 +29,16 @@ namespace mosaic::driver {
     const std::string& source,
     const std::string& object,
     const std::string& standard,
-    const std::vector<std::string>& flags
+    const std::vector<std::string>& flags,
+    bool debug = false
 );
 
 [[nodiscard]] std::vector<std::string> dependency_command(
     const std::vector<std::string>& compiler,
     const std::string& source,
     const std::string& standard,
-    const std::vector<std::string>& flags
+    const std::vector<std::string>& flags,
+    bool debug = false
 );
 
 [[nodiscard]] std::vector<std::string> link_command(

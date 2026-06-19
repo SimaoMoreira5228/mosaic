@@ -182,7 +182,8 @@ int build_command(const CArguments& arguments) {
         arguments.library || arguments.shared,
         arguments.target,
         arguments.sysroot,
-        arguments.tests
+        arguments.tests,
+        arguments.debug
     );
     const auto generated_at = std::chrono::steady_clock::now();
     if (!generated) {
@@ -230,6 +231,10 @@ int build_command(const CArguments& arguments) {
     if (arguments.shared) {
         key_flags.emplace_back("-fPIC");
     }
+    if (arguments.debug) {
+        key_flags.emplace_back("-O0");
+        key_flags.emplace_back("-g");
+    }
     append_unique(key_flags, compile_options);
 
     const std::vector<HeaderFile> headers = split_headers(*generated);
@@ -262,9 +267,14 @@ int build_command(const CArguments& arguments) {
             if (unit.function) {
                 ++function_rebuilt;
             }
-            result = run_process(
-                object_command(*compiler, source.string(), object, generated->standard, flags)
-            );
+            result = run_process(object_command(
+                *compiler,
+                source.string(),
+                object,
+                generated->standard,
+                flags,
+                arguments.debug
+            ));
             if (result != 0) {
                 break;
             }
@@ -284,6 +294,7 @@ int build_command(const CArguments& arguments) {
                 .source_path = unit.name,
                 .source_contents = std::string(unit.text),
                 .headers = headers,
+                .debug = arguments.debug,
             }
         );
 
@@ -297,9 +308,14 @@ int build_command(const CArguments& arguments) {
             if (unit.function) {
                 ++function_rebuilt;
             }
-            result = run_process(
-                object_command(*compiler, source.string(), object, generated->standard, flags)
-            );
+            result = run_process(object_command(
+                *compiler,
+                source.string(),
+                object,
+                generated->standard,
+                flags,
+                arguments.debug
+            ));
             if (result != 0) {
                 break;
             }
@@ -334,6 +350,10 @@ int build_command(const CArguments& arguments) {
         if (arguments.shared) {
             unit_key_flags.emplace_back("-fPIC");
         }
+        if (arguments.debug) {
+            unit_key_flags.emplace_back("-O0");
+            unit_key_flags.emplace_back("-g");
+        }
         append_unique(unit_key_flags, unit.flags);
 
         for (const std::string& input : unit.sources) {
@@ -345,9 +365,14 @@ int build_command(const CArguments& arguments) {
                 (scratch / std::format("import_{}.o", c_source_index++)).string();
 
             if (!cache) {
-                result = run_process(
-                    object_command(*compiler, input, object, unit.standard, unit_flags)
-                );
+                result = run_process(object_command(
+                    *compiler,
+                    input,
+                    object,
+                    unit.standard,
+                    unit_flags,
+                    arguments.debug
+                ));
                 if (result != 0) {
                     break;
                 }
@@ -358,8 +383,13 @@ int build_command(const CArguments& arguments) {
             std::string contents;
             std::vector<HeaderFile> unit_headers;
             if (read_file(input, contents)) {
-                if (auto collected =
-                        header_dependencies(*compiler, unit_flags, unit.standard, input)) {
+                if (auto collected = header_dependencies(
+                        *compiler,
+                        unit_flags,
+                        unit.standard,
+                        input,
+                        arguments.debug
+                    )) {
                     unit_headers = std::move(*collected);
                 }
             }
@@ -376,6 +406,7 @@ int build_command(const CArguments& arguments) {
                     .source_path = input,
                     .source_contents = std::move(contents),
                     .headers = std::move(unit_headers),
+                    .debug = arguments.debug,
                 }
             );
 
@@ -386,9 +417,14 @@ int build_command(const CArguments& arguments) {
                 break;
             }
             if (lookup == ObjectLookup::Miss) {
-                result = run_process(
-                    object_command(*compiler, input, object, unit.standard, unit_flags)
-                );
+                result = run_process(object_command(
+                    *compiler,
+                    input,
+                    object,
+                    unit.standard,
+                    unit_flags,
+                    arguments.debug
+                ));
                 if (result != 0) {
                     break;
                 }
@@ -403,6 +439,9 @@ int build_command(const CArguments& arguments) {
     if (result == 0) {
         std::vector<std::string> link_flags = target_options;
         link_flags.insert(link_flags.end(), link_options.begin(), link_options.end());
+        if (arguments.debug) {
+            link_flags.emplace_back("-g");
+        }
         if (arguments.shared) {
             link_flags.emplace_back("-shared");
             link_flags.emplace_back("-fPIC");

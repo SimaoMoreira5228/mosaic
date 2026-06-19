@@ -98,6 +98,16 @@ class Translation {
         bool resolved = false;
     };
 
+    struct FunctionMacroEntry {
+        std::string name;
+        std::string output_name;
+        const clang::MacroInfo* info = nullptr;
+        std::vector<std::string> params;
+        std::string expression;
+        bool returns_bool = false;
+        bool emit = false;
+    };
+
     [[nodiscard]] std::string_view mapped_name(std::string_view name) const;
 
     void collect(clang::DeclContext* context);
@@ -115,6 +125,7 @@ class Translation {
     void assign_records();
     void assign_aliases();
     void assign_macros();
+    void assign_function_macros();
 
     void emit();
     void emit_records();
@@ -123,6 +134,7 @@ class Translation {
     void emit_functions();
     void emit_variables();
     void emit_macros();
+    void emit_function_macros();
 
     [[nodiscard]] bool map_type(clang::QualType type, std::string& out) const;
     [[nodiscard]] bool map_global(clang::QualType type, std::string& out) const;
@@ -162,6 +174,7 @@ class Translation {
     std::vector<ConstantEntry> constants_;
     std::unordered_map<std::string, std::size_t> constant_index_;
     std::vector<MacroEntry> macros_;
+    std::vector<FunctionMacroEntry> function_macros_;
 
     std::unordered_set<std::string> used_;
     mutable std::unordered_map<const clang::RecordDecl*, bool> emittable_;
