@@ -419,6 +419,28 @@ Occurrences collect(const driver::Compilation& compilation, const SymbolTarget& 
     return out;
 }
 
+std::vector<base::Span> assignment_targets(const front::Ast& ast, const base::Interner& interner) {
+    std::vector<base::Span> spans;
+    for (std::size_t i = 0; i < ast.exprs.size(); ++i) {
+        const front::Expr& expr = ast.exprs[front::ExprId{static_cast<std::uint32_t>(i)}];
+        const auto* binary = std::get_if<front::BinaryExpr>(&expr.data);
+        if (binary == nullptr || binary->op < front::BinaryOp::Assign || !binary->lhs.valid()) {
+            continue;
+        }
+        const base::Span span = expr_name_span(ast.exprs[binary->lhs], interner);
+        if (!span.empty()) {
+            spans.push_back(span);
+        }
+    }
+    return spans;
+}
+
+bool assigns_to(std::span<const base::Span> targets, base::Span span) {
+    return std::ranges::any_of(targets, [span](const base::Span& target) {
+        return target == span;
+    });
+}
+
 std::optional<SymbolTarget> target_at(
     const driver::Compilation& compilation,
     std::string_view document_uri,
@@ -530,6 +552,51 @@ std::vector<Location> references(
         );
     }
     return locations;
+}
+
+std::vector<DocumentHighlight> highlights(
+    const driver::Compilation& compilation,
+    std::string_view document_uri,
+    Position position
+) {
+    const std::optional<UnitContext> context = find_unit(compilation, document_uri);
+    if (!context) {
+        return {};
+    }
+
+    const std::optional<SymbolTarget> target = target_at(compilation, document_uri, position);
+    if (!target) {
+        return {};
+    }
+
+    const Occurrences found = collect(compilation, *target);
+
+    std::vector<base::Span> writes;
+    if (target->kind == SymbolKind::Local) {
+        writes = assignment_targets(*context->ast, compilation.interner);
+    }
+
+    const base::SourceFile& file = compilation.sources.file(context->file);
+    std::vector<DocumentHighlight> result;
+    result.reserve(found.items.size());
+    for (const Occurrence& occurrence : found.items) {
+        if (occurrence.file != context->file) {
+            continue;
+        }
+
+        std::int64_t kind = 1;
+        if (target->kind == SymbolKind::Local) {
+            kind = occurrence.declaration || assigns_to(writes, occurrence.span) ? 3 : 2;
+        }
+
+        result.push_back(
+            DocumentHighlight{
+                .range = range_of(file, occurrence.span),
+                .kind = kind,
+            }
+        );
+    }
+    return result;
 }
 
 std::optional<WorkspaceEdit> rename(

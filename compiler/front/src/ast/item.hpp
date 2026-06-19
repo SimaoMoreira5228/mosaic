@@ -13,6 +13,7 @@ struct Attr {
     base::Span span;
     base::Symbol name;
     List<ExprId> args;
+    bool has_args = false;
 };
 
 enum class Receiver : std::uint8_t {

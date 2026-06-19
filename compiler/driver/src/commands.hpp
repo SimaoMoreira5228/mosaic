@@ -14,6 +14,7 @@ struct MirMode {
     bool verify = false;
     bool ownership = false;
     bool bce_report = false;
+    bool trust_report = false;
 };
 
 int usage();

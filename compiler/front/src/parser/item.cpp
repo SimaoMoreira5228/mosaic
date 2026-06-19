@@ -92,12 +92,15 @@ List<Attr> Parser::parse_attrs() {
 
         const base::Symbol name = expect_identifier();
 
+        const bool has_args = at(TokenKind::LeftParen);
         List<ExprId> args;
-        if (at(TokenKind::LeftParen)) {
+        if (has_args) {
             args = parse_call_args();
         }
 
-        attrs.push(Attr{.span = span_from(start), .name = name, .args = args});
+        attrs.push(
+            Attr{.span = span_from(start), .name = name, .args = args, .has_args = has_args}
+        );
     }
 
     return attrs.finish(ast_.attrs);

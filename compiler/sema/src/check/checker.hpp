@@ -271,7 +271,7 @@ class BodyChecker {
         front::List<front::TypeId> generics
     );
     void check_args_only(std::span<const front::ExprId> args);
-    void require_unsafe(base::Span span, std::string_view what);
+    void require_unsafe(base::Span span, std::string_view what, bool allow_permissive = true);
     [[nodiscard]] bool in_unsafe() const {
         return unsafe_depth_ > 0;
     }
@@ -378,6 +378,7 @@ class BodyChecker {
     TypeRef self_;
     front::Receiver receiver_ = front::Receiver::None;
     std::size_t unsafe_depth_ = 0;
+    bool permissive_ = false;
     std::size_t depth_ = 0;
     std::size_t errors_before_ = 0;
     bool depth_reported_ = false;

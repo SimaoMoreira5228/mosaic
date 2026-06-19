@@ -1,184 +1,4 @@
-if(NOT MOSAIC)
-    message(FATAL_ERROR "MOSAIC is required")
-endif()
-if(NOT WORK_DIR)
-    message(FATAL_ERROR "WORK_DIR is required")
-endif()
-
-file(MAKE_DIRECTORY "${WORK_DIR}")
-
-function(escape_json value out)
-    string(REPLACE "\\" "\\\\" escaped "${value}")
-    string(REPLACE "\"" "\\\"" escaped "${escaped}")
-    string(REPLACE "\n" "\\n" escaped "${escaped}")
-    string(REPLACE "\r" "\\r" escaped "${escaped}")
-    string(REPLACE "\t" "\\t" escaped "${escaped}")
-    set(${out} "${escaped}" PARENT_SCOPE)
-endfunction()
-
-function(append_frame payload)
-    string(LENGTH "${payload}" payload_length)
-    set(input "${input}Content-Length: ${payload_length}\r\n\r\n${payload}" PARENT_SCOPE)
-endfunction()
-
-function(did_open_payload uri source out)
-    escape_json("${source}" escaped)
-    set(${out}
-        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\",\"languageId\":\"mosaic\",\"version\":1,\"text\":\"${escaped}\"}}}"
-        PARENT_SCOPE
-    )
-endfunction()
-
-function(did_change_payload uri version source out)
-    escape_json("${source}" escaped)
-    set(${out}
-        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\",\"version\":${version}},\"contentChanges\":[{\"text\":\"${escaped}\"}]}}"
-        PARENT_SCOPE
-    )
-endfunction()
-
-function(hover_payload id uri line character out)
-    set(${out}
-        "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"},\"position\":{\"line\":${line},\"character\":${character}}}}"
-        PARENT_SCOPE
-    )
-endfunction()
-
-function(definition_payload id uri line character out)
-    set(${out}
-        "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"textDocument/definition\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"},\"position\":{\"line\":${line},\"character\":${character}}}}"
-        PARENT_SCOPE
-    )
-endfunction()
-
-function(semantic_tokens_payload id uri out)
-    set(${out}
-        "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"textDocument/semanticTokens/full\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"}}}"
-        PARENT_SCOPE
-    )
-endfunction()
-
-function(inlay_hint_payload id uri start_line start_character end_line end_character out)
-    set(${out}
-        "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"textDocument/inlayHint\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"},\"range\":{\"start\":{\"line\":${start_line},\"character\":${start_character}},\"end\":{\"line\":${end_line},\"character\":${end_character}}}}}"
-        PARENT_SCOPE
-    )
-endfunction()
-
-function(completion_payload id uri line character out)
-    set(${out}
-        "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"textDocument/completion\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"},\"position\":{\"line\":${line},\"character\":${character}}}}"
-        PARENT_SCOPE
-    )
-endfunction()
-
-function(references_payload id uri line character include_declaration out)
-    set(${out}
-        "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"textDocument/references\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"},\"position\":{\"line\":${line},\"character\":${character}},\"context\":{\"includeDeclaration\":${include_declaration}}}}"
-        PARENT_SCOPE
-    )
-endfunction()
-
-function(rename_payload id uri line character new_name out)
-    escape_json("${new_name}" escaped_name)
-    set(${out}
-        "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"textDocument/rename\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"},\"position\":{\"line\":${line},\"character\":${character}},\"newName\":\"${escaped_name}\"}}"
-        PARENT_SCOPE
-    )
-endfunction()
-
-function(code_action_payload id uri start_line start_character end_line end_character out)
-    set(${out}
-        "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"textDocument/codeAction\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"},\"range\":{\"start\":{\"line\":${start_line},\"character\":${start_character}},\"end\":{\"line\":${end_line},\"character\":${end_character}}},\"context\":{\"diagnostics\":[]}}}"
-        PARENT_SCOPE
-    )
-endfunction()
-
-function(document_symbol_payload id uri out)
-    set(${out}
-        "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"textDocument/documentSymbol\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"}}}"
-        PARENT_SCOPE
-    )
-endfunction()
-
-function(workspace_symbol_payload id query out)
-    escape_json("${query}" escaped_query)
-    set(${out}
-        "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"workspace/symbol\",\"params\":{\"query\":\"${escaped_query}\"}}"
-        PARENT_SCOPE
-    )
-endfunction()
-
-function(signature_help_payload id uri line character out)
-    set(${out}
-        "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"textDocument/signatureHelp\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"},\"position\":{\"line\":${line},\"character\":${character}}}}"
-        PARENT_SCOPE
-    )
-endfunction()
-
-function(folding_range_payload id uri out)
-    set(${out}
-        "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"textDocument/foldingRange\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"}}}"
-        PARENT_SCOPE
-    )
-endfunction()
-
-function(count_occurrences haystack needle out)
-    set(count 0)
-    set(rest "${haystack}")
-    while(TRUE)
-        string(FIND "${rest}" "${needle}" found)
-        if(found EQUAL -1)
-            break()
-        endif()
-        math(EXPR count "${count} + 1")
-        string(LENGTH "${needle}" needle_length)
-        math(EXPR next "${found} + ${needle_length}")
-        string(SUBSTRING "${rest}" ${next} -1 rest)
-    endwhile()
-    set(${out} ${count} PARENT_SCOPE)
-endfunction()
-
-function(run_lsp input_text out)
-    file(WRITE "${WORK_DIR}/input.jsonrpc" "${input_text}")
-    execute_process(
-        COMMAND "${MOSAIC}" lsp
-        INPUT_FILE "${WORK_DIR}/input.jsonrpc"
-        OUTPUT_VARIABLE output
-        ERROR_VARIABLE error_output
-        RESULT_VARIABLE result
-        TIMEOUT 60
-    )
-
-    if(NOT result EQUAL 0)
-        message(FATAL_ERROR "mosaic lsp exited with ${result}\nstderr:\n${error_output}")
-    endif()
-
-    set(${out} "${output}" PARENT_SCOPE)
-endfunction()
-
-function(expect_contains haystack needle)
-    string(FIND "${haystack}" "${needle}" found)
-    if(found EQUAL -1)
-        message(FATAL_ERROR "missing ${needle} in mosaic lsp output:\n${haystack}")
-    endif()
-endfunction()
-
-function(expect_absent haystack needle)
-    string(FIND "${haystack}" "${needle}" found)
-    if(NOT found EQUAL -1)
-        message(FATAL_ERROR "unexpected ${needle} in mosaic lsp output:\n${haystack}")
-    endif()
-endfunction()
-
-function(completion_chunk output id out)
-    string(FIND "${output}" "\"id\":${id},\"result\":{\"isIncomplete\":false,\"items\":[" start)
-    if(start EQUAL -1)
-        message(FATAL_ERROR "missing completion response ${id}:\n${output}")
-    endif()
-    string(SUBSTRING "${output}" ${start} 4000 chunk)
-    set(${out} "${chunk}" PARENT_SCOPE)
-endfunction()
+include("${CMAKE_CURRENT_LIST_DIR}/lsp_support.cmake")
 
 set(malformed [=[{"jsonrpc":]=])
 set(unknown [=[{"jsonrpc":"2.0","id":9,"method":"mosaic/nope"}]=])
@@ -198,8 +18,26 @@ append_frame("${unknown}")
 append_frame("${initialize}")
 append_frame("${initialized}")
 append_frame("${source_open}")
-append_frame("${shutdown}")
-append_frame("${exit_message}")
+diagnostic_payload(3 "file://${source_path}" bad_pull)
+diagnostic_payload(4 "file://${source_path}.missing" bad_pull_unknown)
+highlight_payload(5 "file://${source_path}.missing" 0 0 bad_highlight_unknown)
+set(malformed_diagnostic
+    "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"textDocument/diagnostic\",\"params\":{}}"
+)
+set(malformed_highlight
+    "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"textDocument/documentHighlight\",\"params\":{\"textDocument\":{}}}"
+)
+foreach(payload IN ITEMS
+    "${bad_pull}"
+    "${bad_pull_unknown}"
+    "${bad_highlight_unknown}"
+    "${malformed_diagnostic}"
+    "${malformed_highlight}"
+    "${shutdown}"
+    "${exit_message}"
+)
+    append_frame("${payload}")
+endforeach()
 run_lsp("${input}" output)
 
 foreach(needle IN ITEMS
@@ -209,6 +47,8 @@ foreach(needle IN ITEMS
     "\"textDocumentSync\""
     "\"hoverProvider\":true"
     "\"definitionProvider\":true"
+    "\"documentHighlightProvider\":true"
+    "\"diagnosticProvider\":{\"interFileDependencies\":false,\"workspaceDiagnostics\":false}"
     "\"completionProvider\""
     "\"triggerCharacters\":[\".\",\":\"]"
     "\"method\":\"textDocument/publishDiagnostics\""
@@ -219,6 +59,14 @@ foreach(needle IN ITEMS
 )
     expect_contains("${output}" "${needle}")
 endforeach()
+
+set(bad_item "{\"range\":{\"start\":{\"line\":1,\"character\":11},\"end\":{\"line\":1,\"character\":15}},\"severity\":1,\"code\":\"E-TYPE-MISMATCH\",\"source\":\"mosaic\",\"message\":\"mismatched types: expected `i32`, found `bool`\"}")
+expect_contains("${output}" "\"diagnostics\":[${bad_item}]")
+expect_contains("${output}" "\"id\":3,\"result\":{\"kind\":\"full\",\"items\":[${bad_item}]}")
+expect_contains("${output}" "\"id\":4,\"result\":{\"kind\":\"full\",\"items\":[]}")
+expect_contains("${output}" "\"id\":5,\"result\":[]")
+expect_contains("${output}" "\"id\":6,\"result\":{\"kind\":\"full\",\"items\":[]}")
+expect_contains("${output}" "\"id\":7,\"result\":[]")
 
 set(clean_root "${WORK_DIR}/clean_project")
 file(MAKE_DIRECTORY "${clean_root}/src")
@@ -365,6 +213,10 @@ definition_payload(12 "${features_main_uri}" 16 17 features_definition_local)
 definition_payload(13 "${features_main_uri}" 17 23 features_definition_cross_module)
 hover_payload(14 "${features_main_uri}" 13 0 features_hover_whitespace)
 definition_payload(15 "${features_main_uri}" 13 0 features_definition_whitespace)
+highlight_payload(16 "${features_main_uri}" 15 10 features_highlight_local)
+highlight_payload(17 "${features_main_uri}" 16 13 features_highlight_call)
+highlight_payload(18 "${features_main_uri}" 17 23 features_highlight_imported)
+highlight_payload(19 "${features_main_uri}" 13 0 features_highlight_whitespace)
 foreach(payload IN ITEMS
     "${features_hover_local}"
     "${features_hover_call}"
@@ -372,6 +224,10 @@ foreach(payload IN ITEMS
     "${features_definition_cross_module}"
     "${features_hover_whitespace}"
     "${features_definition_whitespace}"
+    "${features_highlight_local}"
+    "${features_highlight_call}"
+    "${features_highlight_imported}"
+    "${features_highlight_whitespace}"
     "${shutdown}"
     "${exit_message}"
 )
@@ -386,6 +242,10 @@ expect_contains("${features_output}" "\"id\":12,\"result\":{\"uri\":\"${features
 expect_contains("${features_output}" "\"id\":13,\"result\":{\"uri\":\"${features_util_uri}\"")
 expect_contains("${features_output}" "\"id\":14,\"result\":null")
 expect_contains("${features_output}" "\"id\":15,\"result\":null")
+expect_contains("${features_output}" "\"id\":16,\"result\":[{\"range\":{\"start\":{\"line\":15,\"character\":8},\"end\":{\"line\":15,\"character\":13}},\"kind\":3},{\"range\":{\"start\":{\"line\":16,\"character\":17},\"end\":{\"line\":16,\"character\":22}},\"kind\":2}]")
+expect_contains("${features_output}" "\"id\":17,\"result\":[{\"range\":{\"start\":{\"line\":9,\"character\":3},\"end\":{\"line\":9,\"character\":7}},\"kind\":1},{\"range\":{\"start\":{\"line\":16,\"character\":12},\"end\":{\"line\":16,\"character\":16}},\"kind\":1}]")
+expect_contains("${features_output}" "\"id\":18,\"result\":[{\"range\":{\"start\":{\"line\":17,\"character\":22},\"end\":{\"line\":17,\"character\":28}},\"kind\":1}]")
+expect_contains("${features_output}" "\"id\":19,\"result\":[]")
 
 set(completion_root "${WORK_DIR}/completion_project")
 file(MAKE_DIRECTORY "${completion_root}/src")
@@ -839,3 +699,28 @@ expect_contains("${symbols_output}" "\"id\":70,\"result\":[]")
 expect_contains("${symbols_output}" "\"id\":71,\"result\":[]")
 expect_contains("${symbols_output}" "\"id\":72,\"result\":null")
 expect_contains("${symbols_output}" "\"id\":73,\"result\":[]")
+
+set(write_root "${WORK_DIR}/write_project")
+file(MAKE_DIRECTORY "${write_root}/src")
+file(WRITE "${write_root}/mosaic.toml" [=[
+[package]
+name = "write"
+sources = ["src"]
+]=])
+file(WRITE "${write_root}/src/main.mos" "module main;\n\nfn main() -> i32 {\n    let mut x: i32 = 1;\n    x += 2;\n    return x;\n}\n")
+file(READ "${write_root}/src/main.mos" write_main_text)
+set(write_main_uri "file://${write_root}/src/main.mos")
+
+set(input "")
+append_frame("${initialize}")
+append_frame("${initialized}")
+did_open_payload("${write_main_uri}" "${write_main_text}" write_open)
+append_frame("${write_open}")
+highlight_payload(80 "${write_main_uri}" 4 4 write_highlight)
+append_frame("${write_highlight}")
+append_frame("${shutdown}")
+append_frame("${exit_message}")
+run_lsp("${input}" write_output)
+
+expect_contains("${write_output}" "\"id\":80,\"result\":[{\"range\":{\"start\":{\"line\":3,\"character\":12},\"end\":{\"line\":3,\"character\":13}},\"kind\":3},{\"range\":{\"start\":{\"line\":4,\"character\":4},\"end\":{\"line\":4,\"character\":5}},\"kind\":3},{\"range\":{\"start\":{\"line\":5,\"character\":11},\"end\":{\"line\":5,\"character\":12}},\"kind\":2}]")
+

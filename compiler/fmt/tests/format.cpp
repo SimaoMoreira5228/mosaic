@@ -139,6 +139,13 @@ TEST(Format, ModuleAttributesStayBeforeTheDeclaration) {
     );
 }
 
+TEST(Format, PermissiveModuleAttributeKeepsItsSemicolon) {
+    EXPECT_EQ(
+        format_text("module legacy;@permissive;fn f(){}"),
+        "module legacy;\n@permissive;\n\nfn f() {}\n"
+    );
+}
+
 TEST(Format, FieldAttributesAreKept) {
     EXPECT_EQ(
         format_text("struct S{@inline   pub a:i32;b:i32;}"),

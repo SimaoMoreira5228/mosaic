@@ -19,6 +19,25 @@ TEST(ParserItems, ModuleDeclarationIsOptional) {
     EXPECT_FALSE(parsed.ast.module.has_declaration);
 }
 
+TEST(ParserItems, ModuleAttributeAfterDeclaration) {
+    const Parsed parsed = parse_source("module legacy;\n@permissive;\nfn f() {}");
+
+    ASSERT_TRUE(parsed.ok());
+    ASSERT_TRUE(parsed.ast.module.has_declaration);
+
+    const auto attrs = parsed.ast.attrs[parsed.ast.module.post_attrs];
+    ASSERT_EQ(attrs.size(), 1U);
+    EXPECT_EQ(parsed.interner.resolve(attrs[0].name), "permissive");
+    EXPECT_TRUE(attrs[0].args.empty());
+}
+
+TEST(ParserItems, ItemAttributeRightAfterModuleDeclaration) {
+    EXPECT_EQ(
+        item_dump("module shapes;\n@inline fn f() {}"),
+        "(module shapes)\n(fn @inline f () (block))\n"
+    );
+}
+
 TEST(ParserItems, ImportAliases) {
     EXPECT_EQ(item_dump("import std.math as m;"), "(import std.math as m)\n");
     EXPECT_EQ(item_dump("import foo as bar;"), "(import foo as bar)\n");

@@ -57,6 +57,10 @@ class Server {
 
     void folding_range_request(const Json& id, const Json* params);
 
+    void diagnostic_request(const Json& id, const Json* params);
+
+    void document_highlight_request(const Json& id, const Json* params);
+
     void did_open(const Json* params);
 
     void did_change(const Json* params);

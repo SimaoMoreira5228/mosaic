@@ -49,6 +49,7 @@ class Printer {
   private:
     DocId print_import(const front::Import& import);
     DocId print_path(front::List<base::Symbol> segments);
+    DocId print_module_attrs(front::List<front::Attr> attrs);
     DocId print_separator(bool header_pair, bool blank);
 
     DocId print_item(front::ItemId id);

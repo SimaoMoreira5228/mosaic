@@ -18,6 +18,7 @@ struct ModuleInfo {
     base::Symbol path;
     base::Symbol name;
     bool reloadable = false;
+    bool permissive = false;
     std::unordered_map<base::Symbol, DefId> items;
     std::vector<ModuleId> re_exports;
 };

@@ -24,6 +24,7 @@
 #include "project/resolve.hpp"
 #include "source_io.hpp"
 #include "source_map.hpp"
+#include "trust_report.hpp"
 #include "verify/verify.hpp"
 #include "watch.hpp"
 
@@ -143,7 +144,7 @@ int usage() {
         << "       mosaic explain <CODE>\n"
         << "       mosaic emit-mir [--verify] [--target <triple>] [--sysroot <dir>] "
            "[file.mos...]\n"
-        << "       mosaic check [--verify-each] [--bce-report] [--watch] "
+        << "       mosaic check [--verify-each] [--bce-report] [--trust-report] [--watch] "
            "[--watch-interval-ms <n>] [--format=json|sarif] [--target <triple>] "
            "[--sysroot <dir>] [file.mos...]\n"
         << "       mosaic test [--interp] [--trace] [--list] [--jobs <n>] [--filter <text>] "
@@ -275,6 +276,10 @@ int check_command(
             compilation.sources,
             mode
         );
+    }
+
+    if (mode.trust_report && !compilation.resolved.package.units.empty()) {
+        report_trust(compilation.resolved.package, compilation.interner, std::cout);
     }
 
     mosaic::driver::print_diagnostics(compilation, format);

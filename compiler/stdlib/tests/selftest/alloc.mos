@@ -1,0 +1,186 @@
+module selftest_alloc;
+
+import std.alloc.bump;
+import std.core.alloc;
+import std.core.option;
+import std.core.result;
+import std.testing;
+
+fn load_byte(pointer: raw<u8>, offset: usize) -> u8 {
+    return unsafe { *((pointer as usize + offset) as raw<u8>) };
+}
+
+fn store_byte(pointer: raw<u8>, offset: usize, value: u8) {
+    unsafe { *((pointer as usize + offset) as raw<u8>) = value; }
+}
+
+fn allocate<A: alloc.Allocator>(allocator: &mut A, size: usize) -> Result<
+    raw<u8>,
+    alloc.AllocError,
+> {
+    return allocator.alloc(alloc.Layout.new(size, 8).unwrap());
+}
+
+fn layouts() {
+    testing.expect(alloc.Layout.new(8, 3).is_none());
+    testing.expect(alloc.Layout.new(0, 1).is_none());
+    testing.expect(alloc.Layout.new(8, 0).is_none());
+
+    let layout = alloc.Layout.new(24, 8).unwrap();
+    testing.expect_eq(layout.size(), 24);
+    testing.expect_eq(layout.align(), 8);
+}
+
+fn aligned_allocations() {
+    var storage = [
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+    ];
+    let base = &raw mut storage[0] as raw<u8>;
+    var arena = bump.new(base, 128);
+
+    let single = arena.alloc(alloc.Layout.new(1, 1).unwrap()).unwrap();
+    let wide = arena.alloc(alloc.Layout.new(16, 8).unwrap()).unwrap();
+    let tail = arena.alloc(alloc.Layout.new(4, 4).unwrap()).unwrap();
+
+    testing.expect((single as usize) != 0);
+    testing.expect((wide as usize) % 8 == 0);
+    testing.expect((tail as usize) % 4 == 0);
+    testing.expect((single as usize) < (wide as usize));
+    testing.expect((wide as usize) + 16 <= tail as usize);
+}
+
+fn unaligned_base_is_respected() {
+    var storage = [0u64, 0u64, 0u64, 0u64];
+    let aligned = &raw mut storage[0] as raw<u8>;
+    let base = unsafe { ((aligned as usize) + 1) as raw<u8> };
+    var arena = bump.new(base, 31);
+
+    let block = arena.alloc(alloc.Layout.new(8, 8).unwrap()).unwrap();
+    testing.expect((block as usize) % 8 == 0);
+    testing.expect((block as usize) >= (base as usize));
+}
+
+fn out_of_space() {
+    var storage = [0u64, 0u64];
+    let base = &raw mut storage[0] as raw<u8>;
+    var arena = bump.new(base, 16);
+
+    testing.expect(arena.alloc(alloc.Layout.new(8, 8).unwrap()).is_ok());
+    let failed = arena.alloc(alloc.Layout.new(16, 8).unwrap());
+    testing.expect(failed.is_err());
+    testing.expect_eq(failed.unwrap_err(), alloc.AllocError.OutOfMemory);
+}
+
+fn reset_restores_capacity() {
+    var storage = [
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+    ];
+    let base = &raw mut storage[0] as raw<u8>;
+    var arena = bump.new(base, 128);
+
+    testing.expect(arena.alloc(alloc.Layout.new(64, 8).unwrap()).is_ok());
+    testing.expect(arena.used() > 0);
+    testing.expect(arena.remaining() < 128);
+
+    arena.reset();
+    testing.expect_eq(arena.used(), 0);
+    testing.expect_eq(arena.remaining(), 128);
+    testing.expect(arena.alloc(alloc.Layout.new(128, 8).unwrap()).is_ok());
+}
+
+fn realloc_grows_in_place() {
+    var storage = [0u64, 0u64, 0u64, 0u64];
+    let base = &raw mut storage[0] as raw<u8>;
+    var arena = bump.new(base, 32);
+
+    let layout = alloc.Layout.new(4, 1).unwrap();
+    let block = arena.alloc(layout).unwrap();
+    store_byte(block, 0, 109);
+    store_byte(block, 1, 111);
+    store_byte(block, 2, 115);
+    store_byte(block, 3, 97);
+
+    let grown = arena.realloc(block, layout, 8).unwrap();
+    testing.expect_eq(grown as usize, block as usize);
+    testing.expect_eq(load_byte(grown, 0), 109);
+    testing.expect_eq(load_byte(grown, 1), 111);
+    testing.expect_eq(load_byte(grown, 2), 115);
+    testing.expect_eq(load_byte(grown, 3), 97);
+    testing.expect_eq(arena.used(), 8);
+
+    store_byte(grown, 4, 33);
+    testing.expect_eq(load_byte(grown, 4), 33);
+}
+
+fn realloc_moves_when_not_last() {
+    var storage = [0u64, 0u64, 0u64, 0u64];
+    let base = &raw mut storage[0] as raw<u8>;
+    var arena = bump.new(base, 32);
+
+    let layout = alloc.Layout.new(4, 1).unwrap();
+    let first = arena.alloc(layout).unwrap();
+    store_byte(first, 0, 1);
+    store_byte(first, 1, 2);
+    store_byte(first, 2, 3);
+    store_byte(first, 3, 4);
+    testing.expect(arena.alloc(layout).is_ok());
+
+    let moved = arena.realloc(first, layout, 8).unwrap();
+    testing.expect(moved as usize != first as usize);
+    testing.expect_eq(load_byte(moved, 0), 1);
+    testing.expect_eq(load_byte(moved, 1), 2);
+    testing.expect_eq(load_byte(moved, 2), 3);
+    testing.expect_eq(load_byte(moved, 3), 4);
+    testing.expect_eq(arena.used(), 16);
+}
+
+fn generic_allocator() {
+    var storage = [0u64, 0u64, 0u64, 0u64];
+    let base = &raw mut storage[0] as raw<u8>;
+    var arena = bump.new(base, 32);
+
+    let pointer = allocate(&mut arena, 16).unwrap();
+    testing.expect((pointer as usize) % 8 == 0);
+    testing.expect_eq(arena.used(), 16);
+}
+
+fn main() {
+    layouts();
+    aligned_allocations();
+    out_of_space();
+    reset_restores_capacity();
+    realloc_grows_in_place();
+    realloc_moves_when_not_last();
+    generic_allocator();
+    print("ok");
+}

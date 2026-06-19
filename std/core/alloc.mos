@@ -1,0 +1,42 @@
+module std.core.alloc;
+
+@derive(Copy, Eq)
+pub struct Layout {
+    size: usize;
+    align: usize;
+}
+
+extend Layout {
+    pub fn new(size: usize, align: usize) -> Option<Layout> {
+        if size == 0 || align == 0 {
+            return None;
+        }
+        if (align & (align - 1)) != 0 {
+            return None;
+        }
+        return Some(Layout { size: size, align: align });
+    }
+
+    pub fn size(&self) -> usize {
+        return self.size;
+    }
+
+    pub fn align(&self) -> usize {
+        return self.align;
+    }
+}
+
+@derive(Copy, Eq)
+pub enum AllocError {
+    OutOfMemory,
+    InvalidLayout,
+}
+
+pub interface Allocator {
+    fn alloc(&mut self, layout: Layout) -> Result<raw<u8>, AllocError>;
+    fn realloc(&mut self, pointer: raw<u8>, old: Layout, new_size: usize) -> Result<
+        raw<u8>,
+        AllocError,
+    >;
+    fn free(&mut self, pointer: raw<u8>, layout: Layout);
+}

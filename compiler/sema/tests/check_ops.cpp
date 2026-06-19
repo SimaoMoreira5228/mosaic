@@ -292,6 +292,41 @@ TEST(Unsafe, RawDereferenceNeedsUnsafe) {
     expect_errors("fn f(p: raw<u8>) { let x = *p; }", {"E-TYPE-UNSAFE"});
 }
 
+TEST(Unsafe, StrictModuleStillNeedsUnsafe) {
+    expect_errors("module strict;\nfn f(p: raw<u8>) -> u8 { return *p; }", {"E-TYPE-UNSAFE"});
+}
+
+TEST(Unsafe, PermissiveModuleAllowsRawOperations) {
+    const Checked checked(
+        "module legacy;\n"
+        "@permissive;\n"
+        "unsafe fn danger() {}\n"
+        "fn read(p: raw<u8>) -> u8 { return *p; }\n"
+        "fn address(value: usize) -> raw<u8> { return value as raw<u8>; }\n"
+        "fn call() { danger(); }\n"
+    );
+
+    expect_ok(checked);
+}
+
+TEST(Unsafe, PermissiveModuleKeepsBorrowChecks) {
+    expect_errors(
+        "module legacy;\n"
+        "@permissive;\n"
+        "struct Counter { fn bump(&mut self) {} }\n"
+        "fn f(counter: &Counter) { counter.bump(); }\n",
+        {"E-TYPE-MUTABILITY"}
+    );
+}
+
+TEST(Unsafe, ModuleAttributeValidation) {
+    expect_errors("module legacy;\n@permissive;\n@permissive;\n", {"E-TYPE-ATTR"});
+    expect_errors("module legacy;\n@permissive(1);\n", {"E-TYPE-ATTR"});
+    expect_errors("module legacy;\n@permissive();\n", {"E-TYPE-ATTR"});
+    expect_errors("module legacy;\n@reloadable;\n", {"E-TYPE-ATTR"});
+    expect_errors("module legacy;\n@bogus;\n", {"E-TYPE-ATTR"});
+}
+
 TEST(Unsafe, UnsafeBlockAllowsRawDereference) {
     const Checked checked("fn f(p: raw<u8>) { unsafe { let x = *p; } }");
 

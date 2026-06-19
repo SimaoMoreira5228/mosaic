@@ -1,0 +1,144 @@
+module std.alloc.bump;
+
+import std.core.alloc;
+import std.core.int;
+import std.core.option;
+import std.core.result;
+
+pub struct Bump {
+    base: raw<u8>;
+    size: usize;
+    cursor: usize;
+}
+
+pub fn new(base: raw<u8>, size: usize) -> Bump {
+    return Bump { base: base, size: size, cursor: 0 };
+}
+
+fn align_up(value: usize, align: usize) -> Option<usize> {
+    if align == 0 {
+        return None;
+    }
+    let mask = align - 1;
+    let raised = match value.checked_add(mask) {
+        Some(sum) => sum,
+        None => return None,
+    };
+    return Some(raised & ~mask);
+}
+
+fn address_at(base: raw<u8>, offset: usize) -> Option<raw<u8>> {
+    let address = match (base as usize).checked_add(offset) {
+        Some(value) => value,
+        None => return None,
+    };
+    return Some(unsafe { address as raw<u8> });
+}
+
+fn load_byte(pointer: raw<u8>, offset: usize) -> u8 {
+    return unsafe { *((pointer as usize + offset) as raw<u8>) };
+}
+
+fn store_byte(pointer: raw<u8>, offset: usize, value: u8) {
+    unsafe { *((pointer as usize + offset) as raw<u8>) = value; }
+}
+
+extend Bump : alloc.Allocator {
+    pub fn alloc(&mut self, layout: alloc.Layout) -> Result<raw<u8>, alloc.AllocError> {
+        let size = layout.size();
+        let align = layout.align();
+        if size == 0 || align == 0 || (align & (align - 1)) != 0 {
+            return Err(alloc.AllocError.InvalidLayout);
+        }
+        if (self.base as usize) == 0 {
+            return Err(alloc.AllocError.OutOfMemory);
+        }
+
+        let base_address = self.base as usize;
+        let current = match base_address.checked_add(self.cursor) {
+            Some(value) => value,
+            None => return Err(alloc.AllocError.OutOfMemory),
+        };
+        let aligned = match align_up(current, align) {
+            Some(value) => value,
+            None => return Err(alloc.AllocError.OutOfMemory),
+        };
+        let start = aligned - base_address;
+        if start > self.size || size > self.size - start {
+            return Err(alloc.AllocError.OutOfMemory);
+        }
+
+        let pointer = match address_at(self.base, start) {
+            Some(value) => value,
+            None => return Err(alloc.AllocError.OutOfMemory),
+        };
+        self.cursor = start + size;
+        return Ok(pointer);
+    }
+
+    pub fn realloc(&mut self, pointer: raw<u8>, old: alloc.Layout, new_size: usize) -> Result<
+        raw<u8>,
+        alloc.AllocError,
+    > {
+        if new_size == 0 || old.size() == 0 || old.align() == 0 {
+            return Err(alloc.AllocError.InvalidLayout);
+        }
+
+        let base_address = self.base as usize;
+        let offset = match (pointer as usize).checked_sub(base_address) {
+            Some(value) => value,
+            None => return Err(alloc.AllocError.InvalidLayout),
+        };
+        if offset > self.cursor || old.size() > self.cursor - offset {
+            return Err(alloc.AllocError.InvalidLayout);
+        }
+
+        let end = offset + old.size();
+        if end == self.cursor {
+            let grown = match offset.checked_add(new_size) {
+                Some(value) => value,
+                None => return Err(alloc.AllocError.OutOfMemory),
+            };
+            if grown <= self.size {
+                self.cursor = grown;
+                return Ok(pointer);
+            }
+        }
+
+        let layout = match alloc.Layout.new(new_size, old.align()) {
+            Some(value) => value,
+            None => return Err(alloc.AllocError.InvalidLayout),
+        };
+        let fresh = match self.alloc(layout) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+
+        let amount = if new_size < old.size() { new_size } else { old.size() };
+        var copied: usize = 0;
+        while copied < amount {
+            store_byte(fresh, copied, load_byte(pointer, copied));
+            copied += 1;
+        }
+
+        // NOTE: the old block stays allocated; Bump has no per-block free list.
+        return Ok(fresh);
+    }
+
+    pub fn free(&mut self, pointer: raw<u8>, layout: alloc.Layout) {}
+
+    pub fn reset(&mut self) {
+        self.cursor = 0;
+    }
+
+    pub fn used(&self) -> usize {
+        return self.cursor;
+    }
+
+    pub fn remaining(&self) -> usize {
+        if self.cursor >= self.size {
+            return 0;
+        }
+        return self.size - self.cursor;
+    }
+}

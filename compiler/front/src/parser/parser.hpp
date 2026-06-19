@@ -126,6 +126,8 @@ class Parser {
     [[nodiscard]] bool is_block_like(ExprId id) const;
 
     void parse_module_declaration();
+    List<Attr> parse_module_attrs();
+    [[nodiscard]] bool at_module_attr() const;
     Import parse_import();
     List<base::Symbol> parse_path();
 

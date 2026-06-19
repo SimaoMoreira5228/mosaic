@@ -67,6 +67,23 @@ DocId Printer::print_attr(const front::Attr& attr) {
     return arena_.concat_from(mark);
 }
 
+DocId Printer::print_module_attrs(front::List<front::Attr> attrs) {
+    const std::size_t mark = arena_.mark();
+    bool first = true;
+
+    for (const front::Attr& attr : ast_.attrs[attrs]) {
+        if (!first) {
+            arena_.push(arena_.hard_line());
+        }
+        first = false;
+
+        arena_.push(print_attr(attr));
+        arena_.push(cursor_.take(TokenKind::Semicolon));
+    }
+
+    return arena_.concat_from(mark);
+}
+
 DocId Printer::print_raw_attrs() {
     const std::size_t mark = arena_.mark();
 

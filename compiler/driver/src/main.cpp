@@ -66,6 +66,8 @@ int main(int argc, char** argv) {
                 mode.verify = true;
             } else if (argument == "--bce-report") {
                 mode.bce_report = true;
+            } else if (argument == "--trust-report") {
+                mode.trust_report = true;
             } else if (argument == "--watch") {
                 watch = true;
             } else if (argument == "--watch-interval-ms" && i + 1 < argc) {

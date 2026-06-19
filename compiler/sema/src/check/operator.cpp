@@ -586,7 +586,8 @@ TypeRef BodyChecker::check_cast(const front::CastExpr& expr) {
     if (source.kind == TypeKind::ByteView && kind(to) == TypeKind::StringView) {
         require_unsafe(
             span_of(expr.operand),
-            "reinterpreting bytes as UTF-8 text without validation"
+            "reinterpreting bytes as UTF-8 text without validation",
+            false
         );
     }
 

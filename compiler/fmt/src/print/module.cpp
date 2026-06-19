@@ -159,6 +159,10 @@ DocId Printer::print_module() {
             arena_.push(space());
             arena_.push(print_path(module.path));
             arena_.push(cursor_.take(TokenKind::Semicolon));
+            if (!ast_.attrs[module.post_attrs].empty()) {
+                arena_.push(arena_.hard_line());
+                arena_.push(print_module_attrs(module.post_attrs));
+            }
             break;
         case EntryKind::Import:
             arena_.push(print_import(imports[entry.index]));

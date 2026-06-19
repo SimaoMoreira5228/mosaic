@@ -12,7 +12,8 @@ BodyChecker::BodyChecker(CheckContext& context, std::uint32_t unit) :
     ctx_(context), package_(context.resolved.package), unit_(unit),
     res_(context.resolved.units[unit]), out_(context.typed.units[unit]),
     types_(TypeTable::overlay(context.typed.types)), infer_(types_),
-    printer_(types_, package_, context.interner, &infer_) {
+    printer_(types_, package_, context.interner, &infer_),
+    permissive_(package_.modules[package_.unit_modules[unit]].permissive) {
 }
 
 void BodyChecker::error(std::string_view code, base::Span span, std::string message) {

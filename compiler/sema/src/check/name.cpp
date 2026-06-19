@@ -27,8 +27,8 @@ const FnSig* BodyChecker::sig_of(const Resolution& resolution) const {
     return is_def ? ctx_.typed.sigs.fn(DefId{resolution.id}) : nullptr;
 }
 
-void BodyChecker::require_unsafe(base::Span span, std::string_view what) {
-    if (in_unsafe()) {
+void BodyChecker::require_unsafe(base::Span span, std::string_view what, bool allow_permissive) {
+    if (in_unsafe() || (allow_permissive && permissive_)) {
         return;
     }
 

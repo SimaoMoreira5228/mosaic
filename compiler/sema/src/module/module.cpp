@@ -6,6 +6,7 @@
 
 #include "module/errors.hpp"
 #include "package/package.hpp"
+#include "types/errors.hpp"
 
 namespace mosaic::sema {
 
@@ -87,6 +88,54 @@ void apply_module_attrs(
     }
 }
 
+void apply_post_attrs(
+    const front::Ast& ast,
+    base::FileId file,
+    base::Interner& interner,
+    base::Diagnostics& diagnostics,
+    ModuleInfo& module
+) {
+    bool permissive = false;
+
+    for (const front::Attr& attr : ast.attrs[ast.module.post_attrs]) {
+        const std::string_view name = interner.resolve(attr.name);
+
+        if (name != "permissive") {
+            diagnostics.error(
+                type_error::attribute,
+                file,
+                attr.span,
+                std::format(
+                    "unknown module attribute `@{}`; only `@permissive` may follow the module "
+                    "declaration",
+                    name
+                )
+            );
+            continue;
+        }
+
+        if (attr.has_args) {
+            diagnostics
+                .error(type_error::attribute, file, attr.span, "`@permissive` takes no arguments");
+            continue;
+        }
+
+        if (permissive) {
+            diagnostics.error(
+                type_error::attribute,
+                file,
+                attr.span,
+                "duplicate module attribute `@permissive`"
+            );
+            continue;
+        }
+
+        permissive = true;
+    }
+
+    module.permissive = module.permissive || permissive;
+}
+
 }
 
 std::vector<ModuleId> assign_modules(
@@ -112,6 +161,7 @@ std::vector<ModuleId> assign_modules(
         }
 
         apply_module_attrs(ast, unit.file, interner, diagnostics, modules[id]);
+        apply_post_attrs(ast, unit.file, interner, diagnostics, modules[id]);
         assigned.push_back(id);
     }
 

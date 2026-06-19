@@ -19,6 +19,10 @@ void Parser::parse_module() {
         parse_module_declaration();
     }
 
+    if (ast_.module.has_declaration) {
+        ast_.module.post_attrs = parse_module_attrs();
+    }
+
     Scratch<Import> imports(buffers_.imports);
     Scratch<ItemId> items(buffers_.items);
 
@@ -53,6 +57,55 @@ void Parser::parse_module_declaration() {
     ast_.module.path = parse_path();
 
     expect(TokenKind::Semicolon);
+}
+
+bool Parser::at_module_attr() const {
+    if (!at(TokenKind::At) || kind_at(1) != TokenKind::Identifier) {
+        return false;
+    }
+
+    std::size_t ahead = 2;
+    if (kind_at(ahead) == TokenKind::LeftParen) {
+        std::size_t depth = 0;
+        while (kind_at(ahead) != TokenKind::EndOfFile) {
+            const TokenKind kind = kind_at(ahead);
+            if (kind == TokenKind::LeftParen) {
+                ++depth;
+            } else if (kind == TokenKind::RightParen) {
+                --depth;
+                if (depth == 0) {
+                    ++ahead;
+                    break;
+                }
+            }
+            ++ahead;
+        }
+    }
+
+    return kind_at(ahead) == TokenKind::Semicolon;
+}
+
+List<Attr> Parser::parse_module_attrs() {
+    Scratch<Attr> attrs(buffers_.attrs);
+
+    while (at_module_attr()) {
+        const std::uint32_t start = start_offset();
+        advance();
+
+        const base::Symbol name = expect_identifier();
+        const bool has_args = at(TokenKind::LeftParen);
+        List<ExprId> args;
+        if (has_args) {
+            args = parse_call_args();
+        }
+
+        expect(TokenKind::Semicolon);
+        attrs.push(
+            Attr{.span = span_from(start), .name = name, .args = args, .has_args = has_args}
+        );
+    }
+
+    return attrs.finish(ast_.attrs);
 }
 
 List<base::Symbol> Parser::parse_path() {

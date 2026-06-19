@@ -22,6 +22,7 @@ add_executable(mosaic
     src/source_io.cpp
     src/std_imports.cpp
     src/toolchain.cpp
+    src/trust_report.cpp
     src/lsp/code_actions.cpp
     src/lsp/completion.cpp
     src/lsp/diagnostics.cpp
@@ -29,10 +30,12 @@ add_executable(mosaic
     src/lsp/features.cpp
     src/lsp/folding.cpp
     src/lsp/framing.cpp
+    src/lsp/highlights.cpp
     src/lsp/inlay_hints.cpp
     src/lsp/json.cpp
     src/lsp/params.cpp
     src/lsp/position.cpp
+    src/lsp/pull_diagnostics.cpp
     src/lsp/references.cpp
     src/lsp/semantic.cpp
     src/lsp/semantic_tokens.cpp
@@ -245,6 +248,13 @@ if(MOSAIC_BUILD_TESTS)
             -DMOSAIC=$<TARGET_FILE:mosaic>
             -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_checkfree
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/checkfree.cmake
+    )
+
+    add_test(NAME driver.permissive
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_permissive
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/permissive.cmake
     )
 
     add_test(NAME driver.c_import_inspect

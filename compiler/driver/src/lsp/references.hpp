@@ -29,6 +29,17 @@ struct WorkspaceEdit {
     std::vector<TextDocumentEdit> documents;
 };
 
+struct DocumentHighlight {
+    Range range;
+    std::int64_t kind = 1;
+};
+
+[[nodiscard]] std::vector<DocumentHighlight> highlights(
+    const driver::Compilation& compilation,
+    std::string_view document_uri,
+    Position position
+);
+
 [[nodiscard]] std::vector<Location> references(
     const driver::Compilation& compilation,
     std::string_view document_uri,

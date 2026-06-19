@@ -126,6 +126,14 @@ void Server::handle_request(std::string_view method, const Json& id, const Json*
         folding_range_request(id, params);
         return;
     }
+    if (method == "textDocument/diagnostic") {
+        diagnostic_request(id, params);
+        return;
+    }
+    if (method == "textDocument/documentHighlight") {
+        document_highlight_request(id, params);
+        return;
+    }
     if (method == "shutdown") {
         shutting_down_ = true;
         respond(id, Json::null());
@@ -179,6 +187,12 @@ void Server::initialize(const Json& id) {
     capabilities.set("documentSymbolProvider", Json::boolean(true));
     capabilities.set("workspaceSymbolProvider", Json::boolean(true));
     capabilities.set("foldingRangeProvider", Json::boolean(true));
+    capabilities.set("documentHighlightProvider", Json::boolean(true));
+
+    Json diagnostic_provider = Json::object();
+    diagnostic_provider.set("interFileDependencies", Json::boolean(false));
+    diagnostic_provider.set("workspaceDiagnostics", Json::boolean(false));
+    capabilities.set("diagnosticProvider", std::move(diagnostic_provider));
 
     Json signature_triggers = Json::array();
     signature_triggers.push(Json::string("("));
