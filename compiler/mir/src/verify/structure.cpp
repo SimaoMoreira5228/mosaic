@@ -3,7 +3,7 @@
 
 #include "dump/dump.hpp"
 #include "ir/successors.hpp"
-#include "types/adt.hpp"
+#include "types/adt/adt.hpp"
 #include "verify/verifier.hpp"
 
 namespace mosaic::mir {

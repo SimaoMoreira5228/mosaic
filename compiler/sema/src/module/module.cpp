@@ -6,7 +6,7 @@
 
 #include "module/errors.hpp"
 #include "package/package.hpp"
-#include "types/errors.hpp"
+#include "types/core/errors.hpp"
 
 namespace mosaic::sema {
 

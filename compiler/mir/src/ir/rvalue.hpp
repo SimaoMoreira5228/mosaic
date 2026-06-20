@@ -6,7 +6,7 @@
 #include "ast/ids.hpp"
 #include "ir/operand.hpp"
 #include "ir/place.hpp"
-#include "types/type.hpp"
+#include "types/core/type.hpp"
 
 namespace mosaic::mir {
 

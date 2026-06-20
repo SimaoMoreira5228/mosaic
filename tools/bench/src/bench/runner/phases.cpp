@@ -20,7 +20,7 @@
 #include "lower/lower.hpp"
 #include "package/resolve.hpp"
 #include "parser/parser.hpp"
-#include "types/typed.hpp"
+#include "types/core/typed.hpp"
 #include "verify/verify.hpp"
 
 namespace mosaic::bench {

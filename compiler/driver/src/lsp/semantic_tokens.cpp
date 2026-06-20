@@ -25,7 +25,7 @@
 #include "resolve/resolution.hpp"
 #include "source_map.hpp"
 #include "span.hpp"
-#include "types/typed.hpp"
+#include "types/core/typed.hpp"
 
 namespace mosaic::lsp {
 

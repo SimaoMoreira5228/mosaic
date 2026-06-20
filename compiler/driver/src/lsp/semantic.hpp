@@ -11,7 +11,7 @@
 #include "run/pipeline.hpp"
 #include "source_map.hpp"
 #include "span.hpp"
-#include "types/typed.hpp"
+#include "types/core/typed.hpp"
 
 namespace mosaic::lsp {
 

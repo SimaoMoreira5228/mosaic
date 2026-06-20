@@ -3,7 +3,7 @@
 #include <cstdint>
 
 #include "ir/mir_ids.hpp"
-#include "types/type.hpp"
+#include "types/core/type.hpp"
 
 namespace mosaic::mir {
 

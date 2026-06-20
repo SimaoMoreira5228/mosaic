@@ -14,7 +14,7 @@
 #include "lsp/uri.hpp"
 #include "package/package.hpp"
 #include "resolve/resolution.hpp"
-#include "types/adt.hpp"
+#include "types/adt/adt.hpp"
 
 namespace mosaic::lsp {
 

@@ -12,15 +12,15 @@
 #include "def/def.hpp"
 #include "interner.hpp"
 #include "ir/body.hpp"
-#include "lower/builder.hpp"
 #include "lower/context.hpp"
-#include "lower/copy.hpp"
+#include "lower/expr/copy.hpp"
+#include "lower/function/builder.hpp"
 #include "package/resolve.hpp"
 #include "resolve/resolution.hpp"
 #include "span.hpp"
-#include "types/adt.hpp"
-#include "types/sig.hpp"
-#include "types/typed.hpp"
+#include "types/adt/adt.hpp"
+#include "types/core/sig.hpp"
+#include "types/core/typed.hpp"
 
 namespace mosaic::mir {
 

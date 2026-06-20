@@ -6,7 +6,7 @@
 #include "def/def.hpp"
 #include "dump/names.hpp"
 #include "dump/printer.hpp"
-#include "types/adt.hpp"
+#include "types/adt/adt.hpp"
 
 namespace mosaic::mir {
 

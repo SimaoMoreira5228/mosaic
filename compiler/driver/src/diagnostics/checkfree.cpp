@@ -6,8 +6,8 @@
 #include <string_view>
 #include <variant>
 
-#include "types/errors.hpp"
-#include "types/typed.hpp"
+#include "types/core/errors.hpp"
+#include "types/core/typed.hpp"
 
 namespace mosaic::driver {
 

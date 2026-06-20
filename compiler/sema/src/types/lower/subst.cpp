@@ -1,0 +1,80 @@
+#include "types/lower/subst.hpp"
+
+#include "types/lower/infer.hpp"
+
+namespace mosaic::sema {
+
+void Substitution::add(
+    std::uint32_t unit,
+    std::uint32_t start,
+    std::span<const TypeRef> replacements
+) {
+    ranges_.push_back(
+        Range{
+            .unit = unit,
+            .start = start,
+            .count = static_cast<std::uint32_t>(replacements.size()),
+            .offset = static_cast<std::uint32_t>(replacements_.size()),
+        }
+    );
+    replacements_.insert(replacements_.end(), replacements.begin(), replacements.end());
+}
+
+TypeRef Substitution::apply(TypeRef type) {
+    return run(type, 0);
+}
+
+TypeRef Substitution::run(TypeRef type, std::size_t depth) {
+    constexpr TypeRef error = TypeTable::primitive(TypeKind::Error);
+
+    if (depth >= max_type_depth) {
+        return error;
+    }
+
+    const TypeNode node = types_.node(type);
+
+    switch (node.kind) {
+    case TypeKind::Ref:
+    case TypeKind::RefMut:
+        return types_.ref(run(TypeRef{node.a}, depth + 1), node.kind == TypeKind::RefMut);
+    case TypeKind::Raw:
+        return types_.raw(run(TypeRef{node.a}, depth + 1));
+    case TypeKind::Slice:
+    case TypeKind::SliceMut:
+        return types_.slice(run(TypeRef{node.a}, depth + 1), node.kind == TypeKind::SliceMut);
+    case TypeKind::Array:
+        return types_.array(run(TypeRef{node.a}, depth + 1), types_.array_length(type));
+    case TypeKind::Adt:
+    case TypeKind::Fn: {
+        const TypeRef ret = node.kind == TypeKind::Fn ? run(TypeRef{node.a}, depth + 1) : TypeRef{};
+        const std::size_t mark = scratch_.size();
+
+        for (std::size_t i = 0; i < node.c; ++i) {
+            const TypeRef arg = types_.args_of(node)[i];
+            scratch_.push_back(run(arg, depth + 1));
+        }
+
+        const auto done = std::span<const TypeRef>(scratch_).subspan(mark);
+        const TypeRef result =
+            node.kind == TypeKind::Adt ? types_.adt(DefId{node.a}, done) : types_.fn(done, ret);
+
+        scratch_.resize(mark);
+        return result;
+    }
+    case TypeKind::Param:
+        for (const Range& range : ranges_) {
+            const bool inside =
+                node.b == range.unit && node.a >= range.start && node.a - range.start < range.count;
+            if (inside) {
+                return replacements_[range.offset + (node.a - range.start)];
+            }
+        }
+        return type;
+    case TypeKind::SelfParam:
+        return self_.valid() ? self_ : type;
+    default:
+        return type;
+    }
+}
+
+}

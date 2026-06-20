@@ -4,7 +4,7 @@
 #include <cstdint>
 
 #include "module/imports.hpp"
-#include "resolve/resolver.hpp"
+#include "resolve/item/resolver.hpp"
 #include "symbols/collect.hpp"
 
 namespace mosaic::sema {

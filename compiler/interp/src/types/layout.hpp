@@ -5,8 +5,8 @@
 #include <span>
 #include <vector>
 
+#include "types/core/typed.hpp"
 #include "types/store.hpp"
-#include "types/typed.hpp"
 
 namespace mosaic::interp {
 

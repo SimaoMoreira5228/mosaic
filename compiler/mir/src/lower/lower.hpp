@@ -5,7 +5,7 @@
 #include "ir/body.hpp"
 #include "package/resolve.hpp"
 #include "source_map.hpp"
-#include "types/typed.hpp"
+#include "types/core/typed.hpp"
 
 namespace mosaic::mir {
 

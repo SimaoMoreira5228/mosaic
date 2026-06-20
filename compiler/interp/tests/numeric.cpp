@@ -3,7 +3,7 @@
 #include <cmath>
 #include <limits>
 
-#include "exec/numeric.hpp"
+#include "exec/arithmetic/numeric.hpp"
 #include "memory/memory.hpp"
 
 namespace mosaic::interp {

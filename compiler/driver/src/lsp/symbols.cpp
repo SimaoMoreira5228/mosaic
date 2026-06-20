@@ -9,7 +9,7 @@
 #include "ast/pattern.hpp"
 #include "ast/ty.hpp"
 #include "interner.hpp"
-#include "types/adt.hpp"
+#include "types/adt/adt.hpp"
 
 namespace mosaic::lsp {
 

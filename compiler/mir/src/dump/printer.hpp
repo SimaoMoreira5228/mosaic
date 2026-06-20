@@ -5,7 +5,7 @@
 
 #include "ir/body.hpp"
 #include "ir/env.hpp"
-#include "types/print.hpp"
+#include "types/print/print.hpp"
 
 namespace mosaic::mir {
 

@@ -11,7 +11,7 @@
 
 #include "project/digest.hpp"
 #include "run/pipeline.hpp"
-#include "types/typed.hpp"
+#include "types/core/typed.hpp"
 
 namespace mosaic::driver {
 

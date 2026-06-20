@@ -6,8 +6,8 @@
 #include <vector>
 
 #include "ast/ids.hpp"
-#include "types/table.hpp"
-#include "types/type.hpp"
+#include "types/core/table.hpp"
+#include "types/core/type.hpp"
 
 namespace mosaic::interp {
 

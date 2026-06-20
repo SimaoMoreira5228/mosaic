@@ -17,8 +17,8 @@
 #include "ir/pool.hpp"
 #include "ir/stmt.hpp"
 #include "ir/terminator.hpp"
-#include "types/table.hpp"
-#include "types/type.hpp"
+#include "types/core/table.hpp"
+#include "types/core/type.hpp"
 
 namespace mosaic::mir {
 

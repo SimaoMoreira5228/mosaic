@@ -3,7 +3,7 @@
 #include "diagnostics.hpp"
 #include "interner.hpp"
 #include "package/resolve.hpp"
-#include "types/typed.hpp"
+#include "types/core/typed.hpp"
 
 namespace mosaic::sema {
 

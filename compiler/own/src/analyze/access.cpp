@@ -3,7 +3,7 @@
 #include "analyze/analyzer.hpp"
 #include "analyze/bits.hpp"
 #include "def/def.hpp"
-#include "lower/adt.hpp"
+#include "lower/expr/adt.hpp"
 
 namespace mosaic::own {
 

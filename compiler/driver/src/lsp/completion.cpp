@@ -21,8 +21,8 @@
 #include "resolve/resolution.hpp"
 #include "run/pipeline.hpp"
 #include "source_map.hpp"
-#include "types/adt.hpp"
-#include "types/typed.hpp"
+#include "types/adt/adt.hpp"
+#include "types/core/typed.hpp"
 
 namespace mosaic::lsp {
 

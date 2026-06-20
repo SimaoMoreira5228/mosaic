@@ -3,10 +3,10 @@
 #include <array>
 #include <vector>
 
-#include "types/finalize.hpp"
-#include "types/infer.hpp"
-#include "types/subst.hpp"
-#include "types/table.hpp"
+#include "types/core/table.hpp"
+#include "types/lower/finalize.hpp"
+#include "types/lower/infer.hpp"
+#include "types/lower/subst.hpp"
 
 namespace mosaic::sema {
 

@@ -1,20 +1,20 @@
 add_library(mosaic_sema
-    src/check/body.cpp
-    src/check/bounds.cpp
-    src/check/call.cpp
-    src/check/closure.cpp
-    src/check/coerce.cpp
-    src/check/conform.cpp
-    src/check/control.cpp
-    src/check/coverage.cpp
-    src/check/entry.cpp
-    src/check/exhaustive.cpp
-    src/check/expr.cpp
-    src/check/format.cpp
-    src/check/member.cpp
-    src/check/name.cpp
-    src/check/operator.cpp
-    src/check/pattern.cpp
+    src/check/body/body.cpp
+    src/check/body/control.cpp
+    src/check/body/entry.cpp
+    src/check/expr/bounds.cpp
+    src/check/expr/call.cpp
+    src/check/expr/closure.cpp
+    src/check/expr/coerce.cpp
+    src/check/expr/conform.cpp
+    src/check/expr/expr.cpp
+    src/check/expr/format.cpp
+    src/check/expr/member.cpp
+    src/check/expr/name.cpp
+    src/check/expr/operator.cpp
+    src/check/pattern/coverage.cpp
+    src/check/pattern/exhaustive.cpp
+    src/check/pattern/pattern.cpp
     src/def/builtin.cpp
     src/def/def.cpp
     src/module/cycles.cpp
@@ -23,32 +23,32 @@ add_library(mosaic_sema
     src/package/lookup.cpp
     src/package/resolve.cpp
     src/report/report.cpp
-    src/resolve/control.cpp
-    src/resolve/expr.cpp
-    src/resolve/item.cpp
-    src/resolve/path.cpp
-    src/resolve/pattern.cpp
+    src/resolve/body/control.cpp
+    src/resolve/body/expr.cpp
+    src/resolve/body/path.cpp
+    src/resolve/body/pattern.cpp
+    src/resolve/body/stmt.cpp
+    src/resolve/body/ty.cpp
+    src/resolve/item/item.cpp
     src/resolve/resolution.cpp
-    src/resolve/stmt.cpp
-    src/resolve/ty.cpp
     src/symbols/collect.cpp
     src/symbols/extend.cpp
-    src/types/collect.cpp
-    src/types/collect_builtins.cpp
-    src/types/bitfield.cpp
-    src/types/const_eval.cpp
-    src/types/export.cpp
-    src/types/finalize.cpp
-    src/types/infer.cpp
-    src/types/lower.cpp
-    src/types/member_attrs.cpp
-    src/types/prelude.cpp
-    src/types/print.cpp
-    src/types/repr.cpp
-    src/types/state.cpp
-    src/types/subst.cpp
-    src/types/table.cpp
-    src/types/variant.cpp
+    src/types/abi/export.cpp
+    src/types/adt/bitfield.cpp
+    src/types/adt/member_attrs.cpp
+    src/types/adt/repr.cpp
+    src/types/adt/state.cpp
+    src/types/adt/variant.cpp
+    src/types/collect/collect.cpp
+    src/types/collect/collect_builtins.cpp
+    src/types/core/prelude.cpp
+    src/types/core/table.cpp
+    src/types/lower/const_eval.cpp
+    src/types/lower/finalize.cpp
+    src/types/lower/infer.cpp
+    src/types/lower/lower.cpp
+    src/types/lower/subst.cpp
+    src/types/print/print.cpp
 )
 add_library(mosaic::sema ALIAS mosaic_sema)
 target_include_directories(mosaic_sema PUBLIC src)

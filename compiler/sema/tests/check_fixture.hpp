@@ -11,7 +11,7 @@
 
 #include "check/check.hpp"
 #include "resolve_fixture.hpp"
-#include "types/typed.hpp"
+#include "types/core/typed.hpp"
 
 namespace mosaic::sema {
 

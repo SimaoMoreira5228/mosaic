@@ -4,26 +4,26 @@ add_library(mosaic_mir
     src/verify/structure.cpp
     src/verify/types.cpp
     src/dump/value.cpp
-    src/lower/adt.cpp
-    src/lower/builder.cpp
-    src/lower/call.cpp
-    src/lower/early.cpp
-    src/lower/closure.cpp
-    src/lower/cleanup.cpp
-    src/lower/construct.cpp
-    src/lower/control.cpp
-    src/lower/copy.cpp
-    src/lower/expr.cpp
-    src/lower/function.cpp
-    src/lower/generics.cpp
-    src/lower/iterate.cpp
-    src/lower/match.cpp
-    src/lower/operand.cpp
-    src/lower/operator.cpp
-    src/lower/package.cpp
-    src/lower/pattern.cpp
-    src/lower/place.cpp
-    src/lower/try.cpp
+    src/lower/expr/adt.cpp
+    src/lower/function/builder.cpp
+    src/lower/expr/call.cpp
+    src/lower/function/early.cpp
+    src/lower/function/closure.cpp
+    src/lower/control/cleanup.cpp
+    src/lower/expr/construct.cpp
+    src/lower/control/control.cpp
+    src/lower/expr/copy.cpp
+    src/lower/expr/expr.cpp
+    src/lower/function/function.cpp
+    src/lower/function/generics.cpp
+    src/lower/control/iterate.cpp
+    src/lower/control/match.cpp
+    src/lower/expr/operand.cpp
+    src/lower/expr/operator.cpp
+    src/lower/function/package.cpp
+    src/lower/control/pattern.cpp
+    src/lower/expr/place.cpp
+    src/lower/control/try.cpp
 )
 add_library(mosaic::mir ALIAS mosaic_mir)
 target_include_directories(mosaic_mir PUBLIC src)

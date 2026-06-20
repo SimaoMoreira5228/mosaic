@@ -2,7 +2,7 @@
 
 #include "interner.hpp"
 #include "package/package.hpp"
-#include "types/typed.hpp"
+#include "types/core/typed.hpp"
 
 namespace mosaic::mir {
 
