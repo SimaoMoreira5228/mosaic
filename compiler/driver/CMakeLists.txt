@@ -1,28 +1,28 @@
 add_executable(mosaic
     src/main.cpp
     src/commands.cpp
-    src/c_backend.cpp
-    src/build.cpp
-    src/c_compdb.cpp
-    src/c_imports.cpp
-    src/c_import_inspect.cpp
-    src/c_analyze.cpp
-    src/c_analyze_compdb.cpp
-    src/c_analyze_sarif.cpp
-    src/cache.cpp
-    src/checkfree.cpp
-    src/diagnostics_json.cpp
-    src/diagnostics_sarif.cpp
-    src/explain.cpp
-    src/test_runner.cpp
-    src/type_hash.cpp
-    src/watch.cpp
-    src/watch_hot.cpp
-    src/pipeline.cpp
-    src/source_io.cpp
-    src/std_imports.cpp
-    src/toolchain.cpp
-    src/trust_report.cpp
+    src/c/c_backend.cpp
+    src/build/build.cpp
+    src/c/c_compdb.cpp
+    src/c/c_imports.cpp
+    src/c/c_import_inspect.cpp
+    src/c/c_analyze.cpp
+    src/c/c_analyze_compdb.cpp
+    src/c/c_analyze_sarif.cpp
+    src/build/cache.cpp
+    src/diagnostics/checkfree.cpp
+    src/diagnostics/diagnostics_json.cpp
+    src/diagnostics/diagnostics_sarif.cpp
+    src/diagnostics/explain.cpp
+    src/run/test_runner.cpp
+    src/build/type_hash.cpp
+    src/run/watch.cpp
+    src/run/watch_hot.cpp
+    src/run/pipeline.cpp
+    src/run/source_io.cpp
+    src/c/std_imports.cpp
+    src/build/compiler.cpp
+    src/diagnostics/trust_report.cpp
     src/lsp/code_actions.cpp
     src/lsp/completion.cpp
     src/lsp/diagnostics.cpp

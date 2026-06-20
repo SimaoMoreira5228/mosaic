@@ -4,8 +4,8 @@
 #include <string_view>
 #include <vector>
 
-#include "c_backend.hpp"
-#include "pipeline.hpp"
+#include "c/c_backend.hpp"
+#include "run/pipeline.hpp"
 
 namespace mosaic::driver {
 

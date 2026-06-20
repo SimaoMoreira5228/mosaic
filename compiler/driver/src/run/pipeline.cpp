@@ -1,0 +1,385 @@
+#include "run/pipeline.hpp"
+#include "diagnostics/checkfree.hpp"
+
+#include <algorithm>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <string_view>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+
+#include "c/c_imports.hpp"
+#include "check.hpp"
+#include "check/check.hpp"
+#include "diagnostics/diagnostics_json.hpp"
+#include "diagnostics/diagnostics_sarif.hpp"
+#include "lower/lower.hpp"
+#include "package/resolve.hpp"
+#include "parser/parser.hpp"
+#include "project/manifest.hpp"
+#include "project/resolve.hpp"
+#include "run.hpp"
+#include "run/source_io.hpp"
+
+namespace mosaic::driver {
+
+std::vector<std::string> expand_paths(const std::vector<std::string>& paths) {
+    std::vector<std::string> expanded;
+
+    for (const std::string& path : paths) {
+        std::error_code error;
+        if (!std::filesystem::is_directory(path, error)) {
+            expanded.push_back(path);
+            continue;
+        }
+
+        std::vector<std::string> found;
+        for (const auto& entry : std::filesystem::recursive_directory_iterator(path, error)) {
+            if (entry.is_regular_file() && entry.path().extension() == ".mos") {
+                found.push_back(entry.path().string());
+            }
+        }
+
+        std::ranges::sort(found);
+        expanded.insert(expanded.end(), found.begin(), found.end());
+    }
+    return expanded;
+}
+
+std::optional<Project> current_project_or_report() {
+    std::string error;
+    std::optional<Project> project = mosaic::driver::current_project(error);
+    if (!project) {
+        std::cerr << "error: " << error << '\n';
+    }
+    return project;
+}
+
+namespace {
+
+std::string canonical_path(std::string_view path) {
+    std::error_code error;
+    const std::filesystem::path canonical =
+        std::filesystem::weakly_canonical(std::filesystem::path(std::string(path)), error);
+    return error ? std::string(path) : canonical.string();
+}
+
+void add_parsed(Compilation& compilation, base::FileId file) {
+    compilation.set.files.push_back(file);
+    compilation.set.asts.push_back(
+        mosaic::front::parse(
+            file,
+            compilation.sources.file(file).text(),
+            compilation.interner,
+            compilation.diagnostics
+        )
+    );
+}
+
+void check_profile(Compilation& compilation) {
+    const auto rank = [](std::string_view profile) {
+        if (profile == "core") {
+            return 0;
+        }
+        if (profile == "alloc") {
+            return 1;
+        }
+        return 2;
+    };
+
+    const int allowed = rank(compilation.set.profile);
+    for (std::size_t unit = 0; unit < compilation.set.asts.size(); ++unit) {
+        const front::Ast& ast = compilation.set.asts[unit];
+        for (const front::Import& import : ast.imports[ast.module.imports]) {
+            if (import.is_c || import.path.count == 0) {
+                continue;
+            }
+
+            std::string path;
+            for (const base::Symbol segment : ast.symbol_lists[import.path]) {
+                if (!path.empty()) {
+                    path += '.';
+                }
+                path += compilation.interner.resolve(segment);
+            }
+            if (!path.starts_with("std.")) {
+                continue;
+            }
+
+            const std::string_view module(path);
+            const int required = module.starts_with("std.core.") ? 0
+                : module.starts_with("std.alloc.")               ? 1
+                                                                 : 2;
+            if (required <= allowed) {
+                continue;
+            }
+
+            compilation.diagnostics.error(
+                "E-BUILD-PROFILE",
+                compilation.set.files[unit],
+                import.span,
+                std::format(
+                    "package profile `{}` cannot import `{}`; raise the profile",
+                    compilation.set.profile,
+                    path
+                )
+            );
+        }
+    }
+}
+
+void finish_analysis(Compilation& compilation) {
+    compilation.set.target = compilation.target;
+    compilation.set.sysroot = compilation.sysroot;
+
+    if (compilation.diagnostics.has_errors()) {
+        return;
+    }
+
+    load_std_imports(
+        compilation.set,
+        compilation.sources,
+        compilation.interner,
+        compilation.diagnostics
+    );
+    if (compilation.diagnostics.has_errors()) {
+        return;
+    }
+
+    load_c_imports(
+        compilation.set,
+        compilation.sources,
+        compilation.interner,
+        compilation.diagnostics
+    );
+    if (compilation.diagnostics.has_errors()) {
+        return;
+    }
+
+    check_profile(compilation);
+    if (compilation.diagnostics.has_errors()) {
+        return;
+    }
+
+    std::vector<sema::Unit> units;
+    units.reserve(compilation.set.asts.size());
+    for (std::size_t i = 0; i < compilation.set.asts.size(); ++i) {
+        units.push_back(
+            sema::Unit{.file = compilation.set.files[i], .ast = &compilation.set.asts[i]}
+        );
+    }
+
+    compilation.resolved = sema::resolve_package(
+        units,
+        compilation.sources,
+        compilation.interner,
+        compilation.diagnostics
+    );
+    if (compilation.diagnostics.has_errors()) {
+        return;
+    }
+
+    compilation.typed =
+        sema::check_package(compilation.resolved, compilation.interner, compilation.diagnostics);
+}
+
+}
+
+bool analyze(Compilation& compilation, const std::vector<std::string>& paths) {
+    if (!paths.empty()) {
+        std::string error;
+        const std::optional<std::filesystem::path> manifest = find_project_manifest(paths.front());
+        if (manifest) {
+            const std::optional<Manifest> loaded = load_manifest(*manifest, error);
+            if (loaded) {
+                compilation.set.profile = loaded->profile;
+                compilation.set.edition = loaded->edition;
+            }
+        }
+    }
+
+    for (const std::string& path : paths) {
+        const auto added = load_source(path, compilation.sources);
+        if (!added) {
+            return false;
+        }
+
+        add_parsed(compilation, *added);
+    }
+
+    finish_analysis(compilation);
+    return true;
+}
+
+bool analyze_text(Compilation& compilation, std::string path, std::string text) {
+    const auto added = compilation.sources.add(std::move(path), std::move(text));
+    if (!added) {
+        return false;
+    }
+
+    add_parsed(compilation, *added);
+    finish_analysis(compilation);
+    return true;
+}
+
+ProjectCheck analyze_project(
+    Compilation& compilation,
+    const std::string& document_path,
+    const std::vector<SourceOverride>& overrides
+) {
+    const std::optional<std::filesystem::path> manifest =
+        find_project_manifest(std::filesystem::path(document_path));
+    if (!manifest) {
+        return ProjectCheck{.status = ProjectStatus::NoProject, .error = {}};
+    }
+
+    std::string error;
+    const std::optional<Project> project = resolve_manifest(*manifest, error);
+    if (!project) {
+        return ProjectCheck{.status = ProjectStatus::Failed, .error = std::move(error)};
+    }
+
+    std::unordered_map<std::string, const SourceOverride*> by_path;
+    by_path.reserve(overrides.size());
+    for (const SourceOverride& override : overrides) {
+        by_path[canonical_path(override.path)] = &override;
+    }
+
+    std::unordered_set<std::string> loaded;
+    loaded.reserve(project->sources.size());
+    for (const std::string& source : project->sources) {
+        const std::string key = canonical_path(source);
+        loaded.insert(key);
+
+        std::string text;
+        const auto override = by_path.find(key);
+        if (override != by_path.end()) {
+            text = override->second->text;
+        } else if (!read_file(source, text)) {
+            return ProjectCheck{
+                .status = ProjectStatus::Failed,
+                .error = "cannot read " + source,
+            };
+        }
+
+        const auto added = compilation.sources.add(source, std::move(text));
+        if (!added) {
+            return ProjectCheck{
+                .status = ProjectStatus::Failed,
+                .error = "cannot load " + source,
+            };
+        }
+        add_parsed(compilation, *added);
+    }
+
+    for (const SourceOverride& override : overrides) {
+        if (loaded.contains(canonical_path(override.path))) {
+            continue;
+        }
+
+        const auto added = compilation.sources.add(override.path, override.text);
+        if (!added) {
+            return ProjectCheck{
+                .status = ProjectStatus::Failed,
+                .error = "cannot load " + override.path,
+            };
+        }
+        add_parsed(compilation, *added);
+    }
+
+    finish_analysis(compilation);
+    return ProjectCheck{.status = ProjectStatus::Checked, .error = {}};
+}
+
+int run_program(Compilation& compilation, bool trace) {
+    if (compilation.diagnostics.has_errors()) {
+        print_diagnostics(compilation);
+        return exit_failure;
+    }
+
+    const mosaic::mir::Mir mir = mosaic::mir::lower_package(
+        compilation.resolved,
+        compilation.typed,
+        compilation.interner,
+        compilation.diagnostics,
+        compilation.sources
+    );
+
+    const mosaic::mir::Env env{
+        .package = compilation.resolved.package,
+        .typed = compilation.typed,
+        .interner = compilation.interner,
+    };
+    if (!compilation.diagnostics.has_errors()) {
+        static_cast<void>(
+            mosaic::own::check(mir, env, compilation.diagnostics, mosaic::own::Options{})
+        );
+    }
+
+    mosaic::driver::enforce_checkfree(mir, env, compilation.diagnostics);
+    print_diagnostics(compilation);
+    if (compilation.diagnostics.has_errors()) {
+        return exit_failure;
+    }
+
+    const mosaic::interp::Options options{.trace = trace};
+    const mosaic::interp::Streams streams{.out = std::cout, .err = std::cerr};
+    return mosaic::interp::run_main(mir, env, compilation.sources, options, streams).exit_code;
+}
+
+void check_ownership(Compilation& compilation) {
+    if (compilation.diagnostics.has_errors()) {
+        return;
+    }
+
+    const mosaic::mir::Mir mir = mosaic::mir::lower_package(
+        compilation.resolved,
+        compilation.typed,
+        compilation.interner,
+        compilation.diagnostics,
+        compilation.sources
+    );
+    if (compilation.diagnostics.has_errors()) {
+        return;
+    }
+
+    const mosaic::mir::Env env{
+        .package = compilation.resolved.package,
+        .typed = compilation.typed,
+        .interner = compilation.interner,
+    };
+    static_cast<void>(
+        mosaic::own::check(mir, env, compilation.diagnostics, mosaic::own::Options{})
+    );
+}
+
+void print_diagnostics(const Compilation& compilation, DiagnosticFormat format) {
+    if (format == DiagnosticFormat::Json) {
+        std::cout << diagnostics_json(compilation.diagnostics, compilation.sources);
+        return;
+    }
+
+    if (format == DiagnosticFormat::Sarif) {
+        std::cout << diagnostics_sarif(compilation.diagnostics, compilation.sources);
+        return;
+    }
+
+    for (const auto& diagnostic : compilation.diagnostics.all()) {
+        std::cerr << base::render(diagnostic, compilation.sources);
+    }
+}
+
+bool write_file(const std::string& path, const std::string& contents) {
+    std::ofstream stream(path, std::ios::binary | std::ios::trunc);
+    if (!stream) {
+        return false;
+    }
+
+    stream << contents;
+    return stream.good();
+}
+
+}

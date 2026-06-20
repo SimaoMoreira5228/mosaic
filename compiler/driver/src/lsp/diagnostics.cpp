@@ -10,8 +10,8 @@
 #include "diagnostics.hpp"
 #include "lsp/position.hpp"
 #include "lsp/uri.hpp"
-#include "pipeline.hpp"
 #include "project/resolve.hpp"
+#include "run/pipeline.hpp"
 #include "source_map.hpp"
 #include "utf8.hpp"
 

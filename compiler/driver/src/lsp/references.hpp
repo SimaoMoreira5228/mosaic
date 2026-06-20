@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "lsp/position.hpp"
-#include "pipeline.hpp"
+#include "run/pipeline.hpp"
 
 namespace mosaic::lsp {
 

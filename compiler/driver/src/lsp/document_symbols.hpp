@@ -4,7 +4,7 @@
 #include <string_view>
 
 #include "lsp/json.hpp"
-#include "pipeline.hpp"
+#include "run/pipeline.hpp"
 
 namespace mosaic::lsp {
 

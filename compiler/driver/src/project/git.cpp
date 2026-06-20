@@ -7,8 +7,8 @@
 #include <string_view>
 #include <vector>
 
+#include "build/compiler.hpp"
 #include "project/digest.hpp"
-#include "toolchain.hpp"
 
 namespace mosaic::driver {
 

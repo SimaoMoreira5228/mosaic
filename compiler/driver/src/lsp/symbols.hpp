@@ -6,8 +6,8 @@
 #include "ast/ast.hpp"
 #include "ids.hpp"
 #include "lsp/semantic.hpp"
-#include "pipeline.hpp"
 #include "resolve/resolution.hpp"
+#include "run/pipeline.hpp"
 #include "span.hpp"
 
 namespace mosaic::lsp {

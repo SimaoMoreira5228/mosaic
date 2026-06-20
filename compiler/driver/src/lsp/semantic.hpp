@@ -7,8 +7,8 @@
 
 #include "ast/ast.hpp"
 #include "ast/ids.hpp"
-#include "pipeline.hpp"
 #include "resolve/resolution.hpp"
+#include "run/pipeline.hpp"
 #include "source_map.hpp"
 #include "span.hpp"
 #include "types/typed.hpp"

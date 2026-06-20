@@ -2,18 +2,18 @@ add_library(mosaic_cgen
     src/abi/abi.cpp
     src/abi/define.cpp
     src/abi/header.cpp
-    src/emit/arith.cpp
-    src/emit/call.cpp
-    src/emit/cast.cpp
-    src/emit/equality.cpp
-    src/emit/export.cpp
-    src/emit/function.cpp
+    src/emit/expr/arith.cpp
+    src/emit/expr/call.cpp
+    src/emit/expr/cast.cpp
+    src/emit/expr/equality.cpp
+    src/emit/expr/place.cpp
+    src/emit/expr/rvalue.cpp
+    src/emit/function/function.cpp
+    src/emit/function/state.cpp
+    src/emit/function/test.cpp
     src/emit/generator.cpp
-    src/emit/place.cpp
-    src/emit/print.cpp
-    src/emit/rvalue.cpp
-    src/emit/state.cpp
-    src/emit/test.cpp
+    src/emit/output/export.cpp
+    src/emit/output/print.cpp
     src/runtime/core.cpp
     src/runtime/numeric.cpp
     src/runtime/print.cpp

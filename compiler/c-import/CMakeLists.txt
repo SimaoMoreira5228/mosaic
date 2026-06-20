@@ -19,15 +19,15 @@ find_package(Clang CONFIG REQUIRED)
 
 add_library(mosaic_c_import
     src/importer.cpp
-    src/bitfields.cpp
-    src/names.cpp
     src/translation.cpp
-    src/types.cpp
-    src/emit.cpp
-    src/macro_expression.cpp
-    src/macro_function.cpp
-    src/macro_literals.cpp
-    src/macros.cpp
+    src/macro/macro_expression.cpp
+    src/macro/macro_function.cpp
+    src/macro/macro_literals.cpp
+    src/macro/macros.cpp
+    src/type/types.cpp
+    src/record/bitfields.cpp
+    src/emit/emit.cpp
+    src/names/names.cpp
 )
 add_library(mosaic::c_import ALIAS mosaic_c_import)
 target_include_directories(mosaic_c_import PUBLIC src)

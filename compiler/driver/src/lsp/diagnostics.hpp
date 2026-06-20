@@ -5,7 +5,7 @@
 #include <vector>
 
 #include "lsp/json.hpp"
-#include "pipeline.hpp"
+#include "run/pipeline.hpp"
 
 namespace mosaic::lsp {
 

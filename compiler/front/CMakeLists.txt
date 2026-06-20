@@ -6,16 +6,16 @@ add_library(mosaic_front
     src/lexer/token.cpp
     src/literal/number.cpp
     src/literal/text.cpp
-    src/parser/control.cpp
-    src/parser/expr.cpp
-    src/parser/function.cpp
-    src/parser/item.cpp
-    src/parser/literal.cpp
-    src/parser/module.cpp
+    src/parser/expr/expr.cpp
+    src/parser/expr/literal.cpp
+    src/parser/item/function.cpp
+    src/parser/item/item.cpp
+    src/parser/item/module.cpp
     src/parser/parser.cpp
-    src/parser/pattern.cpp
-    src/parser/stmt.cpp
-    src/parser/ty.cpp
+    src/parser/stmt/control.cpp
+    src/parser/stmt/stmt.cpp
+    src/parser/type/pattern.cpp
+    src/parser/type/ty.cpp
 )
 add_library(mosaic::front ALIAS mosaic_front)
 target_include_directories(mosaic_front PUBLIC src)
