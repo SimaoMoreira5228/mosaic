@@ -1,10 +1,10 @@
 #include "emit/generator.hpp"
 
 #include <algorithm>
-#include <format>
 #include <map>
 #include <utility>
 
+#include "abi/symbol.hpp"
 #include "runtime/runtime.hpp"
 
 namespace mosaic::cgen {
@@ -301,24 +301,12 @@ std::uint32_t Generator::instance(std::uint32_t body_index, std::span<const Subs
         subst_hash = IdTable::mix(subst_hash, entry.type.value);
     }
 
-    std::string base = "mo_";
-    for (const char character : module) {
-        const bool word = (character >= '0' && character <= '9') ||
-            (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
-            character == '_';
-        base.push_back(word ? character : '_');
-    }
-    base += '_';
-    for (const char character : env_.interner.resolve(body.name)) {
-        const bool word = (character >= '0' && character <= '9') ||
-            (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
-            character == '_';
-        base.push_back(word ? character : '_');
-    }
-    base += '_';
-    base += std::format("{:016x}", signature_hash);
-    base += '_';
-    base += std::format("{:016x}", subst_hash);
+    std::string base = mangle_function_symbol(
+        module,
+        env_.interner.resolve(body.name),
+        signature_hash,
+        subst_hash
+    );
 
     while (true) {
         const auto [entry, inserted] = symbol_bodies_.try_emplace(base, body_index);

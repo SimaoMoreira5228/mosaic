@@ -36,6 +36,7 @@ using mosaic::driver::parse_c_arguments;
 using mosaic::driver::parse_command;
 using mosaic::driver::project_paths;
 using mosaic::driver::run_command;
+using mosaic::driver::TestFormat;
 using mosaic::driver::usage;
 
 }
@@ -267,6 +268,7 @@ int main(int argc, char** argv) {
         bool interp = false;
         bool list = false;
         int jobs = 1;
+        TestFormat format = TestFormat::Human;
         std::string filter;
         std::string target;
         std::string sysroot;
@@ -280,6 +282,14 @@ int main(int argc, char** argv) {
                 interp = true;
             } else if (argument == "--list") {
                 list = true;
+            } else if (argument == "--format=json") {
+                format = TestFormat::Json;
+            } else if (argument == "--format=human") {
+                format = TestFormat::Human;
+            } else if (argument.starts_with("--format=")) {
+                std::cerr << "error: unsupported --format '" << argument.substr(9)
+                          << "'; supported formats: human, json\n";
+                return exit_usage;
             } else if (argument == "--jobs" || argument.starts_with("--jobs=")) {
                 std::string_view value;
                 if (argument == "--jobs") {
@@ -331,7 +341,8 @@ int main(int argc, char** argv) {
             interp,
             list,
             jobs,
-            filter
+            filter,
+            format
         );
     }
     if (command == "run" && std::string_view(argc > 2 ? argv[2] : "") == "--via-c") {
@@ -451,6 +462,13 @@ int main(int argc, char** argv) {
             return usage();
         }
         return mosaic::driver::explain_command(argv[2]);
+    }
+    if (command == "demangle") {
+        if (argc != 3) {
+            std::cerr << "error: demangle needs exactly one symbol\n";
+            return exit_usage;
+        }
+        return mosaic::driver::demangle_command(argv[2]);
     }
 
     if (argc != 3) {

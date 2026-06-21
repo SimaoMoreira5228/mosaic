@@ -1,10 +1,31 @@
 #include <gtest/gtest.h>
 
+#include "abi/symbol.hpp"
 #include "emitted.hpp"
 
 namespace mosaic::cgen {
 
 namespace {
+
+std::string symbol_at(std::string_view text, std::string_view prefix) {
+    const std::size_t start = text.find(prefix);
+    if (start == std::string_view::npos) {
+        return {};
+    }
+
+    std::size_t end = start;
+    while (end < text.size()) {
+        const char character = text[end];
+        const bool word = (character >= '0' && character <= '9') ||
+            (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
+            character == '_';
+        if (!word) {
+            break;
+        }
+        ++end;
+    }
+    return std::string(text.substr(start, end - start));
+}
 
 TEST(Emit, ProducesEntryPoint) {
     const Emitted emitted("fn main() { print(1 + 2); }\n");
@@ -45,7 +66,7 @@ TEST(Emit, SplitFunctionsCarryLineDirectives) {
     ASSERT_FALSE(emitted.split.functions.empty());
     std::size_t checked = 0;
     for (const ModuleC& function : emitted.split.functions) {
-        if (!function.path.starts_with("mo_")) {
+        if (!function.path.starts_with("_M")) {
             continue;
         }
         ++checked;
@@ -91,11 +112,47 @@ TEST(Emit, GenericsGetDistinctSymbols) {
     );
 
     ASSERT_TRUE(emitted.result.has_value());
-    EXPECT_NE(emitted.out.find("_id_"), std::string::npos);
-    const std::size_t first = emitted.out.find("mo_main_id_");
+    EXPECT_NE(emitted.out.find("_M1_4_main2_id_"), std::string::npos);
+    const std::size_t first = emitted.out.find("_M1_4_main2_id_");
     ASSERT_NE(first, std::string::npos);
-    const std::size_t second = emitted.out.find("mo_main_id_", first + 1);
+    const std::size_t second = emitted.out.find("_M1_4_main2_id_", first + 1);
     EXPECT_NE(second, std::string::npos);
+}
+
+TEST(Emit, SymbolsDemangleToModuleAndName) {
+    const Emitted emitted(
+        "fn helper(x: i32) -> i32 { return x + 1; }\nfn main() { print(helper(2)); }\n"
+    );
+
+    ASSERT_TRUE(emitted.result.has_value());
+    const std::string symbol = symbol_at(emitted.out, "_M1_4_main6_helper_");
+    ASSERT_FALSE(symbol.empty());
+
+    const std::optional<DemangledSymbol> demangled = demangle_symbol(symbol);
+    ASSERT_TRUE(demangled.has_value());
+    EXPECT_EQ(demangled->module, "main");
+    EXPECT_EQ(demangled->name, "helper");
+    ASSERT_TRUE(demangled->signature_hash.has_value());
+    ASSERT_TRUE(demangled->substitution_hash.has_value());
+    EXPECT_EQ(demangled->signature_hash->size(), 16U);
+    EXPECT_EQ(demangled->substitution_hash->size(), 16U);
+
+    const std::string expected =
+        "_M1_4_main6_helper_" + *demangled->signature_hash + "_" + *demangled->substitution_hash;
+    EXPECT_EQ(symbol, expected);
+}
+
+TEST(Emit, ExportedNamesAreNotMangled) {
+    const Emitted emitted(
+        "@export(\"c_add\") pub fn add(a: i32, b: i32) -> i32 { return a + b; }\n"
+        "@export(\"c_same\") pub fn same() -> i32 { return 1; }\n"
+        "fn main() { print(add(1, 2)); print(same()); }\n"
+    );
+
+    ASSERT_TRUE(emitted.result.has_value());
+    EXPECT_NE(emitted.out.find("int32_t c_add(int32_t"), std::string::npos);
+    EXPECT_NE(emitted.out.find("int32_t c_same(void)"), std::string::npos);
+    EXPECT_NE(emitted.out.find("_M1_4_main3_add_"), std::string::npos);
 }
 
 TEST(Emit, SplitUnitsFollowModules) {
@@ -123,15 +180,15 @@ TEST(Emit, SplitUnitsFollowModules) {
     ASSERT_NE(main_module, nullptr);
     ASSERT_NE(util_module, nullptr);
     EXPECT_NE(main_module->text.find("int main(void)"), std::string::npos);
-    EXPECT_NE(util_module->text.find("int32_t mo_util_answer_"), std::string::npos);
-    EXPECT_EQ(util_module->text.find("static int32_t mo_util_answer_"), std::string::npos);
-    EXPECT_EQ(main_module->text.find("int32_t mo_util_answer_"), std::string::npos);
+    EXPECT_NE(util_module->text.find("int32_t _M1_4_util6_answer_"), std::string::npos);
+    EXPECT_EQ(util_module->text.find("static int32_t _M1_4_util6_answer_"), std::string::npos);
+    EXPECT_EQ(main_module->text.find("int32_t _M1_4_util6_answer_"), std::string::npos);
     EXPECT_EQ(util_module->text.find("int main(void)"), std::string::npos);
     EXPECT_EQ(main_module->text.find("#include \"shared.h\""), 0U);
     EXPECT_EQ(util_module->text.find("#include \"shared.h\""), 0U);
 
     EXPECT_NE(emitted.split.header.find("#include <stdint.h>"), std::string::npos);
-    EXPECT_NE(emitted.split.header.find("int32_t mo_util_answer_"), std::string::npos);
+    EXPECT_NE(emitted.split.header.find("int32_t _M1_4_util6_answer_"), std::string::npos);
     EXPECT_EQ(emitted.split.header.find("int main(void)"), std::string::npos);
     EXPECT_EQ(emitted.split.header.find("uint32_t mo_last_loc = 0;"), std::string::npos);
     EXPECT_NE(emitted.split.header.find("extern uint32_t mo_last_loc;"), std::string::npos);
@@ -229,28 +286,59 @@ TEST(Emit, SymbolsDistinguishDottedAndFlatModules) {
 
     ASSERT_TRUE(emitted.result.has_value());
 
-    const auto symbol_of = [](const ModuleC& module) {
-        constexpr std::string_view prefix = "mo_util_io_answer_";
-        const std::size_t at = module.text.find(prefix);
-        if (at == std::string::npos) {
-            return std::string{};
-        }
-        return module.text.substr(at, prefix.size() + 16);
+    const auto symbol_of = [](const ModuleC& module, std::string_view prefix) {
+        return symbol_at(module.text, prefix);
     };
 
     std::string dotted;
     std::string flat;
     for (const ModuleC& module : emitted.split.modules) {
         if (module.path == "util.io") {
-            dotted = symbol_of(module);
+            dotted = symbol_of(module, "_M2_4_util2_io6_answer_");
         } else if (module.path == "util_io") {
-            flat = symbol_of(module);
+            flat = symbol_of(module, "_M1_7_util_io6_answer_");
         }
     }
 
     EXPECT_FALSE(dotted.empty());
     EXPECT_FALSE(flat.empty());
     EXPECT_NE(dotted, flat);
+
+    const std::optional<DemangledSymbol> dotted_name = demangle_symbol(dotted);
+    ASSERT_TRUE(dotted_name.has_value());
+    EXPECT_EQ(dotted_name->module, "util::io");
+    EXPECT_EQ(dotted_name->name, "answer");
+
+    const std::optional<DemangledSymbol> flat_name = demangle_symbol(flat);
+    ASSERT_TRUE(flat_name.has_value());
+    EXPECT_EQ(flat_name->module, "util_io");
+    EXPECT_EQ(flat_name->name, "answer");
+}
+
+TEST(Emit, DemangleAcceptsNamesWithDigitsAndUnderscores) {
+    const Emitted emitted(
+        "fn helper_2x(a: i32) -> i32 { return a; }\nfn main() { print(helper_2x(1)); }\n"
+    );
+
+    ASSERT_TRUE(emitted.result.has_value());
+    const std::string symbol = symbol_at(emitted.out, "_M1_4_main9_helper_2x_");
+    ASSERT_FALSE(symbol.empty());
+
+    const std::optional<DemangledSymbol> demangled = demangle_symbol(symbol);
+    ASSERT_TRUE(demangled.has_value());
+    EXPECT_EQ(demangled->module, "main");
+    EXPECT_EQ(demangled->name, "helper_2x");
+}
+
+TEST(Emit, DemangleRejectsMalformedSymbols) {
+    EXPECT_FALSE(demangle_symbol("").has_value());
+    EXPECT_FALSE(demangle_symbol("mo_main_helper_dead_beef").has_value());
+    EXPECT_FALSE(demangle_symbol("_M").has_value());
+    EXPECT_FALSE(demangle_symbol("_M1").has_value());
+    EXPECT_FALSE(demangle_symbol("_M1_").has_value());
+    EXPECT_FALSE(demangle_symbol("_M1_4_main").has_value());
+    EXPECT_FALSE(demangle_symbol("_M2_4_util6_answer_dead_beef").has_value());
+    EXPECT_FALSE(demangle_symbol("_M1_4_main6_helper_nothex_nothex").has_value());
 }
 
 }

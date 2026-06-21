@@ -1,5 +1,6 @@
 add_library(mosaic_cgen
     src/abi/abi.cpp
+    src/abi/symbol.cpp
     src/abi/define.cpp
     src/abi/header.cpp
     src/emit/expr/arith.cpp

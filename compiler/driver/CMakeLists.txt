@@ -229,6 +229,13 @@ if(MOSAIC_BUILD_TESTS)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/explain.cmake
     )
 
+    add_test(NAME driver.demangle
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_demangle
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/demangle.cmake
+    )
+
     add_test(NAME driver.cache
         COMMAND ${CMAKE_COMMAND}
             -DMOSAIC=$<TARGET_FILE:mosaic>
@@ -370,6 +377,26 @@ if(MOSAIC_BUILD_TESTS)
             -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_bytes
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/bytes.cmake
     )
+
+    set(std_time_compilers)
+    foreach(c_compiler IN ITEMS clang gcc)
+        find_program(std_time_compiler ${c_compiler})
+        if(std_time_compiler)
+            list(APPEND std_time_compilers "${std_time_compiler}")
+        endif()
+        unset(std_time_compiler CACHE)
+    endforeach()
+
+    if(std_time_compilers)
+        string(JOIN "," std_time_cc_list ${std_time_compilers})
+        add_test(NAME driver.std_time
+            COMMAND ${CMAKE_COMMAND}
+                -DMOSAIC=$<TARGET_FILE:mosaic>
+                -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_std_time
+                -DCC_LIST=${std_time_cc_list}
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/std_time.cmake
+        )
+    endif()
 
     add_test(NAME lsp.diagnostics
         COMMAND ${CMAKE_COMMAND}

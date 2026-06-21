@@ -9,6 +9,7 @@
 #include <thread>
 #include <vector>
 
+#include "abi/symbol.hpp"
 #include "ast/dump/dump.hpp"
 #include "c/backend/c_backend.hpp"
 #include "check.hpp"
@@ -142,6 +143,7 @@ int usage() {
         << "usage: mosaic <lex|parse> <file.mos>\n"
         << "       mosaic fmt [--check] <file.mos|->...\n"
         << "       mosaic explain <CODE>\n"
+        << "       mosaic demangle <symbol>\n"
         << "       mosaic emit-mir [--verify] [--target <triple>] [--sysroot <dir>] "
            "[file.mos...]\n"
         << "       mosaic check [--verify-each] [--bce-report] [--trust-report] [--watch] "
@@ -300,6 +302,26 @@ int run_command(
     }
 
     return mosaic::driver::run_program(compilation, trace);
+}
+
+int demangle_command(std::string_view symbol) {
+    const std::optional<mosaic::cgen::DemangledSymbol> demangled =
+        mosaic::cgen::demangle_symbol(symbol);
+    if (!demangled) {
+        std::cerr << "error: '" << symbol << "' is not a valid Mosaic symbol\n";
+        return exit_failure;
+    }
+
+    std::cout << demangled->module << "::" << demangled->name;
+    if (demangled->signature_hash) {
+        std::cout << " [sig=" << *demangled->signature_hash;
+        if (demangled->substitution_hash) {
+            std::cout << " subst=" << *demangled->substitution_hash;
+        }
+        std::cout << ']';
+    }
+    std::cout << '\n';
+    return exit_ok;
 }
 
 int fmt_command(const std::vector<std::string>& arguments) {

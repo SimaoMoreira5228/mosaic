@@ -1,0 +1,23 @@
+module std.time;
+
+import c "time.h" as c;
+
+pub fn now_seconds() -> i64 {
+    return unsafe { c.time(null) as i64 };
+}
+
+pub fn clock_ticks() -> i64 {
+    return unsafe { c.clock() as i64 };
+}
+
+pub fn clocks_per_second() -> i64 {
+    return c.CLOCKS_PER_SEC as i64;
+}
+
+pub fn since(start_seconds: i64) -> i64 {
+    let elapsed = now_seconds() - start_seconds;
+    if elapsed < 0 {
+        return 0;
+    }
+    return elapsed;
+}

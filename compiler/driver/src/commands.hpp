@@ -48,6 +48,8 @@ int run_command(
 
 int fmt_command(const std::vector<std::string>& arguments);
 
+int demangle_command(std::string_view symbol);
+
 CArguments parse_c_arguments(int argc, char** argv);
 
 std::vector<std::string> project_paths();

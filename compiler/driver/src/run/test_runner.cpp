@@ -23,6 +23,7 @@
 #include "build/compiler.hpp"
 #include "c/backend/c_backend.hpp"
 #include "check.hpp"
+#include "diagnostics/diagnostics_json.hpp"
 #include "lower/lower.hpp"
 #include "run.hpp"
 #include "run/pipeline.hpp"
@@ -47,12 +48,104 @@ struct NativeCase {
     std::string name;
 };
 
+enum class CaseStatus : std::uint8_t {
+    Passed,
+    Failed,
+    Crashed,
+};
+
 bool matches_filter(std::string_view module, std::string_view name, std::string_view filter) {
     if (filter.empty()) {
         return true;
     }
     return module.find(filter) != std::string_view::npos ||
         name.find(filter) != std::string_view::npos;
+}
+
+std::string_view status_name(CaseStatus status) {
+    switch (status) {
+    case CaseStatus::Passed:
+        return "passed";
+    case CaseStatus::Failed:
+        return "failed";
+    case CaseStatus::Crashed:
+        return "crashed";
+    }
+    return "failed";
+}
+
+CaseStatus native_status(int exit_code) {
+    if (exit_code == 0) {
+        return CaseStatus::Passed;
+    }
+    return exit_code == 1 ? CaseStatus::Failed : CaseStatus::Crashed;
+}
+
+CaseStatus interp_status(const interp::Outcome& outcome) {
+    switch (outcome.halt) {
+    case interp::Halt::Exited:
+        return native_status(outcome.exit_code);
+    case interp::Halt::Trapped:
+        return CaseStatus::Failed;
+    case interp::Halt::Faulted:
+        return CaseStatus::Crashed;
+    }
+    return CaseStatus::Crashed;
+}
+
+void append_json_case(
+    std::string& out,
+    bool& first,
+    std::string_view module,
+    std::string_view name,
+    CaseStatus status,
+    int exit_code
+) {
+    out += first ? "\n    " : ",\n    ";
+    first = false;
+    out += "{\"module\": ";
+    append_json_string(out, module);
+    out += ", \"name\": ";
+    append_json_string(out, name);
+    out += ", \"status\": ";
+    append_json_string(out, status_name(status));
+    out += ", \"exit_code\": ";
+    out += std::to_string(exit_code);
+    out += '}';
+}
+
+std::string finish_json_report(
+    const std::string& cases,
+    bool first,
+    std::size_t passed,
+    std::size_t failed,
+    std::size_t total
+) {
+    std::string out = "{\n  \"cases\": [";
+    out += cases;
+    out += first ? "]" : "\n  ]";
+    out += ",\n  \"passed\": ";
+    out += std::to_string(passed);
+    out += ",\n  \"failed\": ";
+    out += std::to_string(failed);
+    out += ",\n  \"total\": ";
+    out += std::to_string(total);
+    out += "\n}\n";
+    return out;
+}
+
+std::string json_test_list(const std::vector<TestCase>& tests) {
+    std::string out = "{\n  \"tests\": [";
+    for (std::size_t index = 0; index < tests.size(); ++index) {
+        out += index == 0 ? "\n    " : ",\n    ";
+        out += "{\"module\": ";
+        append_json_string(out, tests[index].module);
+        out += ", \"name\": ";
+        append_json_string(out, tests[index].name);
+        out += '}';
+    }
+    out += tests.empty() ? "]\n}\n" : "\n  ]\n}\n";
+    return out;
 }
 
 std::vector<TestCase> collect_tests(const Compilation& compilation, const mir::Mir& mir) {
@@ -143,7 +236,8 @@ int list_tests(
     const std::vector<std::string>& paths,
     std::string_view target,
     std::string_view sysroot,
-    std::string_view filter
+    std::string_view filter,
+    TestFormat format
 ) {
     Compilation compilation;
     mir::Mir mir;
@@ -152,6 +246,11 @@ int list_tests(
     const int prepared = prepare_tests(paths, target, sysroot, filter, compilation, mir, tests);
     if (prepared != exit_ok) {
         return prepared;
+    }
+
+    if (format == TestFormat::Json) {
+        std::cout << json_test_list(tests);
+        return exit_ok;
     }
 
     if (tests.empty()) {
@@ -284,7 +383,8 @@ int run_interp_tests(
     bool trace,
     std::string_view target,
     std::string_view sysroot,
-    std::string_view filter
+    std::string_view filter,
+    TestFormat format
 ) {
     Compilation compilation;
     mir::Mir mir;
@@ -296,7 +396,11 @@ int run_interp_tests(
     }
 
     if (tests.empty()) {
-        std::cout << "no tests found\n";
+        if (format == TestFormat::Json) {
+            std::cout << finish_json_report({}, true, 0, 0, 0);
+        } else {
+            std::cout << "no tests found\n";
+        }
         return exit_ok;
     }
 
@@ -308,6 +412,8 @@ int run_interp_tests(
 
     std::size_t passed = 0;
     std::size_t failed = 0;
+    std::string cases;
+    bool first_case = true;
 
     for (const TestCase& test : tests) {
         std::ostringstream output;
@@ -324,8 +430,19 @@ int run_interp_tests(
         );
 
         const bool ok = outcome.halt == interp::Halt::Exited && outcome.exit_code == 0;
-        std::cout << "test " << test.module << "::" << test.name
-                  << (ok ? " ... ok\n" : " ... FAILED\n");
+        if (format == TestFormat::Json) {
+            append_json_case(
+                cases,
+                first_case,
+                test.module,
+                test.name,
+                interp_status(outcome),
+                outcome.exit_code
+            );
+        } else {
+            std::cout << "test " << test.module << "::" << test.name
+                      << (ok ? " ... ok\n" : " ... FAILED\n");
+        }
 
         if (ok) {
             ++passed;
@@ -337,9 +454,13 @@ int run_interp_tests(
         print_captured(errors.str(), "stderr");
     }
 
-    std::cout << '\n'
-              << (passed + failed) << " test" << (passed + failed == 1 ? "" : "s") << ": " << passed
-              << " passed, " << failed << " failed\n";
+    if (format == TestFormat::Json) {
+        std::cout << finish_json_report(cases, first_case, passed, failed, tests.size());
+    } else {
+        std::cout << '\n'
+                  << (passed + failed) << " test" << (passed + failed == 1 ? "" : "s") << ": "
+                  << passed << " passed, " << failed << " failed\n";
+    }
 
     return failed == 0 ? exit_ok : exit_failure;
 }
@@ -351,7 +472,8 @@ int run_native_tests(
     std::string_view target,
     std::string_view sysroot,
     std::string_view filter,
-    int jobs
+    int jobs,
+    TestFormat format
 ) {
     std::random_device entropy;
     std::error_code error;
@@ -391,18 +513,36 @@ int run_native_tests(
     });
 
     if (tests.empty()) {
-        std::cout << "no tests found\n";
+        if (format == TestFormat::Json) {
+            std::cout << finish_json_report({}, true, 0, 0, 0);
+        } else {
+            std::cout << "no tests found\n";
+        }
         std::filesystem::remove_all(scratch, error);
         return exit_ok;
     }
 
     std::size_t passed = 0;
     std::size_t failed = 0;
+    std::string cases;
+    bool first_case = true;
 
     const auto report = [&](const NativeCase& test,
                             int code,
                             const std::string& output,
                             const std::string& errors) {
+        if (format == TestFormat::Json) {
+            append_json_case(cases, first_case, test.module, test.name, native_status(code), code);
+            if (code == 0) {
+                ++passed;
+            } else {
+                ++failed;
+            }
+            std::cerr << output;
+            std::cerr << errors;
+            return;
+        }
+
         if (code == 0) {
             ++passed;
         } else if (code == 1) {
@@ -465,9 +605,13 @@ int run_native_tests(
     }
 #endif
 
-    std::cout << '\n'
-              << tests.size() << " test" << (tests.size() == 1 ? "" : "s") << ": " << passed
-              << " passed, " << failed << " failed\n";
+    if (format == TestFormat::Json) {
+        std::cout << finish_json_report(cases, first_case, passed, failed, tests.size());
+    } else {
+        std::cout << '\n'
+                  << tests.size() << " test" << (tests.size() == 1 ? "" : "s") << ": " << passed
+                  << " passed, " << failed << " failed\n";
+    }
 
     std::filesystem::remove_all(scratch, error);
     return failed == 0 ? exit_ok : exit_failure;
@@ -483,7 +627,8 @@ int test_command(
     bool interp,
     bool list,
     int jobs,
-    std::string_view filter
+    std::string_view filter,
+    TestFormat format
 ) {
     if (jobs < 1) {
         std::cerr << "error: --jobs expects a positive integer\n";
@@ -491,11 +636,11 @@ int test_command(
     }
 
     if (list) {
-        return list_tests(paths, target, sysroot, filter);
+        return list_tests(paths, target, sysroot, filter, format);
     }
 
     if (interp) {
-        return run_interp_tests(paths, trace, target, sysroot, filter);
+        return run_interp_tests(paths, trace, target, sysroot, filter, format);
     }
 
     if (trace) {
@@ -503,7 +648,7 @@ int test_command(
         return exit_usage;
     }
 
-    return run_native_tests(paths, target, sysroot, filter, jobs);
+    return run_native_tests(paths, target, sysroot, filter, jobs, format);
 }
 
 }

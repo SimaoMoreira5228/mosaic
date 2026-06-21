@@ -1,10 +1,16 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace mosaic::driver {
+
+enum class TestFormat : std::uint8_t {
+    Human,
+    Json,
+};
 
 int test_command(
     const std::vector<std::string>& paths,
@@ -14,7 +20,8 @@ int test_command(
     bool interp,
     bool list,
     int jobs,
-    std::string_view filter
+    std::string_view filter,
+    TestFormat format
 );
 
 }

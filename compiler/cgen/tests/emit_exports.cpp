@@ -20,7 +20,7 @@ TEST(Emit, ExportsCallTheInternalFunction) {
 
     ASSERT_TRUE(emitted.result.has_value());
     EXPECT_NE(emitted.out.find("int32_t c_add(int32_t a1, int32_t a2)"), std::string::npos);
-    EXPECT_NE(emitted.out.find("mo_main_add_"), std::string::npos);
+    EXPECT_NE(emitted.out.find("_M1_4_main3_add_"), std::string::npos);
     EXPECT_NE(emitted.out.find("(mo_a1, mo_a2);"), std::string::npos);
 }
 

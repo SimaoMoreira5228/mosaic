@@ -29,6 +29,14 @@ test "fails" {
 }
 ]=])
 
+function(test_json_get json out)
+    string(JSON value ERROR_VARIABLE json_error GET "${json}" ${ARGN})
+    if(json_error)
+        message(FATAL_ERROR "invalid test JSON or missing ${ARGN}: ${json_error}\n${json}")
+    endif()
+    set(${out} "${value}" PARENT_SCOPE)
+endfunction()
+
 execute_process(
     COMMAND "${MOSAIC}" test
     WORKING_DIRECTORY "${project}"
@@ -60,6 +68,70 @@ if(NOT failing_err MATCHES "assertion failed")
 endif()
 
 execute_process(
+    COMMAND "${MOSAIC}" test --format=json
+    WORKING_DIRECTORY "${project}"
+    OUTPUT_VARIABLE failing_json
+    ERROR_VARIABLE failing_json_err
+    RESULT_VARIABLE failing_json_code
+)
+if(failing_json_code EQUAL 0)
+    message(FATAL_ERROR "a failing test run with --format=json passed:\n${failing_json}")
+endif()
+string(JSON json_case_count ERROR_VARIABLE json_error LENGTH "${failing_json}" cases)
+if(json_error)
+    message(FATAL_ERROR "test --format=json did not print a JSON run: ${json_error}\n${failing_json}${failing_json_err}")
+endif()
+if(NOT json_case_count EQUAL 2)
+    message(FATAL_ERROR "test --format=json reported ${json_case_count} cases: ${failing_json}")
+endif()
+test_json_get("${failing_json}" first_module cases 0 module)
+test_json_get("${failing_json}" first_name cases 0 name)
+test_json_get("${failing_json}" first_status cases 0 status)
+test_json_get("${failing_json}" first_exit cases 0 exit_code)
+test_json_get("${failing_json}" second_module cases 1 module)
+test_json_get("${failing_json}" second_name cases 1 name)
+test_json_get("${failing_json}" second_status cases 1 status)
+test_json_get("${failing_json}" second_exit cases 1 exit_code)
+if(NOT first_module STREQUAL "app" OR NOT first_name STREQUAL "adds" OR
+   NOT first_status STREQUAL "passed" OR NOT first_exit EQUAL 0)
+    message(FATAL_ERROR "the first JSON case is wrong: ${failing_json}")
+endif()
+if(NOT second_module STREQUAL "app" OR NOT second_name STREQUAL "fails" OR
+   NOT second_status STREQUAL "failed" OR NOT second_exit EQUAL 1)
+    message(FATAL_ERROR "the failing JSON case is wrong: ${failing_json}")
+endif()
+test_json_get("${failing_json}" json_passed passed)
+test_json_get("${failing_json}" json_failed failed)
+test_json_get("${failing_json}" json_total total)
+if(NOT json_passed EQUAL 1 OR NOT json_failed EQUAL 1 OR NOT json_total EQUAL 2)
+    message(FATAL_ERROR "the JSON summary counts are wrong: ${failing_json}")
+endif()
+if(failing_json MATCHES "test app::" OR failing_json MATCHES "passed, ")
+    message(FATAL_ERROR "human report lines leaked into JSON mode: ${failing_json}")
+endif()
+
+execute_process(
+    COMMAND "${MOSAIC}" test --jobs 2 --format=json
+    WORKING_DIRECTORY "${project}"
+    OUTPUT_VARIABLE jobs_json_out
+    ERROR_VARIABLE jobs_json_err
+    RESULT_VARIABLE jobs_json_code
+)
+if(jobs_json_code EQUAL 0)
+    message(FATAL_ERROR "parallel --format=json run with a failing test passed")
+endif()
+string(JSON jobs_json_count ERROR_VARIABLE jobs_json_error LENGTH "${jobs_json_out}" cases)
+if(jobs_json_error)
+    message(FATAL_ERROR "parallel --format=json did not print a JSON run: ${jobs_json_error}\n${jobs_json_out}${jobs_json_err}")
+endif()
+test_json_get("${jobs_json_out}" jobs_first_name cases 0 name)
+test_json_get("${jobs_json_out}" jobs_second_name cases 1 name)
+if(NOT jobs_json_count EQUAL 2 OR NOT jobs_first_name STREQUAL "adds" OR
+   NOT jobs_second_name STREQUAL "fails")
+    message(FATAL_ERROR "parallel --format=json changed the case order: ${jobs_json_out}")
+endif()
+
+execute_process(
     COMMAND "${MOSAIC}" test --list
     WORKING_DIRECTORY "${project}"
     OUTPUT_VARIABLE list_out
@@ -78,6 +150,35 @@ if(NOT list_adds_count EQUAL 1 OR NOT list_fails_count EQUAL 1)
 endif()
 if(list_out MATCHES "\\.\\.\\." OR list_out MATCHES "hidden output")
     message(FATAL_ERROR "--list ran the tests instead of listing them: ${list_out}${list_err}")
+endif()
+
+execute_process(
+    COMMAND "${MOSAIC}" test --list --format=json
+    WORKING_DIRECTORY "${project}"
+    OUTPUT_VARIABLE list_json_out
+    ERROR_VARIABLE list_json_err
+    RESULT_VARIABLE list_json_code
+)
+if(NOT list_json_code EQUAL 0)
+    message(FATAL_ERROR "--list --format=json failed (${list_json_code}): ${list_json_out}${list_json_err}")
+endif()
+string(JSON list_json_count ERROR_VARIABLE list_json_error LENGTH "${list_json_out}" tests)
+if(list_json_error)
+    message(FATAL_ERROR "--list --format=json did not print a tests array: ${list_json_error}\n${list_json_out}${list_json_err}")
+endif()
+if(NOT list_json_count EQUAL 2)
+    message(FATAL_ERROR "--list --format=json reported ${list_json_count} tests: ${list_json_out}")
+endif()
+test_json_get("${list_json_out}" list_first_name tests 0 name)
+test_json_get("${list_json_out}" list_second_name tests 1 name)
+test_json_get("${list_json_out}" list_first_module tests 0 module)
+if(NOT list_first_name STREQUAL "adds" OR NOT list_second_name STREQUAL "fails" OR
+   NOT list_first_module STREQUAL "app")
+    message(FATAL_ERROR "--list --format=json returned the wrong cases: ${list_json_out}")
+endif()
+if(list_json_out MATCHES "\"status\"" OR list_json_out MATCHES "\\.\\.\\." OR
+   list_json_out MATCHES "hidden output")
+    message(FATAL_ERROR "--list --format=json ran tests instead of listing them: ${list_json_out}")
 endif()
 
 execute_process(
@@ -186,6 +287,34 @@ if(NOT interp_out MATCHES "1 passed, 1 failed")
 endif()
 if(NOT interp_err MATCHES "assertion failed")
     message(FATAL_ERROR "interpreter failure detail is missing: ${interp_err}")
+endif()
+
+execute_process(
+    COMMAND "${MOSAIC}" test --interp --format=json
+    WORKING_DIRECTORY "${project}"
+    OUTPUT_VARIABLE interp_json_out
+    ERROR_VARIABLE interp_json_err
+    RESULT_VARIABLE interp_json_code
+)
+if(interp_json_code EQUAL 0)
+    message(FATAL_ERROR "interpreter --format=json run with a failing test passed")
+endif()
+string(JSON interp_json_count ERROR_VARIABLE interp_json_error LENGTH "${interp_json_out}" cases)
+if(interp_json_error)
+    message(FATAL_ERROR "interpreter --format=json did not print a JSON run: ${interp_json_error}\n${interp_json_out}${interp_json_err}")
+endif()
+if(NOT interp_json_count EQUAL 2)
+    message(FATAL_ERROR "interpreter --format=json reported ${interp_json_count} cases: ${interp_json_out}")
+endif()
+test_json_get("${interp_json_out}" interp_first_status cases 0 status)
+test_json_get("${interp_json_out}" interp_second_status cases 1 status)
+test_json_get("${interp_json_out}" interp_second_exit cases 1 exit_code)
+if(NOT interp_first_status STREQUAL "passed" OR NOT interp_second_status STREQUAL "failed" OR
+   NOT interp_second_exit EQUAL 134)
+    message(FATAL_ERROR "interpreter --format=json statuses are wrong: ${interp_json_out}")
+endif()
+if(interp_json_out MATCHES "test app::" OR interp_json_out MATCHES "passed, ")
+    message(FATAL_ERROR "interpreter JSON mode printed human lines: ${interp_json_out}")
 endif()
 
 file(WRITE "${source}" [=[
@@ -299,6 +428,50 @@ if(NOT crash_out MATCHES "test app::continues \\.\\.\\. ok")
 endif()
 if(NOT crash_out MATCHES "1 passed, 1 failed")
     message(FATAL_ERROR "crash summary is wrong: ${crash_out}${crash_err}")
+endif()
+
+execute_process(
+    COMMAND "${MOSAIC}" test --format=json --filter crashes
+    WORKING_DIRECTORY "${crash_project}"
+    OUTPUT_VARIABLE crash_json_out
+    ERROR_VARIABLE crash_json_err
+    RESULT_VARIABLE crash_json_code
+)
+if(crash_json_code EQUAL 0)
+    message(FATAL_ERROR "a crashing test with --format=json passed the run")
+endif()
+string(JSON crash_json_count ERROR_VARIABLE crash_json_error LENGTH "${crash_json_out}" cases)
+if(crash_json_error)
+    message(FATAL_ERROR "crash --format=json did not print a JSON run: ${crash_json_error}\n${crash_json_out}${crash_json_err}")
+endif()
+if(NOT crash_json_count EQUAL 1)
+    message(FATAL_ERROR "crash --format=json reported ${crash_json_count} cases: ${crash_json_out}")
+endif()
+test_json_get("${crash_json_out}" crash_name cases 0 name)
+test_json_get("${crash_json_out}" crash_status cases 0 status)
+test_json_get("${crash_json_out}" crash_exit cases 0 exit_code)
+test_json_get("${crash_json_out}" crash_failed failed)
+if(NOT crash_name STREQUAL "crashes" OR NOT crash_status STREQUAL "crashed" OR
+   NOT crash_exit EQUAL 134 OR NOT crash_failed EQUAL 1)
+    message(FATAL_ERROR "the crash was not reported as crashed: ${crash_json_out}")
+endif()
+
+execute_process(
+    COMMAND "${MOSAIC}" test --format=xml
+    WORKING_DIRECTORY "${project}"
+    OUTPUT_VARIABLE bad_format_out
+    ERROR_VARIABLE bad_format_err
+    RESULT_VARIABLE bad_format_code
+)
+if(bad_format_code EQUAL 0)
+    message(FATAL_ERROR "an unknown test format was accepted")
+endif()
+if(NOT bad_format_err MATCHES "unsupported --format 'xml'" OR
+   NOT bad_format_err MATCHES "supported formats: human, json")
+    message(FATAL_ERROR "an unknown test format was not rejected clearly: ${bad_format_err}")
+endif()
+if(NOT bad_format_out STREQUAL "")
+    message(FATAL_ERROR "an unknown test format wrote to stdout: ${bad_format_out}")
 endif()
 
 execute_process(
