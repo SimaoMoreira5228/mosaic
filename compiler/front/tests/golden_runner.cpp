@@ -5,7 +5,7 @@
 #include <iterator>
 #include <string>
 
-#include "ast/dump.hpp"
+#include "ast/dump/dump.hpp"
 #include "diagnostics.hpp"
 #include "interner.hpp"
 #include "parser/parser.hpp"

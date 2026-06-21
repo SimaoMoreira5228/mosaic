@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-#include "project/digest.hpp"
+#include "project/package/digest.hpp"
 
 namespace mosaic::driver {
 

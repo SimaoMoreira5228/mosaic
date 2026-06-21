@@ -1,4 +1,4 @@
-#include "c/c_backend.hpp"
+#include "c/backend/c_backend.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -17,7 +17,7 @@
 
 #include "build/cache.hpp"
 #include "build/compiler.hpp"
-#include "c/c_imports.hpp"
+#include "c/import/c_imports.hpp"
 #include "run/pipeline.hpp"
 #include "run/source_io.hpp"
 

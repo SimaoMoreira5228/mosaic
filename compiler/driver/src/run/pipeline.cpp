@@ -11,7 +11,7 @@
 #include <unordered_set>
 #include <utility>
 
-#include "c/c_imports.hpp"
+#include "c/import/c_imports.hpp"
 #include "check.hpp"
 #include "check/check.hpp"
 #include "diagnostics/diagnostics_json.hpp"
@@ -19,8 +19,8 @@
 #include "lower/lower.hpp"
 #include "package/resolve.hpp"
 #include "parser/parser.hpp"
-#include "project/manifest.hpp"
-#include "project/resolve.hpp"
+#include "project/deps/resolve.hpp"
+#include "project/package/manifest.hpp"
 #include "run.hpp"
 #include "run/source_io.hpp"
 

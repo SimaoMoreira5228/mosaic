@@ -6,16 +6,16 @@
 #include <string_view>
 #include <vector>
 
-#include "c/c_analyze.hpp"
-#include "c/c_backend.hpp"
-#include "c/c_compdb.hpp"
-#include "c/c_import_inspect.hpp"
+#include "c/analyze/c_analyze.hpp"
+#include "c/backend/c_backend.hpp"
+#include "c/import/c_compdb.hpp"
+#include "c/import/c_import_inspect.hpp"
 #include "commands.hpp"
 #include "diagnostics/explain.hpp"
 #include "lsp/server.hpp"
-#include "project/resolve.hpp"
-#include "project/tree.hpp"
-#include "project/vendor.hpp"
+#include "project/deps/resolve.hpp"
+#include "project/deps/tree.hpp"
+#include "project/deps/vendor.hpp"
 #include "run/pipeline.hpp"
 #include "run/test_runner.hpp"
 #include "run/watch.hpp"

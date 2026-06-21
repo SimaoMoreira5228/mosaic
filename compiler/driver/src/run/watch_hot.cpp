@@ -13,7 +13,7 @@
 #include <thread>
 #include <vector>
 
-#include "c/c_backend.hpp"
+#include "c/backend/c_backend.hpp"
 #include "run/pipeline.hpp"
 #include "run/watch.hpp"
 

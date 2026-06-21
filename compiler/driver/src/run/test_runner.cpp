@@ -21,7 +21,7 @@
 #endif
 
 #include "build/compiler.hpp"
-#include "c/c_backend.hpp"
+#include "c/backend/c_backend.hpp"
 #include "check.hpp"
 #include "lower/lower.hpp"
 #include "run.hpp"

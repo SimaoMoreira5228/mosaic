@@ -1,7 +1,7 @@
 add_library(mosaic_front
-    src/ast/dump.cpp
-    src/ast/dump_expr.cpp
-    src/ast/dump_item.cpp
+    src/ast/dump/dump.cpp
+    src/ast/dump/dump_expr.cpp
+    src/ast/dump/dump_item.cpp
     src/lexer/lexer.cpp
     src/lexer/token.cpp
     src/literal/number.cpp

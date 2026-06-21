@@ -7,15 +7,15 @@
 #include <unordered_map>
 #include <vector>
 
-#include "lsp/code_actions.hpp"
-#include "lsp/completion.hpp"
-#include "lsp/diagnostics.hpp"
-#include "lsp/features.hpp"
-#include "lsp/inlay_hints.hpp"
-#include "lsp/json.hpp"
-#include "lsp/position.hpp"
-#include "lsp/references.hpp"
-#include "lsp/semantic_tokens.hpp"
+#include "lsp/analysis/document_analysis.hpp"
+#include "lsp/features/editing/code_actions.hpp"
+#include "lsp/features/editing/completion.hpp"
+#include "lsp/features/editing/inlay_hints.hpp"
+#include "lsp/features/editing/semantic_tokens.hpp"
+#include "lsp/features/navigation/features.hpp"
+#include "lsp/features/navigation/references.hpp"
+#include "lsp/protocol/json.hpp"
+#include "lsp/protocol/position.hpp"
 
 namespace mosaic::lsp {
 

@@ -5,8 +5,8 @@
 #include <iostream>
 #include <utility>
 
-#include "lsp/framing.hpp"
-#include "lsp/params.hpp"
+#include "lsp/protocol/framing.hpp"
+#include "lsp/protocol/params.hpp"
 
 namespace mosaic::lsp {
 

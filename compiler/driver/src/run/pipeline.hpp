@@ -5,12 +5,12 @@
 #include <string>
 #include <vector>
 
-#include "c/std_imports.hpp"
+#include "c/import/std_imports.hpp"
 #include "check/check.hpp"
 #include "diagnostics.hpp"
 #include "interner.hpp"
 #include "package/resolve.hpp"
-#include "project/resolve.hpp"
+#include "project/deps/resolve.hpp"
 #include "source_map.hpp"
 
 namespace mosaic::driver {

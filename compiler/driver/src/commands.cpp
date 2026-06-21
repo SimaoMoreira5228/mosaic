@@ -9,8 +9,8 @@
 #include <thread>
 #include <vector>
 
-#include "ast/dump.hpp"
-#include "c/c_backend.hpp"
+#include "ast/dump/dump.hpp"
+#include "c/backend/c_backend.hpp"
 #include "check.hpp"
 #include "diagnostics.hpp"
 #include "diagnostics/checkfree.hpp"
@@ -21,7 +21,7 @@
 #include "lexer/lexer.hpp"
 #include "lower/lower.hpp"
 #include "parser/parser.hpp"
-#include "project/resolve.hpp"
+#include "project/deps/resolve.hpp"
 #include "run/pipeline.hpp"
 #include "run/source_io.hpp"
 #include "run/watch.hpp"

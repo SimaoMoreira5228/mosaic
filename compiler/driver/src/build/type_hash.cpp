@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-#include "project/digest.hpp"
+#include "project/package/digest.hpp"
 #include "run/pipeline.hpp"
 #include "types/core/typed.hpp"
 

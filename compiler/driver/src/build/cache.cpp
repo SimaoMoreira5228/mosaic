@@ -15,7 +15,7 @@
 
 #include "build/compiler.hpp"
 #include "build/type_hash.hpp"
-#include "c/c_imports.hpp"
+#include "c/import/c_imports.hpp"
 #include "run/pipeline.hpp"
 #include "run/source_io.hpp"
 

@@ -1,14 +1,14 @@
 add_executable(mosaic
     src/main.cpp
     src/commands.cpp
-    src/c/c_backend.cpp
+    src/c/backend/c_backend.cpp
     src/build/build.cpp
-    src/c/c_compdb.cpp
-    src/c/c_imports.cpp
-    src/c/c_import_inspect.cpp
-    src/c/c_analyze.cpp
-    src/c/c_analyze_compdb.cpp
-    src/c/c_analyze_sarif.cpp
+    src/c/import/c_compdb.cpp
+    src/c/import/c_imports.cpp
+    src/c/import/c_import_inspect.cpp
+    src/c/analyze/c_analyze.cpp
+    src/c/analyze/c_analyze_compdb.cpp
+    src/c/analyze/c_analyze_sarif.cpp
     src/build/cache.cpp
     src/diagnostics/checkfree.cpp
     src/diagnostics/diagnostics_json.cpp
@@ -20,37 +20,37 @@ add_executable(mosaic
     src/run/watch_hot.cpp
     src/run/pipeline.cpp
     src/run/source_io.cpp
-    src/c/std_imports.cpp
+    src/c/import/std_imports.cpp
     src/build/compiler.cpp
     src/diagnostics/trust_report.cpp
-    src/lsp/code_actions.cpp
-    src/lsp/completion.cpp
-    src/lsp/diagnostics.cpp
-    src/lsp/document_symbols.cpp
-    src/lsp/features.cpp
-    src/lsp/folding.cpp
-    src/lsp/framing.cpp
-    src/lsp/highlights.cpp
-    src/lsp/inlay_hints.cpp
-    src/lsp/json.cpp
-    src/lsp/params.cpp
-    src/lsp/position.cpp
-    src/lsp/pull_diagnostics.cpp
-    src/lsp/references.cpp
-    src/lsp/semantic.cpp
-    src/lsp/semantic_tokens.cpp
+    src/lsp/analysis/document_analysis.cpp
+    src/lsp/analysis/pull_diagnostics.cpp
+    src/lsp/analysis/semantic.cpp
+    src/lsp/features/editing/code_actions.cpp
+    src/lsp/features/editing/completion.cpp
+    src/lsp/features/editing/inlay_hints.cpp
+    src/lsp/features/editing/semantic_tokens.cpp
+    src/lsp/features/navigation/document_symbols.cpp
+    src/lsp/features/navigation/features.cpp
+    src/lsp/features/navigation/folding.cpp
+    src/lsp/features/navigation/highlights.cpp
+    src/lsp/features/navigation/references.cpp
+    src/lsp/features/navigation/signature_help.cpp
+    src/lsp/features/navigation/symbols.cpp
+    src/lsp/features/navigation/workspace_symbols.cpp
+    src/lsp/protocol/framing.cpp
+    src/lsp/protocol/json.cpp
+    src/lsp/protocol/params.cpp
+    src/lsp/protocol/position.cpp
+    src/lsp/protocol/uri.cpp
     src/lsp/server.cpp
-    src/lsp/signature_help.cpp
-    src/lsp/symbols.cpp
-    src/lsp/uri.cpp
-    src/lsp/workspace_symbols.cpp
-    src/project/digest.cpp
-    src/project/git.cpp
-    src/project/lock.cpp
-    src/project/manifest.cpp
-    src/project/resolve.cpp
-    src/project/tree.cpp
-    src/project/vendor.cpp
+    src/project/package/digest.cpp
+    src/project/deps/git.cpp
+    src/project/package/lock.cpp
+    src/project/package/manifest.cpp
+    src/project/deps/resolve.cpp
+    src/project/deps/tree.cpp
+    src/project/deps/vendor.cpp
 )
 target_include_directories(mosaic PRIVATE src)
 target_compile_definitions(mosaic PRIVATE MOSAIC_VERSION="${PROJECT_VERSION}")
