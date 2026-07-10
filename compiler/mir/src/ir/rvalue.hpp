@@ -114,6 +114,11 @@ struct Subslice {
     bool is_mut = false;
 };
 
+struct ViewParts {
+    Operand pointer;
+    Operand length;
+};
+
 struct SizeOf {
     sema::TypeRef type;
 };
@@ -182,6 +187,7 @@ using Rvalue = std::variant<
     Discriminant,
     Len,
     Subslice,
+    ViewParts,
     SizeOf,
     AlignOf,
     Zero,

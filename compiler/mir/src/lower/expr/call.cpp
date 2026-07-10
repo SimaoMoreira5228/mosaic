@@ -547,6 +547,13 @@ void FunctionLowerer::lower_intrinsic(
         return;
     }
 
+    if ((name == "string_view_from_parts" || name == "byte_view_from_parts") && args.size() == 2) {
+        const Operand pointer = lower_operand(args[0]);
+        const Operand length = lower_operand_as(args[1], primitive(sema::TypeKind::Usize));
+        assign(dest, dest_type, ViewParts{.pointer = pointer, .length = length}, type_of(id), span);
+        return;
+    }
+
     if (name == "move" && args.size() == 1) {
         if (!is_place_expr(args[0])) {
             lower_into(dest, dest_type, args[0]);

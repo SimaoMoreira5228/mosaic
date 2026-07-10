@@ -62,6 +62,14 @@ void Generator::emit_rvalue(const mir::Rvalue& value, const Val& dest) {
                 emit_len(data, dest);
             } else if constexpr (std::is_same_v<T, mir::Subslice>) {
                 emit_subslice(data, dest);
+            } else if constexpr (std::is_same_v<T, mir::ViewParts>) {
+                const Val pointer = operand_val(data.pointer, 1);
+                const Val length = operand_val(data.length, 2);
+                if (pointer.ok && length.ok) {
+                    body_ << "    " << text(dest) << " = (" << ctypes_.name(dest.type)
+                          << "){ (uint8_t*)" << text(pointer) << ", (uint64_t)" << text(length)
+                          << " };\n";
+                }
             } else if constexpr (std::is_same_v<T, mir::SizeOf>) {
                 const RType type = convert(*frame_.body, data.type, frame_.subst);
                 body_ << "    " << text(dest) << " = UINT64_C(" << layouts_.size_of(type) << ");\n";

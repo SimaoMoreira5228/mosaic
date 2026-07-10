@@ -1,0 +1,30 @@
+module view_parts;
+
+import std.core.bytes;
+import std.core.option;
+import std.core.str;
+
+fn main() {
+    var data: u8[5] = [104, 101, 108, 108, 111];
+
+    let text = unsafe { string_view.from_parts(&raw mut data[0], 5) };
+    print(text);
+    print(text.len());
+
+    let bytes = unsafe { byte_view.from_parts(&raw mut data[0], 5) };
+    print(bytes.len());
+    print(bytes[0]);
+    print(bytes[4]);
+
+    let tail = bytes[1:4];
+    print(tail.len());
+    print(tail[0]);
+
+    match bytes.as_str() {
+        Some(view) => {
+            print(view);
+            print(view[4]);
+        }
+        None => { print(0); }
+    }
+}

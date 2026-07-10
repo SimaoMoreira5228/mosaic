@@ -260,6 +260,10 @@ TypeRef BodyChecker::check_intrinsic(
         return primitive(TypeKind::F64);
     }
 
+    if (name == "string_view_from_parts" || name == "byte_view_from_parts") {
+        return check_view_parts(name, span, args);
+    }
+
     if (name == "trap_set_handler") {
         if (args.size() != 1) {
             error(type_error::arity, span, "`trap_set_handler` takes one handler");

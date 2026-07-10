@@ -48,6 +48,9 @@ void Validator::touches(const mir::Rvalue& value, std::vector<Touch>& out) const
         out.push_back(Touch{.place = &len->place, .deep = false});
     } else if (const auto* handler = std::get_if<mir::SetTrapHandler>(&value)) {
         operand(handler->handler);
+    } else if (const auto* parts = std::get_if<mir::ViewParts>(&value)) {
+        operand(parts->pointer);
+        operand(parts->length);
     } else if (const auto* atomic = std::get_if<mir::Atomic>(&value)) {
         operand(atomic->pointer);
         if (atomic->op == mir::AtomicOp::CompareExchange) {

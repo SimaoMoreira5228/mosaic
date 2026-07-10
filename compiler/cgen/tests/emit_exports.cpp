@@ -24,6 +24,27 @@ TEST(Emit, ExportsCallTheInternalFunction) {
     EXPECT_NE(emitted.out.find("(mo_a1, mo_a2);"), std::string::npos);
 }
 
+TEST(Emit, ExportWrappersCarryFunctionAttributes) {
+    const Emitted emitted(
+        "@noinline @export(\"c_cold\") pub fn cold() -> i32 { return 1; }\n"
+        "@used @export(\"c_kept\") pub fn kept() -> i32 { return 2; }\n",
+        Options{
+            .library = true,
+            .includes = {},
+            .accessor_decls = {},
+            .accessors = {},
+            .layouts = {}
+        }
+    );
+
+    ASSERT_TRUE(emitted.result.has_value());
+    EXPECT_NE(
+        emitted.out.find("__attribute__((noinline)) int32_t c_cold(void)"),
+        std::string::npos
+    );
+    EXPECT_NE(emitted.out.find("__attribute__((used)) int32_t c_kept(void)"), std::string::npos);
+}
+
 TEST(Emit, ExportsLowerSlicesAndStrings) {
     const Emitted emitted(
         "@export(\"c_len\") pub fn len(s: string_view) -> usize { return s.len(); }\n"

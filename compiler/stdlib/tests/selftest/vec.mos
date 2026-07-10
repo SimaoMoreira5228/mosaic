@@ -381,6 +381,79 @@ fn point_values() {
     points.deinit();
 }
 
+fn pointer_and_extend() {
+    var storage = [
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+    ];
+    let base = &raw mut storage[0] as raw<u8>;
+    var arena = bump.new(base, 128);
+    var values: vec.Vec<i32, bump.Bump> = vec.Vec.new_in(arena);
+
+    testing.expect_eq(values.as_pointer() as usize, 0);
+    values.try_push(1).unwrap();
+    testing.expect_eq(values.as_pointer() as usize, base as usize);
+
+    var more: i32[3] = [2, 3, 4];
+    testing.expect(values.try_extend(more[:]).is_ok());
+    testing.expect_eq(values.len(), 4);
+    testing.expect_eq(values.capacity(), 4);
+    testing.expect_eq(values.get(0).unwrap(), 1);
+    testing.expect_eq(values.get(1).unwrap(), 2);
+    testing.expect_eq(values.get(3).unwrap(), 4);
+
+    var tail: i32[5] = [5, 6, 7, 8, 9];
+    testing.expect(values.try_extend(tail[:]).is_ok());
+    testing.expect_eq(values.len(), 9);
+    testing.expect_eq(values.capacity(), 16);
+    testing.expect_eq(values.get(4).unwrap(), 5);
+    testing.expect_eq(values.get(8).unwrap(), 9);
+
+    values.deinit();
+    testing.expect_eq(values.as_pointer() as usize, 0);
+    testing.expect_eq(values.len(), 0);
+    testing.expect_eq(values.capacity(), 0);
+
+    var many: i32[17] = [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+    ];
+    let failed = values.try_extend(many[:]);
+    testing.expect(failed.is_err());
+    testing.expect_eq(failed.unwrap_err(), alloc.AllocError.OutOfMemory);
+    testing.expect_eq(values.len(), 0);
+    testing.expect_eq(values.capacity(), 0);
+}
+
 fn main() {
     push_grows();
     reserve_grows_once();
@@ -390,5 +463,6 @@ fn main() {
     each_visits_in_order();
     separate_allocators();
     point_values();
+    pointer_and_extend();
     print("ok");
 }

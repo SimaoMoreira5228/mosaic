@@ -432,6 +432,8 @@ class Collector {
                 .must_use = false,
                 .checkfree = false,
                 .is_extern_c = false,
+                .noinline = false,
+                .used = false,
                 .bitfield = std::nullopt,
             }
         );
@@ -468,6 +470,8 @@ class Collector {
         std::string_view deprecated;
         bool must_use = false;
         bool checkfree = false;
+        bool noinline = false;
+        bool used = false;
         const bool is_extern_c = fn->is_extern_c;
         std::optional<BitfieldAccess> bitfield;
 
@@ -484,6 +488,36 @@ class Collector {
                 must_use = true;
             } else if (attr_name == "checkfree") {
                 checkfree = true;
+            } else if (attr_name == "noinline") {
+                noinline = true;
+                if (!fn->body.valid()) {
+                    diagnostics_.error(
+                        type_error::attribute,
+                        file,
+                        attr.span,
+                        "`@noinline` needs a function body; an extern declaration has no "
+                        "generated C definition to annotate"
+                    );
+                }
+            } else if (attr_name == "used") {
+                used = true;
+                if (!fn->body.valid()) {
+                    diagnostics_.error(
+                        type_error::attribute,
+                        file,
+                        attr.span,
+                        "`@used` needs a function body; an extern declaration has no generated "
+                        "C definition to keep"
+                    );
+                }
+            } else if (attr_name == "inline") {
+                diagnostics_.error(
+                    type_error::attribute,
+                    file,
+                    attr.span,
+                    "`@inline` is not supported: Mosaic emits one C unit per function, so "
+                    "cross-unit inlining is unavailable"
+                );
             } else if (attr_name == "deprecated") {
                 const std::span<const front::ExprId> args = ast.expr_lists[attr.args];
                 if (args.size() == 1) {
@@ -588,6 +622,8 @@ class Collector {
                 .must_use = must_use,
                 .checkfree = checkfree,
                 .is_extern_c = is_extern_c,
+                .noinline = noinline,
+                .used = used,
                 .bitfield = bitfield,
             }
         );

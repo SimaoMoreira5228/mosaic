@@ -3,6 +3,10 @@ module std.core.str;
 import std.core.option;
 
 extend string_view {
+    pub unsafe fn from_parts(pointer: raw<u8>, length: usize) -> string_view {
+        return string_view_from_parts(pointer, length);
+    }
+
     pub fn is_empty(&self) -> bool {
         return self.len() == 0;
     }

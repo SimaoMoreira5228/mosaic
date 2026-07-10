@@ -199,6 +199,17 @@ TEST(LowerBasic, StringAndCharLiterals) {
     EXPECT_TRUE(Lowered::has(lowered.text("f"), "char(120)"));
 }
 
+TEST(LowerBasic, ViewPartsBuildViews) {
+    const Lowered lowered(
+        "fn a(p: raw<u8>) -> string_view { return unsafe { string_view_from_parts(p, 4) }; }\n"
+        "fn b(p: raw<u8>) -> byte_view { return unsafe { byte_view_from_parts(p, 4) }; }"
+    );
+
+    expect_valid(lowered);
+    EXPECT_TRUE(Lowered::has(lowered.text("a"), "view_parts(copy _1, const 4_usize)"));
+    EXPECT_TRUE(Lowered::has(lowered.text("b"), "view_parts(copy _1, const 4_usize)"));
+}
+
 TEST(LowerBasic, DistinctIntegersKeepCheckedArithmetic) {
     const Lowered lowered(
         "distinct type Slot = u32;\nfn f(a: Slot, b: Slot) -> Slot { return a + b; }"

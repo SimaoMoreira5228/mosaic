@@ -56,6 +56,12 @@ void Generator::emit_export(sema::DefId def) {
     }
     export_protos_ << (lowered_params.empty() ? "void)" : ")") << ";\n";
 
+    if (sig->noinline) {
+        exports_ << "__attribute__((noinline)) ";
+    }
+    if (sig->used) {
+        exports_ << "__attribute__((used)) ";
+    }
     exports_ << ret->name << ' ' << sig->export_name << '(';
     for (std::size_t i = 0; i < lowered_params.size(); ++i) {
         exports_ << (i == 0 ? "" : ", ") << lowered_params[i].name << " a" << i + 1;

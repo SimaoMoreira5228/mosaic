@@ -255,6 +255,12 @@ void Printer::rvalue(std::string& out, const Rvalue& value) {
                 out += ", ";
                 operand(out, data.upper);
                 out += ')';
+            } else if constexpr (std::is_same_v<T, ViewParts>) {
+                out += "view_parts(";
+                operand(out, data.pointer);
+                out += ", ";
+                operand(out, data.length);
+                out += ')';
             } else if constexpr (std::is_same_v<T, SizeOf>) {
                 out += "size_of<" + type_text(data.type) + ">";
             } else if constexpr (std::is_same_v<T, AlignOf>) {

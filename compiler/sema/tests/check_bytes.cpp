@@ -62,6 +62,39 @@ TEST(Bytes, RequiresUnsafeForUncheckedText) {
     expect_errors("fn f(b: byte_view) { let x = b as string_view; }", {"E-TYPE-UNSAFE"});
 }
 
+TEST(Bytes, ViewPartsConstructorsRequireUnsafe) {
+    expect_errors("fn f(p: raw<u8>) { let s = string_view_from_parts(p, 1); }", {"E-TYPE-UNSAFE"});
+    expect_errors("fn f(p: raw<u8>) { let b = byte_view_from_parts(p, 1); }", {"E-TYPE-UNSAFE"});
+}
+
+TEST(Bytes, ViewPartsConstructorsBuildViews) {
+    const Checked checked(
+        "fn f(p: raw<u8>) {\n"
+        "    let s = unsafe { string_view_from_parts(p, 3) };\n"
+        "    let b = unsafe { byte_view_from_parts(p, 3) };\n"
+        "}\n"
+    );
+
+    expect_ok(checked);
+    EXPECT_EQ(checked.binding_type("s"), "string_view");
+    EXPECT_EQ(checked.binding_type("b"), "byte_view");
+}
+
+TEST(Bytes, ViewPartsConstructorsCheckArgumentTypes) {
+    expect_errors(
+        "fn f(p: raw<u16>) { let s = unsafe { string_view_from_parts(p, 1) }; }",
+        {"E-TYPE-MISMATCH"}
+    );
+    expect_errors(
+        "fn f(p: raw<u8>, n: i32) { let s = unsafe { string_view_from_parts(p, n) }; }",
+        {"E-TYPE-MISMATCH"}
+    );
+    expect_errors(
+        "fn f(p: raw<u8>) { let b = unsafe { byte_view_from_parts(p, 1, 2) }; }",
+        {"E-TYPE-ARITY"}
+    );
+}
+
 TEST(Bytes, CannotBePrintedAsText) {
     expect_errors("fn f(b: byte_view) { print(b); }", {"E-TYPE-MISMATCH"});
 }

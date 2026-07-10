@@ -12,6 +12,7 @@ add_library(mosaic_sema
     src/check/expr/member.cpp
     src/check/expr/name.cpp
     src/check/expr/operator.cpp
+    src/check/expr/view.cpp
     src/check/pattern/coverage.cpp
     src/check/pattern/exhaustive.cpp
     src/check/pattern/pattern.cpp
@@ -61,6 +62,7 @@ if(MOSAIC_BUILD_TESTS)
         tests/check_bytes.cpp
         tests/check_closures.cpp
         tests/check_control.cpp
+        tests/check_attributes.cpp
         tests/check_distinct.cpp
         tests/check_enum_repr.cpp
         tests/check_export.cpp

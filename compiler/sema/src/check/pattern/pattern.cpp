@@ -291,6 +291,10 @@ void BodyChecker::check_struct_pattern(
         }
 
         seen[index] = true;
+        warn_deprecated_field(
+            payload[index],
+            fields[i].name_span.empty() ? fields[i].span : fields[i].name_span
+        );
         if (fields[i].pattern.valid()) {
             check_pattern(fields[i].pattern, types[index]);
         } else if (shorthand(i).kind == ResKind::Local) {

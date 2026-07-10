@@ -70,6 +70,14 @@ void Generator::emit_instance(std::uint32_t id) {
 
     const std::uint32_t range_start = static_cast<std::uint32_t>(functions_.view().size());
 
+    const sema::FnSig* sig = body.def.valid() ? env_.typed.sigs.fn(body.def) : nullptr;
+    if (sig != nullptr && sig->noinline) {
+        functions_ << "__attribute__((noinline)) ";
+    }
+    if (sig != nullptr && sig->used) {
+        functions_ << "__attribute__((used)) ";
+    }
+
     write_signature(functions_, id, true);
     functions_ << " {\n";
 
@@ -259,6 +267,9 @@ void Generator::touch_statement(const mir::Statement& statement) {
                 touch_place(data.place, true);
                 touch_operand(data.lower);
                 touch_operand(data.upper);
+            } else if constexpr (std::is_same_v<T, mir::ViewParts>) {
+                touch_operand(data.pointer);
+                touch_operand(data.length);
             } else if constexpr (std::is_same_v<T, mir::EarlyEnter>) {
                 touch_operand(data.flag);
                 touch_operand(data.slot);

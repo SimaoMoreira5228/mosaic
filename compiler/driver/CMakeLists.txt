@@ -260,6 +260,20 @@ if(MOSAIC_BUILD_TESTS)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/checkfree.cmake
     )
 
+    foreach(c_compiler IN ITEMS clang gcc)
+        find_program(c_compiler_path ${c_compiler})
+        if(c_compiler_path)
+            add_test(NAME driver.attributes.${c_compiler}
+                COMMAND ${CMAKE_COMMAND}
+                    -DMOSAIC=$<TARGET_FILE:mosaic>
+                    -DCC=${c_compiler_path}
+                    -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_attributes/${c_compiler}
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/attributes.cmake
+            )
+        endif()
+        unset(c_compiler_path CACHE)
+    endforeach()
+
     add_test(NAME driver.permissive
         COMMAND ${CMAKE_COMMAND}
             -DMOSAIC=$<TARGET_FILE:mosaic>
@@ -398,6 +412,14 @@ if(MOSAIC_BUILD_TESTS)
                 -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_std_time
                 -DCC_LIST=${std_time_cc_list}
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/std_time.cmake
+        )
+
+        add_test(NAME driver.view_parts
+            COMMAND ${CMAKE_COMMAND}
+                -DMOSAIC=$<TARGET_FILE:mosaic>
+                -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_view_parts
+                -DCC_LIST=${std_time_cc_list}
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/view_parts.cmake
         )
     endif()
 

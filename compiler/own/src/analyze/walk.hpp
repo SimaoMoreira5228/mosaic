@@ -34,6 +34,9 @@ void each_rvalue_operand(const mir::Body& body, const mir::Rvalue& value, Visit&
             } else if constexpr (std::is_same_v<T, mir::Subslice>) {
                 visit(data.lower);
                 visit(data.upper);
+            } else if constexpr (std::is_same_v<T, mir::ViewParts>) {
+                visit(data.pointer);
+                visit(data.length);
             } else if constexpr (std::is_same_v<T, mir::SetTrapHandler>) {
                 visit(data.handler);
             } else if constexpr (std::is_same_v<T, mir::Atomic>) {

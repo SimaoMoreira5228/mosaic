@@ -29,6 +29,14 @@ void Machine::eval_rvalue(const mir::Rvalue& value, Loc dest) {
                 eval_len(data, dest);
             } else if constexpr (std::is_same_v<T, mir::Subslice>) {
                 eval_subslice(data, dest);
+            } else if constexpr (std::is_same_v<T, mir::ViewParts>) {
+                const Loc pointer = operand_loc(data.pointer, 0);
+                const Loc length = operand_loc(data.length, 1);
+                if (!pointer.ok || !length.ok) {
+                    return;
+                }
+                memory_.store<std::uint64_t>(dest.address, load_scalar(pointer));
+                memory_.store<std::uint64_t>(dest.address + 8, load_scalar(length));
             } else if constexpr (
                 std::is_same_v<T, mir::SizeOf> || std::is_same_v<T, mir::AlignOf>
             ) {

@@ -9,6 +9,10 @@ extend string_view {
 }
 
 extend byte_view {
+    pub unsafe fn from_parts(pointer: raw<u8>, length: usize) -> byte_view {
+        return byte_view_from_parts(pointer, length);
+    }
+
     pub fn is_empty(&self) -> bool {
         return self.len() == 0;
     }
@@ -95,7 +99,7 @@ fn between(byte: u8, low: u8, high: u8) -> bool {
     return byte >= low && byte <= high;
 }
 
-fn is_utf8(bytes: byte_view) -> bool {
+pub fn is_utf8(bytes: byte_view) -> bool {
     var i: usize = 0;
     while i < bytes.len() {
         let lead = bytes[i];

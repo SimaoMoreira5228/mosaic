@@ -87,6 +87,9 @@ void Verifier::check_assign(const Assign& assign) {
                 check_place(data.place);
                 check_operand(data.lower);
                 check_operand(data.upper);
+            } else if constexpr (std::is_same_v<T, ViewParts>) {
+                check_operand(data.pointer);
+                check_operand(data.length);
             } else if constexpr (std::is_same_v<T, EarlyEnter>) {
                 check_operand(data.flag);
                 check_operand(data.slot);

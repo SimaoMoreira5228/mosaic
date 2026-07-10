@@ -42,6 +42,8 @@ struct FnSig {
     bool must_use = false;
     bool checkfree = false;
     bool is_extern_c = false;
+    bool noinline = false;
+    bool used = false;
     std::optional<BitfieldAccess> bitfield;
 };
 

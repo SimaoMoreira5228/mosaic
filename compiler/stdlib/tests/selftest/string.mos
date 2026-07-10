@@ -1,0 +1,327 @@
+module selftest_string;
+
+import std.alloc.bump;
+import std.alloc.string;
+import std.core.alloc;
+import std.core.bytes;
+import std.core.result;
+import std.testing;
+
+fn from_str_round_trip() {
+    var storage = [
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+    ];
+    let base = &raw mut storage[0] as raw<u8>;
+    var arena = bump.new(base, 128);
+    var value = testing.expect_ok(string.String.from_str_in("héllo wörld", arena));
+
+    testing.expect_eq(value.len(), 13);
+    testing.expect(!value.is_empty());
+    testing.expect_eq(value.as_str(), "héllo wörld");
+    testing.expect_eq(value.as_str().len(), 13);
+
+    let raw = value.as_bytes();
+    testing.expect_eq(raw.len(), 13);
+    testing.expect_eq(raw[1], 195);
+    testing.expect_eq(raw[2], 169);
+    testing.expect_eq(raw[8], 195);
+    testing.expect_eq(raw[9], 182);
+
+    value.deinit();
+    testing.expect(value.is_empty());
+    testing.expect_eq(value.len(), 0);
+    testing.expect_eq(value.capacity(), 0);
+}
+
+fn push_str_grows() {
+    var storage = [
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+    ];
+    let base = &raw mut storage[0] as raw<u8>;
+    var arena = bump.new(base, 128);
+    var value = testing.expect_ok(string.String.from_str_in("ab", arena));
+
+    testing.expect_eq(value.len(), 2);
+    testing.expect_eq(value.capacity(), 4);
+
+    testing.expect(value.try_push_str("cde").is_ok());
+    testing.expect_eq(value.len(), 5);
+    testing.expect_eq(value.capacity(), 8);
+    testing.expect_eq(value.as_str(), "abcde");
+
+    testing.expect(value.try_push_str("fghijkl").is_ok());
+    testing.expect_eq(value.len(), 12);
+    testing.expect_eq(value.capacity(), 16);
+    testing.expect_eq(value.as_str(), "abcdefghijkl");
+
+    testing.expect(value.try_push_str("").is_ok());
+    testing.expect_eq(value.len(), 12);
+    value.deinit();
+}
+
+fn reserve_grows() {
+    var storage = [
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+    ];
+    let base = &raw mut storage[0] as raw<u8>;
+    var arena = bump.new(base, 128);
+    var empty: string.String<bump.Bump> = string.String.new_in(arena);
+
+    testing.expect(empty.is_empty());
+    testing.expect_eq(empty.capacity(), 0);
+    testing.expect(empty.try_reserve(10).is_ok());
+    testing.expect_eq(empty.capacity(), 16);
+    testing.expect_eq(empty.len(), 0);
+
+    testing.expect(empty.try_push_str("nim").is_ok());
+    testing.expect_eq(empty.as_str(), "nim");
+    empty.deinit();
+}
+
+fn from_utf8_validates() {
+    var valid_storage = [
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+    ];
+    var broken_storage = [
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+    ];
+    var truncated_storage = [
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+    ];
+    let valid_base = &raw mut valid_storage[0] as raw<u8>;
+    let broken_base = &raw mut broken_storage[0] as raw<u8>;
+    let truncated_base = &raw mut truncated_storage[0] as raw<u8>;
+    var valid_arena = bump.new(valid_base, 64);
+    var broken_arena = bump.new(broken_base, 64);
+    var truncated_arena = bump.new(truncated_base, 64);
+
+    var valid: u8[6] = [104, 195, 169, 108, 108, 111];
+    let valid_bytes = unsafe { byte_view.from_parts(&raw mut valid[0] as raw<u8>, 6) };
+    var text = testing.expect_ok(string.String.from_utf8_in(valid_bytes, valid_arena));
+    testing.expect_eq(text.as_str(), "héllo");
+    testing.expect_eq(text.len(), 6);
+    text.deinit();
+
+    var broken: u8[2] = [195, 40];
+    let broken_bytes = unsafe { byte_view.from_parts(&raw mut broken[0] as raw<u8>, 2) };
+    let rejected = string.String.from_utf8_in(broken_bytes, broken_arena);
+    testing.expect(rejected.is_err());
+    testing.expect_eq(rejected.unwrap_err(), string.Utf8Error.Invalid);
+
+    var truncated: u8[1] = [195];
+    let truncated_bytes = unsafe { byte_view.from_parts(&raw mut truncated[0] as raw<u8>, 1) };
+    let incomplete = string.String.from_utf8_in(truncated_bytes, truncated_arena);
+    testing.expect(incomplete.is_err());
+    testing.expect_eq(incomplete.unwrap_err(), string.Utf8Error.Invalid);
+}
+
+fn push_byte_rejects_broken_utf8() {
+    var storage = [
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+    ];
+    let base = &raw mut storage[0] as raw<u8>;
+    var arena = bump.new(base, 128);
+    var value = testing.expect_ok(string.String.from_str_in("abc", arena));
+
+    testing.expect_eq(value.try_push_byte(255).unwrap_err(), string.Utf8Error.Invalid);
+    testing.expect_eq(value.try_push_byte(128).unwrap_err(), string.Utf8Error.Invalid);
+    testing.expect_eq(value.try_push_byte(195).unwrap_err(), string.Utf8Error.Invalid);
+    testing.expect_eq(value.len(), 3);
+    testing.expect_eq(value.as_str(), "abc");
+
+    testing.expect(value.try_push_byte(65).is_ok());
+    testing.expect_eq(value.as_str(), "abcA");
+    value.deinit();
+}
+
+fn clear_keeps_capacity_and_reuses() {
+    var storage = [
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+    ];
+    let base = &raw mut storage[0] as raw<u8>;
+    var arena = bump.new(base, 128);
+    var value = testing.expect_ok(string.String.from_str_in("hello", arena));
+
+    testing.expect_eq(value.capacity(), 8);
+    value.clear();
+    testing.expect(value.is_empty());
+    testing.expect_eq(value.len(), 0);
+    testing.expect_eq(value.capacity(), 8);
+    testing.expect_eq(value.as_str().len(), 0);
+
+    testing.expect(value.try_push_str("xy").is_ok());
+    testing.expect_eq(value.as_str(), "xy");
+    testing.expect_eq(value.capacity(), 8);
+
+    value.deinit();
+    testing.expect_eq(value.capacity(), 0);
+    testing.expect_eq(value.as_bytes().len(), 0);
+    testing.expect(value.try_push_str("z").is_ok());
+    testing.expect_eq(value.as_str(), "z");
+    value.deinit();
+}
+
+fn separate_allocators() {
+    var first_storage = [
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+    ];
+    var second_storage = [
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+    ];
+    let first_base = &raw mut first_storage[0] as raw<u8>;
+    let second_base = &raw mut second_storage[0] as raw<u8>;
+    var first_arena = bump.new(first_base, 128);
+    var second_arena = bump.new(second_base, 128);
+    var first = testing.expect_ok(string.String.from_str_in("alpha", first_arena));
+    var second = testing.expect_ok(string.String.from_str_in("beta", second_arena));
+
+    testing.expect(first.try_push_str("-one").is_ok());
+    testing.expect_eq(first.as_str(), "alpha-one");
+    testing.expect_eq(second.as_str(), "beta");
+    testing.expect_eq(second.len(), 4);
+
+    testing.expect(second.try_push_str("-two").is_ok());
+    testing.expect_eq(first.as_str(), "alpha-one");
+    testing.expect_eq(second.as_str(), "beta-two");
+
+    first.deinit();
+    testing.expect_eq(second.as_str(), "beta-two");
+    second.deinit();
+}
+
+fn main() {
+    from_str_round_trip();
+    push_str_grows();
+    reserve_grows();
+    from_utf8_validates();
+    push_byte_rejects_broken_utf8();
+    clear_keeps_capacity_and_reuses();
+    separate_allocators();
+    print("ok");
+}

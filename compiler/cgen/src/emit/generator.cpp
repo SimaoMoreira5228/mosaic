@@ -94,6 +94,23 @@ bool Generator::enqueue_roots() {
         static_cast<void>(instance(by_def_[index], {}));
     }
 
+    for (std::uint32_t index = 0; index < env_.package.defs.size(); ++index) {
+        const sema::DefId def{index};
+        const sema::FnSig* sig = env_.typed.sigs.fn(def);
+        if (sig == nullptr || !sig->used || !sig->has_body || sig->generics.count != 0) {
+            continue;
+        }
+
+        const sema::Def& data = env_.package.defs[def];
+        if (data.kind != sema::DefKind::Fn || data.parent.valid()) {
+            continue;
+        }
+        if (index >= by_def_.size() || by_def_[index] == no_body) {
+            continue;
+        }
+        static_cast<void>(instance(by_def_[index], {}));
+    }
+
     const auto main_name = env_.interner.find("main");
     std::uint32_t main_body = no_body;
 

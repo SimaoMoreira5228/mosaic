@@ -1,0 +1,179 @@
+module std.alloc.string;
+
+import std.alloc.vec;
+import std.core.alloc;
+import std.core.bytes as byte_utils;
+import std.core.result;
+import std.core.str;
+
+@derive(Copy, Eq)
+pub enum Utf8Error {
+    Invalid,
+    OutOfMemory,
+}
+
+pub struct String<A: alloc.Allocator> {
+    bytes: vec.Vec<u8, A>;
+}
+
+fn continuation(byte: u8) -> bool {
+    return byte >= 128 && byte <= 191;
+}
+
+extend<A: alloc.Allocator> String<A> {
+    pub static fn new_in(allocator: A) -> String<A> {
+        return String { bytes: vec.Vec.new_in(allocator) };
+    }
+
+    pub static fn with_capacity_in(
+        capacity: usize,
+        allocator: A,
+    ) -> Result<String<A>, alloc.AllocError> {
+        var value: String<A> = String { bytes: vec.Vec.new_in(allocator) };
+        let reserved = value.bytes.try_reserve(capacity);
+        if reserved.is_err() {
+            value.deinit();
+            return Err(reserved.unwrap_err());
+        }
+        return Ok(value);
+    }
+
+    pub static fn from_str_in(
+        text: string_view,
+        allocator: A,
+    ) -> Result<String<A>, alloc.AllocError> {
+        var value: String<A> = String { bytes: vec.Vec.new_in(allocator) };
+        let pushed = value.try_push_str(text);
+        if pushed.is_err() {
+            value.deinit();
+            return Err(pushed.unwrap_err());
+        }
+        return Ok(value);
+    }
+
+    pub static fn from_utf8_in(
+        source: byte_view,
+        allocator: A,
+    ) -> Result<String<A>, Utf8Error> {
+        if !byte_utils.is_utf8(source) {
+            return Err(Utf8Error.Invalid);
+        }
+
+        var value: String<A> = String { bytes: vec.Vec.new_in(allocator) };
+        let reserved = value.bytes.try_reserve(source.len());
+        if reserved.is_err() {
+            value.deinit();
+            return Err(Utf8Error.OutOfMemory);
+        }
+
+        var index: usize = 0;
+        while index < source.len() {
+            let pushed = value.bytes.try_push(source[index]);
+            if pushed.is_err() {
+                value.deinit();
+                return Err(Utf8Error.OutOfMemory);
+            }
+            index += 1;
+        }
+        return Ok(value);
+    }
+
+    pub fn len(&self) -> usize {
+        return self.bytes.len();
+    }
+
+    pub fn is_empty(&self) -> bool {
+        return self.bytes.is_empty();
+    }
+
+    pub fn capacity(&self) -> usize {
+        return self.bytes.capacity();
+    }
+
+    pub fn as_str(&self) -> string_view {
+        return unsafe { string_view.from_parts(self.bytes.as_pointer(), self.bytes.len()) };
+    }
+
+    pub fn as_bytes(&self) -> byte_view {
+        return unsafe { byte_view.from_parts(self.bytes.as_pointer(), self.bytes.len()) };
+    }
+
+    pub fn try_reserve(&mut self, additional: usize) -> Result<void, alloc.AllocError> {
+        return self.bytes.try_reserve(additional);
+    }
+
+    pub fn try_push_str(&mut self, text: string_view) -> Result<void, alloc.AllocError> {
+        let reserved = self.bytes.try_reserve(text.len());
+        if reserved.is_err() {
+            return Err(reserved.unwrap_err());
+        }
+
+        let source = text.as_bytes();
+        var index: usize = 0;
+        while index < source.len() {
+            let pushed = self.bytes.try_push(source[index]);
+            if pushed.is_err() {
+                return Err(pushed.unwrap_err());
+            }
+            index += 1;
+        }
+        return Ok();
+    }
+
+    pub fn try_push_byte(&mut self, byte: u8) -> Result<void, Utf8Error> {
+        var window: u8[4] = [0, 0, 0, 0];
+        window[0] = byte;
+        var count: usize = 1;
+
+        if continuation(byte) {
+            let length = self.bytes.len();
+            var start: usize = 0;
+            if length > 3 {
+                start = length - 3;
+            }
+            while start < length {
+                let current = match self.bytes.get(start) {
+                    Some(value) => value,
+                    None => break,
+                };
+                if !continuation(current) {
+                    break;
+                }
+                start += 1;
+            }
+
+            count = 0;
+            var index = start;
+            while index < length {
+                let current = match self.bytes.get(index) {
+                    Some(value) => value,
+                    None => break,
+                };
+                window[count] = current;
+                count += 1;
+                index += 1;
+            }
+            window[count] = byte;
+            count += 1;
+        }
+
+        let candidate = unsafe { byte_view.from_parts(&raw mut window[0] as raw<u8>, count) };
+        if !byte_utils.is_utf8(candidate) {
+            return Err(Utf8Error.Invalid);
+        }
+
+        let pushed = self.bytes.try_push(byte);
+        if pushed.is_err() {
+            return Err(Utf8Error.OutOfMemory);
+        }
+        return Ok();
+    }
+
+    pub fn clear(&mut self) {
+        self.bytes.clear();
+    }
+
+    pub fn deinit(&mut self) {
+        self.bytes.deinit();
+    }
+}

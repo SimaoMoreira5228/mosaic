@@ -35,6 +35,24 @@ TEST(Emit, ProducesEntryPoint) {
     EXPECT_NE(emitted.out.find("mo_print_i64"), std::string::npos);
 }
 
+TEST(Emit, FunctionAttributesReachDefinitions) {
+    const Emitted emitted(
+        "@noinline fn cold() -> i32 { return 1; }\n"
+        "@used fn kept() -> i32 { return 2; }\n"
+        "fn main() { print(cold()); }\n"
+    );
+
+    ASSERT_TRUE(emitted.result.has_value());
+    EXPECT_NE(
+        emitted.out.find("__attribute__((noinline)) int32_t _M1_4_main4_cold_"),
+        std::string::npos
+    );
+    EXPECT_NE(
+        emitted.out.find("__attribute__((used)) int32_t _M1_4_main4_kept_"),
+        std::string::npos
+    );
+}
+
 TEST(Emit, LineDirectivesFollowSource) {
     const Emitted emitted(
         "fn helper(x: i32) -> i32 { return x + 1; }\n"
