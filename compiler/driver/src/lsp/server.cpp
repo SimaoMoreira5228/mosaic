@@ -134,6 +134,10 @@ void Server::handle_request(std::string_view method, const Json& id, const Json*
         document_highlight_request(id, params);
         return;
     }
+    if (method == "textDocument/codeLens") {
+        code_lens_request(id, params);
+        return;
+    }
     if (method == "shutdown") {
         shutting_down_ = true;
         respond(id, Json::null());
@@ -229,6 +233,10 @@ void Server::initialize(const Json& id) {
     Json inlay = Json::object();
     inlay.set("resolveProvider", Json::boolean(false));
     capabilities.set("inlayHintProvider", std::move(inlay));
+
+    Json code_lens = Json::object();
+    code_lens.set("resolveProvider", Json::boolean(false));
+    capabilities.set("codeLensProvider", std::move(code_lens));
 
     Json info = Json::object();
     info.set("name", Json::string("mosaic"));

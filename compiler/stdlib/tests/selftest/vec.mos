@@ -1,0 +1,394 @@
+module selftest_vec;
+
+import std.alloc.bump;
+import std.alloc.vec;
+import std.core.alloc;
+import std.core.option;
+import std.core.result;
+import std.testing;
+
+@derive(Copy, Eq)
+struct Point {
+    x: i32;
+    y: i32;
+}
+
+fn push_grows() {
+    var storage = [
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+    ];
+    let base = &raw mut storage[0] as raw<u8>;
+    var arena = bump.new(base, 256);
+    var values: vec.Vec<i32, bump.Bump> = vec.Vec.new_in(arena);
+
+    testing.expect(values.is_empty());
+    testing.expect_eq(values.len(), 0);
+    testing.expect_eq(values.capacity(), 0);
+
+    var value: i32 = 0;
+    while value < 40 {
+        testing.expect(values.try_push(value).is_ok());
+        value += 1;
+    }
+
+    testing.expect_eq(values.len(), 40);
+    testing.expect_eq(values.capacity(), 64);
+
+    var index: usize = 0;
+    while index < values.len() {
+        testing.expect_eq(values.get(index).unwrap(), index as i32);
+        index += 1;
+    }
+    testing.expect(values.get(40).is_none());
+
+    values.deinit();
+    testing.expect(values.is_empty());
+    testing.expect_eq(values.len(), 0);
+    testing.expect_eq(values.capacity(), 0);
+    testing.expect(values.get(0).is_none());
+}
+
+fn reserve_grows_once() {
+    var storage = [
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+    ];
+    let base = &raw mut storage[0] as raw<u8>;
+    var arena = bump.new(base, 256);
+    var values: vec.Vec<i32, bump.Bump> = vec.Vec.new_in(arena);
+
+    testing.expect(values.try_reserve(20).is_ok());
+    testing.expect_eq(values.capacity(), 32);
+    testing.expect_eq(values.len(), 0);
+
+    var value: i32 = 0;
+    while value < 20 {
+        values.try_push(value).unwrap();
+        value += 1;
+    }
+    testing.expect_eq(values.capacity(), 32);
+    testing.expect_eq(values.len(), 20);
+
+    testing.expect(values.try_reserve(1).is_ok());
+    testing.expect_eq(values.capacity(), 32);
+    testing.expect(values.try_reserve(13).is_ok());
+    testing.expect_eq(values.capacity(), 64);
+    values.deinit();
+}
+
+fn get_set_and_bounds() {
+    var storage = [
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+    ];
+    let base = &raw mut storage[0] as raw<u8>;
+    var arena = bump.new(base, 128);
+    var values: vec.Vec<i32, bump.Bump> = vec.Vec.new_in(arena);
+
+    values.try_push(10).unwrap();
+    values.try_push(20).unwrap();
+    values.try_push(30).unwrap();
+    values.try_push(40).unwrap();
+
+    testing.expect_eq(values.get(0).unwrap(), 10);
+    testing.expect_eq(values.get(3).unwrap(), 40);
+    testing.expect_eq(values.first().unwrap(), 10);
+    testing.expect_eq(values.last().unwrap(), 40);
+    testing.expect(values.get(4).is_none());
+    testing.expect(values.first().is_some());
+
+    testing.expect(values.set(1, 99));
+    testing.expect_eq(values.get(1).unwrap(), 99);
+    testing.expect(!values.set(4, 50));
+    testing.expect(values.get(4).is_none());
+    testing.expect_eq(values.len(), 4);
+    values.deinit();
+}
+
+fn pop_and_clear_and_reuse() {
+    var storage = [
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+    ];
+    let base = &raw mut storage[0] as raw<u8>;
+    var arena = bump.new(base, 128);
+    var values: vec.Vec<i32, bump.Bump> = vec.Vec.new_in(arena);
+
+    values.try_push(1).unwrap();
+    values.try_push(2).unwrap();
+    values.try_push(3).unwrap();
+    values.try_push(4).unwrap();
+    values.try_push(5).unwrap();
+    testing.expect_eq(values.capacity(), 8);
+
+    testing.expect_eq(values.pop().unwrap(), 5);
+    testing.expect_eq(values.pop().unwrap(), 4);
+    testing.expect_eq(values.len(), 3);
+    testing.expect_eq(values.last().unwrap(), 3);
+
+    values.clear();
+    testing.expect(values.is_empty());
+    testing.expect_eq(values.len(), 0);
+    testing.expect_eq(values.capacity(), 8);
+    testing.expect(values.pop().is_none());
+    testing.expect(values.first().is_none());
+    testing.expect(values.last().is_none());
+
+    values.try_push(9).unwrap();
+    testing.expect_eq(values.len(), 1);
+    testing.expect_eq(values.get(0).unwrap(), 9);
+    testing.expect_eq(values.capacity(), 8);
+    values.deinit();
+}
+
+fn out_of_space_keeps_vector() {
+    var storage = [0u64, 0u64];
+    let base = &raw mut storage[0] as raw<u8>;
+    var arena = bump.new(base, 16);
+    var values: vec.Vec<i32, bump.Bump> = vec.Vec.new_in(arena);
+
+    values.try_push(1).unwrap();
+    values.try_push(2).unwrap();
+    values.try_push(3).unwrap();
+    values.try_push(4).unwrap();
+    testing.expect_eq(values.len(), 4);
+    testing.expect_eq(values.capacity(), 4);
+
+    let failed = values.try_push(5);
+    testing.expect(failed.is_err());
+    testing.expect_eq(failed.unwrap_err(), alloc.AllocError.OutOfMemory);
+    testing.expect_eq(values.len(), 4);
+    testing.expect_eq(values.capacity(), 4);
+    testing.expect_eq(values.get(0).unwrap(), 1);
+    testing.expect_eq(values.get(3).unwrap(), 4);
+    testing.expect(values.get(4).is_none());
+    values.deinit();
+}
+
+fn each_visits_in_order() {
+    var storage = [
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+    ];
+    let base = &raw mut storage[0] as raw<u8>;
+    var arena = bump.new(base, 64);
+    var values: vec.Vec<i32, bump.Bump> = vec.Vec.new_in(arena);
+
+    values.try_push(5).unwrap();
+    values.try_push(6).unwrap();
+    values.try_push(7).unwrap();
+
+    var total = 0;
+    var visited = 0;
+    values.each() { item =>
+        total = total * 10 + item;
+        visited += 1;
+    };
+    testing.expect_eq(total, 567);
+    testing.expect_eq(visited, 3);
+    values.deinit();
+}
+
+fn separate_allocators() {
+    var first_storage = [
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+    ];
+    var second_storage = [
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+    ];
+    let first_base = &raw mut first_storage[0] as raw<u8>;
+    let second_base = &raw mut second_storage[0] as raw<u8>;
+    var first_arena = bump.new(first_base, 64);
+    var second_arena = bump.new(second_base, 64);
+    var first: vec.Vec<i32, bump.Bump> = vec.Vec.new_in(first_arena);
+    var second: vec.Vec<i32, bump.Bump> = vec.Vec.new_in(second_arena);
+
+    first.try_push(1).unwrap();
+    first.try_push(2).unwrap();
+    first.try_push(3).unwrap();
+    first.try_push(4).unwrap();
+    first.try_push(5).unwrap();
+
+    second.try_push(90).unwrap();
+    second.try_push(91).unwrap();
+
+    testing.expect_eq(first.len(), 5);
+    testing.expect_eq(second.len(), 2);
+    testing.expect_eq(first.get(0).unwrap(), 1);
+    testing.expect_eq(first.get(4).unwrap(), 5);
+    testing.expect_eq(second.get(0).unwrap(), 90);
+    testing.expect_eq(second.get(1).unwrap(), 91);
+
+    second.try_push(92).unwrap();
+    testing.expect_eq(first.len(), 5);
+    testing.expect_eq(second.len(), 3);
+    testing.expect_eq(first.get(2).unwrap(), 3);
+    testing.expect_eq(second.get(2).unwrap(), 92);
+
+    first.deinit();
+    second.deinit();
+}
+
+fn point_values() {
+    var storage = [
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+    ];
+    let base = &raw mut storage[0] as raw<u8>;
+    var arena = bump.new(base, 128);
+    var points: vec.Vec<Point, bump.Bump> = vec.Vec.new_in(arena);
+
+    points.try_push(Point { x: 1, y: 2 }).unwrap();
+    points.try_push(Point { x: 3, y: 4 }).unwrap();
+    points.try_push(Point { x: 5, y: 6 }).unwrap();
+
+    testing.expect_eq(points.len(), 3);
+    testing.expect_eq(points.capacity(), 4);
+    testing.expect_eq(points.get(1).unwrap().x, 3);
+    testing.expect_eq(points.get(1).unwrap().y, 4);
+    testing.expect_eq(points.last().unwrap().x, 5);
+    testing.expect(points.set(0, Point { x: 7, y: 8 }));
+
+    var total = 0;
+    points.each() { point => total = total + point.x + point.y; };
+    testing.expect_eq(total, 15 + 7 + 11);
+
+    testing.expect_eq(points.pop().unwrap().x, 5);
+    testing.expect_eq(points.len(), 2);
+    points.deinit();
+}
+
+fn main() {
+    push_grows();
+    reserve_grows_once();
+    get_set_and_bounds();
+    pop_and_clear_and_reuse();
+    out_of_space_keeps_vector();
+    each_visits_in_order();
+    separate_allocators();
+    point_values();
+    print("ok");
+}

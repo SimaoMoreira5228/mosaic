@@ -13,6 +13,7 @@
 #include "commands.hpp"
 #include "diagnostics/explain.hpp"
 #include "lsp/server.hpp"
+#include "mcp/server.hpp"
 #include "project/deps/resolve.hpp"
 #include "project/deps/tree.hpp"
 #include "project/deps/vendor.hpp"
@@ -52,6 +53,12 @@ int main(int argc, char** argv) {
             return usage();
         }
         return mosaic::lsp::run_stdio();
+    }
+    if (command == "mcp") {
+        if (argc != 2) {
+            return usage();
+        }
+        return mosaic::mcp::run_stdio();
     }
     if (command == "check") {
         MirMode mode{.ownership = true};
@@ -164,7 +171,10 @@ int main(int argc, char** argv) {
         );
     }
     if (command == "c-analyze") {
-        return mosaic::driver::c_analyze_command(std::vector<std::string>(argv + 2, argv + argc));
+        return mosaic::driver::c_analyze_command(
+            std::vector<std::string>(argv + 2, argv + argc),
+            std::cout
+        );
     }
     if (command == "c-import") {
         if (argc >= 3 && std::string_view(argv[2]) == "compdb") {

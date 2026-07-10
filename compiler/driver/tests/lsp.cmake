@@ -1,12 +1,5 @@
 include("${CMAKE_CURRENT_LIST_DIR}/lsp_support.cmake")
 
-set(malformed [=[{"jsonrpc":]=])
-set(unknown [=[{"jsonrpc":"2.0","id":9,"method":"mosaic/nope"}]=])
-set(initialize [=[{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{}}}]=])
-set(initialized [=[{"jsonrpc":"2.0","method":"initialized","params":{}}]=])
-set(shutdown [=[{"jsonrpc":"2.0","id":2,"method":"shutdown"}]=])
-set(exit_message [=[{"jsonrpc":"2.0","method":"exit"}]=])
-
 set(source_path "${WORK_DIR}/bad.mos")
 file(WRITE "${source_path}" "fn f() -> i32 {\n    return true;\n}\n")
 file(READ "${source_path}" source_text)
@@ -296,19 +289,6 @@ expect_absent("${completion_module_chunk}" "hidden")
 completion_chunk("${completion_output}" 23 completion_whitespace_chunk)
 expect_contains("${completion_whitespace_chunk}" "\"label\":\"local\"")
 
-function(id_chunk output id next_id out)
-    string(FIND "${output}" "\"id\":${id},\"result\":" start)
-    if(start EQUAL -1)
-        message(FATAL_ERROR "missing response ${id} in mosaic lsp output:\n${output}")
-    endif()
-    string(FIND "${output}" "\"id\":${next_id}," stop)
-    if(stop EQUAL -1)
-        message(FATAL_ERROR "missing response ${next_id} in mosaic lsp output:\n${output}")
-    endif()
-    math(EXPR length "${stop} - ${start}")
-    string(SUBSTRING "${output}" ${start} ${length} chunk)
-    set(${out} "${chunk}" PARENT_SCOPE)
-endfunction()
 
 set(references_root "${WORK_DIR}/references_project")
 file(MAKE_DIRECTORY "${references_root}/src")
@@ -723,4 +703,3 @@ append_frame("${exit_message}")
 run_lsp("${input}" write_output)
 
 expect_contains("${write_output}" "\"id\":80,\"result\":[{\"range\":{\"start\":{\"line\":3,\"character\":12},\"end\":{\"line\":3,\"character\":13}},\"kind\":3},{\"range\":{\"start\":{\"line\":4,\"character\":4},\"end\":{\"line\":4,\"character\":5}},\"kind\":3},{\"range\":{\"start\":{\"line\":5,\"character\":11},\"end\":{\"line\":5,\"character\":12}},\"kind\":2}]")
-

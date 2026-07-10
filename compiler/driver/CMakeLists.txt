@@ -30,6 +30,7 @@ add_executable(mosaic
     src/lsp/features/editing/completion.cpp
     src/lsp/features/editing/inlay_hints.cpp
     src/lsp/features/editing/semantic_tokens.cpp
+    src/lsp/features/navigation/code_lens.cpp
     src/lsp/features/navigation/document_symbols.cpp
     src/lsp/features/navigation/features.cpp
     src/lsp/features/navigation/folding.cpp
@@ -44,6 +45,8 @@ add_executable(mosaic
     src/lsp/protocol/position.cpp
     src/lsp/protocol/uri.cpp
     src/lsp/server.cpp
+    src/mcp/server.cpp
+    src/mcp/tools.cpp
     src/project/package/digest.cpp
     src/project/deps/git.cpp
     src/project/package/lock.cpp
@@ -403,6 +406,20 @@ if(MOSAIC_BUILD_TESTS)
             -DMOSAIC=$<TARGET_FILE:mosaic>
             -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/lsp_diagnostics
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/lsp.cmake
+    )
+
+    add_test(NAME lsp.code_lens
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/lsp_code_lens
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/lsp_code_lens.cmake
+    )
+
+    add_test(NAME driver.mcp
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_mcp
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/mcp.cmake
     )
 
     add_test(NAME export_abi.reject

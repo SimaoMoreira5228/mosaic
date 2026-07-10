@@ -270,22 +270,22 @@ std::string join(const std::vector<std::string>& values, std::string_view separa
     return out;
 }
 
-void print_function_human(const c_analyze::FunctionSummary& function) {
-    std::cout << "fn " << function.name << '(';
+void print_function_human(std::ostream& output, const c_analyze::FunctionSummary& function) {
+    output << "fn " << function.name << '(';
     for (std::size_t index = 0; index < function.parameter_types.size(); ++index) {
         if (index != 0) {
-            std::cout << ", ";
+            output << ", ";
         }
-        std::cout << function.parameter_types[index];
+        output << function.parameter_types[index];
     }
-    std::cout << ") -> " << function.return_type << " [tier " << c_analyze::tier_name(function.tier)
-              << "]\n";
+    output << ") -> " << function.return_type << " [tier " << c_analyze::tier_name(function.tier)
+           << "]\n";
 
     if (!function.callees.empty()) {
-        std::cout << "  calls: " << join(function.callees, ", ") << '\n';
+        output << "  calls: " << join(function.callees, ", ") << '\n';
     }
     if (!function.allocators.empty()) {
-        std::cout << "  allocators: " << join(function.allocators, ", ") << '\n';
+        output << "  allocators: " << join(function.allocators, ", ") << '\n';
     }
 
     std::vector<std::string> unresolved;
@@ -296,23 +296,23 @@ void print_function_human(const c_analyze::FunctionSummary& function) {
         unresolved.emplace_back("indirect call");
     }
     if (!unresolved.empty()) {
-        std::cout << "  unresolved: " << join(unresolved, ", ") << '\n';
+        output << "  unresolved: " << join(unresolved, ", ") << '\n';
     }
 }
 
-void print_human(const std::vector<const c_analyze::Summary*>& summaries) {
+void print_human(std::ostream& output, const std::vector<const c_analyze::Summary*>& summaries) {
     for (std::size_t file = 0; file < summaries.size(); ++file) {
         const c_analyze::Summary& summary = *summaries[file];
         if (summaries.size() > 1) {
             if (file != 0) {
-                std::cout << '\n';
+                output << '\n';
             }
-            std::cout << summary.path << ":\n";
+            output << summary.path << ":\n";
         }
         for (std::size_t index = 0; index < summary.functions.size(); ++index) {
-            print_function_human(summary.functions[index]);
+            print_function_human(output, summary.functions[index]);
             if (index + 1 != summary.functions.size()) {
-                std::cout << '\n';
+                output << '\n';
             }
         }
     }
@@ -320,7 +320,7 @@ void print_human(const std::vector<const c_analyze::Summary*>& summaries) {
 
 }
 
-int c_analyze_command(const std::vector<std::string>& arguments) {
+int c_analyze_command(const std::vector<std::string>& arguments, std::ostream& output) {
     OutputFormat format = OutputFormat::Human;
     c_analyze::Options options;
     std::vector<std::string> paths;
@@ -429,7 +429,7 @@ int c_analyze_command(const std::vector<std::string>& arguments) {
     }
 
     if (format == OutputFormat::Sarif) {
-        std::cout << c_analyze_sarif(summaries);
+        output << c_analyze_sarif(summaries);
     } else {
         std::vector<const c_analyze::Summary*> successful;
         successful.reserve(summaries.size());
@@ -442,19 +442,19 @@ int c_analyze_command(const std::vector<std::string>& arguments) {
             if (successful.size() == 1) {
                 std::string json;
                 append_summary(json, *successful.front());
-                std::cout << json << '\n';
+                output << json << '\n';
             } else {
-                std::cout << "[\n";
+                output << "[\n";
                 for (std::size_t index = 0; index < successful.size(); ++index) {
                     std::string json;
                     append_summary(json, *successful[index]);
-                    std::cout << indented(json, "  ");
-                    std::cout << (index + 1 == successful.size() ? "\n" : ",\n");
+                    output << indented(json, "  ");
+                    output << (index + 1 == successful.size() ? "\n" : ",\n");
                 }
-                std::cout << "]\n";
+                output << "]\n";
             }
         } else {
-            print_human(successful);
+            print_human(output, successful);
         }
     }
 

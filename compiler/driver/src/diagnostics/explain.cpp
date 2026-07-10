@@ -3,6 +3,8 @@
 #include <array>
 #include <cstddef>
 #include <iostream>
+#include <optional>
+#include <string>
 #include <string_view>
 
 #include "run/pipeline.hpp"
@@ -415,9 +417,27 @@ const Explanation* find(std::string_view code) {
 
 }
 
-int explain_command(std::string_view code) {
+std::optional<std::string> explain_text(std::string_view code) {
     const Explanation* explanation = find(code);
     if (explanation == nullptr) {
+        return std::nullopt;
+    }
+
+    std::string text;
+    text.reserve(
+        explanation->summary.size() + explanation->detail.size() + explanation->accepted.size() +
+        explanation->rejected.size() + explanation->code.size() + 48
+    );
+    text.append(explanation->code).append(": ").append(explanation->summary).append("\n\n");
+    text.append(explanation->detail).append("\n\n");
+    text.append("Accepted:\n").append(explanation->accepted).append("\n");
+    text.append("Rejected:\n").append(explanation->rejected);
+    return text;
+}
+
+int explain_command(std::string_view code) {
+    const std::optional<std::string> text = explain_text(code);
+    if (!text) {
         std::cerr << "error: unknown diagnostic code '" << code << "'\n"
                   << "supported codes:\n";
         for (const Explanation& item : explanations) {
@@ -426,12 +446,7 @@ int explain_command(std::string_view code) {
         return exit_usage;
     }
 
-    std::cout << explanation->code << ": " << explanation->summary << "\n\n"
-              << explanation->detail << "\n\n"
-              << "Accepted:\n"
-              << explanation->accepted << "\n"
-              << "Rejected:\n"
-              << explanation->rejected;
+    std::cout << *text;
     return exit_ok;
 }
 

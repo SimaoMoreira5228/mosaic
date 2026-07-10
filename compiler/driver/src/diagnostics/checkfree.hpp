@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -18,6 +19,8 @@ struct CheckSite {
     base::Span span;
     std::string kind;
 };
+
+[[nodiscard]] std::uint32_t remaining_check_count(const mir::Body& body);
 
 [[nodiscard]] std::vector<CheckSite> remaining_checks(const mir::Mir& mir, const mir::Env& env);
 

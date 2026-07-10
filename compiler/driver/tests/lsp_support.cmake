@@ -137,6 +137,13 @@ function(highlight_payload id uri line character out)
     )
 endfunction()
 
+function(code_lens_payload id uri out)
+    set(${out}
+        "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"textDocument/codeLens\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"}}}"
+        PARENT_SCOPE
+    )
+endfunction()
+
 function(count_occurrences haystack needle out)
     set(count 0)
     set(rest "${haystack}")
@@ -191,6 +198,27 @@ function(completion_chunk output id out)
         message(FATAL_ERROR "missing completion response ${id}:\n${output}")
     endif()
     string(SUBSTRING "${output}" ${start} 4000 chunk)
+    set(${out} "${chunk}" PARENT_SCOPE)
+endfunction()
+
+set(malformed [=[{"jsonrpc":]=])
+set(unknown [=[{"jsonrpc":"2.0","id":9,"method":"mosaic/nope"}]=])
+set(initialize [=[{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{}}}]=])
+set(initialized [=[{"jsonrpc":"2.0","method":"initialized","params":{}}]=])
+set(shutdown [=[{"jsonrpc":"2.0","id":2,"method":"shutdown"}]=])
+set(exit_message [=[{"jsonrpc":"2.0","method":"exit"}]=])
+
+function(id_chunk output id next_id out)
+    string(FIND "${output}" "\"id\":${id},\"result\":" start)
+    if(start EQUAL -1)
+        message(FATAL_ERROR "missing response ${id} in mosaic lsp output:\n${output}")
+    endif()
+    string(FIND "${output}" "\"id\":${next_id}," stop)
+    if(stop EQUAL -1)
+        message(FATAL_ERROR "missing response ${next_id} in mosaic lsp output:\n${output}")
+    endif()
+    math(EXPR length "${stop} - ${start}")
+    string(SUBSTRING "${output}" ${start} ${length} chunk)
     set(${out} "${chunk}" PARENT_SCOPE)
 endfunction()
 

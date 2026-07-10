@@ -15,6 +15,7 @@
 #include "check.hpp"
 #include "diagnostics.hpp"
 #include "diagnostics/checkfree.hpp"
+#include "diagnostics/diagnostics_json.hpp"
 #include "diagnostics/trust_report.hpp"
 #include "dump/dump.hpp"
 #include "format.hpp"
@@ -169,6 +170,7 @@ int usage() {
            "<file.c|file.h|compile_commands.json>...\n"
         << "       mosaic update [dependency]\n"
         << "       mosaic lsp\n"
+        << "       mosaic mcp\n"
         << "       (with no paths, the nearest mosaic.toml is used)\n";
     return exit_usage;
 }
@@ -254,18 +256,18 @@ int check_watch_command(
     }
 }
 
-int check_command(
+namespace {
+
+int check_report_into(
     const std::vector<std::string>& paths,
     MirMode mode,
-    mosaic::driver::DiagnosticFormat format,
     std::string_view target,
-    std::string_view sysroot
+    std::string_view sysroot,
+    Compilation& compilation
 ) {
-    Compilation compilation;
     compilation.target = std::string(target);
     compilation.sysroot = std::string(sysroot);
     if (!mosaic::driver::analyze(compilation, paths)) {
-        mosaic::driver::print_diagnostics(compilation, format);
         return exit_failure;
     }
 
@@ -280,12 +282,41 @@ int check_command(
         );
     }
 
+    return compilation.diagnostics.has_errors() || verify_failed ? exit_failure : exit_ok;
+}
+
+}
+
+int check_command(
+    const std::vector<std::string>& paths,
+    MirMode mode,
+    mosaic::driver::DiagnosticFormat format,
+    std::string_view target,
+    std::string_view sysroot
+) {
+    Compilation compilation;
+    const int status = check_report_into(paths, mode, target, sysroot, compilation);
+
     if (mode.trust_report && !compilation.resolved.package.units.empty()) {
         report_trust(compilation.resolved.package, compilation.interner, std::cout);
     }
 
     mosaic::driver::print_diagnostics(compilation, format);
-    return compilation.diagnostics.has_errors() || verify_failed ? exit_failure : exit_ok;
+    return status;
+}
+
+CheckReport check_report(
+    const std::vector<std::string>& paths,
+    MirMode mode,
+    std::string_view target,
+    std::string_view sysroot
+) {
+    Compilation compilation;
+    const int status = check_report_into(paths, mode, target, sysroot, compilation);
+    return CheckReport{
+        .status = status,
+        .json = diagnostics_json(compilation.diagnostics, compilation.sources),
+    };
 }
 
 int run_command(

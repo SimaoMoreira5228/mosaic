@@ -61,6 +61,8 @@ class Server {
 
     void document_highlight_request(const Json& id, const Json* params);
 
+    void code_lens_request(const Json& id, const Json* params);
+
     void did_open(const Json* params);
 
     void did_change(const Json* params);

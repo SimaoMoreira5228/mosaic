@@ -22,10 +22,22 @@ int usage();
 int lex_command(const std::string& path);
 int parse_command(const std::string& path);
 
+struct CheckReport {
+    int status = exit_failure;
+    std::string json;
+};
+
 int check_command(
     const std::vector<std::string>& paths,
     MirMode mode,
     DiagnosticFormat format,
+    std::string_view target,
+    std::string_view sysroot
+);
+
+[[nodiscard]] CheckReport check_report(
+    const std::vector<std::string>& paths,
+    MirMode mode,
     std::string_view target,
     std::string_view sysroot
 );
