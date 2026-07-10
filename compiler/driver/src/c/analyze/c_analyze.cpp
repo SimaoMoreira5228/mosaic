@@ -217,6 +217,44 @@ void append_diagnostics(std::string& out, const std::vector<c_analyze::Diagnosti
     out += "  ]";
 }
 
+void append_findings(std::string& out, const std::vector<c_analyze::Finding>& findings) {
+    out += "  \"findings\": [";
+    if (!findings.empty()) {
+        out += '\n';
+    }
+    for (std::size_t index = 0; index < findings.size(); ++index) {
+        const c_analyze::Finding& finding = findings[index];
+        out += "    {\n";
+        out += "      \"file\": ";
+        append_json_string(out, finding.file);
+        out += ",\n";
+        out += "      \"line\": ";
+        out += std::to_string(finding.line);
+        out += ",\n";
+        out += "      \"column\": ";
+        out += std::to_string(finding.column);
+        out += ",\n";
+        out += "      \"function\": ";
+        append_json_string(out, finding.function);
+        out += ",\n";
+        out += "      \"code\": ";
+        append_json_string(out, finding.code);
+        out += ",\n";
+        out += "      \"severity\": ";
+        append_json_string(out, c_analyze::finding_severity_name(finding.severity));
+        out += ",\n";
+        out += "      \"message\": ";
+        append_json_string(out, finding.message);
+        out += ",\n";
+        out += "      \"evidence\": ";
+        append_json_string(out, c_analyze::evidence_class_name(finding.evidence));
+        out += "\n";
+        out += "    }";
+        out += index + 1 == findings.size() ? "\n" : ",\n";
+    }
+    out += "  ]";
+}
+
 void append_summary(std::string& out, const c_analyze::Summary& summary) {
     out += "{\n";
     out += "  \"path\": ";
@@ -226,6 +264,8 @@ void append_summary(std::string& out, const c_analyze::Summary& summary) {
     out += summary.had_diagnostics ? "true" : "false";
     out += ",\n";
     append_diagnostics(out, summary.structured);
+    out += ",\n";
+    append_findings(out, summary.findings);
     out += ",\n";
     out += "  \"functions\": [";
     if (!summary.functions.empty()) {
@@ -300,6 +340,12 @@ void print_function_human(std::ostream& output, const c_analyze::FunctionSummary
     }
 }
 
+void print_finding_human(std::ostream& output, const c_analyze::Finding& finding) {
+    output << "  " << finding.code << ' ' << c_analyze::finding_severity_name(finding.severity)
+           << ' ' << finding.file << ':' << finding.line << ':' << finding.column << ": "
+           << finding.message << " [" << c_analyze::evidence_class_name(finding.evidence) << "]\n";
+}
+
 void print_human(std::ostream& output, const std::vector<const c_analyze::Summary*>& summaries) {
     for (std::size_t file = 0; file < summaries.size(); ++file) {
         const c_analyze::Summary& summary = *summaries[file];
@@ -310,7 +356,13 @@ void print_human(std::ostream& output, const std::vector<const c_analyze::Summar
             output << summary.path << ":\n";
         }
         for (std::size_t index = 0; index < summary.functions.size(); ++index) {
-            print_function_human(output, summary.functions[index]);
+            const c_analyze::FunctionSummary& function = summary.functions[index];
+            print_function_human(output, function);
+            for (const c_analyze::Finding& finding : summary.findings) {
+                if (finding.function == function.name) {
+                    print_finding_human(output, finding);
+                }
+            }
             if (index + 1 != summary.functions.size()) {
                 output << '\n';
             }

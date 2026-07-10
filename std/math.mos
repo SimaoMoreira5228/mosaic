@@ -1,5 +1,7 @@
 module std.math;
 
+import c "math.h" as c;
+
 pub const PI: f64 = 3.141592653589793;
 
 pub const TAU: f64 = 6.283185307179586;
@@ -112,6 +114,62 @@ pub fn fract(x: f64) -> f64 {
 
 pub fn sqrt(x: f64) -> f64 {
     return sqrt_f64(x);
+}
+
+pub fn sin(x: f64) -> f64 {
+    return unsafe { c.sin(x as c_double) as f64 };
+}
+
+pub fn cos(x: f64) -> f64 {
+    return unsafe { c.cos(x as c_double) as f64 };
+}
+
+pub fn tan(x: f64) -> f64 {
+    return unsafe { c.tan(x as c_double) as f64 };
+}
+
+pub fn asin(x: f64) -> f64 {
+    return unsafe { c.asin(x as c_double) as f64 };
+}
+
+pub fn acos(x: f64) -> f64 {
+    return unsafe { c.acos(x as c_double) as f64 };
+}
+
+pub fn atan(x: f64) -> f64 {
+    return unsafe { c.atan(x as c_double) as f64 };
+}
+
+pub fn atan2(y: f64, x: f64) -> f64 {
+    return unsafe { c.atan2(y as c_double, x as c_double) as f64 };
+}
+
+pub fn exp(x: f64) -> f64 {
+    return unsafe { c.exp(x as c_double) as f64 };
+}
+
+pub fn log(x: f64) -> f64 {
+    return unsafe { c.log(x as c_double) as f64 };
+}
+
+pub fn log2(x: f64) -> f64 {
+    return unsafe { c.log2(x as c_double) as f64 };
+}
+
+pub fn log10(x: f64) -> f64 {
+    return unsafe { c.log10(x as c_double) as f64 };
+}
+
+pub fn pow_f64(base: f64, exponent: f64) -> f64 {
+    return unsafe { c.pow(base as c_double, exponent as c_double) as f64 };
+}
+
+pub fn fmod(x: f64, y: f64) -> f64 {
+    return unsafe { c.fmod(x as c_double, y as c_double) as f64 };
+}
+
+pub fn hypot(x: f64, y: f64) -> f64 {
+    return unsafe { c.hypot(x as c_double, y as c_double) as f64 };
 }
 
 pub fn lerp(from: f64, to: f64, t: f64) -> f64 {

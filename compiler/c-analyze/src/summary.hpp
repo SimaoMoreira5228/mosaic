@@ -79,12 +79,35 @@ struct Diagnostic {
     DiagnosticSeverity severity = DiagnosticSeverity::Note;
 };
 
+enum class FindingSeverity : std::uint8_t {
+    Warning,
+    Error,
+};
+
+enum class EvidenceClass : std::uint8_t {
+    Proved,
+    Potential,
+    Unknown,
+};
+
+struct Finding {
+    std::string function;
+    std::string file;
+    std::string code;
+    std::string message;
+    std::uint32_t line = 0;
+    std::uint32_t column = 0;
+    FindingSeverity severity = FindingSeverity::Warning;
+    EvidenceClass evidence = EvidenceClass::Unknown;
+};
+
 struct Summary {
     std::string path;
     bool had_diagnostics = false;
     std::string error;
     std::vector<std::string> diagnostics;
     std::vector<Diagnostic> structured;
+    std::vector<Finding> findings;
     std::vector<FunctionSummary> functions;
     std::vector<GlobalSummary> globals;
     std::vector<RecordSummary> records;
@@ -97,5 +120,7 @@ struct Summary {
 [[nodiscard]] const char* tier_name(Tier tier);
 [[nodiscard]] const char* storage_class_name(StorageClass storage_class);
 [[nodiscard]] const char* diagnostic_severity_name(DiagnosticSeverity severity);
+[[nodiscard]] const char* finding_severity_name(FindingSeverity severity);
+[[nodiscard]] const char* evidence_class_name(EvidenceClass evidence);
 
 }

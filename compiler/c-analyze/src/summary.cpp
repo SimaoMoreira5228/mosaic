@@ -1,5 +1,7 @@
 #include "summary.hpp"
 
+#include "ownership.hpp"
+
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -8,6 +10,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -140,6 +143,9 @@ void collect_declarations(clang::ASTContext& context, Summary& summary) {
         }
         if (auto* function = llvm::dyn_cast<clang::FunctionDecl>(declaration)) {
             FunctionSummary candidate = function_summary(*function, context);
+            if (candidate.has_body && candidate.tier == Tier::A) {
+                analyze_ownership(*function, context, summary.path, summary.findings);
+            }
             const auto found = functions.find(candidate.name);
             if (found == functions.end()) {
                 functions.emplace(candidate.name, std::move(candidate));
@@ -207,6 +213,28 @@ void collect_declarations(clang::ASTContext& context, Summary& summary) {
     for (auto& entry : enums) {
         summary.enums.push_back(std::move(entry.second));
     }
+    std::sort(
+        summary.findings.begin(),
+        summary.findings.end(),
+        [](const Finding& left, const Finding& right) {
+            return std::tie(
+                       left.file,
+                       left.line,
+                       left.column,
+                       left.code,
+                       left.function,
+                       left.message
+                   ) <
+                std::tie(
+                       right.file,
+                       right.line,
+                       right.column,
+                       right.code,
+                       right.function,
+                       right.message
+                );
+        }
+    );
 }
 
 void collect_macros(const clang::Preprocessor& preprocessor, Summary& summary) {
@@ -443,6 +471,28 @@ const char* diagnostic_severity_name(DiagnosticSeverity severity) {
         return "fatal error";
     }
     return "note";
+}
+
+const char* finding_severity_name(FindingSeverity severity) {
+    switch (severity) {
+    case FindingSeverity::Warning:
+        return "warning";
+    case FindingSeverity::Error:
+        return "error";
+    }
+    return "warning";
+}
+
+const char* evidence_class_name(EvidenceClass evidence) {
+    switch (evidence) {
+    case EvidenceClass::Proved:
+        return "proved";
+    case EvidenceClass::Potential:
+        return "potential";
+    case EvidenceClass::Unknown:
+        return "unknown";
+    }
+    return "unknown";
 }
 
 }

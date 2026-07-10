@@ -401,6 +401,26 @@ if(MOSAIC_BUILD_TESTS)
         )
     endif()
 
+    set(std_math_compilers)
+    foreach(c_compiler IN ITEMS clang gcc)
+        find_program(std_math_compiler ${c_compiler})
+        if(std_math_compiler)
+            list(APPEND std_math_compilers "${std_math_compiler}")
+        endif()
+        unset(std_math_compiler CACHE)
+    endforeach()
+
+    if(std_math_compilers)
+        string(JOIN "," std_math_cc_list ${std_math_compilers})
+        add_test(NAME driver.std_math
+            COMMAND ${CMAKE_COMMAND}
+                -DMOSAIC=$<TARGET_FILE:mosaic>
+                -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_std_math
+                -DCC_LIST=${std_math_cc_list}
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/std_math.cmake
+        )
+    endif()
+
     add_test(NAME lsp.diagnostics
         COMMAND ${CMAKE_COMMAND}
             -DMOSAIC=$<TARGET_FILE:mosaic>

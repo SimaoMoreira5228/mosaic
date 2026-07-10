@@ -151,6 +151,14 @@ if(NOT json MATCHES "\"name\": \"Point\", \"complete\": true")
     message(FATAL_ERROR "complete struct Point is missing\n${json}")
 endif()
 
+string(JSON sample_finding_count ERROR_VARIABLE sample_finding_error LENGTH "${json}" findings)
+if(sample_finding_error)
+    message(FATAL_ERROR "missing findings array: ${sample_finding_error}\n${json}")
+endif()
+if(NOT sample_finding_count EQUAL 0)
+    message(FATAL_ERROR "a freed pointer should not be reported, got ${sample_finding_count}\n${json}")
+endif()
+
 execute_process(
     COMMAND "${MOSAIC}" c-analyze "${source}"
     OUTPUT_VARIABLE human
@@ -167,6 +175,219 @@ endif()
 string(FIND "${human}" "allocators: free, malloc" allocator_position)
 if(allocator_position EQUAL -1)
     message(FATAL_ERROR "human output has no allocator line: ${human}")
+endif()
+
+set(ownership "${WORK_DIR}/ownership.c")
+file(
+    WRITE "${ownership}"
+    [=[
+#include <stdlib.h>
+
+void consume(int* value);
+
+int leak_value(void) {
+    int* p = malloc(sizeof(int));
+    *p = 1;
+    return *p;
+}
+
+void double_release(void) {
+    int* p = malloc(sizeof(int));
+    free(p);
+    free(p);
+}
+
+void release_once(void) {
+    int* p = malloc(sizeof(int));
+    free(p);
+}
+
+int* return_pointer(void) {
+    int* p = malloc(sizeof(int));
+    return p;
+}
+
+void pass_pointer(void) {
+    int* p = malloc(sizeof(int));
+    consume(p);
+}
+
+int conditional_release(int cond) {
+    int* p = malloc(sizeof(int));
+    if (cond) {
+        free(p);
+    }
+    return 0;
+}
+]=]
+)
+
+execute_process(
+    COMMAND "${MOSAIC}" c-analyze --format=json "${ownership}"
+    OUTPUT_VARIABLE ownership_json
+    ERROR_VARIABLE ownership_err
+    RESULT_VARIABLE ownership_code
+)
+if(NOT ownership_code EQUAL 0)
+    message(FATAL_ERROR "c-analyze ownership JSON failed: ${ownership_err}")
+endif()
+
+string(JSON ownership_findings ERROR_VARIABLE ownership_findings_error
+    LENGTH "${ownership_json}" findings)
+if(ownership_findings_error)
+    message(FATAL_ERROR "missing findings array: ${ownership_findings_error}\n${ownership_json}")
+endif()
+if(ownership_findings LESS 3)
+    message(FATAL_ERROR "expected at least 3 ownership findings, got ${ownership_findings}\n${ownership_json}")
+endif()
+
+set(has_leak FALSE)
+set(has_double_free FALSE)
+set(has_potential_leak FALSE)
+math(EXPR ownership_last "${ownership_findings} - 1")
+foreach(index RANGE 0 ${ownership_last})
+    json_get("${ownership_json}" finding_function findings ${index} function)
+    json_get("${ownership_json}" finding_code findings ${index} code)
+    json_get("${ownership_json}" finding_evidence findings ${index} evidence)
+    json_get("${ownership_json}" finding_severity findings ${index} severity)
+    json_get("${ownership_json}" finding_line findings ${index} line)
+    json_get("${ownership_json}" finding_column findings ${index} column)
+    json_get("${ownership_json}" finding_file findings ${index} file)
+    json_get("${ownership_json}" finding_message findings ${index} message)
+
+    if(finding_line LESS 1 OR finding_column LESS 1)
+        message(FATAL_ERROR "finding has no 1-based position\n${ownership_json}")
+    endif()
+    string(FIND "${finding_file}" "ownership.c" finding_path)
+    if(finding_path EQUAL -1)
+        message(FATAL_ERROR "finding has the wrong file: ${finding_file}")
+    endif()
+    if(finding_message STREQUAL "")
+        message(FATAL_ERROR "finding has no message\n${ownership_json}")
+    endif()
+
+    if(finding_function STREQUAL "leak_value")
+        if(NOT finding_code STREQUAL "CA100")
+            message(FATAL_ERROR "leak_value should report CA100, got ${finding_code}")
+        endif()
+        if(NOT finding_evidence STREQUAL "proved")
+            message(FATAL_ERROR "leak_value should be proved, got ${finding_evidence}")
+        endif()
+        set(has_leak TRUE)
+    elseif(finding_function STREQUAL "double_release")
+        if(NOT finding_code STREQUAL "CA101")
+            message(FATAL_ERROR "double_release should report CA101, got ${finding_code}")
+        endif()
+        if(NOT finding_severity STREQUAL "error")
+            message(FATAL_ERROR "double free should be an error, got ${finding_severity}")
+        endif()
+        set(has_double_free TRUE)
+    elseif(finding_function STREQUAL "conditional_release")
+        if(NOT finding_code STREQUAL "CA100")
+            message(FATAL_ERROR "conditional_release should report CA100, got ${finding_code}")
+        endif()
+        if(NOT finding_evidence STREQUAL "potential")
+            message(FATAL_ERROR "conditional_release should be potential, got ${finding_evidence}")
+        endif()
+        set(has_potential_leak TRUE)
+    elseif(
+        finding_function STREQUAL "release_once"
+        OR finding_function STREQUAL "return_pointer"
+        OR finding_function STREQUAL "pass_pointer"
+    )
+        message(FATAL_ERROR "${finding_function} should not report ${finding_code}\n${ownership_json}")
+    endif()
+endforeach()
+
+if(NOT has_leak)
+    message(FATAL_ERROR "leak_value did not report CA100\n${ownership_json}")
+endif()
+if(NOT has_double_free)
+    message(FATAL_ERROR "double_release did not report CA101\n${ownership_json}")
+endif()
+if(NOT has_potential_leak)
+    message(FATAL_ERROR "conditional_release did not report a potential CA100\n${ownership_json}")
+endif()
+
+execute_process(
+    COMMAND "${MOSAIC}" c-analyze "${ownership}"
+    OUTPUT_VARIABLE ownership_human
+    ERROR_VARIABLE ownership_human_err
+    RESULT_VARIABLE ownership_human_code
+)
+if(NOT ownership_human_code EQUAL 0)
+    message(FATAL_ERROR "c-analyze ownership human mode failed: ${ownership_human_err}")
+endif()
+string(FIND "${ownership_human}" "CA100" human_leak)
+string(FIND "${ownership_human}" "CA101" human_double_free)
+string(FIND "${ownership_human}" "potential" human_potential)
+if(human_leak EQUAL -1 OR human_double_free EQUAL -1 OR human_potential EQUAL -1)
+    message(FATAL_ERROR "human output does not name the ownership findings: ${ownership_human}")
+endif()
+
+execute_process(
+    COMMAND "${MOSAIC}" c-analyze --format=sarif "${ownership}"
+    OUTPUT_VARIABLE ownership_sarif
+    ERROR_VARIABLE ownership_sarif_err
+    RESULT_VARIABLE ownership_sarif_code
+)
+if(NOT ownership_sarif_code EQUAL 0)
+    message(FATAL_ERROR "c-analyze ownership SARIF failed: ${ownership_sarif_err}")
+endif()
+
+string(JSON ownership_rule_count ERROR_VARIABLE ownership_rule_error
+    LENGTH "${ownership_sarif}" runs 0 tool driver rules)
+if(ownership_rule_error OR ownership_rule_count LESS 3)
+    message(FATAL_ERROR "SARIF ownership rules are missing: ${ownership_rule_error}\n${ownership_sarif}")
+endif()
+set(has_ca100_rule FALSE)
+set(has_ca101_rule FALSE)
+math(EXPR ownership_rule_last "${ownership_rule_count} - 1")
+foreach(index RANGE 0 ${ownership_rule_last})
+    json_get("${ownership_sarif}" ownership_rule runs 0 tool driver rules ${index} id)
+    if(ownership_rule STREQUAL "CA100")
+        set(has_ca100_rule TRUE)
+    elseif(ownership_rule STREQUAL "CA101")
+        set(has_ca101_rule TRUE)
+    endif()
+endforeach()
+if(NOT has_ca100_rule OR NOT has_ca101_rule)
+    message(FATAL_ERROR "SARIF has no CA100/CA101 rules\n${ownership_sarif}")
+endif()
+
+string(JSON ownership_result_count ERROR_VARIABLE ownership_result_error
+    LENGTH "${ownership_sarif}" runs 0 results)
+if(ownership_result_error OR ownership_result_count LESS 3)
+    message(FATAL_ERROR "SARIF ownership results are missing: ${ownership_result_error}\n${ownership_sarif}")
+endif()
+set(sarif_has_leak FALSE)
+set(sarif_has_double_free FALSE)
+math(EXPR ownership_result_last "${ownership_result_count} - 1")
+foreach(index RANGE 0 ${ownership_result_last})
+    json_get("${ownership_sarif}" ownership_result_rule runs 0 results ${index} ruleId)
+    json_get("${ownership_sarif}" ownership_result_level runs 0 results ${index} level)
+    json_get("${ownership_sarif}" ownership_result_file
+        runs 0 results ${index} locations 0 physicalLocation artifactLocation uri)
+    json_get("${ownership_sarif}" ownership_result_line
+        runs 0 results ${index} locations 0 physicalLocation region startLine)
+    string(FIND "${ownership_result_file}" "ownership.c" ownership_result_path)
+    if(ownership_result_path EQUAL -1 OR ownership_result_line LESS 1)
+        message(FATAL_ERROR "SARIF ownership location is incomplete\n${ownership_sarif}")
+    endif()
+    if(ownership_result_rule STREQUAL "CA100")
+        if(NOT ownership_result_level STREQUAL "warning")
+            message(FATAL_ERROR "CA100 SARIF level should be warning, got ${ownership_result_level}")
+        endif()
+        set(sarif_has_leak TRUE)
+    elseif(ownership_result_rule STREQUAL "CA101")
+        if(NOT ownership_result_level STREQUAL "error")
+            message(FATAL_ERROR "CA101 SARIF level should be error, got ${ownership_result_level}")
+        endif()
+        set(sarif_has_double_free TRUE)
+    endif()
+endforeach()
+if(NOT sarif_has_leak OR NOT sarif_has_double_free)
+    message(FATAL_ERROR "SARIF ownership results do not contain CA100 and CA101\n${ownership_sarif}")
 endif()
 
 execute_process(
@@ -416,3 +637,5 @@ string(FIND "${empty_db_err}" "has no entries" empty_db_position)
 if(empty_db_position EQUAL -1)
     message(FATAL_ERROR "empty compilation database error is unclear: ${empty_db_err}")
 endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/c_analyze_uaf.cmake")

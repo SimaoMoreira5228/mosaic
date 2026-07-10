@@ -18,6 +18,7 @@ find_package(LLVM CONFIG REQUIRED)
 find_package(Clang CONFIG REQUIRED)
 
 add_library(mosaic_c_analyze
+    src/ownership.cpp
     src/summary.cpp
 )
 add_library(mosaic::c_analyze ALIAS mosaic_c_analyze)
