@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <span>
 #include <string>
 #include <variant>
 #include <vector>
@@ -33,12 +34,40 @@ bool Validator::holds(sema::TypeRef type, int depth) const {
     case sema::TypeKind::Array:
         return holds(body_.types.element(type), depth + 1);
     case sema::TypeKind::Adt:
-        return std::ranges::any_of(body_.types.args(type), [&](sema::TypeRef arg) {
-            return holds(arg, depth + 1);
-        });
+        return std::ranges::any_of(
+                   body_.types.args(type),
+                   [&](sema::TypeRef arg) {
+                       return holds(arg, depth + 1);
+                   }
+               ) ||
+            declared_payloads_hold(type, depth);
     default:
         return false;
     }
+}
+
+bool Validator::declared_payloads_hold(sema::TypeRef type, int depth) const {
+    const sema::AdtInfo* info = typed_.adts.find(body_.types.adt_def(type));
+    if (info == nullptr) {
+        return false;
+    }
+
+    const auto any_holds = [&](std::span<const sema::Payload> payloads) {
+        return std::ranges::any_of(payloads, [&](const sema::Payload& payload) {
+            return holds(payload.type, depth + 1);
+        });
+    };
+
+    if (!info->is_enum) {
+        return any_holds(typed_.adts.fields(*info));
+    }
+
+    return std::ranges::any_of(
+        typed_.adts.variants_of(*info),
+        [&](const sema::VariantInfo& variant) {
+            return any_holds(typed_.adts.payload(variant));
+        }
+    );
 }
 
 bool Validator::well_formed() {
@@ -341,8 +370,9 @@ void Validator::find_weak() {
     }
 }
 
-std::vector<ValidationError> validate(const mir::Body& body, const Facts& facts) {
-    Validator validator(body, facts);
+std::vector<ValidationError>
+validate(const mir::Body& body, const sema::Typed& typed, const Facts& facts) {
+    Validator validator(body, typed, facts);
     return validator.run();
 }
 }

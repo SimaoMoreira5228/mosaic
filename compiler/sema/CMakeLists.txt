@@ -9,6 +9,7 @@ add_library(mosaic_sema
     src/check/expr/conform.cpp
     src/check/expr/expr.cpp
     src/check/expr/format.cpp
+    src/check/expr/intrinsic.cpp
     src/check/expr/member.cpp
     src/check/expr/name.cpp
     src/check/expr/operator.cpp

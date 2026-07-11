@@ -1,0 +1,12 @@
+error[E-BORROW-ESCAPE] 49:5 returns a reference to `source`, which does not outlive the function
+  note 49:17 borrowed here
+error[E-BORROW-ESCAPE] 54:5 returns a reference to `source`, which does not outlive the function
+  note 54:17 borrowed here
+error[E-BORROW-ESCAPE] 59:5 returns a reference to `source`, which does not outlive the function
+  note 59:24 borrowed here
+error[E-BORROW-CONFLICT] 65:18 cannot borrow `source` as mutable because it is also borrowed as shared
+  note 64:23 shared borrow created here
+  note 66:16 the borrow is used again here
+error[E-BORROW-CONFLICT] 72:18 cannot borrow `source` as mutable because it is also borrowed as shared
+  note 71:21 shared borrow created here
+  note 73:16 the borrow is used again here

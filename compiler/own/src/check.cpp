@@ -43,7 +43,7 @@ check(const mir::Mir& mir, const mir::Env& env, base::Diagnostics& diagnostics, 
             continue;
         }
 
-        for (const ValidationError& error : validate(body, analyzer.facts())) {
+        for (const ValidationError& error : validate(body, env.typed, analyzer.facts())) {
             ++outcome.invalid;
             diagnostics.error(
                 code::internal,

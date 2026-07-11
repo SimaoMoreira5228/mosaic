@@ -1,0 +1,74 @@
+module views;
+
+struct Source {
+    size: usize;
+}
+
+struct Cursor {
+    source: &Source;
+    position: usize;
+}
+
+struct Pair {
+    first: Cursor;
+    second: usize;
+}
+
+enum Token {
+    Word(&Source),
+    End,
+}
+
+fn open(source: &Source) -> Cursor {
+    return Cursor { source: source, position: 0 };
+}
+
+fn wrap(source: &Source) -> Pair {
+    return Pair { first: open(source), second: 0 };
+}
+
+fn first_token(source: &Source) -> Token {
+    return Token.Word(source);
+}
+
+fn reads_through_view() -> usize {
+    var source = Source { size: 4 };
+    let cursor = open(&source);
+    return cursor.source.size;
+}
+
+fn view_ended_before_mutation() {
+    var source = Source { size: 4 };
+    let cursor = open(&source);
+    let size = cursor.source.size;
+    let writer = &mut source;
+}
+
+fn view_escapes_through_struct() -> Cursor {
+    var source = Source { size: 4 };
+    return open(&source);
+}
+
+fn view_escapes_through_nesting() -> Pair {
+    var source = Source { size: 4 };
+    return wrap(&source);
+}
+
+fn view_escapes_through_enum() -> Token {
+    var source = Source { size: 4 };
+    return first_token(&source);
+}
+
+fn view_conflicts_with_mutation() {
+    var source = Source { size: 4 };
+    let cursor = open(&source);
+    let writer = &mut source;
+    let size = cursor.source.size;
+}
+
+fn view_conflicts_through_nesting() {
+    var source = Source { size: 4 };
+    let pair = wrap(&source);
+    let writer = &mut source;
+    let size = pair.first.source.size;
+}

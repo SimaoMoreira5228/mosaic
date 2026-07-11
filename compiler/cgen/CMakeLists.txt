@@ -13,6 +13,7 @@ add_library(mosaic_cgen
     src/emit/function/state.cpp
     src/emit/function/test.cpp
     src/emit/generator.cpp
+    src/emit/generator_methods.cpp
     src/emit/output/export.cpp
     src/emit/output/print.cpp
     src/runtime/core.cpp

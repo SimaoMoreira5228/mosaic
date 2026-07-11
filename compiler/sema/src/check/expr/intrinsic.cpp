@@ -1,0 +1,257 @@
+#include <format>
+#include <span>
+#include <variant>
+
+#include "check/body/checker.hpp"
+#include "report/report.hpp"
+#include "types/core/errors.hpp"
+
+namespace mosaic::sema {
+
+namespace {
+
+bool is_printable(TypeKind kind) {
+    return is_numeric(kind) || kind == TypeKind::Bool || kind == TypeKind::Char ||
+        kind == TypeKind::String || kind == TypeKind::StringView || kind == TypeKind::Error ||
+        kind == TypeKind::Param || kind == TypeKind::Infer;
+}
+
+}
+
+TypeRef BodyChecker::check_intrinsic(
+    DefId def,
+    base::Span span,
+    std::span<const front::ExprId> args,
+    front::List<front::TypeId> generics
+) {
+    const std::string_view name = text(package_.defs[def].name);
+
+    if (name == "move" && args.size() == 1) {
+        return check_expr(args[0]);
+    }
+
+    if (name == "size_of" || name == "align_of") {
+        const auto types = ast().type_lists[generics];
+        check_args_only(args);
+
+        if (args.size() != 0 || types.size() != 1) {
+            error(
+                type_error::arity,
+                span,
+                std::format("`{}` takes exactly one type argument and no values", name)
+            );
+            return primitive(TypeKind::Usize);
+        }
+
+        static_cast<void>(out_.ast_types[types[0].value]);
+        return primitive(TypeKind::Usize);
+    }
+
+    if (name == "sqrt_f64" && args.size() == 1) {
+        const TypeRef value = check_expr(args[0]);
+        static_cast<void>(coerce(value, primitive(TypeKind::F64), span_of(args[0])));
+        return primitive(TypeKind::F64);
+    }
+
+    if (name == "string_view_from_parts" || name == "byte_view_from_parts") {
+        return check_view_parts(name, span, args);
+    }
+
+    if (name == "c_string_view_from_raw" || name == "c_string_view_as_raw") {
+        return check_c_string_raw(name, span, args);
+    }
+
+    if (name == "trap_set_handler") {
+        if (args.size() != 1) {
+            error(type_error::arity, span, "`trap_set_handler` takes one handler");
+            return primitive(TypeKind::Void);
+        }
+
+        const TypeRef handler = types_.underlying(infer_.resolve(check_expr(args[0])));
+        const TypeNode node = types_.node(handler);
+        if (node.kind != TypeKind::Fn) {
+            error(
+                type_error::mismatch,
+                span_of(args[0]),
+                std::format("the trap handler must be a function, found `{}`", show(handler))
+            );
+            return primitive(TypeKind::Void);
+        }
+
+        const auto params = types_.args(handler);
+        const bool shape = params.size() == 4 && params[0] == primitive(TypeKind::StringView) &&
+            params[1] == primitive(TypeKind::StringView) &&
+            params[2] == primitive(TypeKind::StringView) && params[3] == primitive(TypeKind::U32) &&
+            (types_.ret(handler) == primitive(TypeKind::Void) ||
+             types_.ret(handler) == primitive(TypeKind::Never));
+        if (!shape) {
+            error(
+                type_error::mismatch,
+                span_of(args[0]),
+                "the trap handler must be `fn(string_view, string_view, string_view, u32)`"
+            );
+        }
+        return primitive(TypeKind::Void);
+    }
+
+    if (name == "assert" && !args.empty()) {
+        const TypeRef condition = check_expr(args[0]);
+        static_cast<void>(coerce(condition, primitive(TypeKind::Bool), span_of(args[0])));
+        check_args_only(args.subspan(1));
+        return primitive(TypeKind::Void);
+    }
+
+    if (name == "print" && !args.empty()) {
+        for (const front::ExprId arg : args) {
+            const TypeRef type = check_expr(arg);
+            if (!is_printable(types_.kind(types_.underlying(infer_.resolve(type))))) {
+                error(
+                    type_error::mismatch,
+                    span_of(arg),
+                    std::format("`print` cannot show a value of type `{}`", show(type))
+                );
+            }
+        }
+        return primitive(TypeKind::Void);
+    }
+
+    if (name.starts_with("wrapping_") && args.size() == 2) {
+        return check_wrapping(args);
+    }
+
+    if (name.starts_with("atomic_")) {
+        if (args.empty()) {
+            error(type_error::arity, span, std::format("`{}` needs a pointer", name));
+            return primitive(TypeKind::Error);
+        }
+
+        const TypeRef pointer = types_.underlying(infer_.resolve(check_expr(args[0])));
+        const TypeNode node = types_.node(pointer);
+        if (node.kind != TypeKind::Raw) {
+            error(
+                type_error::mismatch,
+                span_of(args[0]),
+                std::format("`{}` needs a `raw<T>` pointer", name)
+            );
+            return primitive(TypeKind::Error);
+        }
+
+        const TypeRef element = TypeRef{node.a};
+        const TypeKind element_kind = kind(element);
+        const bool scalar = is_integer(element_kind) || element_kind == TypeKind::Bool ||
+            element_kind == TypeKind::Char || element_kind == TypeKind::Raw ||
+            element_kind == TypeKind::Ref || element_kind == TypeKind::RefMut ||
+            element_kind == TypeKind::Param;
+
+        if (!scalar) {
+            error(
+                type_error::mismatch,
+                span_of(args[0]),
+                std::format(
+                    "atomic operations need a scalar or pointer type, found `{}`",
+                    show(element)
+                )
+            );
+            return primitive(TypeKind::Error);
+        }
+
+        const auto coerce_arg = [&](std::size_t index) {
+            if (index < args.size()) {
+                static_cast<void>(coerce(check_expr(args[index]), element, span_of(args[index])));
+            }
+        };
+
+        if (name == "atomic_load") {
+            if (args.size() != 1) {
+                error(type_error::arity, span, "`atomic_load` takes one argument");
+            }
+            return element;
+        }
+
+        if (name == "atomic_store") {
+            if (args.size() != 2) {
+                error(type_error::arity, span, "`atomic_store` takes two arguments");
+            }
+            coerce_arg(1);
+            return primitive(TypeKind::Void);
+        }
+
+        if (name == "atomic_swap") {
+            if (args.size() != 2) {
+                error(type_error::arity, span, "`atomic_swap` takes two arguments");
+            }
+            coerce_arg(1);
+            return element;
+        }
+
+        if (name == "atomic_compare_exchange") {
+            if (args.size() != 3) {
+                error(type_error::arity, span, "`atomic_compare_exchange` takes three arguments");
+            }
+            coerce_arg(1);
+            coerce_arg(2);
+            return element;
+        }
+
+        if (name.starts_with("atomic_fetch_")) {
+            if (!is_integer(element_kind) && element_kind != TypeKind::Param) {
+                error(
+                    type_error::mismatch,
+                    span_of(args[0]),
+                    std::format("`{}` needs an integer pointer", name)
+                );
+            }
+            if (args.size() != 2) {
+                error(type_error::arity, span, std::format("`{}` takes two arguments", name));
+            }
+            coerce_arg(1);
+            return element;
+        }
+    }
+
+    check_args_only(args);
+
+    if (name == "unreachable") {
+        return primitive(TypeKind::Never);
+    }
+    if (name == "src_file" || name == "src_func") {
+        return primitive(TypeKind::StringView);
+    }
+    if (name == "src_line") {
+        return primitive(TypeKind::U32);
+    }
+
+    error(type_error::arity, span, std::format("wrong number of arguments for `{}`", name));
+    return primitive(TypeKind::Error);
+}
+
+TypeRef BodyChecker::check_wrapping(std::span<const front::ExprId> args) {
+    const TypeRef lhs = check_expr(args[0]);
+    const TypeRef rhs = check_expr(args[1]);
+
+    if (!infer_.unify(lhs, rhs)) {
+        error(
+            type_error::mismatch,
+            span_of(args[1]),
+            std::format("expected `{}`, found `{}`", show(lhs), show(rhs))
+        );
+        return lhs;
+    }
+
+    const TypeRef resolved = infer_.resolve(lhs);
+    const TypeNode node = types_.node(types_.underlying(resolved));
+    const bool integral = is_integer(node.kind) ||
+        (node.kind == TypeKind::Infer && infer_.kind_of(node.a) == VarKind::Int) ||
+        node.kind == TypeKind::Error;
+
+    if (!integral) {
+        error(
+            type_error::binary_op,
+            span_of(args[0]),
+            std::format("wrapping arithmetic needs integers, found `{}`", show(resolved))
+        );
+    }
+    return lhs;
+}
+
+}

@@ -6,6 +6,7 @@
 
 #include "facts.hpp"
 #include "ir/body.hpp"
+#include "types/core/typed.hpp"
 #include "validate/validate.hpp"
 
 namespace mosaic::own {
@@ -29,7 +30,8 @@ struct Touch {
 
 class Validator {
   public:
-    Validator(const mir::Body& body, const Facts& facts) : body_(body), facts_(facts) {
+    Validator(const mir::Body& body, const sema::Typed& typed, const Facts& facts) :
+        body_(body), typed_(typed), facts_(facts) {
     }
 
     std::vector<ValidationError> run();
@@ -38,6 +40,7 @@ class Validator {
     void fail(std::string message);
     [[nodiscard]] bool well_formed();
     [[nodiscard]] bool holds(sema::TypeRef type, int depth) const;
+    [[nodiscard]] bool declared_payloads_hold(sema::TypeRef type, int depth) const;
     [[nodiscard]] std::uint32_t path_of(const mir::Place& place, bool& indirect);
     [[nodiscard]] std::uint8_t union_of(std::uint32_t path) const;
     [[nodiscard]] std::uint32_t holder(mir::LocalId local) const;
@@ -76,6 +79,7 @@ class Validator {
     void check_activation(const mir::Call& call);
 
     const mir::Body& body_;
+    const sema::Typed& typed_;
     const Facts& facts_;
     std::vector<ValidationError> errors_;
     std::size_t paths_ = 0;

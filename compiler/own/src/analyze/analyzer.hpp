@@ -85,6 +85,7 @@ class Analyzer {
     find_child(std::uint32_t parent, mir::ProjectionKind kind, std::uint32_t value) const;
     [[nodiscard]] Resolved resolve(const mir::Place& place) const;
     [[nodiscard]] bool holds_refs(sema::TypeRef type, std::size_t depth) const;
+    [[nodiscard]] bool declares_refs(sema::TypeRef type, std::size_t depth) const;
     [[nodiscard]] bool has_drop(sema::TypeRef type) const;
     [[nodiscard]] bool is_holder(mir::LocalId local) const {
         return facts_.holder_of[local.value] != none;

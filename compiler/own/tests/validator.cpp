@@ -43,7 +43,8 @@ TEST(Validator, AcceptsEveryAnalysisTheCheckerAccepts) {
         const Analyzed result(program, name);
         ASSERT_TRUE(result.clean) << name;
 
-        const std::vector<ValidationError> errors = validate(*result.body, result.analyzer.facts());
+        const std::vector<ValidationError> errors =
+            validate(*result.body, program.typed, result.analyzer.facts());
         for (const ValidationError& error : errors) {
             ADD_FAILURE() << name << ": " << error.message;
         }
@@ -67,7 +68,7 @@ TEST(Validator, RejectsAClaimThatForgetsAMovedState) {
     }
 
     ASSERT_TRUE(changed);
-    EXPECT_FALSE(validate(*result.body, facts).empty());
+    EXPECT_FALSE(validate(*result.body, program.typed, facts).empty());
 }
 
 TEST(Validator, RejectsAClaimThatForgetsALoan) {
@@ -85,7 +86,7 @@ TEST(Validator, RejectsAClaimThatForgetsALoan) {
     }
 
     ASSERT_TRUE(changed);
-    EXPECT_FALSE(validate(*result.body, facts).empty());
+    EXPECT_FALSE(validate(*result.body, program.typed, facts).empty());
 }
 
 TEST(Validator, RejectsAWrongDropResolution) {
@@ -105,7 +106,7 @@ TEST(Validator, RejectsAWrongDropResolution) {
     }
 
     ASSERT_TRUE(changed);
-    EXPECT_FALSE(validate(*result.body, facts).empty());
+    EXPECT_FALSE(validate(*result.body, program.typed, facts).empty());
 }
 
 TEST(Validator, RejectsAnObligationClaimThatForgetsPending) {
@@ -125,7 +126,7 @@ TEST(Validator, RejectsAnObligationClaimThatForgetsPending) {
     }
 
     ASSERT_TRUE(changed);
-    EXPECT_FALSE(validate(*result.body, facts).empty());
+    EXPECT_FALSE(validate(*result.body, program.typed, facts).empty());
 }
 
 TEST(Validator, RejectsAnUnreachableSuccessor) {
@@ -138,7 +139,7 @@ TEST(Validator, RejectsAnUnreachableSuccessor) {
     Facts facts = result.analyzer.facts();
     ASSERT_GT(facts.reachable.size(), 2U);
     facts.reachable[1] = 0;
-    EXPECT_FALSE(validate(*result.body, facts).empty());
+    EXPECT_FALSE(validate(*result.body, program.typed, facts).empty());
 }
 
 TEST(Validator, RejectsAMissingHolder) {
@@ -152,7 +153,7 @@ TEST(Validator, RejectsAMissingHolder) {
     for (std::uint32_t& slot : facts.holder_of) {
         slot = none;
     }
-    EXPECT_FALSE(validate(*result.body, facts).empty());
+    EXPECT_FALSE(validate(*result.body, program.typed, facts).empty());
 }
 
 TEST(Validator, ChecksEveryBodyOfAPackageWhenAsked) {

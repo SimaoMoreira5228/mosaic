@@ -6,6 +6,7 @@
 
 #include "facts.hpp"
 #include "ir/body.hpp"
+#include "types/core/typed.hpp"
 
 namespace mosaic::own {
 
@@ -15,6 +16,7 @@ struct ValidationError {
     std::string message;
 };
 
-[[nodiscard]] std::vector<ValidationError> validate(const mir::Body& body, const Facts& facts);
+[[nodiscard]] std::vector<ValidationError>
+validate(const mir::Body& body, const sema::Typed& typed, const Facts& facts);
 
 }

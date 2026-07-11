@@ -179,10 +179,35 @@ bool Analyzer::holds_refs(sema::TypeRef type, std::size_t depth) const {
                 return true;
             }
         }
-        return false;
+        return declares_refs(type, depth);
     default:
         return false;
     }
+}
+
+bool Analyzer::declares_refs(sema::TypeRef type, std::size_t depth) const {
+    const sema::AdtInfo* info = env_.typed.adts.find(body_->types.adt_def(type));
+    if (info == nullptr) {
+        return false;
+    }
+
+    if (!info->is_enum) {
+        for (const sema::Payload& field : env_.typed.adts.fields(*info)) {
+            if (holds_refs(field.type, depth + 1)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    for (const sema::VariantInfo& variant : env_.typed.adts.variants_of(*info)) {
+        for (const sema::Payload& payload : env_.typed.adts.payload(variant)) {
+            if (holds_refs(payload.type, depth + 1)) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 bool Analyzer::has_drop(sema::TypeRef type) const {
