@@ -322,7 +322,7 @@ std::optional<std::uint64_t> BodyChecker::constant_index(front::ExprId index) co
         return std::nullopt;
     }
 
-    return ConstEval(ctx_.resolved).eval(unit_, index);
+    return ConstEval(ctx_.resolved, ctx_.interner).eval(unit_, index);
 }
 
 TypeRef BodyChecker::index_operand(front::ExprId index) {

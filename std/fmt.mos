@@ -1,0 +1,90 @@
+module std.fmt;
+
+import std.core.result;
+import std.io;
+
+pub interface Display {
+    fn display<W: io.Writer>(&self, writer: &mut W) -> Result<usize, io.IoError>;
+}
+
+pub fn write_display<D: Display, W: io.Writer>(value: &D, writer: &mut W) -> Result<
+    usize,
+    io.IoError,
+> {
+    return value.display(writer);
+}
+
+extend i8 : Display {
+    pub fn display<W: io.Writer>(&self, writer: &mut W) -> Result<usize, io.IoError> {
+        return io.write_i64(writer, *self as i64);
+    }
+}
+
+extend i16 : Display {
+    pub fn display<W: io.Writer>(&self, writer: &mut W) -> Result<usize, io.IoError> {
+        return io.write_i64(writer, *self as i64);
+    }
+}
+
+extend i32 : Display {
+    pub fn display<W: io.Writer>(&self, writer: &mut W) -> Result<usize, io.IoError> {
+        return io.write_i64(writer, *self as i64);
+    }
+}
+
+extend i64 : Display {
+    pub fn display<W: io.Writer>(&self, writer: &mut W) -> Result<usize, io.IoError> {
+        return io.write_i64(writer, *self);
+    }
+}
+
+extend isize : Display {
+    pub fn display<W: io.Writer>(&self, writer: &mut W) -> Result<usize, io.IoError> {
+        return io.write_i64(writer, *self as i64);
+    }
+}
+
+extend u8 : Display {
+    pub fn display<W: io.Writer>(&self, writer: &mut W) -> Result<usize, io.IoError> {
+        return io.write_u64(writer, *self as u64);
+    }
+}
+
+extend u16 : Display {
+    pub fn display<W: io.Writer>(&self, writer: &mut W) -> Result<usize, io.IoError> {
+        return io.write_u64(writer, *self as u64);
+    }
+}
+
+extend u32 : Display {
+    pub fn display<W: io.Writer>(&self, writer: &mut W) -> Result<usize, io.IoError> {
+        return io.write_u64(writer, *self as u64);
+    }
+}
+
+extend u64 : Display {
+    pub fn display<W: io.Writer>(&self, writer: &mut W) -> Result<usize, io.IoError> {
+        return io.write_u64(writer, *self);
+    }
+}
+
+extend usize : Display {
+    pub fn display<W: io.Writer>(&self, writer: &mut W) -> Result<usize, io.IoError> {
+        return io.write_u64(writer, *self as u64);
+    }
+}
+
+extend bool : Display {
+    pub fn display<W: io.Writer>(&self, writer: &mut W) -> Result<usize, io.IoError> {
+        if *self {
+            return io.write_str(writer, "true");
+        }
+        return io.write_str(writer, "false");
+    }
+}
+
+extend string_view : Display {
+    pub fn display<W: io.Writer>(&self, writer: &mut W) -> Result<usize, io.IoError> {
+        return io.write_str(writer, *self);
+    }
+}

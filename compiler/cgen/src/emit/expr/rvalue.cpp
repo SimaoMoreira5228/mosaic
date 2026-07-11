@@ -70,6 +70,16 @@ void Generator::emit_rvalue(const mir::Rvalue& value, const Val& dest) {
                           << "){ (uint8_t*)" << text(pointer) << ", (uint64_t)" << text(length)
                           << " };\n";
                 }
+            } else if constexpr (std::is_same_v<T, mir::CStringRaw>) {
+                const Val operand = operand_val(data.operand, 1);
+                if (operand.ok && data.op == mir::CStringRawOp::FromRaw) {
+                    body_ << "    " << text(dest) << " = (" << ctypes_.name(dest.type)
+                          << "){ (uint8_t*)" << text(operand) << ", (uint64_t)strlen((const char*)"
+                          << text(operand) << ") };\n";
+                } else if (operand.ok) {
+                    body_ << "    " << text(dest) << " = (" << ctypes_.name(dest.type) << ")("
+                          << text(operand) << ").ptr;\n";
+                }
             } else if constexpr (std::is_same_v<T, mir::SizeOf>) {
                 const RType type = convert(*frame_.body, data.type, frame_.subst);
                 body_ << "    " << text(dest) << " = UINT64_C(" << layouts_.size_of(type) << ");\n";

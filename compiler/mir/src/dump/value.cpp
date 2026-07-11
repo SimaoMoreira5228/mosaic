@@ -261,6 +261,10 @@ void Printer::rvalue(std::string& out, const Rvalue& value) {
                 out += ", ";
                 operand(out, data.length);
                 out += ')';
+            } else if constexpr (std::is_same_v<T, CStringRaw>) {
+                out += data.op == CStringRawOp::FromRaw ? "c_string_from_raw(" : "c_string_as_raw(";
+                operand(out, data.operand);
+                out += ')';
             } else if constexpr (std::is_same_v<T, SizeOf>) {
                 out += "size_of<" + type_text(data.type) + ">";
             } else if constexpr (std::is_same_v<T, AlignOf>) {

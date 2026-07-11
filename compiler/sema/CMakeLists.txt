@@ -60,7 +60,9 @@ if(MOSAIC_BUILD_TESTS)
     mosaic_add_unit_tests(mosaic_sema_tests
         tests/check_bitfield.cpp
         tests/check_bytes.cpp
+        tests/check_c_string.cpp
         tests/check_closures.cpp
+        tests/check_const_eval.cpp
         tests/check_control.cpp
         tests/check_attributes.cpp
         tests/check_distinct.cpp

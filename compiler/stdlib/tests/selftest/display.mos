@@ -1,0 +1,327 @@
+module selftest_display;
+
+import std.core.bytes;
+import std.core.result;
+import std.core.slices;
+import std.fmt;
+import std.io;
+import std.testing;
+
+fn expect_text(bytes: slice<u8>, expected: string_view) {
+    testing.expect_eq(bytes.len(), expected.len());
+    let source = expected.as_bytes();
+    var i: usize = 0;
+    while i < source.len() {
+        testing.expect_eq(bytes[i], source[i]);
+        i += 1;
+    }
+}
+
+fn expect_i32(value: i32, expected: string_view) {
+    var buffer: u8[32] = [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+    ];
+    let sink = &mut buffer;
+    var writer = io.BufferWriter.new(sink[:]);
+    let count = testing.expect_ok(fmt.write_display(&value, &mut writer));
+    testing.expect_eq(count, expected.len());
+    testing.expect_eq(writer.written(), expected.len());
+    expect_text(writer.view(), expected);
+}
+
+fn expect_i64(value: i64, expected: string_view) {
+    var buffer: u8[32] = [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+    ];
+    let sink = &mut buffer;
+    var writer = io.BufferWriter.new(sink[:]);
+    let count = testing.expect_ok(fmt.write_display(&value, &mut writer));
+    testing.expect_eq(count, expected.len());
+    testing.expect_eq(writer.written(), expected.len());
+    expect_text(writer.view(), expected);
+}
+
+fn expect_u64(value: u64, expected: string_view) {
+    var buffer: u8[32] = [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+    ];
+    let sink = &mut buffer;
+    var writer = io.BufferWriter.new(sink[:]);
+    let count = testing.expect_ok(fmt.write_display(&value, &mut writer));
+    testing.expect_eq(count, expected.len());
+    testing.expect_eq(writer.written(), expected.len());
+    expect_text(writer.view(), expected);
+}
+
+fn expect_bool(value: bool, expected: string_view) {
+    var buffer: u8[8] = [0, 0, 0, 0, 0, 0, 0, 0];
+    let sink = &mut buffer;
+    var writer = io.BufferWriter.new(sink[:]);
+    let count = testing.expect_ok(fmt.write_display(&value, &mut writer));
+    testing.expect_eq(count, expected.len());
+    testing.expect_eq(writer.written(), expected.len());
+    expect_text(writer.view(), expected);
+}
+
+fn expect_text_value(value: string_view, expected: string_view) {
+    var buffer: u8[64] = [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+    ];
+    let sink = &mut buffer;
+    var writer = io.BufferWriter.new(sink[:]);
+    let count = testing.expect_ok(fmt.write_display(&value, &mut writer));
+    testing.expect_eq(count, expected.as_bytes().len());
+    testing.expect_eq(writer.written(), expected.as_bytes().len());
+    expect_text(writer.view(), expected);
+}
+
+fn signed_values() {
+    expect_i32(0, "0");
+    expect_i32(7, "7");
+    expect_i32(-1, "-1");
+    expect_i32(-42, "-42");
+    expect_i32(-2147483648, "-2147483648");
+    expect_i32(2147483647, "2147483647");
+
+    expect_i64(0, "0");
+    expect_i64(-9223372036854775808, "-9223372036854775808");
+    expect_i64(9223372036854775807, "9223372036854775807");
+}
+
+fn unsigned_values() {
+    expect_u64(0, "0");
+    expect_u64(7, "7");
+    expect_u64(42, "42");
+    expect_u64(18446744073709551615, "18446744073709551615");
+    expect_u64(4294967295, "4294967295");
+}
+
+fn scalar_text() {
+    expect_bool(true, "true");
+    expect_bool(false, "false");
+    expect_text_value("", "");
+    expect_text_value("mosaic", "mosaic");
+    expect_text_value("héllo", "héllo");
+    expect_text_value("世界", "世界");
+}
+
+fn emit<D: fmt.Display>(value: &D, writer: &mut io.BufferWriter) -> usize {
+    return testing.expect_ok(fmt.write_display(value, writer));
+}
+
+fn interface_dispatch() {
+    var buffer: u8[32] = [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+    ];
+    let sink = &mut buffer;
+    var writer = io.BufferWriter.new(sink[:]);
+
+    let negative: i32 = -7;
+    testing.expect_eq(emit(&negative, &mut writer), 2);
+    expect_text(writer.view(), "-7");
+
+    writer.reset();
+    let word: string_view = "mosaic";
+    testing.expect_eq(emit(&word, &mut writer), 6);
+    expect_text(writer.view(), "mosaic");
+
+    writer.reset();
+    let flag = true;
+    testing.expect_eq(emit(&flag, &mut writer), 4);
+    expect_text(writer.view(), "true");
+}
+
+fn main() {
+    signed_values();
+    unsigned_values();
+    scalar_text();
+    interface_dispatch();
+    print("ok");
+}

@@ -119,6 +119,16 @@ struct ViewParts {
     Operand length;
 };
 
+enum class CStringRawOp : std::uint8_t {
+    FromRaw,
+    AsRaw,
+};
+
+struct CStringRaw {
+    CStringRawOp op = CStringRawOp::FromRaw;
+    Operand operand;
+};
+
 struct SizeOf {
     sema::TypeRef type;
 };
@@ -188,6 +198,7 @@ using Rvalue = std::variant<
     Len,
     Subslice,
     ViewParts,
+    CStringRaw,
     SizeOf,
     AlignOf,
     Zero,

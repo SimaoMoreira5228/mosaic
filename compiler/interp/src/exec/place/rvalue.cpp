@@ -37,6 +37,38 @@ void Machine::eval_rvalue(const mir::Rvalue& value, Loc dest) {
                 }
                 memory_.store<std::uint64_t>(dest.address, load_scalar(pointer));
                 memory_.store<std::uint64_t>(dest.address + 8, load_scalar(length));
+            } else if constexpr (std::is_same_v<T, mir::CStringRaw>) {
+                const Loc operand = operand_loc(data.operand, 0);
+                if (!operand.ok) {
+                    return;
+                }
+
+                const std::uint64_t pointer = memory_.load<std::uint64_t>(operand.address);
+                if (data.op == mir::CStringRawOp::AsRaw) {
+                    memory_.store_sized(dest.address, layouts_.size_of(dest.type), pointer);
+                    return;
+                }
+
+                if (pointer == 0) {
+                    fault("E-INTERP-CSTRING", "the C string pointer is null");
+                    return;
+                }
+
+                std::uint64_t length = 0;
+                while (memory_.contains(pointer + length, 1) &&
+                       memory_.load<std::uint8_t>(pointer + length) != 0) {
+                    length += 1;
+                }
+                if (!memory_.contains(pointer + length, 1)) {
+                    fault(
+                        "E-INTERP-CSTRING",
+                        "the C string is not zero terminated inside interpreter memory"
+                    );
+                    return;
+                }
+
+                memory_.store<std::uint64_t>(dest.address, pointer);
+                memory_.store<std::uint64_t>(dest.address + 8, length);
             } else if constexpr (
                 std::is_same_v<T, mir::SizeOf> || std::is_same_v<T, mir::AlignOf>
             ) {

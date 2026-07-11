@@ -248,7 +248,7 @@ void Generator::touch_statement(const mir::Statement& statement) {
 
             if constexpr (
                 std::is_same_v<T, mir::Use> || std::is_same_v<T, mir::Unary> ||
-                std::is_same_v<T, mir::Cast>
+                std::is_same_v<T, mir::Cast> || std::is_same_v<T, mir::CStringRaw>
             ) {
                 touch_operand(data.operand);
             } else if constexpr (std::is_same_v<T, mir::Binary>) {

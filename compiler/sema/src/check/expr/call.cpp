@@ -264,6 +264,10 @@ TypeRef BodyChecker::check_intrinsic(
         return check_view_parts(name, span, args);
     }
 
+    if (name == "c_string_view_from_raw" || name == "c_string_view_as_raw") {
+        return check_c_string_raw(name, span, args);
+    }
+
     if (name == "trap_set_handler") {
         if (args.size() != 1) {
             error(type_error::arity, span, "`trap_set_handler` takes one handler");

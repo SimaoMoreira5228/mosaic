@@ -250,6 +250,8 @@ class BodyChecker {
     [[nodiscard]] TypeRef check_wrapping(std::span<const front::ExprId> args);
     [[nodiscard]] TypeRef
     check_view_parts(std::string_view name, base::Span span, std::span<const front::ExprId> args);
+    [[nodiscard]] TypeRef
+    check_c_string_raw(std::string_view name, base::Span span, std::span<const front::ExprId> args);
     [[nodiscard]] TypeRef apply_fn(
         TypeRef callee,
         base::Span span,

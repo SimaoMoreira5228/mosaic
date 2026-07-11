@@ -1,0 +1,17 @@
+module c_string;
+
+import std.core.str;
+
+fn main() {
+    var data: c_char[5] = [104, 105, 0, 120, 0];
+    let pointer = &raw mut data[0];
+    let view = unsafe { c_string_view.from_raw(pointer) };
+
+    print(view.len());
+    print(view.as_raw() == pointer);
+    print(view.as_raw() == null);
+
+    var empty: c_char[1] = [0];
+    let blank = unsafe { c_string_view.from_raw(&raw mut empty[0]) };
+    print(blank.len());
+}

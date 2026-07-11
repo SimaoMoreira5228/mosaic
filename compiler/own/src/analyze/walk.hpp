@@ -21,7 +21,7 @@ void each_rvalue_operand(const mir::Body& body, const mir::Rvalue& value, Visit&
 
             if constexpr (
                 std::is_same_v<T, mir::Use> || std::is_same_v<T, mir::Unary> ||
-                std::is_same_v<T, mir::Cast>
+                std::is_same_v<T, mir::Cast> || std::is_same_v<T, mir::CStringRaw>
             ) {
                 visit(data.operand);
             } else if constexpr (std::is_same_v<T, mir::Binary>) {

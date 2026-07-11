@@ -693,6 +693,38 @@ bool Generator::is_c_function(sema::DefId def) const {
         env_.interner.resolve(env_.package.modules[module].path).starts_with("c.h");
 }
 
+void Generator::remap_method_subst(sema::DefId declared, sema::DefId found) {
+    const sema::FnSig* from = env_.typed.sigs.fn(declared);
+    const sema::FnSig* to = env_.typed.sigs.fn(found);
+    if (from == nullptr || to == nullptr || from->generics.count == 0 || to->generics.count == 0) {
+        return;
+    }
+
+    std::vector<SubstEntry> remapped;
+    remapped.reserve(call_subst_.size());
+    for (const SubstEntry& entry : call_subst_) {
+        const bool inside = entry.unit == from->unit && entry.index >= from->generics.start &&
+            entry.index < from->generics.start + from->generics.count;
+        if (!inside) {
+            remapped.push_back(entry);
+            continue;
+        }
+
+        const std::uint32_t offset = entry.index - from->generics.start;
+        if (offset < to->generics.count) {
+            remapped.push_back(
+                SubstEntry{
+                    .unit = to->unit,
+                    .index = to->generics.start + offset,
+                    .type = entry.type,
+                }
+            );
+        }
+    }
+
+    call_subst_ = std::move(remapped);
+}
+
 std::uint32_t Generator::resolve_method(sema::DefId def, RType receiver) {
     RType type = receiver;
     while (types_.kind(type) == sema::TypeKind::Ref ||
@@ -700,14 +732,21 @@ std::uint32_t Generator::resolve_method(sema::DefId def, RType receiver) {
         type = types_.inner(type);
     }
 
-    if (types_.kind(type) != sema::TypeKind::Adt) {
+    const sema::TypeKind kind = types_.kind(type);
+    const sema::DefId head = kind == sema::TypeKind::Adt ? sema::DefId{types_.node(type).a}
+                                                         : env_.typed.prelude.def_of(kind);
+    if (!head.valid()) {
         return no_body;
     }
 
     const sema::Def& method = env_.package.defs[def];
-    const sema::DefId found =
-        env_.package.members.find(sema::DefId{types_.node(type).a}, method.name);
-    return found.valid() && found.value < by_def_.size() ? by_def_[found.value] : no_body;
+    const sema::DefId found = env_.package.members.find(head, method.name);
+    if (!found.valid() || found.value >= by_def_.size()) {
+        return no_body;
+    }
+
+    remap_method_subst(def, found);
+    return by_def_[found.value];
 }
 
 std::uint32_t Generator::drop_body(RType type) const {

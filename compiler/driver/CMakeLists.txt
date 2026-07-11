@@ -421,6 +421,14 @@ if(MOSAIC_BUILD_TESTS)
                 -DCC_LIST=${std_time_cc_list}
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/view_parts.cmake
         )
+
+        add_test(NAME driver.std_env
+            COMMAND ${CMAKE_COMMAND}
+                -DMOSAIC=$<TARGET_FILE:mosaic>
+                -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_std_env
+                -DCC_LIST=${std_time_cc_list}
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/std_env.cmake
+        )
     endif()
 
     set(std_math_compilers)

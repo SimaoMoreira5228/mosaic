@@ -1,0 +1,67 @@
+module interface_dispatch;
+
+interface Sink {
+    fn push(&mut self, value: i32) -> usize;
+}
+
+interface Tag {
+    fn tag(&self) -> usize;
+}
+
+interface Emit {
+    fn emit<W: Sink>(&self, sink: &mut W) -> usize;
+}
+
+struct Counter {
+    value: i32;
+}
+
+extend Counter : Sink {
+    pub fn push(&mut self, value: i32) -> usize {
+        self.value = self.value + value;
+        return 1;
+    }
+}
+
+extend i32 : Tag {
+    pub fn tag(&self) -> usize {
+        return 7;
+    }
+}
+
+extend i32 : Emit {
+    pub fn emit<W: Sink>(&self, sink: &mut W) -> usize {
+        return sink.push(*self);
+    }
+}
+
+struct Pair {
+    value: i32;
+}
+
+extend Pair : Emit {
+    pub fn emit<W: Sink>(&self, sink: &mut W) -> usize {
+        return sink.push(self.value * 2);
+    }
+}
+
+fn tag_of<T: Tag>(value: &T) -> usize {
+    return value.tag();
+}
+
+fn run<E: Emit, W: Sink>(value: &E, sink: &mut W) -> usize {
+    return value.emit(sink);
+}
+
+fn main() {
+    let number: i32 = 5;
+    print(tag_of(&number));
+
+    var counter = Counter { value: 0 };
+    print(run(&number, &mut counter));
+    print(counter.value);
+
+    let pair = Pair { value: 4 };
+    print(run(&pair, &mut counter));
+    print(counter.value);
+}

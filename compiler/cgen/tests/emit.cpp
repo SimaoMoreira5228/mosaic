@@ -348,6 +348,21 @@ TEST(Emit, DemangleAcceptsNamesWithDigitsAndUnderscores) {
     EXPECT_EQ(demangled->name, "helper_2x");
 }
 
+TEST(Emit, CStringViewFromRawScansWithStrlen) {
+    const Emitted emitted(
+        "fn main() {\n"
+        "    var data: c_char[3] = [104, 105, 0];\n"
+        "    let view = unsafe { c_string_view_from_raw(&raw mut data[0]) };\n"
+        "    print(view.len());\n"
+        "    print(c_string_view_as_raw(view) == &raw mut data[0]);\n"
+        "}\n"
+    );
+
+    ASSERT_TRUE(emitted.result.has_value());
+    EXPECT_NE(emitted.out.find("strlen((const char*)"), std::string::npos);
+    EXPECT_NE(emitted.out.find(").ptr"), std::string::npos);
+}
+
 TEST(Emit, DemangleRejectsMalformedSymbols) {
     EXPECT_FALSE(demangle_symbol("").has_value());
     EXPECT_FALSE(demangle_symbol("mo_main_helper_dead_beef").has_value());

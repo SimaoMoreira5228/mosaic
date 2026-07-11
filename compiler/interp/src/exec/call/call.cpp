@@ -130,11 +130,20 @@ bool Machine::resolve_method(const mir::Call& call, CallTarget& target) {
             type = types_.inner(type);
         }
 
-        if (receiver.ok && types_.kind(type) == sema::TypeKind::Adt) {
-            const sema::Def& method = package.defs[target.def];
-            const sema::DefId found =
-                package.members.find(sema::DefId{types_.node(type).a}, method.name);
-            target.body = program_.body_of(found);
+        if (receiver.ok) {
+            const sema::TypeKind kind = types_.kind(type);
+            const sema::DefId head = kind == sema::TypeKind::Adt
+                ? sema::DefId{types_.node(type).a}
+                : program_.env().typed.prelude.def_of(kind);
+            if (head.valid()) {
+                const sema::Def& method = package.defs[target.def];
+                const sema::DefId found = package.members.find(head, method.name);
+                target.body = program_.body_of(found);
+                if (target.body != no_body) {
+                    remap_method_subst(target.def, found);
+                    target.def = found;
+                }
+            }
         }
     }
 
@@ -148,6 +157,38 @@ bool Machine::resolve_method(const mir::Call& call, CallTarget& target) {
         std::format("`{}` has no body to run (extern or interface method)", name)
     );
     return false;
+}
+
+void Machine::remap_method_subst(sema::DefId declared, sema::DefId found) {
+    const sema::FnSig* from = program_.env().typed.sigs.fn(declared);
+    const sema::FnSig* to = program_.env().typed.sigs.fn(found);
+    if (from == nullptr || to == nullptr || from->generics.count == 0 || to->generics.count == 0) {
+        return;
+    }
+
+    std::vector<SubstEntry> remapped;
+    remapped.reserve(call_subst_.size());
+    for (const SubstEntry& entry : call_subst_) {
+        const bool inside = entry.unit == from->unit && entry.index >= from->generics.start &&
+            entry.index < from->generics.start + from->generics.count;
+        if (!inside) {
+            remapped.push_back(entry);
+            continue;
+        }
+
+        const std::uint32_t offset = entry.index - from->generics.start;
+        if (offset < to->generics.count) {
+            remapped.push_back(
+                SubstEntry{
+                    .unit = to->unit,
+                    .index = to->generics.start + offset,
+                    .type = entry.type,
+                }
+            );
+        }
+    }
+
+    call_subst_ = std::move(remapped);
 }
 
 bool Machine::resolve_indirect(const mir::Call& call, CallTarget& target) {

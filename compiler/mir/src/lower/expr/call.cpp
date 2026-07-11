@@ -554,6 +554,14 @@ void FunctionLowerer::lower_intrinsic(
         return;
     }
 
+    if ((name == "c_string_view_from_raw" || name == "c_string_view_as_raw") && args.size() == 1) {
+        const Operand operand = lower_operand(args[0]);
+        const CStringRawOp op =
+            name == "c_string_view_from_raw" ? CStringRawOp::FromRaw : CStringRawOp::AsRaw;
+        assign(dest, dest_type, CStringRaw{.op = op, .operand = operand}, type_of(id), span);
+        return;
+    }
+
     if (name == "move" && args.size() == 1) {
         if (!is_place_expr(args[0])) {
             lower_into(dest, dest_type, args[0]);

@@ -64,7 +64,8 @@ void Verifier::check_assign(const Assign& assign) {
                     fail("binary operands have different types");
                 }
             } else if constexpr (
-                std::is_same_v<T, Use> || std::is_same_v<T, Unary> || std::is_same_v<T, Cast>
+                std::is_same_v<T, Use> || std::is_same_v<T, Unary> || std::is_same_v<T, Cast> ||
+                std::is_same_v<T, CStringRaw>
             ) {
                 check_operand(data.operand);
             } else if constexpr (std::is_same_v<T, Aggregate>) {

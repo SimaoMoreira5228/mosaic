@@ -51,6 +51,8 @@ void Validator::touches(const mir::Rvalue& value, std::vector<Touch>& out) const
     } else if (const auto* parts = std::get_if<mir::ViewParts>(&value)) {
         operand(parts->pointer);
         operand(parts->length);
+    } else if (const auto* c_string = std::get_if<mir::CStringRaw>(&value)) {
+        operand(c_string->operand);
     } else if (const auto* atomic = std::get_if<mir::Atomic>(&value)) {
         operand(atomic->pointer);
         if (atomic->op == mir::AtomicOp::CompareExchange) {

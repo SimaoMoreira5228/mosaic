@@ -183,7 +183,7 @@ std::optional<std::uint64_t> FunctionLowerer::constant_index(front::ExprId index
     if (!index.valid()) {
         return std::nullopt;
     }
-    return sema::ConstEval(ctx_.resolved).eval(unit_, index);
+    return sema::ConstEval(ctx_.resolved, ctx_.interner).eval(unit_, index);
 }
 
 LocalId FunctionLowerer::index_local(front::ExprId index) {

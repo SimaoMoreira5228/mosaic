@@ -23,7 +23,7 @@ TypeLowerer::TypeLowerer(
     Typed& typed
 ) :
     resolved_(resolved), interner_(interner), diagnostics_(diagnostics), typed_(typed),
-    consts_(resolved) {
+    consts_(resolved, interner) {
 }
 
 void TypeLowerer::error(
