@@ -1,0 +1,9 @@
+name = "mosaic-core"
+defaultTargets = ["MosaicCore"]
+
+[[lean_lib]]
+name = "MosaicCore"
+
+[[lean_exe]]
+name = "fuzz"
+root = "Fuzz"
