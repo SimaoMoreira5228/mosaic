@@ -36,7 +36,7 @@ void Printer::statement(std::string& out, const Statement& statement) {
                 out += std::string(name_of(data.action)) + " " +
                     std::string(name_of(obligation.kind)) + " #" + std::to_string(data.id.value);
             } else {
-                out += "drop_if_available(";
+                out += data.run_glue ? "drop_if_available(" : "forget(";
                 place(out, data.place);
                 out += ')';
             }

@@ -334,38 +334,139 @@ bool Machine::is_error_variant(const Loc& value) {
 }
 
 void Machine::exec_drop(const mir::DropIfAvailable& drop) {
-    const std::size_t index = states_base_ + drop.place.local.value;
-    if (!drop.place.projections.empty() || states_[index] != LocalState::Init) {
-        return;
+    const std::size_t depth = frames_.size();
+    const bool resuming = !pending_drops_.empty() && pending_drops_.back().depth == depth;
+
+    if (!resuming) {
+        if (!begin_drop(drop)) {
+            return;
+        }
     }
-    states_[index] = LocalState::Moved;
+
+    run_pending_drops(depth);
+}
+
+bool Machine::begin_drop(const mir::DropIfAvailable& drop) {
+    if (drop.place.projections.empty()) {
+        const std::size_t index = states_base_ + drop.place.local.value;
+        if (states_[index] != LocalState::Init) {
+            return false;
+        }
+        states_[index] = LocalState::Moved;
+    }
+
+    if (!drop.run_glue) {
+        return false;
+    }
 
     const Loc value = place_loc(drop.place);
-    if (!value.ok || types_.kind(value.type) != sema::TypeKind::Adt) {
+    if (!value.ok || !drops_.needs_drop(value.type)) {
+        return false;
+    }
+
+    pending_drops_.push_back(
+        PendingDrop{
+            .depth = frames_.size(),
+            .address = value.address,
+            .type = value.type,
+            .expand = false,
+        }
+    );
+    return true;
+}
+
+void Machine::run_pending_drops(std::size_t depth) {
+    while (!pending_drops_.empty() && pending_drops_.back().depth == depth && running()) {
+        const PendingDrop item = pending_drops_.back();
+        pending_drops_.pop_back();
+
+        if (item.expand) {
+            expand_drop(item);
+            continue;
+        }
+
+        if (!drops_.needs_drop(item.type)) {
+            continue;
+        }
+
+        const sema::DefId method = drops_.user_drop(item.type);
+        if (!method.valid()) {
+            expand_drop(item);
+            continue;
+        }
+
+        PendingDrop fields = item;
+        fields.expand = true;
+        pending_drops_.push_back(fields);
+        call_user_drop(item, method);
+        return;
+    }
+}
+
+void Machine::expand_drop(const PendingDrop& item) {
+    const std::size_t depth = item.depth;
+
+    if (types_.kind(item.type) == sema::TypeKind::Array) {
+        const RType element = types_.inner(item.type);
+        const std::uint64_t length = types_.array_length(item.type);
+        const std::uint32_t size = layouts_.size_of(element);
+
+        for (std::uint64_t i = length; i > 0; --i) {
+            pending_drops_.push_back(
+                PendingDrop{
+                    .depth = depth,
+                    .address = item.address + ((i - 1) * size),
+                    .type = element,
+                    .expand = false,
+                }
+            );
+        }
         return;
     }
 
-    const auto drop_name = program_.env().interner.find("drop");
-    const sema::DefId adt{types_.node(value.type).a};
-    if (!drop_name) {
+    const Layout layout = layouts_.of(item.type);
+    if (!layout.ok() || layout.is_union) {
         return;
     }
 
-    const sema::DefId method = program_.env().package.members.find(adt, *drop_name);
+    std::uint32_t variant = 0;
+    if (layout.is_enum) {
+        variant = static_cast<std::uint32_t>(memory_.load_sized(item.address, layout.tag_size));
+    }
+    if (variant >= layout.variants) {
+        return;
+    }
+
+    for (std::uint32_t i = layouts_.field_count(layout, variant); i > 0; --i) {
+        const Field field = layouts_.field(layout, variant, i - 1);
+        pending_drops_.push_back(
+            PendingDrop{
+                .depth = depth,
+                .address = item.address + field.offset,
+                .type = field.type,
+                .expand = false,
+            }
+        );
+    }
+}
+
+void Machine::call_user_drop(const PendingDrop& item, sema::DefId method) {
     const std::uint32_t body = program_.body_of(method);
     if (body == no_body) {
         return;
     }
 
     call_subst_.clear();
+    const sema::DefId adt{types_.node(item.type).a};
     const sema::AdtInfo* info = program_.env().typed.adts.find(adt);
-    const std::span<const std::uint32_t> args = types_.words(value.type);
+    const std::span<const std::uint32_t> args = types_.words(item.type);
     for (std::uint32_t i = 0; info != nullptr && i < info->param_count && i < args.size(); ++i) {
         call_subst_.push_back(
             SubstEntry{.unit = info->unit, .index = info->param_base + i, .type = RType{args[i]}}
         );
     }
 
+    --frame().stmt;
     if (!push_frame(body, call_subst_, 0, mir::BlockId::none)) {
         return;
     }
@@ -375,9 +476,9 @@ void Machine::exec_drop(const mir::DropIfAvailable& drop) {
     const sema::TypeKind receiver = types_.kind(slot.type);
 
     if (receiver == sema::TypeKind::Ref || receiver == sema::TypeKind::RefMut) {
-        memory_.store<std::uint64_t>(callee.base + slot.offset, value.address);
+        memory_.store<std::uint64_t>(callee.base + slot.offset, item.address);
     } else {
-        memory_.copy(callee.base + slot.offset, value.address, layouts_.size_of(slot.type));
+        memory_.copy(callee.base + slot.offset, item.address, layouts_.size_of(slot.type));
     }
     states_[callee.states + 1] = LocalState::Init;
     sync();

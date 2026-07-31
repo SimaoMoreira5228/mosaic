@@ -111,12 +111,7 @@ std::uint32_t Generator::resolve_method(sema::DefId def, RType receiver) {
 }
 
 std::uint32_t Generator::drop_body(RType type) const {
-    const auto name = env_.interner.find("drop");
-    if (!name || types_.kind(type) != sema::TypeKind::Adt) {
-        return no_body;
-    }
-
-    const sema::DefId found = env_.package.members.find(sema::DefId{types_.node(type).a}, *name);
+    const sema::DefId found = drops_.user_drop(type);
     return found.valid() && found.value < by_def_.size() ? by_def_[found.value] : no_body;
 }
 

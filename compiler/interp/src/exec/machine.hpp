@@ -11,6 +11,7 @@
 #include "program/program.hpp"
 #include "run.hpp"
 #include "span.hpp"
+#include "types/drop.hpp"
 #include "types/layout.hpp"
 #include "types/store.hpp"
 
@@ -61,6 +62,13 @@ struct Context {
     std::uint32_t index = 0;
 };
 
+struct PendingDrop {
+    std::size_t depth = 0;
+    std::uint64_t address = 0;
+    RType type;
+    bool expand = false;
+};
+
 struct CallTarget {
     std::uint32_t body = no_body;
     std::uint64_t closure_env = 0;
@@ -94,6 +102,10 @@ class Machine {
 
     void exec_assign(const mir::Assign& assign);
     void exec_drop(const mir::DropIfAvailable& drop);
+    [[nodiscard]] bool begin_drop(const mir::DropIfAvailable& drop);
+    void run_pending_drops(std::size_t depth);
+    void expand_drop(const PendingDrop& item);
+    void call_user_drop(const PendingDrop& item, sema::DefId method);
     void exec_goto(mir::BlockId target);
     void exec_branch(const mir::Branch& branch);
     void exec_switch(const mir::Switch& select);
@@ -203,12 +215,14 @@ class Machine {
     Program program_;
     TypeStore types_;
     Layouts layouts_;
+    DropShapes drops_;
     Plans plans_;
     Options options_;
     Streams streams_;
 
     std::vector<Frame> frames_;
     std::vector<LocalState> states_;
+    std::vector<PendingDrop> pending_drops_;
     std::vector<FnRef> fn_refs_;
     std::vector<SubstEntry> fn_substs_;
     std::vector<SubstEntry> call_subst_;

@@ -258,15 +258,36 @@ void FunctionLowerer::lower_stmt(front::StmtId id) {
     } else if (const auto* defer = std::get_if<front::DeferStmt>(&stmt.data)) {
         register_defer(*defer, stmt.span);
     } else if (const auto* expr = std::get_if<front::ExprStmt>(&stmt.data)) {
+        const std::size_t mark = cleanup_.size();
         lower_discard(expr->expr);
+        pop_scope(mark);
+    }
+}
+
+void FunctionLowerer::register_uninitialized_drop(const front::LetStmt& let, base::Span span) {
+    const auto* binding = std::get_if<front::BindingPattern>(&ast_.patterns[let.pattern].data);
+    const sema::Resolution& resolution = res_.patterns[let.pattern.value];
+    if (binding == nullptr || resolution.kind != sema::ResKind::Local) {
+        return;
+    }
+
+    const LocalId local = local_of(resolution.id);
+    if (live() && copy_.needs_drop(body_.locals[local.value].type)) {
+        register_drop(local, span);
     }
 }
 
 void FunctionLowerer::lower_let(const front::LetStmt& let, base::Span span) {
-    if (!let.init.valid() || !let.pattern.valid()) {
+    if (!let.pattern.valid()) {
         return;
     }
 
+    if (!let.init.valid()) {
+        register_uninitialized_drop(let, span);
+        return;
+    }
+
+    const std::size_t temporaries = cleanup_.size();
     bool manual = false;
     for (const front::Attr& attr : ast_.attrs[let.attrs]) {
         manual = manual || text(attr.name) == "manual";
@@ -280,9 +301,11 @@ void FunctionLowerer::lower_let(const front::LetStmt& let, base::Span span) {
         resolution.kind == sema::ResKind::Local) {
         const LocalId local = local_of(resolution.id);
         const sema::TypeRef type = body_.locals[local.value].type;
+        body_.locals[local.value].manual = manual;
         lower_into(builder_.place(local), type, let.init);
+        pop_scope(temporaries);
 
-        if (!manual && live() && copy_.has_drop(type)) {
+        if (!manual && live() && copy_.needs_drop(type)) {
             register_drop(local, span);
         }
         return;
@@ -292,6 +315,8 @@ void FunctionLowerer::lower_let(const front::LetStmt& let, base::Span span) {
     const Place place = lower_scrutinee(let.init, type);
     test_pattern(let.pattern, place, type, builder_.trap_block(TrapKind::Unreachable));
     bind_pattern(let.pattern, place, type);
+    settle_pattern(let.pattern, place, type);
+    pop_scope(temporaries);
     register_pattern_drops(let.pattern, 0);
 }
 

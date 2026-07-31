@@ -411,7 +411,39 @@ class FunctionLowerer {
         std::uint32_t field,
         sema::TypeRef& field_type
     );
+    void register_uninitialized_drop(const front::LetStmt& let, base::Span span);
     void register_pattern_drops(front::PatternId id, std::size_t depth);
+    void finish_pattern(front::PatternId id, const Place& place, sema::TypeRef type);
+    [[nodiscard]] bool through_raw_deref(const Place& place) const;
+    void forget_consumed(const Place& place, sema::TypeRef type, base::Span span);
+    void settle_pattern(front::PatternId id, const Place& place, sema::TypeRef type);
+    void settle_destructure(front::PatternId id, const Place& place, sema::TypeRef type);
+    void collect_leftovers(
+        front::PatternId id,
+        const Place& place,
+        sema::TypeRef type,
+        bool& moved,
+        bool& complete,
+        std::size_t depth
+    );
+    void collect_variant_leftovers(
+        front::PatternId id,
+        const front::VariantPattern& pattern,
+        const Place& place,
+        sema::TypeRef type,
+        bool& moved,
+        bool& complete,
+        std::size_t depth
+    );
+    void collect_record_leftovers(
+        front::PatternId id,
+        const front::StructPattern& pattern,
+        const Place& place,
+        sema::TypeRef type,
+        bool& moved,
+        bool& complete,
+        std::size_t depth
+    );
 
     void lower_call_into(
         const Place& dest,
@@ -576,6 +608,7 @@ class FunctionLowerer {
     std::vector<CleanupEntry> cleanup_;
     std::vector<LoopFrame> loops_;
     std::vector<OrChoice> choices_;
+    std::vector<Place> leftovers_;
     std::vector<Operand> operands_;
     std::vector<TypeArg> found_;
     std::vector<std::uint64_t> reported_;

@@ -40,7 +40,7 @@ void FunctionLowerer::lower_match_into(
             bind_pattern(arm.pattern, scrutinee, type);
         }
 
-        register_pattern_drops(arm.pattern, 0);
+        finish_pattern(arm.pattern, scrutinee, type);
         lower_into(dest, dest_type, arm.body);
         pop_scope(mark);
         builder_.terminate(arm.span, Goto{.target = join});

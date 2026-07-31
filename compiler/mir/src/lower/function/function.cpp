@@ -69,7 +69,7 @@ void FunctionLowerer::lower_fn(front::ItemId item, const sema::FnSig& sig) {
     receiver_ = fn.receiver;
 
     for (std::uint32_t i = 1; i <= body_.arg_count; ++i) {
-        if (copy_.has_drop(body_.locals[i].type)) {
+        if (copy_.needs_drop(body_.locals[i].type)) {
             register_drop(LocalId{i}, ast_.items[item].span);
         }
     }

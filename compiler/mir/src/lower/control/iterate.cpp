@@ -68,7 +68,7 @@ void FunctionLowerer::lower_range_for(
 
     static_cast<void>(builder_.enter(body));
     bind_pattern(expr.pattern, builder_.place(index), element);
-    register_pattern_drops(expr.pattern, 0);
+    finish_pattern(expr.pattern, builder_.place(index), element);
 
     enter_loop(
         LoopFrame{
@@ -166,7 +166,7 @@ void FunctionLowerer::lower_sequence_for(const front::ForExpr& expr, base::Span 
         }
     );
     bind_pattern(expr.pattern, item, element);
-    register_pattern_drops(expr.pattern, 0);
+    finish_pattern(expr.pattern, item, element);
 
     enter_loop(
         LoopFrame{

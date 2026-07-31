@@ -57,7 +57,7 @@ void FunctionLowerer::lower_if_into(
         const Place place = lower_scrutinee(expr.condition, type);
         test_pattern(expr.pattern, place, type, else_block);
         bind_pattern(expr.pattern, place, type);
-        register_pattern_drops(expr.pattern, 0);
+        finish_pattern(expr.pattern, place, type);
     } else {
         const BlockId then_block = builder_.new_block();
         lower_branch(expr.condition, then_block, else_block);
@@ -95,7 +95,7 @@ void FunctionLowerer::lower_while(const front::WhileExpr& expr, base::Span span)
         const Place place = lower_scrutinee(expr.condition, type);
         test_pattern(expr.pattern, place, type, exit);
         bind_pattern(expr.pattern, place, type);
-        register_pattern_drops(expr.pattern, 0);
+        finish_pattern(expr.pattern, place, type);
     } else {
         const BlockId body = builder_.new_block();
         lower_branch(expr.condition, body, exit);

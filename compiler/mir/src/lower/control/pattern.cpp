@@ -10,44 +10,6 @@ namespace mosaic::mir {
 namespace {
 
 constexpr std::size_t max_pattern_depth = 256;
-
-struct StructTarget {
-    sema::VariantRef variant;
-    sema::DefId adt;
-};
-
-StructTarget struct_target(
-    const sema::Package& package,
-    const sema::Typed& typed,
-    const sema::Resolution& resolution
-) {
-    StructTarget target;
-    const bool is_def =
-        resolution.kind == sema::ResKind::Item || resolution.kind == sema::ResKind::Builtin;
-
-    if (is_def) {
-        target.variant = sema::variant_of(package, typed.adts, sema::DefId{resolution.id});
-        target.adt = target.variant.adt;
-        if (!target.variant.valid() &&
-            package.defs[sema::DefId{resolution.id}].kind == sema::DefKind::Struct) {
-            target.adt = sema::DefId{resolution.id};
-        }
-    } else if (resolution.kind == sema::ResKind::SelfType) {
-        target.adt = sema::DefId{resolution.id};
-    }
-    return target;
-}
-
-std::optional<std::uint32_t>
-field_index(std::span<const sema::Payload> payloads, base::Symbol name) {
-    for (std::uint32_t i = 0; i < payloads.size(); ++i) {
-        if (payloads[i].name == name) {
-            return i;
-        }
-    }
-    return std::nullopt;
-}
-
 }
 
 CtorTarget FunctionLowerer::ctor_of(const sema::Resolution& resolution) const {
@@ -556,7 +518,7 @@ void FunctionLowerer::register_pattern_drops(front::PatternId id, std::size_t de
     if (const auto* binding = std::get_if<front::BindingPattern>(&pattern.data)) {
         const LocalId local = local_of(resolution.id);
         if (binding->mode == front::BindingMode::Value && resolution.kind == sema::ResKind::Local &&
-            copy_.has_drop(body_.locals[local.value].type)) {
+            copy_.needs_drop(body_.locals[local.value].type)) {
             register_drop(local, pattern.span);
         }
     } else if (const auto* variant = std::get_if<front::VariantPattern>(&pattern.data)) {
@@ -572,7 +534,7 @@ void FunctionLowerer::register_pattern_drops(front::PatternId id, std::size_t de
                 register_pattern_drops(fields[i].pattern, depth + 1);
             } else if (
                 shorthand.kind == sema::ResKind::Local &&
-                copy_.has_drop(body_.locals[local.value].type)
+                copy_.needs_drop(body_.locals[local.value].type)
             ) {
                 register_drop(local, fields[i].span);
             }

@@ -46,6 +46,7 @@ struct ObligationEvent {
 
 struct DropIfAvailable {
     Place place;
+    bool run_glue = true;
 };
 
 using StatementData = std::variant<Assign, ObligationEvent, DropIfAvailable>;

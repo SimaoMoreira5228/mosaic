@@ -13,7 +13,8 @@ Machine::Machine(
     const Streams& streams
 ) :
     memory_(options.stack_limit), program_(mir, env, sources, memory_), layouts_(types_, env.typed),
-    plans_(program_, types_, layouts_), options_(options), streams_(streams) {
+    drops_(types_, layouts_, env), plans_(program_, types_, layouts_), options_(options),
+    streams_(streams) {
     const_values_.assign(program_.body_count(), 0);
     const_done_.assign(program_.body_count(), 0);
 

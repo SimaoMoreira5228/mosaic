@@ -21,6 +21,7 @@ add_library(mosaic_mir
     src/lower/expr/operand.cpp
     src/lower/expr/operator.cpp
     src/lower/function/package.cpp
+    src/lower/control/destructure.cpp
     src/lower/control/pattern.cpp
     src/lower/expr/place.cpp
     src/lower/control/try.cpp

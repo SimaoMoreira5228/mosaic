@@ -103,9 +103,11 @@ void FunctionLowerer::lower_try_into(
                 ret_type_,
                 span
             );
+            forget_consumed(operand, type, span);
             builder_.terminate(span, Return{});
         } else {
             builder_.emit(span, Assign{.dest = builder_.place(Body::return_local), .value = error});
+            forget_consumed(operand, type, span);
             emit_return_edge(ExitKind::Error, span);
         }
     }
@@ -120,6 +122,7 @@ void FunctionLowerer::lower_try_into(
     if (kind(value_type) != sema::TypeKind::Void) {
         assign(dest, dest_type, Use{.operand = operand_of(value, value_type)}, value_type, span);
     }
+    forget_consumed(operand, type, span);
 }
 
 Operand FunctionLowerer::convert_error(

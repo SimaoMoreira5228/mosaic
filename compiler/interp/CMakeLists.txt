@@ -14,6 +14,7 @@ add_library(mosaic_interp
     src/exec/report.cpp
     src/memory/memory.cpp
     src/program/program.cpp
+    src/types/drop.cpp
     src/types/layout.cpp
     src/types/store.cpp
 )

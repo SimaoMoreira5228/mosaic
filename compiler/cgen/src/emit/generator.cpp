@@ -17,7 +17,7 @@ Generator::Generator(
     bool tests
 ) :
     mir_(mir), env_(env), sources_(sources), options_(options), tests_(tests),
-    layouts_(types_, env.typed), ctypes_(types_, layouts_, env),
+    layouts_(types_, env.typed), drops_(types_, layouts_, env), ctypes_(types_, layouts_, env),
     abi_(types_, layouts_, ctypes_, env) {
 }
 

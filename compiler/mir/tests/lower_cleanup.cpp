@@ -199,4 +199,51 @@ TEST(LowerCleanup, ParametersWithDropAreDroppedAtExit) {
     EXPECT_TRUE(Lowered::has(lowered.text("f"), "drop_if_available(_1)"));
 }
 
+TEST(LowerCleanup, AggregatesHoldingDropTypesAreDropped) {
+    const Lowered lowered(with(
+        "struct Holder { res: Res; n: i32; }\n"
+        "enum Slot { Empty, Full(Res) }\n"
+        "fn f() { let h = Holder { res: Res { n: 1 }, n: 2 }; }\n"
+        "fn g() { let s = Slot.Empty; }\n"
+        "fn h() { let a = [Res { n: 1 }]; }\n"
+        "fn i(o: Option<Res>) {}\n"
+    ));
+    expect_valid(lowered);
+
+    EXPECT_TRUE(Lowered::has(lowered.text("f"), "drop_if_available(_1)"));
+    EXPECT_TRUE(Lowered::has(lowered.text("g"), "drop_if_available(_1)"));
+    EXPECT_TRUE(Lowered::has(lowered.text("h"), "drop_if_available(_1)"));
+    EXPECT_TRUE(Lowered::has(lowered.text("i"), "drop_if_available(_1)"));
+}
+
+TEST(LowerCleanup, CopyAggregatesAreNotDropped) {
+    const Lowered lowered(with("struct Plain { n: i32; }\nfn f() { let p = Plain { n: 1 }; }"));
+    expect_valid(lowered);
+    EXPECT_FALSE(Lowered::has(lowered.text("f"), "drop_if_available"));
+}
+
+TEST(LowerCleanup, UnboundTemporariesAreDroppedAtTheEndOfTheStatement) {
+    const Lowered lowered(with("fn make() -> Res;\nfn f() { make(); log(\"after\"); }"));
+    expect_valid(lowered);
+
+    const std::string text = lowered.text("f");
+    EXPECT_TRUE(Lowered::has(text, "drop_if_available"));
+    EXPECT_LT(text.find("drop_if_available"), text.find("call log("));
+}
+
+TEST(LowerCleanup, AssignmentDropsTheOldValueFirst) {
+    const Lowered lowered(with("fn f() { var r = Res { n: 1 }; r = Res { n: 2 }; }"));
+    expect_valid(lowered);
+    EXPECT_EQ(Lowered::count(lowered.text("f"), "drop_if_available(_1)"), 2U);
+}
+
+TEST(LowerCleanup, DestructuringForgetsTheConsumedValue) {
+    const Lowered lowered(with(
+        "struct Pair { a: Res; b: Res; }\n"
+        "fn f(p: Pair) { let Pair { a, b: _ } = p; }"
+    ));
+    expect_valid(lowered);
+    EXPECT_TRUE(Lowered::has(lowered.text("f"), "forget(_1)"));
+}
+
 }

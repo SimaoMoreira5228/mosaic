@@ -30,7 +30,7 @@ bool CopyOracle::is_copy(sema::TypeRef type) {
     return result;
 }
 
-bool CopyOracle::has_drop(sema::TypeRef type) const {
+bool CopyOracle::has_user_drop(sema::TypeRef type) const {
     if (!context_.has_drop_types || types_.kind(type) != sema::TypeKind::Adt) {
         return false;
     }
@@ -38,6 +38,111 @@ bool CopyOracle::has_drop(sema::TypeRef type) const {
     const sema::Package& package = context_.resolved.package;
     const sema::DefId member = package.members.find(types_.adt_def(type), context_.drop_name);
     return member.valid() && package.defs[member].kind == sema::DefKind::Method;
+}
+
+bool CopyOracle::needs_drop(sema::TypeRef type) {
+    if (!context_.has_drop_types) {
+        return false;
+    }
+
+    const auto found = drop_cache_.find(type.value);
+    if (found != drop_cache_.end()) {
+        return found->second;
+    }
+
+    drop_cache_.emplace(type.value, false);
+    const bool result = !is_copy(type) && compute_needs_drop(type, 0);
+    drop_cache_[type.value] = result;
+    return result;
+}
+
+bool CopyOracle::compute_needs_drop(sema::TypeRef type, std::size_t depth) {
+    if (depth >= max_copy_depth) {
+        return false;
+    }
+
+    const sema::TypeNode node = types_.node(type);
+
+    switch (node.kind) {
+    case sema::TypeKind::Param:
+        return !param_is_copy(node);
+    case sema::TypeKind::Array:
+        return needs_drop_nested(sema::TypeRef{node.a}, depth);
+    case sema::TypeKind::Distinct:
+        return needs_drop_nested(sema::TypeRef{node.b}, depth);
+    case sema::TypeKind::Adt:
+        return adt_needs_drop(type, depth);
+    case sema::TypeKind::Closure:
+        return closure_needs_drop(node.a, depth);
+    default:
+        return false;
+    }
+}
+
+bool CopyOracle::needs_drop_nested(sema::TypeRef type, std::size_t depth) {
+    return !is_copy(type) && compute_needs_drop(type, depth + 1);
+}
+
+bool CopyOracle::adt_needs_drop(sema::TypeRef type, std::size_t depth) {
+    if (has_user_drop(type)) {
+        return true;
+    }
+
+    const sema::Typed& typed = context_.typed;
+    const sema::DefId def = types_.adt_def(type);
+
+    if (def == typed.prelude.option || def == typed.prelude.result) {
+        for (const sema::TypeRef arg : types_.args(type)) {
+            if (needs_drop_nested(arg, depth)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    if (context_.resolved.package.defs[def].kind == sema::DefKind::Builtin) {
+        return false;
+    }
+
+    const sema::AdtInfo* info = adt_info_of(typed, types_, type);
+    if (info == nullptr || info->is_union) {
+        return false;
+    }
+
+    const auto any_payload = [&](std::span<const sema::Payload> payloads) {
+        for (const sema::Payload& payload : payloads) {
+            const sema::TypeRef actual = instantiate_payload(types_, *info, type, payload.type);
+            if (needs_drop_nested(actual, depth)) {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    if (!info->is_enum) {
+        return any_payload(typed.adts.fields(*info));
+    }
+
+    for (const sema::VariantInfo& variant : typed.adts.variants_of(*info)) {
+        if (any_payload(typed.adts.payload(variant))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool CopyOracle::closure_needs_drop(std::uint32_t id, std::size_t depth) {
+    const sema::ClosureInfo& info = context_.typed.closures.info(id);
+    if (!info.is_move) {
+        return false;
+    }
+
+    for (const sema::Capture& capture : context_.typed.closures.captures_of(info)) {
+        if (needs_drop_nested(capture.type, depth)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool CopyOracle::compute(sema::TypeRef type, std::size_t depth) {

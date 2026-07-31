@@ -2,9 +2,42 @@
 
 #include <vector>
 
+#include "types/adt/variant.hpp"
 #include "types/lower/subst.hpp"
 
 namespace mosaic::mir {
+
+StructTarget struct_target(
+    const sema::Package& package,
+    const sema::Typed& typed,
+    const sema::Resolution& resolution
+) {
+    StructTarget target;
+    const bool is_def =
+        resolution.kind == sema::ResKind::Item || resolution.kind == sema::ResKind::Builtin;
+
+    if (is_def) {
+        target.variant = sema::variant_of(package, typed.adts, sema::DefId{resolution.id});
+        target.adt = target.variant.adt;
+        if (!target.variant.valid() &&
+            package.defs[sema::DefId{resolution.id}].kind == sema::DefKind::Struct) {
+            target.adt = sema::DefId{resolution.id};
+        }
+    } else if (resolution.kind == sema::ResKind::SelfType) {
+        target.adt = sema::DefId{resolution.id};
+    }
+    return target;
+}
+
+std::optional<std::uint32_t>
+field_index(std::span<const sema::Payload> payloads, base::Symbol name) {
+    for (std::uint32_t i = 0; i < payloads.size(); ++i) {
+        if (payloads[i].name == name) {
+            return i;
+        }
+    }
+    return std::nullopt;
+}
 
 const sema::AdtInfo*
 adt_info_of(const sema::Typed& typed, const sema::TypeTable& types, sema::TypeRef type) {

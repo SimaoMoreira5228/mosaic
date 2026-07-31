@@ -7,6 +7,7 @@ add_library(mosaic_cgen
     src/emit/expr/call.cpp
     src/emit/expr/cast.cpp
     src/emit/expr/equality.cpp
+    src/emit/expr/glue.cpp
     src/emit/expr/place.cpp
     src/emit/expr/rvalue.cpp
     src/emit/function/function.cpp

@@ -253,38 +253,6 @@ void Generator::emit_indirect_call(const mir::Call& call, const Val& dest) {
     close_call(call);
 }
 
-void Generator::emit_drop(const mir::DropIfAvailable& drop) {
-    const mir::LocalId local = drop.place.local;
-    if (!drop.place.projections.empty() || !is_flagged(local)) {
-        return;
-    }
-
-    const RType type = frame_.locals[local.value];
-    const std::uint32_t body = drop_body(type);
-    const mir::Body& callee = mir_.bodies[body];
-    if (callee.arg_count != 1) {
-        return;
-    }
-
-    call_subst_.clear();
-    const sema::DefId adt{types_.node(type).a};
-    const sema::AdtInfo* info = env_.typed.adts.find(adt);
-    const std::span<const std::uint32_t> args = types_.words(type);
-    for (std::uint32_t i = 0; info != nullptr && i < info->param_count && i < args.size(); ++i) {
-        call_subst_.push_back(
-            SubstEntry{.unit = info->unit, .index = info->param_base + i, .type = RType{args[i]}}
-        );
-    }
-
-    const sema::TypeKind receiver = callee.types.kind(callee.locals[1].type);
-    const bool by_pointer = receiver == sema::TypeKind::Ref || receiver == sema::TypeKind::RefMut;
-    const std::uint32_t target = instance(body, call_subst_);
-
-    body_ << "    if (d" << local.value << ") {\n        d" << local.value << " = 0;\n        "
-          << instance_name(target) << '(' << (by_pointer ? "&" : "") << 'l' << local.value
-          << ");\n    }\n";
-}
-
 void Generator::emit_entry(std::uint32_t body_index) {
     const std::uint32_t id = instance(body_index, {});
     const mir::Body& body = mir_.bodies[body_index];

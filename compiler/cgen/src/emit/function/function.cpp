@@ -229,7 +229,7 @@ void Generator::touch_statement(const mir::Statement& statement) {
 
         const mir::LocalId local = drop->place.local;
         const bool plain = drop->place.projections.empty();
-        if (plain && drop_body(frame_.locals[local.value]) != no_body) {
+        if (plain && drops_.needs_drop(frame_.locals[local.value])) {
             frame_.flagged[local.value] = 1;
         }
         return;

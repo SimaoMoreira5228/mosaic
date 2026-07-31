@@ -14,7 +14,14 @@ bool is_unsized_target(sema::TypeKind kind) {
 }
 
 LocalId FunctionLowerer::new_temp(sema::TypeRef type) {
-    return builder_.new_temp(type);
+    const LocalId temp = builder_.new_temp(type);
+    if (!live() || !copy_.needs_drop(type)) {
+        return temp;
+    }
+
+    builder_.emit({}, DropIfAvailable{.place = builder_.place(temp)});
+    register_drop(temp, {});
+    return temp;
 }
 
 Operand FunctionLowerer::operand_of(const Place& place, sema::TypeRef type) {

@@ -13,6 +13,20 @@
 
 namespace mosaic::mir {
 
+struct StructTarget {
+    sema::VariantRef variant;
+    sema::DefId adt;
+};
+
+[[nodiscard]] StructTarget struct_target(
+    const sema::Package& package,
+    const sema::Typed& typed,
+    const sema::Resolution& resolution
+);
+
+[[nodiscard]] std::optional<std::uint32_t>
+field_index(std::span<const sema::Payload> payloads, base::Symbol name);
+
 [[nodiscard]] const sema::AdtInfo*
 adt_info_of(const sema::Typed& typed, const sema::TypeTable& types, sema::TypeRef type);
 

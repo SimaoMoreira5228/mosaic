@@ -17,6 +17,7 @@
 #include "tables/id_table.hpp"
 #include "text/buffer.hpp"
 #include "types/ctypes.hpp"
+#include "types/drop.hpp"
 #include "types/layout.hpp"
 #include "types/store.hpp"
 
@@ -195,6 +196,10 @@ class Generator {
     [[nodiscard]] std::string eq_call(RType type, std::string_view lhs, std::string_view rhs);
     [[nodiscard]] bool is_scalar_equal(sema::TypeKind kind) const;
     void write_equality(RType type, const std::string& name);
+    [[nodiscard]] std::string drop_call(RType type, std::string_view pointer);
+    void write_drop_glue(RType type, const std::string& name);
+    void write_user_drop(RType type, Buffer& out);
+    void write_field_glue(const interp::Layout& layout, Buffer& out);
 
     const mir::Mir& mir_;
     const mir::Env& env_;
@@ -204,6 +209,7 @@ class Generator {
 
     interp::TypeStore types_;
     interp::Layouts layouts_;
+    interp::DropShapes drops_;
     CTypes ctypes_;
     Abi abi_;
 
@@ -239,6 +245,7 @@ class Generator {
     std::vector<SourceLoc> locations_;
     IdTable location_table_;
     std::vector<std::pair<std::uint32_t, std::uint32_t>> equalities_;
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> drop_glues_;
     std::uint32_t int_mask_ = 0;
 
     Frame frame_;
