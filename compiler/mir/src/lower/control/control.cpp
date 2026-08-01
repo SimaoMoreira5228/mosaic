@@ -69,10 +69,12 @@ void FunctionLowerer::lower_if_into(
     } else {
         lower_discard(expr.then_branch);
     }
+    const std::vector<CleanupEntry> held = held_since(mark);
     pop_scope(mark);
     builder_.terminate(span, Goto{.target = join});
 
     if (builder_.enter(else_block)) {
+        run_held(held);
         if (has_else) {
             lower_into(dest, dest_type, expr.else_branch);
         }
@@ -85,6 +87,7 @@ void FunctionLowerer::lower_if_into(
 void FunctionLowerer::lower_while(const front::WhileExpr& expr, base::Span span) {
     const BlockId head = builder_.new_block();
     const BlockId exit = builder_.new_block();
+    const BlockId miss = ctx_.has_drop_types ? builder_.new_block() : exit;
     const std::size_t mark = cleanup_.size();
 
     builder_.terminate(span, Goto{.target = head});
@@ -93,12 +96,12 @@ void FunctionLowerer::lower_while(const front::WhileExpr& expr, base::Span span)
     if (expr.pattern.valid()) {
         sema::TypeRef type;
         const Place place = lower_scrutinee(expr.condition, type);
-        test_pattern(expr.pattern, place, type, exit);
+        test_pattern(expr.pattern, place, type, miss);
         bind_pattern(expr.pattern, place, type);
         finish_pattern(expr.pattern, place, type);
     } else {
         const BlockId body = builder_.new_block();
-        lower_branch(expr.condition, body, exit);
+        lower_branch(expr.condition, body, miss);
         static_cast<void>(builder_.enter(body));
     }
 
@@ -113,8 +116,14 @@ void FunctionLowerer::lower_while(const front::WhileExpr& expr, base::Span span)
     lower_discard(expr.body);
     leave_loop();
 
+    const std::vector<CleanupEntry> held = held_since(mark);
     pop_scope(mark);
     builder_.terminate(span, Goto{.target = head});
+
+    if (miss != exit && builder_.enter(miss)) {
+        run_held(held);
+        builder_.terminate(span, Goto{.target = exit});
+    }
     static_cast<void>(builder_.enter(exit));
 }
 

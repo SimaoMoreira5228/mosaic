@@ -1,0 +1,111 @@
+module glue;
+
+struct Token {
+    id: i32;
+
+    pub fn drop(&mut self) {}
+}
+
+struct Pair {
+    first: Token;
+    second: Token;
+}
+
+enum Slot {
+    Empty,
+    One(Token),
+}
+
+fn make() -> Token;
+fn make_pair() -> Pair;
+fn consume(t: Token);
+fn pick() -> bool;
+
+fn whole_move() {
+    let a = make();
+    consume(a);
+}
+
+fn conditional_move() {
+    let a = make();
+    if pick() {
+        consume(a);
+    }
+}
+
+fn destructure_everything() {
+    let pair = make_pair();
+    let Pair { first, second } = pair;
+    consume(first);
+    consume(second);
+}
+
+fn destructure_leftover() {
+    let pair = make_pair();
+    let Pair { first, second: _ } = pair;
+    consume(first);
+}
+
+fn match_payload(slot: Slot) {
+    match slot {
+        Slot.One(t) => consume(t),
+        Slot.Empty => {}
+    }
+}
+
+fn match_whole(slot: Option<Token>) {
+    match slot {
+        Some(t) => consume(t),
+        None => {}
+    }
+}
+
+fn partial_field_move() {
+    let pair = make_pair();
+    let taken = pair.first;
+    consume(taken);
+}
+
+fn partial_move_in_branch() {
+    let pair = make_pair();
+    if pick() {
+        consume(pair.second);
+    }
+}
+
+fn partial_move_then_restored() {
+    var pair = make_pair();
+    consume(pair.first);
+    pair.first = make();
+}
+
+fn assign_over_moved_field() {
+    var pair = make_pair();
+    consume(pair.first);
+    pair.first = make();
+    consume(pair.second);
+    pair.second = make();
+}
+
+fn reassign_whole() {
+    var a = make();
+    a = make();
+    consume(a);
+    a = make();
+}
+
+fn through_reference(target: &mut Token) {
+    *target = make();
+}
+
+fn use_after_destructure() {
+    let pair = make_pair();
+    let Pair { first, second } = pair;
+    consume(pair.first);
+}
+
+fn temporaries() {
+    make();
+    let _ = make();
+    consume(make());
+}

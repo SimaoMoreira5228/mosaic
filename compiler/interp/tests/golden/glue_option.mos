@@ -1,0 +1,71 @@
+module glue_option;
+
+struct Token {
+    id: i32;
+
+    pub fn drop(&mut self) {
+        print(self.id);
+    }
+}
+
+struct Wrapper<T> {
+    value: T;
+    label: i32;
+}
+
+fn token(id: i32) -> Token {
+    return Token { id: id };
+}
+
+fn maybe(id: i32, present: bool) -> Option<Token> {
+    if present {
+        return Some(token(id));
+    }
+    return None;
+}
+
+fn fallible(id: i32, ok: bool) -> Result<Token, Token> {
+    if ok {
+        return Ok(token(id));
+    }
+    return Err(token(id + 50));
+}
+
+fn options() {
+    let some = maybe(1, true);
+    let none = maybe(2, false);
+    print(0);
+}
+
+fn results() {
+    let good = fallible(10, true);
+    let bad = fallible(11, false);
+    print(0);
+}
+
+fn generic() {
+    let wrapped = Wrapper { value: token(30), label: 5 };
+    let nested = Wrapper { value: Wrapper { value: token(31), label: 6 }, label: 7 };
+    let plain = Wrapper { value: 4, label: 8 };
+    print(0);
+}
+
+fn consume(slot: Option<Token>) {
+    match slot {
+        Some(t) => print(100 + t.id),
+        None => print(-5),
+    }
+    print(1);
+}
+
+fn main() {
+    options();
+    print(-1);
+    results();
+    print(-1);
+    generic();
+    print(-1);
+    consume(maybe(40, true));
+    print(-1);
+    consume(maybe(41, false));
+}

@@ -6,6 +6,7 @@
 
 #include "facts.hpp"
 #include "ir/body.hpp"
+#include "ir/env.hpp"
 #include "types/core/typed.hpp"
 #include "validate/validate.hpp"
 
@@ -30,8 +31,8 @@ struct Touch {
 
 class Validator {
   public:
-    Validator(const mir::Body& body, const sema::Typed& typed, const Facts& facts) :
-        body_(body), typed_(typed), facts_(facts) {
+    Validator(const mir::Body& body, const mir::Env& env, const Facts& facts) :
+        body_(body), env_(env), typed_(env.typed), facts_(facts) {
     }
 
     std::vector<ValidationError> run();
@@ -61,7 +62,13 @@ class Validator {
     void step_terminator(const mir::Terminator& terminator);
     void apply(const Touch& touch, std::uint32_t statement_id);
     void write(const mir::Place& place, bool whole, bool wide);
-    void drop(const mir::Place& place, std::uint32_t id);
+    void drop(const mir::DropIfAvailable& dropped, std::uint32_t id);
+    void
+    check_glue_precondition(const mir::DropIfAvailable& dropped, std::uint32_t path, DropMode mode);
+    [[nodiscard]] bool owns_glue(sema::TypeRef type, int depth) const;
+    [[nodiscard]] bool declares_glue(sema::DefId def, int depth) const;
+    [[nodiscard]] bool has_user_drop(sema::DefId def) const;
+    void check_leaks();
     void check_return();
     void check_conflict(const mir::Place& place, Use use, bool whole);
     void check_edge(std::uint32_t target);
@@ -79,6 +86,7 @@ class Validator {
     void check_activation(const mir::Call& call);
 
     const mir::Body& body_;
+    const mir::Env& env_;
     const sema::Typed& typed_;
     const Facts& facts_;
     std::vector<ValidationError> errors_;

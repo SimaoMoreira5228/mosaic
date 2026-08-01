@@ -1,6 +1,7 @@
 add_library(mosaic_own
     src/analyze/access.cpp
     src/analyze/explain.cpp
+    src/analyze/glue.cpp
     src/analyze/liveness.cpp
     src/analyze/paths.cpp
     src/analyze/solve.cpp

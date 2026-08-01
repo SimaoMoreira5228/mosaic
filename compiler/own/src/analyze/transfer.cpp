@@ -14,7 +14,7 @@ void Analyzer::transfer(const mir::Statement& statement, std::uint32_t statement
     } else if (const auto* event = std::get_if<mir::ObligationEvent>(&statement.data)) {
         transfer_event(*event);
     } else if (const auto* drop = std::get_if<mir::DropIfAvailable>(&statement.data)) {
-        transfer_drop(drop->place, statement_id);
+        transfer_drop(*drop, statement_id);
     }
 }
 
@@ -236,7 +236,8 @@ void Analyzer::transfer_event(const mir::ObligationEvent& event) {
     }
 }
 
-void Analyzer::transfer_drop(const mir::Place& place, std::uint32_t statement_id) {
+void Analyzer::transfer_drop(const mir::DropIfAvailable& drop, std::uint32_t statement_id) {
+    const mir::Place& place = drop.place;
     const Resolved resolved = resolve(place);
     if (resolved.indirect) {
         return;
@@ -245,14 +246,21 @@ void Analyzer::transfer_drop(const mir::Place& place, std::uint32_t statement_id
     const std::uint8_t states = subtree_states(resolved.path);
     const bool live = (states & place_state::available) != 0;
 
+    DropMode mode = DropMode::Never;
+    if (states == place_state::available) {
+        mode = DropMode::Always;
+    } else if (live) {
+        mode = DropMode::Dynamic;
+    }
+
     if (report_) {
-        const bool all = states == place_state::available;
-        const bool dynamic = !all && live;
-        facts_.drops[statement_id] =
-            all ? DropMode::Always : (dynamic ? DropMode::Dynamic : DropMode::Never);
+        facts_.drops[statement_id] = mode;
 
         if (live) {
             check_conflict(place, Access::Drop, false);
+        }
+        if (live || !place.projections.empty()) {
+            check_drop_complete(resolved, drop, mode);
         }
     }
 
@@ -262,7 +270,13 @@ void Analyzer::transfer_drop(const mir::Place& place, std::uint32_t statement_id
 
     for (std::uint32_t i = resolved.path; i < facts_.paths[resolved.path].end; ++i) {
         std::uint8_t& state = state_.paths[i];
-        if ((state & place_state::available) != 0 && facts_.paths[i].tracked) {
+        if (!facts_.paths[i].tracked) {
+            continue;
+        }
+
+        if (!drop.run_glue) {
+            state = place_state::consumed;
+        } else if ((state & place_state::available) != 0) {
             state = static_cast<std::uint8_t>(
                 (state & ~place_state::available) | place_state::consumed
             );
@@ -292,8 +306,14 @@ void Analyzer::transfer_call(const mir::Call& call) {
 
 // TODO: borrows of block-scoped locals that outlive their block need storage-dead markers in MIR.
 void Analyzer::transfer_return() {
+    if (!report_) {
+        return;
+    }
+
+    check_leaks();
+
     const std::uint32_t holder = facts_.holder_of[mir::Body::return_local.value];
-    if (!report_ || holder == none) {
+    if (holder == none) {
         return;
     }
 

@@ -1,0 +1,50 @@
+module glue_temporaries;
+
+struct Token {
+    id: i32;
+
+    pub fn drop(&mut self) {
+        print(self.id);
+    }
+
+    pub fn value(&self) -> i32 {
+        return self.id;
+    }
+}
+
+fn token(id: i32) -> Token {
+    return Token { id: id };
+}
+
+fn take(t: Token) -> i32 {
+    return t.id + 1000;
+}
+
+fn ignored() {
+    token(1);
+    print(0);
+    let _ = token(2);
+    print(0);
+    let kept = token(3);
+    print(0);
+}
+
+fn borrowed_temporary() {
+    print(token(4).value());
+    print(0);
+    let sum = token(5).value() + token(6).value();
+    print(sum);
+}
+
+fn moved_into_call() {
+    print(take(token(7)));
+    print(0);
+}
+
+fn main() {
+    ignored();
+    print(-1);
+    borrowed_temporary();
+    print(-1);
+    moved_into_call();
+}

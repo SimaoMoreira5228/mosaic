@@ -1,0 +1,51 @@
+module glue_generic;
+
+struct Token {
+    id: i32;
+
+    pub fn drop(&mut self) {
+        print(self.id);
+    }
+}
+
+struct Cell<T> {
+    value: T;
+}
+
+enum Choice<T> {
+    Nothing,
+    Just(T),
+}
+
+fn pass<T>(value: T) -> T {
+    return value;
+}
+
+fn discard<T>(value: T) {
+    print(0);
+}
+
+fn unwrap_or<T>(choice: Choice<T>, fallback: T) -> T {
+    match choice {
+        Choice.Just(value) => return value,
+        Choice.Nothing => return fallback,
+    }
+}
+
+fn wrap<T>(value: T) -> Cell<T> {
+    return Cell { value: value };
+}
+
+fn main() {
+    let a = pass(Token { id: 1 });
+    print(0);
+    discard(Token { id: 2 });
+    print(0);
+    discard(7);
+    let b = unwrap_or(Choice.Just(Token { id: 3 }), Token { id: 4 });
+    print(0);
+    let c = unwrap_or(Choice.Nothing, Token { id: 5 });
+    print(0);
+    let cell = wrap(Token { id: 6 });
+    print(0);
+}

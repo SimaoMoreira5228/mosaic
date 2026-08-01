@@ -1,0 +1,9 @@
+error[E-MOVE-PARTIAL-DROP] 64:5 `pair.first` was moved out of `pair`, so the rest of it cannot be dropped; move the whole value or destructure every field
+  note 65:17 value moved here
+error[E-MOVE-PARTIAL-DROP] 70:5 `pair.second` was moved out of `pair`, so the rest of it cannot be dropped; move the whole value or destructure every field
+  note 72:9 value moved here
+error[E-MOVE-PARTIAL-DROP] 79:5 `pair.first` may already have been moved out, so assigning to it cannot drop the old value; assign the whole value instead
+error[E-MOVE-PARTIAL-DROP] 85:5 `pair.first` may already have been moved out, so assigning to it cannot drop the old value; assign the whole value instead
+error[E-MOVE-PARTIAL-DROP] 87:5 `pair.second` may already have been moved out, so assigning to it cannot drop the old value; assign the whole value instead
+error[E-MOVE-USE] 104:5 use of moved value `pair.first`
+  note 103:16 value moved here

@@ -1,0 +1,61 @@
+module glue_assign;
+
+struct Token {
+    id: i32;
+
+    pub fn drop(&mut self) {
+        print(self.id);
+    }
+}
+
+struct Holder {
+    slot: Token;
+    other: Token;
+}
+
+fn token(id: i32) -> Token {
+    return Token { id: id };
+}
+
+fn replace(target: &mut Token, id: i32) {
+    *target = token(id);
+    print(0);
+}
+
+fn reassign() {
+    var a = token(1);
+    a = token(2);
+    print(0);
+    a = token(3);
+    print(0);
+}
+
+fn through_reference() {
+    var a = token(10);
+    replace(&mut a, 11);
+    print(-2);
+}
+
+fn field_assign() {
+    var holder = Holder { slot: token(20), other: token(21) };
+    holder.slot = token(22);
+    print(0);
+}
+
+fn moved_then_reassigned() {
+    var a = token(30);
+    let b = a;
+    print(0);
+    a = token(31);
+    print(0);
+}
+
+fn main() {
+    reassign();
+    print(-1);
+    through_reference();
+    print(-1);
+    field_assign();
+    print(-1);
+    moved_then_reassigned();
+}

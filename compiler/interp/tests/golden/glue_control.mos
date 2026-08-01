@@ -1,0 +1,106 @@
+module glue_control;
+
+struct Token {
+    id: i32;
+
+    pub fn drop(&mut self) {
+        print(self.id);
+    }
+}
+
+struct Pair {
+    first: Token;
+    second: Token;
+}
+
+enum Failure { Broken }
+
+fn token(id: i32) -> Token {
+    return Token { id: id };
+}
+
+fn consume(t: Token) {
+    print(500 + t.id);
+}
+
+fn early(flag: bool) -> i32 {
+    let a = token(1);
+    if flag {
+        let b = token(2);
+        return 7;
+    }
+    let c = token(3);
+    return 8;
+}
+
+fn attempt(ok: bool) -> Result<Token, Failure> {
+    if ok {
+        return Ok(token(20));
+    }
+    return Err(Failure.Broken);
+}
+
+fn tried(ok: bool) -> Result<i32, Failure> {
+    let guard = token(10);
+    let value = try attempt(ok);
+    print(1);
+    return Ok(value.id);
+}
+
+fn looping() {
+    var n = 0;
+    while n < 4 {
+        let item = token(30 + n);
+        n += 1;
+        if n == 2 {
+            continue;
+        }
+        if n == 3 {
+            break;
+        }
+        print(0);
+    }
+    print(-3);
+}
+
+fn conditional_move(flag: bool) {
+    let a = token(40);
+    if flag {
+        consume(a);
+    }
+    print(0);
+}
+
+fn destructure() {
+    let pair = Pair { first: token(50), second: token(51) };
+    let Pair { first, second } = pair;
+    print(0);
+    consume(second);
+    print(1);
+}
+
+fn destructure_wildcard() {
+    let pair = Pair { first: token(60), second: token(61) };
+    let Pair { first, second: _ } = pair;
+    print(0);
+}
+
+fn main() {
+    print(early(true));
+    print(-1);
+    print(early(false));
+    print(-1);
+    let _ = tried(true);
+    print(-1);
+    let _ = tried(false);
+    print(-1);
+    looping();
+    print(-1);
+    conditional_move(true);
+    print(-1);
+    conditional_move(false);
+    print(-1);
+    destructure();
+    print(-1);
+    destructure_wildcard();
+}

@@ -371,8 +371,8 @@ void Validator::find_weak() {
 }
 
 std::vector<ValidationError>
-validate(const mir::Body& body, const sema::Typed& typed, const Facts& facts) {
-    Validator validator(body, typed, facts);
+validate(const mir::Body& body, const mir::Env& env, const Facts& facts) {
+    Validator validator(body, env, facts);
     return validator.run();
 }
 }

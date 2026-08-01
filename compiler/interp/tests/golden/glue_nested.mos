@@ -1,0 +1,59 @@
+module glue_nested;
+
+struct Token {
+    id: i32;
+
+    pub fn drop(&mut self) {
+        print(self.id);
+    }
+}
+
+struct Pair {
+    first: Token;
+    second: Token;
+}
+
+struct Outer {
+    head: Token;
+    inner: Pair;
+    tail: Token;
+
+    pub fn drop(&mut self) {
+        print(900);
+    }
+}
+
+enum Slot {
+    Empty,
+    One(Token),
+    Two(Token, Token),
+}
+
+fn token(id: i32) -> Token {
+    return Token { id: id };
+}
+
+fn nested() {
+    let outer = Outer { head: token(1), inner: Pair { first: token(2), second: token(3) }, tail: token(4) };
+    print(0);
+}
+
+fn variants() {
+    let empty = Slot.Empty;
+    let one = Slot.One(token(10));
+    let two = Slot.Two(token(11), token(12));
+    print(0);
+}
+
+fn arrays() {
+    let tokens = [token(20), token(21), token(22)];
+    print(0);
+}
+
+fn main() {
+    nested();
+    print(-1);
+    variants();
+    print(-1);
+    arrays();
+}

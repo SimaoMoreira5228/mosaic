@@ -26,6 +26,7 @@ inline constexpr std::string_view borrow_escape = "E-BORROW-ESCAPE";
 inline constexpr std::string_view pending_move = "E-CLEANUP-PENDING-MOVE";
 inline constexpr std::string_view cleanup_join = "E-CLEANUP-JOIN";
 inline constexpr std::string_view cleanup_double = "E-CLEANUP-DOUBLE";
+inline constexpr std::string_view leak = "E-OWN-LEAK";
 inline constexpr std::string_view internal = "E-OWN-INTERNAL";
 
 }
@@ -112,7 +113,12 @@ class Analyzer {
     void transfer_assign(const mir::Assign& assign, std::uint32_t statement_id);
     void transfer_rvalue(const mir::Rvalue& value, std::uint32_t statement_id);
     void transfer_event(const mir::ObligationEvent& event);
-    void transfer_drop(const mir::Place& place, std::uint32_t statement_id);
+    void transfer_drop(const mir::DropIfAvailable& drop, std::uint32_t statement_id);
+    void
+    check_drop_complete(const Resolved& resolved, const mir::DropIfAvailable& drop, DropMode mode);
+    [[nodiscard]] bool under_user_drop(std::uint32_t path, std::uint32_t root) const;
+    void check_leaks();
+    [[nodiscard]] bool certainly_drops(sema::TypeRef type, std::size_t depth) const;
     void transfer_call(const mir::Call& call);
     void transfer_return();
     void use_operand(const mir::Operand& operand);

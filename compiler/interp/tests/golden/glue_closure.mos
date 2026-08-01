@@ -1,0 +1,16 @@
+module glue_closure;
+
+struct Token {
+    id: i32;
+    pub fn drop(&mut self) { print(self.id); }
+}
+
+fn apply<F: Fn(i32) -> i32>(x: i32, f: F) -> i32 {
+    return f(x);
+}
+
+fn main() {
+    let t = Token { id: 5 };
+    print(apply(1) move { it + t.id });
+    print(0);
+}

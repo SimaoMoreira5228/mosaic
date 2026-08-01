@@ -99,6 +99,27 @@ void FunctionLowerer::emit_cleanups(std::size_t down_to, ExitKind kind) {
     }
 }
 
+std::vector<CleanupEntry> FunctionLowerer::held_since(std::size_t mark) const {
+    if (!ctx_.has_drop_types) {
+        return {};
+    }
+    return std::vector<CleanupEntry>(
+        cleanup_.begin() + static_cast<std::ptrdiff_t>(mark),
+        cleanup_.end()
+    );
+}
+
+void FunctionLowerer::run_held(const std::vector<CleanupEntry>& held) {
+    if (held.empty()) {
+        return;
+    }
+
+    const std::size_t base = cleanup_.size();
+    cleanup_.insert(cleanup_.end(), held.begin(), held.end());
+    emit_cleanups(base, ExitKind::Normal);
+    cleanup_.resize(base);
+}
+
 void FunctionLowerer::pop_scope(std::size_t mark) {
     emit_cleanups(mark, ExitKind::Normal);
     cleanup_.resize(mark);

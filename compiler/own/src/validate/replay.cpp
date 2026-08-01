@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <span>
 #include <string>
 #include <variant>
 #include <vector>
@@ -125,7 +126,8 @@ void Validator::write(const mir::Place& place, bool whole, bool wide) {
     }
 }
 
-void Validator::drop(const mir::Place& place, std::uint32_t id) {
+void Validator::drop(const mir::DropIfAvailable& dropped, std::uint32_t id) {
+    const mir::Place& place = dropped.place;
     bool indirect = false;
     const std::uint32_t path = path_of(place, indirect);
     if (indirect) {
@@ -145,16 +147,123 @@ void Validator::drop(const mir::Place& place, std::uint32_t id) {
     if (facts_.drops[id] != expected) {
         fail("drop resolution does not match the claimed state");
     }
+    if (live || !place.projections.empty()) {
+        check_glue_precondition(dropped, path, expected);
+    }
     if (!live) {
         return;
     }
 
     check_conflict(place, Use::Drop, false);
+
     for (std::uint32_t i = path; i < facts_.paths[path].end; ++i) {
-        if (facts_.paths[i].tracked && (path_state_[i] & place_state::available) != 0) {
+        if (!facts_.paths[i].tracked) {
+            continue;
+        }
+
+        if (!dropped.run_glue) {
+            path_state_[i] = place_state::consumed;
+        } else if ((path_state_[i] & place_state::available) != 0) {
             path_state_[i] = static_cast<std::uint8_t>(
                 (path_state_[i] & ~place_state::available) | place_state::consumed
             );
+        }
+    }
+}
+
+void Validator::check_glue_precondition(
+    const mir::DropIfAvailable& dropped,
+    std::uint32_t path,
+    DropMode mode
+) {
+    if (!dropped.place.projections.empty()) {
+        if (mode != DropMode::Always) {
+            fail("a field drop runs while the field may be moved out");
+        }
+        return;
+    }
+
+    if (!dropped.run_glue || (path_state_[path] & place_state::available) == 0) {
+        return;
+    }
+
+    for (std::uint32_t i = path + 1; i < facts_.paths[path].end; ++i) {
+        if (facts_.paths[i].tracked && (path_state_[i] & place_state::moved) != 0) {
+            fail("glue runs on a value with a field moved out");
+            return;
+        }
+    }
+}
+
+bool Validator::owns_glue(sema::TypeRef type, int depth) const {
+    if (depth > 8) {
+        return false;
+    }
+
+    const sema::TypeTable& types = body_.types;
+    if (types.kind(type) == sema::TypeKind::Array) {
+        return owns_glue(types.element(type), depth + 1);
+    }
+    if (types.kind(type) != sema::TypeKind::Adt) {
+        return false;
+    }
+
+    const sema::DefId def = types.adt_def(type);
+    if (def == typed_.prelude.option || def == typed_.prelude.result) {
+        return std::ranges::any_of(types.args(type), [&](sema::TypeRef arg) {
+            return owns_glue(arg, depth + 1);
+        });
+    }
+
+    return declares_glue(def, depth);
+}
+
+bool Validator::has_user_drop(sema::DefId def) const {
+    const auto name = env_.interner.find("drop");
+    if (!name) {
+        return false;
+    }
+
+    const sema::DefId member = env_.package.members.find(def, *name);
+    return member.valid() && env_.package.defs[member].kind == sema::DefKind::Method;
+}
+
+bool Validator::declares_glue(sema::DefId def, int depth) const {
+    if (has_user_drop(def)) {
+        return true;
+    }
+
+    const sema::AdtInfo* info = typed_.adts.find(def);
+    if (info == nullptr || info->is_union || info->param_count != 0) {
+        return false;
+    }
+
+    const auto any_glue = [&](std::span<const sema::Payload> payloads) {
+        return std::ranges::any_of(payloads, [&](const sema::Payload& payload) {
+            return owns_glue(payload.type, depth + 1);
+        });
+    };
+
+    if (!info->is_enum) {
+        return any_glue(typed_.adts.fields(*info));
+    }
+
+    return std::ranges::any_of(
+        typed_.adts.variants_of(*info),
+        [&](const sema::VariantInfo& variant) {
+            return any_glue(typed_.adts.payload(variant));
+        }
+    );
+}
+
+void Validator::check_leaks() {
+    for (std::uint32_t local = 1; local < body_.locals.size(); ++local) {
+        const std::uint32_t root = facts_.root_of[local];
+        const bool owned = root != none && facts_.paths[root].tracked &&
+            (path_state_[root] & place_state::available) != 0;
+
+        if (owned && !body_.locals[local].manual && owns_glue(body_.locals[local].type, 0)) {
+            fail("a value that needs drop is still owned at return");
         }
     }
 }
@@ -177,11 +286,13 @@ void Validator::step(const mir::Statement& statement, std::uint32_t id) {
         obligation_state_[event->id.value] =
             registers ? obligation_state::pending : obligation_state::idle;
     } else if (const auto* dropped = std::get_if<mir::DropIfAvailable>(&statement.data)) {
-        drop(dropped->place, id);
+        drop(*dropped, id);
     }
 }
 
 void Validator::check_return() {
+    check_leaks();
+
     const std::uint32_t slot = holder(mir::Body::return_local);
     if (slot == none) {
         return;
@@ -283,8 +394,10 @@ void Validator::replay(std::uint32_t id) {
     );
 
     constexpr std::uint8_t both = obligation_state::idle | obligation_state::pending;
+    const bool aborts = std::holds_alternative<mir::Trap>(block.terminator.data) ||
+        std::holds_alternative<mir::Unreachable>(block.terminator.data);
     for (const std::uint8_t state : obligation_state_) {
-        if (state == both) {
+        if (state == both && !aborts) {
             fail("obligation states disagree at a join");
         }
     }

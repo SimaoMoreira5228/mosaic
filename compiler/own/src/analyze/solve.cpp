@@ -194,6 +194,12 @@ void Analyzer::check_joins() {
         }
 
         const mir::BasicBlock& data = body_->blocks[block];
+        const bool aborts = std::holds_alternative<mir::Trap>(data.terminator.data) ||
+            std::holds_alternative<mir::Unreachable>(data.terminator.data);
+        if (aborts) {
+            continue;
+        }
+
         const std::span<const mir::Statement> statements = body_->statements_of(data);
         const base::Span where = statements.empty() ? data.terminator.span : statements[0].span;
 

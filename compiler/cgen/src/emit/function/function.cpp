@@ -225,11 +225,15 @@ void Generator::touch_operand(const mir::Operand& operand) {
 
 void Generator::touch_statement(const mir::Statement& statement) {
     if (const auto* drop = std::get_if<mir::DropIfAvailable>(&statement.data)) {
-        touch_place(drop->place, true);
-
         const mir::LocalId local = drop->place.local;
         const bool plain = drop->place.projections.empty();
-        if (plain && drops_.needs_drop(frame_.locals[local.value])) {
+        const bool glue = !plain || drops_.needs_drop(frame_.locals[local.value]);
+        if (!glue) {
+            return;
+        }
+
+        touch_place(drop->place, true);
+        if (plain) {
             frame_.flagged[local.value] = 1;
         }
         return;

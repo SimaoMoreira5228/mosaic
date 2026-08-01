@@ -579,6 +579,8 @@ class FunctionLowerer {
     void emit_cleanups(std::size_t down_to, ExitKind kind);
     void emit_deferred(const CleanupEntry& entry);
     void pop_scope(std::size_t mark);
+    [[nodiscard]] std::vector<CleanupEntry> held_since(std::size_t mark) const;
+    void run_held(const std::vector<CleanupEntry>& held);
     void emit_return(ReturnClass cls, base::Span span);
     void emit_return_edge(ExitKind kind, base::Span span);
     [[nodiscard]] ReturnClass classify_return(front::ExprId value) const;

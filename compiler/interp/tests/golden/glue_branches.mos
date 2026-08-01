@@ -1,0 +1,80 @@
+module glue_branches;
+
+struct Token {
+    id: i32;
+
+    pub fn drop(&mut self) {
+        print(self.id);
+    }
+
+    pub fn positive(&self) -> bool {
+        return self.id > 0;
+    }
+}
+
+fn make(id: i32) -> Token {
+    return Token { id: id };
+}
+
+fn fallible(ok: bool) -> Result<Token, Token> {
+    if ok {
+        return Ok(make(1));
+    }
+    return Err(make(2));
+}
+
+fn conditions() {
+    if make(10).positive() {
+        print(1);
+    } else {
+        print(2);
+    }
+    print(0);
+    if make(-11).positive() {
+        print(1);
+    } else {
+        print(2);
+    }
+    print(0);
+}
+
+fn pattern_conditions() {
+    if let Ok(value) = fallible(true) {
+        print(100);
+    } else {
+        print(200);
+    }
+    print(0);
+    if let Ok(value) = fallible(false) {
+        print(100);
+    } else {
+        print(200);
+    }
+    print(0);
+}
+
+fn loops() {
+    var n = 0;
+    while make(40 + n).positive() && n < 2 {
+        n += 1;
+        print(0);
+    }
+    print(-3);
+    var rounds = 0;
+    while let Ok(value) = fallible(rounds < 2) {
+        rounds += 1;
+        if rounds == 1 {
+            continue;
+        }
+        print(300);
+    }
+    print(-3);
+}
+
+fn main() {
+    conditions();
+    print(-1);
+    pattern_conditions();
+    print(-1);
+    loops();
+}
