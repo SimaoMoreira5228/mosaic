@@ -122,6 +122,8 @@ void Generator::emit_rvalue(const mir::Rvalue& value, const Val& dest) {
                              "uint32_t))"
                           << text(handler) << ";\n";
                 }
+            } else if constexpr (std::is_same_v<T, mir::RawMemory>) {
+                emit_raw_memory(data, dest);
             } else if constexpr (std::is_same_v<T, mir::Atomic>) {
                 const Val pointer = operand_val(data.pointer, 1);
                 if (!pointer.ok) {
@@ -193,6 +195,41 @@ void Generator::emit_rvalue(const mir::Rvalue& value, const Val& dest) {
         },
         value
     );
+}
+
+void Generator::emit_raw_memory(const mir::RawMemory& memory, const Val& dest) {
+    const Val pointer = operand_val(memory.pointer, 1);
+    if (!pointer.ok) {
+        return;
+    }
+
+    const RType element = convert(*frame_.body, memory.type, frame_.subst);
+    const std::string_view name = ctypes_.name(element);
+
+    if (memory.op == mir::RawMemoryOp::Read) {
+        body_ << "    memcpy(&" << text(dest) << ", " << text(pointer) << ", sizeof(" << name
+              << "));\n";
+        return;
+    }
+
+    const Val argument = operand_val(memory.value, 2);
+    if (!argument.ok) {
+        return;
+    }
+
+    if (memory.op == mir::RawMemoryOp::Write) {
+        body_ << "    memcpy(" << text(pointer) << ", &" << text(argument) << ", sizeof(" << name
+              << "));\n";
+        return;
+    }
+
+    const Val count = operand_val(memory.count, 3);
+    if (!count.ok) {
+        return;
+    }
+
+    body_ << "    memmove(" << text(pointer) << ", " << text(argument) << ", sizeof(" << name
+          << ") * (size_t)" << text(count) << ");\n";
 }
 
 void Generator::store(const Val& dest, const Val& source) {

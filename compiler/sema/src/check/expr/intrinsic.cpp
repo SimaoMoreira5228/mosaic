@@ -47,6 +47,10 @@ TypeRef BodyChecker::check_intrinsic(
         return primitive(TypeKind::Usize);
     }
 
+    if (name.starts_with("ptr_")) {
+        return check_pointer_memory(name, span, args);
+    }
+
     if (name == "sqrt_f64" && args.size() == 1) {
         const TypeRef value = check_expr(args[0]);
         static_cast<void>(coerce(value, primitive(TypeKind::F64), span_of(args[0])));
@@ -223,6 +227,47 @@ TypeRef BodyChecker::check_intrinsic(
 
     error(type_error::arity, span, std::format("wrong number of arguments for `{}`", name));
     return primitive(TypeKind::Error);
+}
+
+TypeRef BodyChecker::check_pointer_memory(
+    std::string_view name,
+    base::Span span,
+    std::span<const front::ExprId> args
+) {
+    require_unsafe(span, std::format("`{}`", name), false);
+
+    const std::size_t expected = name == "ptr_copy" ? 3 : name == "ptr_write" ? 2 : 1;
+    if (args.size() != expected) {
+        check_args_only(args);
+        error(type_error::arity, span, std::format("`{}` takes {} arguments", name, expected));
+        return primitive(TypeKind::Error);
+    }
+
+    const TypeRef pointer = types_.underlying(infer_.resolve(check_expr(args[0])));
+    const TypeNode node = types_.node(pointer);
+    if (node.kind != TypeKind::Raw) {
+        check_args_only(args.subspan(1));
+        error(
+            type_error::mismatch,
+            span_of(args[0]),
+            std::format("`{}` needs a `raw<T>` pointer, found `{}`", name, show(pointer))
+        );
+        return primitive(TypeKind::Error);
+    }
+
+    const TypeRef element = TypeRef{node.a};
+    if (name == "ptr_write") {
+        static_cast<void>(coerce(check_expr(args[1]), element, span_of(args[1])));
+    }
+
+    if (name == "ptr_copy") {
+        static_cast<void>(coerce(check_expr(args[1]), pointer, span_of(args[1])));
+        static_cast<void>(
+            coerce(check_expr(args[2]), primitive(TypeKind::Usize), span_of(args[2]))
+        );
+    }
+
+    return name == "ptr_read" ? element : primitive(TypeKind::Void);
 }
 
 TypeRef BodyChecker::check_wrapping(std::span<const front::ExprId> args) {

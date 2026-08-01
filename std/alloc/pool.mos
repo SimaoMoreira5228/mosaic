@@ -1,6 +1,7 @@
 module std.alloc.pool;
 
 import std.core.option;
+import std.core.result;
 
 @derive(Copy, Eq)
 pub struct Handle<T> {
@@ -18,13 +19,21 @@ extend<T> Handle<T> {
     }
 }
 
-pub struct SlotPool<T: Copy> {
+pub struct SlotPool<T> {
     slots: slice_mut<Option<T>>;
     generations: slice_mut<u32>;
     used: usize;
+
+    pub fn drop(&mut self) {
+        var index: usize = 0;
+        while index < self.slots.length {
+            self.slots[index] = None;
+            index += 1;
+        }
+    }
 }
 
-pub fn new<T: Copy>(slots: slice_mut<Option<T>>, generations: slice_mut<u32>) -> SlotPool<T> {
+pub fn new<T>(slots: slice_mut<Option<T>>, generations: slice_mut<u32>) -> SlotPool<T> {
     var slot: usize = 0;
     while slot < slots.length {
         slots[slot] = None;
@@ -40,8 +49,8 @@ pub fn new<T: Copy>(slots: slice_mut<Option<T>>, generations: slice_mut<u32>) ->
     return SlotPool { slots: slots, generations: generations, used: 0 };
 }
 
-extend<T: Copy> SlotPool<T> {
-    pub fn insert(&mut self, value: T) -> Option<Handle<T>> {
+extend<T> SlotPool<T> {
+    pub fn insert(&mut self, value: T) -> Result<Handle<T>, T> {
         var index: usize = 0;
         let capacity = self.capacity();
         while index < capacity {
@@ -49,39 +58,34 @@ extend<T: Copy> SlotPool<T> {
                 self.slots[index] = Some(value);
                 self.generations[index] = wrapping_add(self.generations[index], 1);
                 self.used += 1;
-                return Some(Handle { index: index, generation: self.generations[index] });
+                return Ok(Handle { index: index, generation: self.generations[index] });
             }
             index += 1;
         }
-        return None;
+        return Err(value);
     }
 
-    pub fn get(&self, handle: Handle<T>) -> Option<T> {
-        if !self.contains(handle) {
-            return None;
-        }
-        return self.slots[handle.index];
-    }
-
-    pub fn get_ref(&self, handle: Handle<T>) -> Option<&T> {
+    pub fn get(&self, handle: Handle<T>) -> Option<&T> {
         if !self.contains(handle) {
             return None;
         }
         return self.slots[handle.index].as_ref();
     }
 
+    pub fn get_mut(&mut self, handle: Handle<T>) -> Option<&mut T> {
+        if !self.contains(handle) {
+            return None;
+        }
+        return self.slots[handle.index].as_mut();
+    }
+
     pub fn remove(&mut self, handle: Handle<T>) -> Option<T> {
         if !self.contains(handle) {
             return None;
         }
-        let value = match self.slots[handle.index] {
-            Some(value) => value,
-            None => return None,
-        };
-        self.slots[handle.index] = None;
         self.generations[handle.index] = wrapping_add(self.generations[handle.index], 1);
         self.used -= 1;
-        return Some(value);
+        return self.slots[handle.index].take();
     }
 
     pub fn contains(&self, handle: Handle<T>) -> bool {

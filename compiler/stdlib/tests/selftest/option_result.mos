@@ -49,6 +49,14 @@ fn options() {
     testing.expect_eq(none.ok_or(4).unwrap_err(), 4);
 }
 
+fn take_leaves_none() {
+    var slot: Option<i32> = Some(7);
+    let taken = slot.take();
+    testing.expect_eq(taken.unwrap(), 7);
+    testing.expect(slot.is_none());
+    testing.expect(slot.take().is_none());
+}
+
 fn results() {
     let good = parse(4);
     let bad = parse(-2);
@@ -71,6 +79,7 @@ fn results() {
 
 fn main() {
     options();
+    take_leaves_none();
     results();
     print("ok");
 }

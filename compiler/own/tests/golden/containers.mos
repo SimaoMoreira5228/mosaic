@@ -1,0 +1,59 @@
+module containers;
+
+struct Token {
+    id: i32;
+
+    pub fn drop(&mut self) {}
+}
+
+struct Bag<T> {
+    first: T;
+}
+
+extend<T> Bag<T> {
+    fn get(&self, index: usize) -> Option<&T>;
+    fn get_mut(&mut self, index: usize) -> Option<&mut T>;
+    fn pop(&mut self) -> Option<T>;
+    fn push(&mut self, value: T);
+}
+
+fn consume(token: Token);
+
+fn take_from_borrow(bag: &Bag<Token>) {
+    match bag.get(0) {
+        Some(token) => {
+            let owned = *token;
+            consume(owned);
+        }
+        None => {}
+    }
+}
+
+fn take_from_mutable_borrow(bag: &mut Bag<Token>) {
+    match bag.get_mut(0) {
+        Some(token) => consume(*token),
+        None => {}
+    }
+}
+
+fn pop_gives_ownership(bag: &mut Bag<Token>) {
+    match bag.pop() {
+        Some(token) => consume(token),
+        None => {}
+    }
+}
+
+fn push_moves_value(bag: &mut Bag<Token>, token: Token) {
+    bag.push(token);
+    consume(token);
+}
+
+fn borrow_blocks_push(bag: &mut Bag<Token>, token: Token) {
+    match bag.get(0) {
+        Some(first) => {
+            bag.push(token);
+            consume(*first);
+        }
+        None => {}
+    }
+}

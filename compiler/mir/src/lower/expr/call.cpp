@@ -541,6 +541,88 @@ void FunctionLowerer::lower_intrinsic(
         return;
     }
 
+    if (name == "ptr_read" && args.size() == 1) {
+        const Operand pointer = lower_operand(args[0]);
+        const sema::TypeRef element = body_.types.inner(type_of(args[0]));
+        assign(
+            dest,
+            dest_type,
+            RawMemory{
+                .op = RawMemoryOp::Read,
+                .pointer = pointer,
+                .value = {},
+                .count = {},
+                .type = element,
+            },
+            type_of(id),
+            span
+        );
+        return;
+    }
+
+    if (name == "ptr_write" && args.size() == 2) {
+        const Operand pointer = lower_operand(args[0]);
+        const sema::TypeRef element = body_.types.inner(type_of(args[0]));
+        const LocalId slot = new_temp(element);
+        assign(
+            builder_.place(slot),
+            element,
+            Use{.operand = lower_operand_as(args[1], element)},
+            element,
+            span
+        );
+        assign(
+            dest,
+            dest_type,
+            RawMemory{
+                .op = RawMemoryOp::Write,
+                .pointer = pointer,
+                .value = move_of(builder_.place(slot)),
+                .count = {},
+                .type = element,
+            },
+            type_of(id),
+            span
+        );
+        return;
+    }
+
+    if (name == "ptr_copy" && args.size() == 3) {
+        const Operand target = lower_operand(args[0]);
+        const Operand source = lower_operand(args[1]);
+        const Operand count = lower_operand_as(args[2], primitive(sema::TypeKind::Usize));
+        const sema::TypeRef element = body_.types.inner(type_of(args[0]));
+        assign(
+            dest,
+            dest_type,
+            RawMemory{
+                .op = RawMemoryOp::Copy,
+                .pointer = target,
+                .value = source,
+                .count = count,
+                .type = element,
+            },
+            type_of(id),
+            span
+        );
+        return;
+    }
+
+    if (name == "ptr_drop_in_place" && args.size() == 1) {
+        const sema::TypeRef pointer_type = type_of(args[0]);
+        const sema::TypeRef element = body_.types.inner(pointer_type);
+        const LocalId pointer = materialize(args[0]);
+        const Place target = builder_.project(
+            builder_.place(pointer),
+            Projection{.kind = ProjectionKind::Deref, .type = element}
+        );
+        if (copy_.needs_drop(element)) {
+            builder_.emit(span, DropIfAvailable{.place = target});
+        }
+        assign_unit(dest, dest_type, span);
+        return;
+    }
+
     if (name == "sqrt_f64" && args.size() == 1) {
         const Operand operand = lower_operand_as(args[0], primitive(sema::TypeKind::F64));
         assign(dest, dest_type, Unary{.op = UnaryOp::Sqrt, .operand = operand}, type_of(id), span);

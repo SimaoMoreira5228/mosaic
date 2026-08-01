@@ -103,4 +103,13 @@ extend<T> Option<T> {
             None => Err(error),
         };
     }
+
+    pub fn take(&mut self) -> Option<T> {
+        let slot = self as raw<Option<T>>;
+        unsafe {
+            let taken = ptr_read(slot);
+            ptr_write(slot, None);
+            return taken;
+        }
+    }
 }

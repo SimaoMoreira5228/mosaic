@@ -67,16 +67,10 @@ fn push_grows() {
 
     var index: usize = 0;
     while index < values.len() {
-        testing.expect_eq(values.get(index).unwrap(), index as i32);
+        testing.expect_eq(*values.get(index).unwrap(), index as i32);
         index += 1;
     }
     testing.expect(values.get(40).is_none());
-
-    values.deinit();
-    testing.expect(values.is_empty());
-    testing.expect_eq(values.len(), 0);
-    testing.expect_eq(values.capacity(), 0);
-    testing.expect(values.get(0).is_none());
 }
 
 fn reserve_grows_once() {
@@ -134,7 +128,6 @@ fn reserve_grows_once() {
     testing.expect_eq(values.capacity(), 32);
     testing.expect(values.try_reserve(13).is_ok());
     testing.expect_eq(values.capacity(), 64);
-    values.deinit();
 }
 
 fn get_set_and_bounds() {
@@ -165,19 +158,18 @@ fn get_set_and_bounds() {
     values.try_push(30).unwrap();
     values.try_push(40).unwrap();
 
-    testing.expect_eq(values.get(0).unwrap(), 10);
-    testing.expect_eq(values.get(3).unwrap(), 40);
-    testing.expect_eq(values.first().unwrap(), 10);
-    testing.expect_eq(values.last().unwrap(), 40);
+    testing.expect_eq(*values.get(0).unwrap(), 10);
+    testing.expect_eq(*values.get(3).unwrap(), 40);
+    testing.expect_eq(*values.first().unwrap(), 10);
+    testing.expect_eq(*values.last().unwrap(), 40);
     testing.expect(values.get(4).is_none());
     testing.expect(values.first().is_some());
 
-    testing.expect(values.set(1, 99));
-    testing.expect_eq(values.get(1).unwrap(), 99);
-    testing.expect(!values.set(4, 50));
+    testing.expect(values.set(1, 99).is_ok());
+    testing.expect_eq(*values.get(1).unwrap(), 99);
+    testing.expect(values.set(4, 50).is_err());
     testing.expect(values.get(4).is_none());
     testing.expect_eq(values.len(), 4);
-    values.deinit();
 }
 
 fn pop_and_clear_and_reuse() {
@@ -213,7 +205,7 @@ fn pop_and_clear_and_reuse() {
     testing.expect_eq(values.pop().unwrap(), 5);
     testing.expect_eq(values.pop().unwrap(), 4);
     testing.expect_eq(values.len(), 3);
-    testing.expect_eq(values.last().unwrap(), 3);
+    testing.expect_eq(*values.last().unwrap(), 3);
 
     values.clear();
     testing.expect(values.is_empty());
@@ -225,9 +217,8 @@ fn pop_and_clear_and_reuse() {
 
     values.try_push(9).unwrap();
     testing.expect_eq(values.len(), 1);
-    testing.expect_eq(values.get(0).unwrap(), 9);
+    testing.expect_eq(*values.get(0).unwrap(), 9);
     testing.expect_eq(values.capacity(), 8);
-    values.deinit();
 }
 
 fn out_of_space_keeps_vector() {
@@ -245,13 +236,12 @@ fn out_of_space_keeps_vector() {
 
     let failed = values.try_push(5);
     testing.expect(failed.is_err());
-    testing.expect_eq(failed.unwrap_err(), alloc.AllocError.OutOfMemory);
+    testing.expect_eq(failed.unwrap_err().error(), alloc.AllocError.OutOfMemory);
     testing.expect_eq(values.len(), 4);
     testing.expect_eq(values.capacity(), 4);
-    testing.expect_eq(values.get(0).unwrap(), 1);
-    testing.expect_eq(values.get(3).unwrap(), 4);
+    testing.expect_eq(*values.get(0).unwrap(), 1);
+    testing.expect_eq(*values.get(3).unwrap(), 4);
     testing.expect(values.get(4).is_none());
-    values.deinit();
 }
 
 fn each_visits_in_order() {
@@ -276,12 +266,11 @@ fn each_visits_in_order() {
     var total = 0;
     var visited = 0;
     values.each() { item =>
-        total = total * 10 + item;
+        total = total * 10 + *item;
         visited += 1;
     };
     testing.expect_eq(total, 567);
     testing.expect_eq(visited, 3);
-    values.deinit();
 }
 
 fn separate_allocators() {
@@ -323,19 +312,16 @@ fn separate_allocators() {
 
     testing.expect_eq(first.len(), 5);
     testing.expect_eq(second.len(), 2);
-    testing.expect_eq(first.get(0).unwrap(), 1);
-    testing.expect_eq(first.get(4).unwrap(), 5);
-    testing.expect_eq(second.get(0).unwrap(), 90);
-    testing.expect_eq(second.get(1).unwrap(), 91);
+    testing.expect_eq(*first.get(0).unwrap(), 1);
+    testing.expect_eq(*first.get(4).unwrap(), 5);
+    testing.expect_eq(*second.get(0).unwrap(), 90);
+    testing.expect_eq(*second.get(1).unwrap(), 91);
 
     second.try_push(92).unwrap();
     testing.expect_eq(first.len(), 5);
     testing.expect_eq(second.len(), 3);
-    testing.expect_eq(first.get(2).unwrap(), 3);
-    testing.expect_eq(second.get(2).unwrap(), 92);
-
-    first.deinit();
-    second.deinit();
+    testing.expect_eq(*first.get(2).unwrap(), 3);
+    testing.expect_eq(*second.get(2).unwrap(), 92);
 }
 
 fn point_values() {
@@ -370,7 +356,7 @@ fn point_values() {
     testing.expect_eq(points.get(1).unwrap().x, 3);
     testing.expect_eq(points.get(1).unwrap().y, 4);
     testing.expect_eq(points.last().unwrap().x, 5);
-    testing.expect(points.set(0, Point { x: 7, y: 8 }));
+    testing.expect(points.set(0, Point { x: 7, y: 8 }).is_ok());
 
     var total = 0;
     points.each() { point => total = total + point.x + point.y; };
@@ -378,7 +364,6 @@ fn point_values() {
 
     testing.expect_eq(points.pop().unwrap().x, 5);
     testing.expect_eq(points.len(), 2);
-    points.deinit();
 }
 
 fn pointer_and_extend() {
@@ -412,21 +397,19 @@ fn pointer_and_extend() {
     testing.expect(values.try_extend(more[:]).is_ok());
     testing.expect_eq(values.len(), 4);
     testing.expect_eq(values.capacity(), 4);
-    testing.expect_eq(values.get(0).unwrap(), 1);
-    testing.expect_eq(values.get(1).unwrap(), 2);
-    testing.expect_eq(values.get(3).unwrap(), 4);
+    testing.expect_eq(*values.get(0).unwrap(), 1);
+    testing.expect_eq(*values.get(1).unwrap(), 2);
+    testing.expect_eq(*values.get(3).unwrap(), 4);
 
     var tail: i32[5] = [5, 6, 7, 8, 9];
     testing.expect(values.try_extend(tail[:]).is_ok());
     testing.expect_eq(values.len(), 9);
     testing.expect_eq(values.capacity(), 16);
-    testing.expect_eq(values.get(4).unwrap(), 5);
-    testing.expect_eq(values.get(8).unwrap(), 9);
+    testing.expect_eq(*values.get(4).unwrap(), 5);
+    testing.expect_eq(*values.get(8).unwrap(), 9);
 
-    values.deinit();
-    testing.expect_eq(values.as_pointer() as usize, 0);
-    testing.expect_eq(values.len(), 0);
-    testing.expect_eq(values.capacity(), 0);
+    var tight_arena = bump.new(base, 16);
+    var tight: vec.Vec<i32, bump.Bump> = vec.Vec.new_in(tight_arena);
 
     var many: i32[17] = [
         1,
@@ -447,11 +430,68 @@ fn pointer_and_extend() {
         16,
         17,
     ];
-    let failed = values.try_extend(many[:]);
+    let failed = tight.try_extend(many[:]);
     testing.expect(failed.is_err());
     testing.expect_eq(failed.unwrap_err(), alloc.AllocError.OutOfMemory);
-    testing.expect_eq(values.len(), 0);
-    testing.expect_eq(values.capacity(), 0);
+    testing.expect_eq(tight.len(), 0);
+    testing.expect_eq(tight.capacity(), 0);
+}
+
+fn shift_and_swap() {
+    var storage = [
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+    ];
+    let base = &raw mut storage[0] as raw<u8>;
+    var arena = bump.new(base, 128);
+    var values: vec.Vec<i32, bump.Bump> = vec.Vec.new_in(arena);
+
+    values.try_push(1).unwrap();
+    values.try_push(2).unwrap();
+    values.try_push(4).unwrap();
+    values.try_insert(2, 3).unwrap();
+    values.try_insert(0, 0).unwrap();
+    testing.expect_eq(values.len(), 5);
+    testing.expect_eq(*values.get(0).unwrap(), 0);
+    testing.expect_eq(*values.get(2).unwrap(), 2);
+    testing.expect_eq(*values.get(3).unwrap(), 3);
+    testing.expect_eq(*values.get(4).unwrap(), 4);
+
+    testing.expect_eq(values.remove(1).unwrap(), 1);
+    testing.expect_eq(values.len(), 4);
+    testing.expect_eq(*values.get(1).unwrap(), 2);
+    testing.expect_eq(*values.get(3).unwrap(), 4);
+    testing.expect(values.remove(4).is_none());
+
+    testing.expect(values.swap(0, 3));
+    testing.expect(!values.swap(0, 4));
+    testing.expect_eq(*values.get(0).unwrap(), 4);
+    testing.expect_eq(*values.get(3).unwrap(), 0);
+
+    testing.expect_eq(values.swap_remove(0).unwrap(), 4);
+    testing.expect_eq(*values.get(0).unwrap(), 0);
+    testing.expect_eq(values.len(), 3);
+
+    values.truncate(1);
+    testing.expect_eq(values.len(), 1);
+    values.truncate(5);
+    testing.expect_eq(values.len(), 1);
+    *values.get_mut(0).unwrap() = 8;
+    testing.expect_eq(*values.first().unwrap(), 8);
 }
 
 fn main() {
@@ -464,5 +504,6 @@ fn main() {
     separate_allocators();
     point_values();
     pointer_and_extend();
+    shift_and_swap();
     print("ok");
 }

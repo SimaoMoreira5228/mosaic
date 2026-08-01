@@ -1,0 +1,11 @@
+error[E-MOVE-OUT-BORROW] 25:25 cannot move out of `*token` because it is behind a reference
+error[E-MOVE-OUT-BORROW] 34:24 cannot move out of `*token` because it is behind a reference
+error[E-MOVE-USE] 48:5 use of moved value `token`
+  note 47:5 value moved here
+error[E-BORROW-CONFLICT] 54:13 cannot borrow `*bag` as mutable because it is also borrowed as shared
+  note 52:11 shared borrow created here
+  note 55:13 the borrow is used again here
+error[E-BORROW-CONFLICT] 54:13 cannot borrow `*bag` as mutable because it is also borrowed as shared
+  note 52:11 shared borrow created here
+  note 55:13 the borrow is used again here
+error[E-MOVE-OUT-BORROW] 55:13 cannot move out of `*first` because it is behind a reference

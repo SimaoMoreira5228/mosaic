@@ -32,7 +32,6 @@ extend<A: alloc.Allocator> String<A> {
         var value: String<A> = String { bytes: vec.Vec.new_in(allocator) };
         let reserved = value.bytes.try_reserve(capacity);
         if reserved.is_err() {
-            value.deinit();
             return Err(reserved.unwrap_err());
         }
         return Ok(value);
@@ -45,7 +44,6 @@ extend<A: alloc.Allocator> String<A> {
         var value: String<A> = String { bytes: vec.Vec.new_in(allocator) };
         let pushed = value.try_push_str(text);
         if pushed.is_err() {
-            value.deinit();
             return Err(pushed.unwrap_err());
         }
         return Ok(value);
@@ -62,7 +60,6 @@ extend<A: alloc.Allocator> String<A> {
         var value: String<A> = String { bytes: vec.Vec.new_in(allocator) };
         let reserved = value.bytes.try_reserve(source.len());
         if reserved.is_err() {
-            value.deinit();
             return Err(Utf8Error.OutOfMemory);
         }
 
@@ -70,7 +67,6 @@ extend<A: alloc.Allocator> String<A> {
         while index < source.len() {
             let pushed = value.bytes.try_push(source[index]);
             if pushed.is_err() {
-                value.deinit();
                 return Err(Utf8Error.OutOfMemory);
             }
             index += 1;
@@ -113,7 +109,7 @@ extend<A: alloc.Allocator> String<A> {
         while index < source.len() {
             let pushed = self.bytes.try_push(source[index]);
             if pushed.is_err() {
-                return Err(pushed.unwrap_err());
+                return Err(pushed.unwrap_err().error());
             }
             index += 1;
         }
@@ -133,7 +129,7 @@ extend<A: alloc.Allocator> String<A> {
             }
             while start < length {
                 let current = match self.bytes.get(start) {
-                    Some(value) => value,
+                    Some(value) => *value,
                     None => break,
                 };
                 if !continuation(current) {
@@ -146,7 +142,7 @@ extend<A: alloc.Allocator> String<A> {
             var index = start;
             while index < length {
                 let current = match self.bytes.get(index) {
-                    Some(value) => value,
+                    Some(value) => *value,
                     None => break,
                 };
                 window[count] = current;
@@ -171,9 +167,5 @@ extend<A: alloc.Allocator> String<A> {
 
     pub fn clear(&mut self) {
         self.bytes.clear();
-    }
-
-    pub fn deinit(&mut self) {
-        self.bytes.deinit();
     }
 }

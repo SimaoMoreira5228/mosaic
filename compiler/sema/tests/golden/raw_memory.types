@@ -1,0 +1,10 @@
+error[E-TYPE-UNSAFE] 10:12
+error[E-TYPE-MISMATCH] 14:24
+error[E-TYPE-MISMATCH] 18:33
+error[E-TYPE-ARITY] 22:14
+fn outside_unsafe: fn(raw<Owner>) -> Owner
+fn wrong_pointer: fn(Owner) -> void
+fn wrong_element: fn(raw<Owner>) -> void
+fn wrong_arity: fn(raw<Owner>) -> void
+fn accepted: fn(raw<Owner>, raw<Owner>) -> Owner
+27:13 value: Owner

@@ -53,6 +53,14 @@ void Validator::touches(const mir::Rvalue& value, std::vector<Touch>& out) const
         operand(parts->length);
     } else if (const auto* c_string = std::get_if<mir::CStringRaw>(&value)) {
         operand(c_string->operand);
+    } else if (const auto* memory = std::get_if<mir::RawMemory>(&value)) {
+        operand(memory->pointer);
+        if (memory->op != mir::RawMemoryOp::Read) {
+            operand(memory->value);
+        }
+        if (memory->op == mir::RawMemoryOp::Copy) {
+            operand(memory->count);
+        }
     } else if (const auto* atomic = std::get_if<mir::Atomic>(&value)) {
         operand(atomic->pointer);
         if (atomic->op == mir::AtomicOp::CompareExchange) {

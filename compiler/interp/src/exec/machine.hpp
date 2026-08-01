@@ -142,6 +142,7 @@ class Machine {
 
     void eval_rvalue(const mir::Rvalue& value, Loc dest);
     void eval_use(const mir::Use& use, Loc dest);
+    void eval_raw_memory(const mir::RawMemory& memory, Loc dest);
     void eval_binary(const mir::Binary& binary, Loc dest);
     void eval_unary(const mir::Unary& unary, Loc dest);
     void eval_cast(const mir::Cast& cast, Loc dest);

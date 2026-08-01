@@ -285,6 +285,28 @@ void Printer::rvalue(std::string& out, const Rvalue& value) {
                 out += ')';
             } else if constexpr (std::is_same_v<T, EarlyLeave>) {
                 out += "early_leave";
+            } else if constexpr (std::is_same_v<T, RawMemory>) {
+                switch (data.op) {
+                case RawMemoryOp::Read:
+                    out += "ptr_read(";
+                    break;
+                case RawMemoryOp::Write:
+                    out += "ptr_write(";
+                    break;
+                case RawMemoryOp::Copy:
+                    out += "ptr_copy(";
+                    break;
+                }
+                operand(out, data.pointer);
+                if (data.op != RawMemoryOp::Read) {
+                    out += ", ";
+                    operand(out, data.value);
+                }
+                if (data.op == RawMemoryOp::Copy) {
+                    out += ", ";
+                    operand(out, data.count);
+                }
+                out += ')';
             } else if constexpr (std::is_same_v<T, SetTrapHandler>) {
                 out += "trap_set_handler(";
                 operand(out, data.handler);

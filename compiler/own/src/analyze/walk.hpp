@@ -39,6 +39,14 @@ void each_rvalue_operand(const mir::Body& body, const mir::Rvalue& value, Visit&
                 visit(data.length);
             } else if constexpr (std::is_same_v<T, mir::SetTrapHandler>) {
                 visit(data.handler);
+            } else if constexpr (std::is_same_v<T, mir::RawMemory>) {
+                visit(data.pointer);
+                if (data.op != mir::RawMemoryOp::Read) {
+                    visit(data.value);
+                }
+                if (data.op == mir::RawMemoryOp::Copy) {
+                    visit(data.count);
+                }
             } else if constexpr (std::is_same_v<T, mir::Atomic>) {
                 visit(data.pointer);
                 if (data.op == mir::AtomicOp::CompareExchange) {

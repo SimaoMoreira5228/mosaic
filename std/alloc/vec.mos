@@ -7,11 +7,40 @@ import std.core.result;
 
 const INITIAL_CAPACITY: usize = 4;
 
-pub struct Vec<T: Copy, A: alloc.Allocator> {
+pub struct PushError<T> {
+    value: T;
+    error: alloc.AllocError;
+}
+
+extend<T> PushError<T> {
+    pub fn into_value(self) -> T {
+        let PushError { value, error } = self;
+        return value;
+    }
+
+    pub fn error(&self) -> alloc.AllocError {
+        return self.error;
+    }
+}
+
+pub struct Vec<T, A: alloc.Allocator> {
     data: raw<T>;
     length: usize;
     capacity: usize;
     allocator: A;
+
+    pub fn drop(&mut self) {
+        self.clear();
+        if self.capacity == 0 {
+            return;
+        }
+
+        let size = size_of<T>() * self.capacity;
+        match alloc.Layout.new(size, align_of<T>()) {
+            Some(layout) => self.allocator.free(self.data as raw<u8>, layout),
+            None => {}
+        }
+    }
 }
 
 fn checked_mul(left: usize, right: usize) -> Option<usize> {
@@ -24,19 +53,11 @@ fn checked_mul(left: usize, right: usize) -> Option<usize> {
     return Some(left * right);
 }
 
-fn element<T: Copy>(data: raw<T>, index: usize) -> raw<T> {
+fn element<T>(data: raw<T>, index: usize) -> raw<T> {
     return unsafe { (data as usize + index * size_of<T>()) as raw<T> };
 }
 
-fn load<T: Copy>(data: raw<T>, index: usize) -> T {
-    return unsafe { *element(data, index) };
-}
-
-fn store<T: Copy>(data: raw<T>, index: usize, value: T) {
-    unsafe { *element(data, index) = value; }
-}
-
-extend<T: Copy, A: alloc.Allocator> Vec<T, A> {
+extend<T, A: alloc.Allocator> Vec<T, A> {
     pub static fn new_in(allocator: A) -> Vec<T, A> {
         return Vec {
             data: null,
@@ -62,30 +83,57 @@ extend<T: Copy, A: alloc.Allocator> Vec<T, A> {
         return self.length == 0;
     }
 
-    pub fn get(&self, index: usize) -> Option<T> {
+    pub fn get(&self, index: usize) -> Option<&T> {
         if index >= self.length {
             return None;
         }
-        return Some(load(self.data, index));
+        return Some(unsafe { &*element(self.data, index) });
     }
 
-    pub fn set(&mut self, index: usize, value: T) -> bool {
+    pub fn get_mut(&mut self, index: usize) -> Option<&mut T> {
         if index >= self.length {
-            return false;
+            return None;
         }
-        store(self.data, index, value);
-        return true;
+        return Some(unsafe { &mut *element(self.data, index) });
     }
 
-    pub fn first(&self) -> Option<T> {
+    pub fn first(&self) -> Option<&T> {
         return self.get(0);
     }
 
-    pub fn last(&self) -> Option<T> {
+    pub fn last(&self) -> Option<&T> {
         if self.length == 0 {
             return None;
         }
         return self.get(self.length - 1);
+    }
+
+    pub fn set(&mut self, index: usize, value: T) -> Result<void, T> {
+        if index >= self.length {
+            return Err(value);
+        }
+
+        let slot = element(self.data, index);
+        unsafe {
+            ptr_drop_in_place(slot);
+            ptr_write(slot, value);
+        }
+        return Ok();
+    }
+
+    pub fn swap(&mut self, first: usize, second: usize) -> bool {
+        if first >= self.length || second >= self.length {
+            return false;
+        }
+
+        let first_slot = element(self.data, first);
+        let second_slot = element(self.data, second);
+        unsafe {
+            let held = ptr_read(first_slot);
+            ptr_copy(first_slot, second_slot, 1);
+            ptr_write(second_slot, held);
+        }
+        return true;
     }
 
     pub fn try_reserve(&mut self, additional: usize) -> Result<void, alloc.AllocError> {
@@ -110,28 +158,31 @@ extend<T: Copy, A: alloc.Allocator> Vec<T, A> {
         return self.grow(target);
     }
 
-    pub fn try_push(&mut self, value: T) -> Result<void, alloc.AllocError> {
+    pub fn try_push(&mut self, value: T) -> Result<void, PushError<T>> {
         let reserved = self.try_reserve(1);
         if reserved.is_err() {
-            return Err(reserved.unwrap_err());
+            return Err(PushError { value: value, error: reserved.unwrap_err() });
         }
-        store(self.data, self.length, value);
+
+        unsafe { ptr_write(element(self.data, self.length), value); }
         self.length += 1;
         return Ok();
     }
 
-    pub fn try_extend(&mut self, values: slice<T>) -> Result<void, alloc.AllocError> {
-        let reserved = self.try_reserve(values.len());
+    pub fn try_insert(&mut self, index: usize, value: T) -> Result<void, PushError<T>> {
+        assert(index <= self.length);
+
+        let reserved = self.try_reserve(1);
         if reserved.is_err() {
-            return Err(reserved.unwrap_err());
+            return Err(PushError { value: value, error: reserved.unwrap_err() });
         }
 
-        var index: usize = 0;
-        while index < values.len() {
-            store(self.data, self.length, values[index]);
-            self.length += 1;
-            index += 1;
+        let slot = element(self.data, index);
+        unsafe {
+            ptr_copy(element(self.data, index + 1), slot, self.length - index);
+            ptr_write(slot, value);
         }
+        self.length += 1;
         return Ok();
     }
 
@@ -139,31 +190,58 @@ extend<T: Copy, A: alloc.Allocator> Vec<T, A> {
         if self.length == 0 {
             return None;
         }
+
         self.length -= 1;
-        return Some(load(self.data, self.length));
+        return Some(unsafe { ptr_read(element(self.data, self.length)) });
+    }
+
+    pub fn remove(&mut self, index: usize) -> Option<T> {
+        if index >= self.length {
+            return None;
+        }
+
+        let slot = element(self.data, index);
+        let removed = unsafe { ptr_read(slot) };
+        unsafe { ptr_copy(slot, element(self.data, index + 1), self.length - index - 1); }
+        self.length -= 1;
+        return Some(removed);
+    }
+
+    pub fn swap_remove(&mut self, index: usize) -> Option<T> {
+        if index >= self.length {
+            return None;
+        }
+
+        let slot = element(self.data, index);
+        let removed = unsafe { ptr_read(slot) };
+        self.length -= 1;
+        unsafe { ptr_copy(slot, element(self.data, self.length), 1); }
+        return Some(removed);
+    }
+
+    pub fn truncate(&mut self, new_length: usize) {
+        if new_length >= self.length {
+            return;
+        }
+
+        let old_length = self.length;
+        self.length = new_length;
+
+        var index = new_length;
+        while index < old_length {
+            unsafe { ptr_drop_in_place(element(self.data, index)); }
+            index += 1;
+        }
     }
 
     pub fn clear(&mut self) {
-        self.length = 0;
+        self.truncate(0);
     }
 
-    pub fn deinit(&mut self) {
-        if self.capacity > 0 {
-            let size = size_of<T>() * self.capacity;
-            match alloc.Layout.new(size, align_of<T>()) {
-                Some(layout) => self.allocator.free(self.data as raw<u8>, layout),
-                None => {}
-            }
-        }
-        self.data = null;
-        self.length = 0;
-        self.capacity = 0;
-    }
-
-    pub fn each<F: Fn(T)>(&self, f: F) {
+    pub fn each<F: Fn(&T)>(&self, f: F) {
         var index: usize = 0;
         while index < self.length {
-            f(load(self.data, index));
+            f(unsafe { &*element(self.data, index) });
             index += 1;
         }
     }
@@ -196,6 +274,23 @@ extend<T: Copy, A: alloc.Allocator> Vec<T, A> {
         }
 
         self.capacity = new_capacity;
+        return Ok();
+    }
+}
+
+extend<T: Copy, A: alloc.Allocator> Vec<T, A> {
+    pub fn try_extend(&mut self, values: slice<T>) -> Result<void, alloc.AllocError> {
+        let reserved = self.try_reserve(values.len());
+        if reserved.is_err() {
+            return Err(reserved.unwrap_err());
+        }
+
+        var index: usize = 0;
+        while index < values.len() {
+            unsafe { ptr_write(element(self.data, self.length), values[index]); }
+            self.length += 1;
+            index += 1;
+        }
         return Ok();
     }
 }

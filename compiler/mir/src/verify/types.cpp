@@ -36,6 +36,10 @@ std::optional<sema::TypeRef> Verifier::rvalue_type(const Rvalue& value) const {
             } else if constexpr (std::is_same_v<T, Atomic>) {
                 return data.op == AtomicOp::Store ? sema::TypeTable::primitive(sema::TypeKind::Void)
                                                   : data.type;
+            } else if constexpr (std::is_same_v<T, RawMemory>) {
+                return data.op == RawMemoryOp::Read
+                    ? data.type
+                    : sema::TypeTable::primitive(sema::TypeKind::Void);
             } else {
                 return std::nullopt;
             }
@@ -108,6 +112,14 @@ void Verifier::check_assign(const Assign& assign) {
                 }
                 if (data.op != AtomicOp::Load) {
                     check_operand(data.value);
+                }
+            } else if constexpr (std::is_same_v<T, RawMemory>) {
+                check_operand(data.pointer);
+                if (data.op != RawMemoryOp::Read) {
+                    check_operand(data.value);
+                }
+                if (data.op == RawMemoryOp::Copy) {
+                    check_operand(data.count);
                 }
             }
         },

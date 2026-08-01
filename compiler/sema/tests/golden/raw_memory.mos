@@ -1,0 +1,33 @@
+module raw_memory;
+
+struct Owner {
+    id: i32;
+
+    pub fn drop(&mut self) {}
+}
+
+fn outside_unsafe(pointer: raw<Owner>) -> Owner {
+    return ptr_read(pointer);
+}
+
+fn wrong_pointer(value: Owner) {
+    unsafe { ptr_write(7, value); }
+}
+
+fn wrong_element(pointer: raw<Owner>) {
+    unsafe { ptr_write(pointer, 3); }
+}
+
+fn wrong_arity(pointer: raw<Owner>) {
+    unsafe { ptr_copy(pointer, pointer); }
+}
+
+fn accepted(pointer: raw<Owner>, other: raw<Owner>) -> Owner {
+    unsafe {
+        let value = ptr_read(pointer);
+        ptr_copy(pointer, other, 2);
+        ptr_write(other, value);
+        ptr_drop_in_place(pointer);
+        return ptr_read(other);
+    }
+}

@@ -179,6 +179,20 @@ struct Atomic {
     sema::TypeRef type;
 };
 
+enum class RawMemoryOp : std::uint8_t {
+    Read,
+    Write,
+    Copy,
+};
+
+struct RawMemory {
+    RawMemoryOp op = RawMemoryOp::Read;
+    Operand pointer;
+    Operand value;
+    Operand count;
+    sema::TypeRef type;
+};
+
 struct SetTrapHandler {
     Operand handler;
 };
@@ -208,6 +222,7 @@ using Rvalue = std::variant<
     EarlyEnter,
     EarlyLeave,
     Atomic,
+    RawMemory,
     SetTrapHandler,
     Unsupported>;
 

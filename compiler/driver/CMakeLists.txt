@@ -9,6 +9,7 @@ add_executable(mosaic
     src/c/analyze/c_analyze.cpp
     src/c/analyze/c_analyze_compdb.cpp
     src/c/analyze/c_analyze_sarif.cpp
+    src/build/build_identity.cpp
     src/build/cache.cpp
     src/diagnostics/checkfree.cpp
     src/diagnostics/diagnostics_json.cpp
@@ -577,6 +578,24 @@ if(MOSAIC_BUILD_TESTS)
         endforeach()
         unset(c_compiler_path CACHE)
     endforeach()
+
+    find_program(sanitizer_cc gcc)
+    if(sanitizer_cc)
+        file(GLOB heap_programs CONFIGURE_DEPENDS ${cgen_tests}/heap/*.mos)
+        foreach(heap_program IN LISTS heap_programs)
+            get_filename_component(heap_name ${heap_program} NAME_WE)
+            add_test(NAME golden.cgen.sanitized.${heap_name}
+                COMMAND ${CMAKE_COMMAND}
+                    -DMOSAIC=$<TARGET_FILE:mosaic>
+                    -DCC=${sanitizer_cc}
+                    -DPROGRAM=${heap_program}
+                    -DEXPECTED=${cgen_tests}/heap/${heap_name}.expected
+                    -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/cgen_sanitized/${heap_name}
+                    -P ${cgen_tests}/sanitized.cmake
+            )
+        endforeach()
+    endif()
+    unset(sanitizer_cc CACHE)
 
     foreach(interp_program IN LISTS interp_programs)
         get_filename_component(interp_name ${interp_program} NAME_WE)

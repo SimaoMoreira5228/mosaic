@@ -138,6 +138,7 @@ class Generator {
     void emit_borrow(const mir::Borrow& borrow, const Val& dest);
     void emit_discriminant(const mir::Discriminant& discriminant, const Val& dest);
     void emit_len(const mir::Len& len, const Val& dest);
+    void emit_raw_memory(const mir::RawMemory& memory, const Val& dest);
     void emit_subslice(const mir::Subslice& subslice, const Val& dest);
     void emit_unary(const mir::Unary& unary, const Val& dest);
     void emit_binary(const mir::Binary& binary, const Val& dest);

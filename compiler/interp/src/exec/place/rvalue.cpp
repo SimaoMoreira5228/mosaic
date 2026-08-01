@@ -132,6 +132,8 @@ void Machine::eval_rvalue(const mir::Rvalue& value, Loc dest) {
                     fn_substs_.begin() + reference.first,
                     fn_substs_.begin() + reference.first + reference.count
                 );
+            } else if constexpr (std::is_same_v<T, mir::RawMemory>) {
+                eval_raw_memory(data, dest);
             } else if constexpr (std::is_same_v<T, mir::Atomic>) {
                 const Loc pointer = operand_loc(data.pointer, 0);
                 if (!pointer.ok) {
@@ -206,6 +208,41 @@ void Machine::eval_rvalue(const mir::Rvalue& value, Loc dest) {
         },
         value
     );
+}
+
+void Machine::eval_raw_memory(const mir::RawMemory& memory, Loc dest) {
+    const Loc pointer = operand_loc(memory.pointer, 0);
+    if (!pointer.ok) {
+        return;
+    }
+
+    const RType element = types_.convert(body_->types, memory.type, plans_.subst_of(plan()));
+    const std::uint32_t size = layouts_.size_of(element);
+    const std::uint64_t address = memory_.load<std::uint64_t>(pointer.address);
+
+    if (memory.op == mir::RawMemoryOp::Read) {
+        memory_.copy(dest.address, address, size);
+        return;
+    }
+
+    const Loc argument = operand_loc(memory.value, 1);
+    if (!argument.ok) {
+        return;
+    }
+
+    if (memory.op == mir::RawMemoryOp::Write) {
+        memory_.copy(address, argument.address, size);
+        return;
+    }
+
+    const Loc count = operand_loc(memory.count, 2);
+    if (!count.ok) {
+        return;
+    }
+
+    const std::uint64_t source = memory_.load<std::uint64_t>(argument.address);
+    const std::uint64_t length = memory_.load<std::uint64_t>(count.address);
+    memory_.copy(address, source, length * size);
 }
 
 void Machine::eval_use(const mir::Use& use, Loc dest) {

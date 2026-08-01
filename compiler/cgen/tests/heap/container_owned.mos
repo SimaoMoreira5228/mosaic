@@ -1,0 +1,140 @@
+module heap_container_owned;
+
+import c "stdlib.h" as libc;
+import std.alloc.pool;
+import std.alloc.string;
+import std.alloc.vec;
+import std.core.alloc;
+import std.core.option;
+import std.core.result;
+
+struct Token {
+    id: i32;
+
+    pub fn drop(&mut self) {
+        print(self.id);
+    }
+}
+
+struct Tracing {
+    budget: usize;
+}
+
+extend Tracing : alloc.Allocator {
+    pub fn alloc(&mut self, layout: alloc.Layout) -> Result<raw<u8>, alloc.AllocError> {
+        if layout.size() > self.budget {
+            return Err(alloc.AllocError.OutOfMemory);
+        }
+        return Ok(libc.malloc(layout.size() as c_ulong) as raw<u8>);
+    }
+
+    pub fn realloc(&mut self, pointer: raw<u8>, old: alloc.Layout, new_size: usize) -> Result<
+        raw<u8>,
+        alloc.AllocError,
+    > {
+        if new_size > self.budget {
+            return Err(alloc.AllocError.OutOfMemory);
+        }
+        return Ok(libc.realloc(pointer as raw<void>, new_size as c_ulong) as raw<u8>);
+    }
+
+    pub fn free(&mut self, pointer: raw<u8>, layout: alloc.Layout) {
+        print(-9);
+        libc.free(pointer as raw<void>);
+    }
+}
+
+fn token(id: i32) -> Token {
+    return Token { id: id };
+}
+
+fn tracing(base: raw<u8>, index: usize) -> Tracing {
+    return Tracing { budget: 4096 };
+}
+
+fn word(base: raw<u8>, index: usize, text: string_view) -> string.String<Tracing> {
+    return string.String.from_str_in(text, tracing(base, index)).unwrap();
+}
+
+fn vector_of_strings(base: raw<u8>) {
+    var words: vec.Vec<string.String<Tracing>, Tracing> = vec.Vec.new_in(tracing(base, 0));
+    words.try_push(word(base, 1, "alpha")).unwrap();
+    words.try_push(word(base, 2, "beta")).unwrap();
+    print(words.get(1).unwrap().as_str());
+
+    let last = words.pop().unwrap();
+    print(last.as_str());
+    print(0);
+}
+
+fn vector_of_vectors(base: raw<u8>) {
+    var rows: vec.Vec<vec.Vec<i32, Tracing>, Tracing> = vec.Vec.new_in(tracing(base, 0));
+    var row: vec.Vec<i32, Tracing> = vec.Vec.new_in(tracing(base, 1));
+    row.try_push(4).unwrap();
+    row.try_push(5).unwrap();
+    rows.try_push(row).unwrap();
+    print(*rows.get(0).unwrap().get(1).unwrap());
+    print(0);
+}
+
+fn pool_of_tokens(base: raw<u8>) {
+    var slots: Option<Token>[3] = [None, None, None];
+    var generations = [0u32, 0u32, 0u32];
+    let slot_storage = &mut slots;
+    let generation_storage = &mut generations;
+    var tokens = pool.new(slot_storage[:], generation_storage[:]);
+
+    let first = tokens.insert(token(1)).unwrap();
+    let second = tokens.insert(token(2)).unwrap();
+    tokens.insert(token(3)).unwrap();
+    let refused = tokens.insert(token(4));
+    print(10);
+
+    tokens.remove(second);
+    print(11);
+    print(tokens.get(first).unwrap().id);
+    print(12);
+}
+
+fn pool_of_strings(base: raw<u8>) {
+    var slots: Option<string.String<Tracing>>[2] = [None, None];
+    var generations = [0u32, 0u32];
+    let slot_storage = &mut slots;
+    let generation_storage = &mut generations;
+    var words = pool.new(slot_storage[:], generation_storage[:]);
+
+    let first = words.insert(word(base, 0, "one")).unwrap();
+    let second = words.insert(word(base, 1, "two")).unwrap();
+    print(words.get(second).unwrap().as_str());
+
+    words.remove(first);
+    print(20);
+}
+
+fn pool_cleared(base: raw<u8>) {
+    var slots: Option<Token>[2] = [None, None];
+    var generations = [0u32, 0u32];
+    let slot_storage = &mut slots;
+    let generation_storage = &mut generations;
+    var tokens = pool.new(slot_storage[:], generation_storage[:]);
+
+    let first = tokens.insert(token(5)).unwrap();
+    tokens.insert(token(6)).unwrap();
+    tokens.clear();
+    print(30);
+    print(tokens.len() as i32);
+}
+
+fn main() {
+    let base: raw<u8> = null;
+
+    vector_of_strings(base);
+    print(-1);
+    vector_of_vectors(base);
+    print(-1);
+    pool_of_tokens(base);
+    print(-1);
+    pool_of_strings(base);
+    print(-1);
+    pool_cleared(base);
+}

@@ -284,6 +284,14 @@ void Generator::touch_statement(const mir::Statement& statement) {
                 touch_place(data.previous_slot, true);
             } else if constexpr (std::is_same_v<T, mir::SetTrapHandler>) {
                 touch_operand(data.handler);
+            } else if constexpr (std::is_same_v<T, mir::RawMemory>) {
+                touch_operand(data.pointer);
+                if (data.op != mir::RawMemoryOp::Read) {
+                    touch_operand(data.value);
+                }
+                if (data.op == mir::RawMemoryOp::Copy) {
+                    touch_operand(data.count);
+                }
             } else if constexpr (std::is_same_v<T, mir::Atomic>) {
                 touch_operand(data.pointer);
                 if (data.op == mir::AtomicOp::CompareExchange) {

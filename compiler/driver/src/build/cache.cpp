@@ -13,6 +13,7 @@
 #include <string>
 #include <string_view>
 
+#include "build/build_identity.hpp"
 #include "build/compiler.hpp"
 #include "build/type_hash.hpp"
 #include "c/import/c_imports.hpp"
@@ -302,6 +303,7 @@ generated_c_key(const Compilation& compilation, bool library, bool split, bool t
     CacheKey key;
     key.field(std::to_string(cache_format_version));
     key.field(compiler_version);
+    key.field(compiler_build_identity());
     key.field(library ? "library" : "executable");
     key.field(split ? "split" : "whole");
     key.field(tests ? "tests" : "program");

@@ -24,16 +24,16 @@ fn insert_and_remove() {
     testing.expect_eq(second.index(), 1);
     testing.expect_eq(first.generation(), 1);
     testing.expect_eq(second.generation(), 1);
-    testing.expect_eq(slots_pool.get(first).unwrap(), 11);
-    testing.expect_eq(*slots_pool.get_ref(second).unwrap(), 22);
+    testing.expect_eq(*slots_pool.get(first).unwrap(), 11);
+    testing.expect_eq(*slots_pool.get(second).unwrap(), 22);
     testing.expect(slots_pool.contains(first));
 
     testing.expect_eq(slots_pool.remove(first).unwrap(), 11);
     testing.expect(slots_pool.get(first).is_none());
-    testing.expect(slots_pool.get_ref(first).is_none());
+    testing.expect(slots_pool.get(first).is_none());
     testing.expect(!slots_pool.contains(first));
     testing.expect(slots_pool.remove(first).is_none());
-    testing.expect_eq(slots_pool.get(second).unwrap(), 22);
+    testing.expect_eq(*slots_pool.get(second).unwrap(), 22);
 }
 
 fn stale_handles() {
@@ -51,9 +51,9 @@ fn stale_handles() {
     testing.expect_eq(fresh.index(), old.index());
     testing.expect_ne(fresh.generation(), old.generation());
     testing.expect(slots_pool.get(old).is_none());
-    testing.expect(slots_pool.get_ref(old).is_none());
+    testing.expect(slots_pool.get(old).is_none());
     testing.expect(!slots_pool.contains(old));
-    testing.expect_eq(slots_pool.get(fresh).unwrap(), 9);
+    testing.expect_eq(*slots_pool.get(fresh).unwrap(), 9);
 }
 
 fn out_of_bounds() {
@@ -72,7 +72,7 @@ fn out_of_bounds() {
     var narrow = pool.new(narrow_storage[:], narrow_generation_storage[:]);
 
     testing.expect(narrow.get(far).is_none());
-    testing.expect(narrow.get_ref(far).is_none());
+    testing.expect(narrow.get(far).is_none());
     testing.expect(narrow.remove(far).is_none());
     testing.expect(!narrow.contains(far));
 }
@@ -84,9 +84,9 @@ fn full_pool() {
     let generation_storage = &mut generations;
     var slots_pool = pool.new(slot_storage[:], generation_storage[:]);
 
-    testing.expect(slots_pool.insert(1).is_some());
-    testing.expect(slots_pool.insert(2).is_some());
-    testing.expect(slots_pool.insert(3).is_none());
+    testing.expect(slots_pool.insert(1).is_ok());
+    testing.expect(slots_pool.insert(2).is_ok());
+    testing.expect(slots_pool.insert(3).is_err());
     testing.expect_eq(slots_pool.len(), 2);
     testing.expect_eq(slots_pool.capacity(), 2);
 }
@@ -102,7 +102,7 @@ fn clear_and_reuse() {
     let second = slots_pool.insert(20).unwrap();
     testing.expect_eq(first.index(), 0);
     testing.expect_eq(first.generation(), 1);
-    testing.expect_eq(slots_pool.get(first).unwrap(), 10);
+    testing.expect_eq(*slots_pool.get(first).unwrap(), 10);
     testing.expect_eq(slots_pool.len(), 2);
     testing.expect_eq(slots_pool.capacity(), 3);
 
@@ -115,7 +115,7 @@ fn clear_and_reuse() {
     let reused = slots_pool.insert(30).unwrap();
     testing.expect_eq(reused.index(), 0);
     testing.expect_ne(reused.generation(), first.generation());
-    testing.expect_eq(slots_pool.get(reused).unwrap(), 30);
+    testing.expect_eq(*slots_pool.get(reused).unwrap(), 30);
     testing.expect_eq(slots_pool.len(), 1);
 }
 
@@ -126,10 +126,10 @@ fn round_trip<T: Copy>(
 ) -> Option<T> {
     var slots_pool = pool.new(slots, generations);
     let handle = match slots_pool.insert(value) {
-        Some(handle) => handle,
-        None => return None,
+        Ok(handle) => handle,
+        Err(_) => return None,
     };
-    return slots_pool.get(handle);
+    return Some(*slots_pool.get(handle).unwrap());
 }
 
 fn generic_values() {
@@ -163,7 +163,7 @@ fn struct_values() {
     let stored = slots_pool.get(handle).unwrap();
     testing.expect_eq(stored.x, -2);
     testing.expect_eq(stored.y, 6);
-    let stored_ref = slots_pool.get_ref(handle).unwrap();
+    let stored_ref = slots_pool.get(handle).unwrap();
     testing.expect_eq(stored_ref.x, -2);
     testing.expect_eq(slots_pool.remove(handle).unwrap().y, 6);
 }

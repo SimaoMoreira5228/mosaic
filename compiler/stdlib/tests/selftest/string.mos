@@ -41,11 +41,6 @@ fn from_str_round_trip() {
     testing.expect_eq(raw[2], 169);
     testing.expect_eq(raw[8], 195);
     testing.expect_eq(raw[9], 182);
-
-    value.deinit();
-    testing.expect(value.is_empty());
-    testing.expect_eq(value.len(), 0);
-    testing.expect_eq(value.capacity(), 0);
 }
 
 fn push_str_grows() {
@@ -86,7 +81,6 @@ fn push_str_grows() {
 
     testing.expect(value.try_push_str("").is_ok());
     testing.expect_eq(value.len(), 12);
-    value.deinit();
 }
 
 fn reserve_grows() {
@@ -120,7 +114,6 @@ fn reserve_grows() {
 
     testing.expect(empty.try_push_str("nim").is_ok());
     testing.expect_eq(empty.as_str(), "nim");
-    empty.deinit();
 }
 
 fn from_utf8_validates() {
@@ -166,7 +159,6 @@ fn from_utf8_validates() {
     var text = testing.expect_ok(string.String.from_utf8_in(valid_bytes, valid_arena));
     testing.expect_eq(text.as_str(), "héllo");
     testing.expect_eq(text.len(), 6);
-    text.deinit();
 
     var broken: u8[2] = [195, 40];
     let broken_bytes = unsafe { byte_view.from_parts(&raw mut broken[0] as raw<u8>, 2) };
@@ -212,7 +204,6 @@ fn push_byte_rejects_broken_utf8() {
 
     testing.expect(value.try_push_byte(65).is_ok());
     testing.expect_eq(value.as_str(), "abcA");
-    value.deinit();
 }
 
 fn clear_keeps_capacity_and_reuses() {
@@ -248,13 +239,6 @@ fn clear_keeps_capacity_and_reuses() {
     testing.expect(value.try_push_str("xy").is_ok());
     testing.expect_eq(value.as_str(), "xy");
     testing.expect_eq(value.capacity(), 8);
-
-    value.deinit();
-    testing.expect_eq(value.capacity(), 0);
-    testing.expect_eq(value.as_bytes().len(), 0);
-    testing.expect(value.try_push_str("z").is_ok());
-    testing.expect_eq(value.as_str(), "z");
-    value.deinit();
 }
 
 fn separate_allocators() {
@@ -310,9 +294,7 @@ fn separate_allocators() {
     testing.expect_eq(first.as_str(), "alpha-one");
     testing.expect_eq(second.as_str(), "beta-two");
 
-    first.deinit();
     testing.expect_eq(second.as_str(), "beta-two");
-    second.deinit();
 }
 
 fn main() {
