@@ -10,7 +10,7 @@ constexpr std::size_t max_glue_depth = 8;
 }
 
 bool Analyzer::certainly_drops(sema::TypeRef type, std::size_t depth) const {
-    if (depth >= max_glue_depth) {
+    if (depth >= max_glue_depth || is_linear(type)) {
         return false;
     }
 
@@ -121,7 +121,18 @@ void Analyzer::check_leaks() {
         const mir::LocalDecl& decl = body_->locals[local];
         const std::uint32_t root = facts_.root_of[local];
 
-        if (decl.manual || root == none || !facts_.paths[root].tracked ||
+        if (root != none && facts_.paths[root].tracked &&
+            (state_.paths[root] & place_state::available) != 0 && is_linear(decl.type)) {
+            error(
+                code::unconsumed,
+                span_,
+                describe_local(mir::LocalId{local}) +
+                    " is linear and is still available when the function returns"
+            );
+            continue;
+        }
+
+        if (root == none || !facts_.paths[root].tracked ||
             (state_.paths[root] & place_state::available) == 0 || !certainly_drops(decl.type, 0)) {
             continue;
         }

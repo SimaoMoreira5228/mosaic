@@ -94,48 +94,6 @@ void Analyzer::check_partial_move(std::uint32_t path, const mir::Place& place) {
     }
 }
 
-void Analyzer::check_deinit(const mir::Callee& callee, mir::List<mir::Operand> args) {
-    if (!deinit_symbol_ || callee.kind != mir::CalleeKind::Direct || !callee.def.valid() ||
-        env_.package.defs[callee.def].name != *deinit_symbol_) {
-        return;
-    }
-
-    const std::span<const mir::Operand> operands = body_->operands_of(args);
-    if (operands.empty() || operands[0].kind == mir::OperandKind::Constant) {
-        return;
-    }
-
-    const std::uint32_t holder = facts_.holder_of[operands[0].place.local.value];
-    if (holder == none) {
-        return;
-    }
-
-    const std::size_t words = facts_.loan_words;
-    bit_each(state_.loans.data() + (holder * words), words, [&](std::uint32_t id) {
-        const Loan& loan = loans_[id];
-        if (!loan.place.projections.empty()) {
-            return;
-        }
-
-        for (const mir::Obligation& obligation : body_->obligations) {
-            if (obligation.kind != mir::ObligationKind::Drop ||
-                obligation.local != loan.place.local) {
-                continue;
-            }
-
-            error(
-                code::cleanup_double,
-                span_,
-                describe_local(loan.place.local) +
-                    " already has scoped cleanup, so this explicit `deinit` releases it twice"
-            );
-            note(obligation.span, "scoped cleanup is registered here");
-            note(span_, "declare the binding with `@manual` to opt out of scoped cleanup");
-            return;
-        }
-    });
-}
-
 bool Analyzer::overlaps(const Loan& loan, const mir::Place& place) const {
     if (loan.place.local != place.local) {
         return false;

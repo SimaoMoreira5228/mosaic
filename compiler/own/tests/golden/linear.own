@@ -1,0 +1,43 @@
+error[E-OWN-UNCONSUMED] 63:9 `session.db` is linear and is never consumed on this path; pass it to a function, destructure it or return it
+error[E-OWN-UNCONSUMED] 91:5 `db` is linear and is never consumed on this path; pass it to a function, destructure it or return it
+  note 92:1 it is still available when the scope exits here
+error[E-OWN-UNCONSUMED] 95:5 `db` is linear and is never consumed on this path; pass it to a function, destructure it or return it
+  note 97:1 it is still available when the scope exits here
+error[E-OWN-JOIN] 100:5 `db` is linear and is consumed on some paths but not on others
+  note 102:9 value moved here
+  note 101:5 it is still available when the scope exits here
+error[E-OWN-JOIN] 107:5 `db` is linear and is consumed on some paths but not on others
+  note 109:9 value moved here
+  note 108:5 it is still available when the scope exits here
+error[E-MOVE-USE] 109:9 use of `db` which may have been moved
+  note 109:9 value moved here
+error[E-OWN-UNCONSUMED] 131:5 `db` is linear and is never consumed on this path; pass it to a function, destructure it or return it
+  note 133:9 it is still available when the scope exits here
+error[E-OWN-UNCONSUMED] 140:9 `db` is linear and is never consumed on this path; pass it to a function, destructure it or return it
+  note 142:13 it is still available when the scope exits here
+error[E-OWN-UNCONSUMED] 150:9 `db` is linear and is never consumed on this path; pass it to a function, destructure it or return it
+  note 152:13 it is still available when the scope exits here
+error[E-OWN-UNCONSUMED] 159:5 `db` is linear and is never consumed on this path; pass it to a function, destructure it or return it
+  note 160:17 it is still available when the scope exits here
+error[E-OWN-UNCONSUMED] 168:5 `db` is linear and may still be available when it is overwritten; consume it before assigning a new value
+error[E-OWN-UNCONSUMED] 180:5 a temporary value is linear and is never consumed on this path; pass it to a function, destructure it or return it
+error[E-OWN-UNCONSUMED] 184:5 a temporary value is linear and is never consumed on this path; pass it to a function, destructure it or return it
+error[E-MOVE-PARTIAL-DROP] 187:1 `session.db` was moved out of `session`, so the rest of it cannot be consumed; move the whole value or destructure every field
+  note 188:5 value moved here
+error[E-OWN-UNCONSUMED] 192:9 `session.db` is linear and is never consumed on this path; pass it to a function, destructure it or return it
+error[E-OWN-UNCONSUMED] 197:9 `maybe.0` is linear and is never consumed on this path; pass it to a function, destructure it or return it
+error[E-MOVE-USE] 205:5 use of moved value `db`
+  note 204:5 value moved here
+error[E-OWN-UNCONSUMED] 209:5 linear value `*target` is behind a reference, so overwriting it would lose the old value; consume it first or replace the whole owner
+error[E-OWN-UNCONSUMED] 213:5 linear value `*session.db` is behind a reference, so overwriting it would lose the old value; consume it first or replace the whole owner
+error[E-OWN-UNCONSUMED] 218:5 `owned.db` is linear and may still be available when it is overwritten; consume it before assigning a new value
+error[E-OWN-JOIN] 223:1 `maybe` is linear and is consumed on some paths but not on others
+  note 224:5 it is still available when the scope exits here
+error[E-MOVE-USE] 1:1 use of `maybe` which may have been moved
+  note 230:20 value moved here
+error[E-OWN-JOIN] 229:1 `maybe` is linear and is consumed on some paths but not on others
+  note 230:5 it is still available when the scope exits here
+error[E-MOVE-USE] 230:20 use of `maybe.0` which may have been moved
+  note 230:20 value moved here
+error[E-OWN-UNCONSUMED] 259:1 `phase` is linear and is never consumed on this path; pass it to a function, destructure it or return it
+  note 260:1 it is still available when the scope exits here

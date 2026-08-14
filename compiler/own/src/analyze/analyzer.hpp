@@ -25,8 +25,9 @@ inline constexpr std::string_view borrow_conflict = "E-BORROW-CONFLICT";
 inline constexpr std::string_view borrow_escape = "E-BORROW-ESCAPE";
 inline constexpr std::string_view pending_move = "E-CLEANUP-PENDING-MOVE";
 inline constexpr std::string_view cleanup_join = "E-CLEANUP-JOIN";
-inline constexpr std::string_view cleanup_double = "E-CLEANUP-DOUBLE";
 inline constexpr std::string_view leak = "E-OWN-LEAK";
+inline constexpr std::string_view unconsumed = "E-OWN-UNCONSUMED";
+inline constexpr std::string_view consume_join = "E-OWN-JOIN";
 inline constexpr std::string_view internal = "E-OWN-INTERNAL";
 
 }
@@ -114,6 +115,13 @@ class Analyzer {
     void transfer_rvalue(const mir::Rvalue& value, std::uint32_t statement_id);
     void transfer_event(const mir::ObligationEvent& event);
     void transfer_drop(const mir::DropIfAvailable& drop, std::uint32_t statement_id);
+    void transfer_require(const mir::RequireConsumed& require);
+    void transfer_mark(const mir::MarkConsumed& mark);
+    [[nodiscard]] bool subtree_has_moved_descendant(std::uint32_t path) const;
+    void
+    report_unconsumed(const mir::RequireConsumed& require, std::uint32_t path, std::uint8_t states);
+    void report_partial_consume(const mir::RequireConsumed& require, std::uint32_t path);
+    [[nodiscard]] bool is_linear(sema::TypeRef type) const;
     void
     check_drop_complete(const Resolved& resolved, const mir::DropIfAvailable& drop, DropMode mode);
     [[nodiscard]] bool under_user_drop(std::uint32_t path, std::uint32_t root) const;
@@ -136,7 +144,6 @@ class Analyzer {
     void check_available(const Resolved& resolved, const mir::Place& place, bool deep);
     void check_parents(std::uint32_t path, const mir::Place& place);
     void check_partial_move(std::uint32_t path, const mir::Place& place);
-    void check_deinit(const mir::Callee& callee, mir::List<mir::Operand> args);
     void check_conflict(const mir::Place& place, Access access, bool whole_assign);
     void check_activation(const mir::Call& call);
     void collect_live_loans();
@@ -174,7 +181,6 @@ class Analyzer {
     mir::Env env_;
     base::Diagnostics& diagnostics_;
     std::optional<base::Symbol> drop_symbol_;
-    std::optional<base::Symbol> deinit_symbol_;
 
     const mir::Body* body_ = nullptr;
     base::FileId file_;

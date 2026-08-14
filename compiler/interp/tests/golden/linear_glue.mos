@@ -1,0 +1,70 @@
+module linear_glue;
+
+struct Trace {
+    id: i32;
+
+    pub fn drop(&mut self) {
+        print(self.id);
+    }
+}
+
+@linear
+struct Guard {
+    trace: Trace;
+    handle: i32;
+}
+
+struct Holder {
+    guard: Guard;
+    label: i32;
+}
+
+fn guard(id: i32) -> Guard {
+    return Guard { trace: Trace { id: id }, handle: id * 10 };
+}
+
+fn release(g: Guard) {
+    let Guard { trace, handle } = g;
+    print(handle);
+}
+
+fn forward(g: Guard) {
+    release(g);
+}
+
+fn extract(g: Guard) -> Trace {
+    let Guard { trace, handle } = g;
+    return trace;
+}
+
+fn choose(flag: bool, g: Guard) -> Option<Guard> {
+    if flag {
+        return Some(g);
+    }
+    release(g);
+    return None;
+}
+
+fn unwrap(o: Option<Guard>) {
+    match o {
+        Some(g) => release(g),
+        None => print(-1),
+    }
+}
+
+fn hold(h: Holder) {
+    let Holder { guard, label } = h;
+    print(label);
+    release(guard);
+}
+
+fn main() {
+    release(guard(1));
+    forward(guard(2));
+    let kept = extract(guard(3));
+    print(0);
+    unwrap(choose(true, guard(4)));
+    unwrap(choose(false, guard(5)));
+    hold(Holder { guard: guard(6), label: 9 });
+    print(99);
+}

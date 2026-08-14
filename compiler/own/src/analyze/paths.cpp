@@ -95,6 +95,10 @@ void Analyzer::build_paths() {
                 each_rvalue_place(body, assign->value, intern);
             } else if (const auto* drop = std::get_if<mir::DropIfAvailable>(&statement.data)) {
                 intern(drop->place);
+            } else if (const auto* require = std::get_if<mir::RequireConsumed>(&statement.data)) {
+                intern(require->place);
+            } else if (const auto* mark = std::get_if<mir::MarkConsumed>(&statement.data)) {
+                intern(mark->place);
             }
         }
 

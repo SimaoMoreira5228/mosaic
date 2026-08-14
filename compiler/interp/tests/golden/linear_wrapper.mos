@@ -1,0 +1,123 @@
+module linear_wrapper;
+
+enum DbError { Busy, Other }
+
+struct CloseFailure {
+    db: Database;
+    error: DbError;
+}
+
+@linear
+struct Database {
+    handle: i32;
+    statements: i32;
+
+    pub static fn open(handle: i32) -> Result<Database, DbError> {
+        if handle < 0 {
+            print(-1);
+            return Err(DbError.Other);
+        }
+        print(100 + handle);
+        return Ok(Database { handle: handle, statements: 0 });
+    }
+
+    pub fn prepare(&mut self) {
+        self.statements += 1;
+    }
+
+    pub fn close(self) -> Result<void, CloseFailure> {
+        let Database { handle, statements } = self;
+        if statements > 0 {
+            print(-handle);
+            let retained = Database { handle: handle, statements: statements };
+            return Err(CloseFailure { db: retained, error: DbError.Busy });
+        }
+        print(200 + handle);
+        return Ok();
+    }
+
+    pub fn force_close(self) {
+        let Database { handle, statements } = self;
+        print(300 + handle);
+    }
+}
+
+struct Pool {
+    primary: Database;
+    label: i32;
+}
+
+fn abandon(failure: CloseFailure) {
+    let CloseFailure { db, error } = failure;
+    db.force_close();
+}
+
+fn session(handle: i32, busy: bool) -> Result<void, DbError> {
+    var db = try Database.open(handle);
+    if busy {
+        db.prepare();
+    }
+
+    match db.close() {
+        Ok(_) => {}
+        Err(failure) => {
+            let CloseFailure { db: retained, error } = failure;
+            var again = retained;
+            again.statements = 0;
+            match again.close() {
+                Ok(_) => {}
+                Err(second) => abandon(second),
+            }
+        }
+    }
+    return Ok();
+}
+
+fn shutdown(pool: Pool) {
+    let Pool { primary, label } = pool;
+    print(label);
+    primary.force_close();
+}
+
+fn pooled(handle: i32) -> Result<void, DbError> {
+    let primary = try Database.open(handle);
+    shutdown(Pool { primary: primary, label: 7 });
+    return Ok();
+}
+
+fn looped() -> Result<void, DbError> {
+    var db = try Database.open(5);
+    var round = 0;
+    while round < 3 {
+        db.prepare();
+        match db.close() {
+            Ok(_) => {
+                db = try Database.open(6);
+            }
+            Err(failure) => {
+                let CloseFailure { db: retained, error } = failure;
+                db = retained;
+                db.statements = 0;
+            }
+        }
+        round += 1;
+    }
+    db.force_close();
+    return Ok();
+}
+
+fn deferred() -> Result<void, DbError> {
+    let db = try Database.open(8);
+    defer db.force_close();
+    print(8);
+    return Ok();
+}
+
+fn main() {
+    let first = session(1, false);
+    let second = session(2, true);
+    let third = session(-3, false);
+    let fourth = pooled(4);
+    let fifth = looped();
+    let sixth = deferred();
+}

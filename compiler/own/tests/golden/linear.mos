@@ -1,0 +1,265 @@
+module linear;
+
+enum DbError { Busy, Other }
+
+@linear
+struct Database {
+    handle: i32;
+}
+
+struct CloseFailure {
+    db: Database;
+    error: DbError;
+}
+
+struct Session {
+    db: Database;
+    id: i32;
+}
+
+fn open() -> Database;
+fn open_checked() -> Result<Database, DbError>;
+fn close(db: Database);
+fn try_close(db: Database) -> Result<void, CloseFailure>;
+fn query(db: &Database) -> i32;
+fn pick() -> bool;
+
+fn consumed_on_every_path() {
+    let db = open();
+    if pick() {
+        close(db);
+    } else {
+        close(db);
+    }
+}
+
+fn returned_to_the_caller() -> Database {
+    let db = open();
+    return db;
+}
+
+fn destructured(db: Database) -> i32 {
+    let Database { handle } = db;
+    return handle;
+}
+
+fn consumed_by_a_defer() {
+    let db = open();
+    defer close(db);
+}
+
+fn borrowed_then_consumed() {
+    let db = open();
+    query(&db);
+    close(db);
+}
+
+fn session_destructured(session: Session) {
+    let Session { db, id } = session;
+    close(db);
+}
+
+fn session_forgotten(session: Session) {
+    let Session { id, .. } = session;
+}
+
+fn option_matched(maybe: Option<Database>) {
+    match maybe {
+        Some(db) => close(db),
+        None => {}
+    }
+}
+
+fn result_matched() {
+    match open_checked() {
+        Ok(db) => close(db),
+        Err(error) => {}
+    }
+}
+
+fn close_and_handle(db: Database) {
+    match try_close(db) {
+        Ok(_) => {}
+        Err(failure) => {
+            let CloseFailure { db, error } = failure;
+            close(db);
+        }
+    }
+}
+
+fn forgotten() {
+    let db = open();
+}
+
+fn forgotten_after_use() {
+    let db = open();
+    query(&db);
+}
+
+fn one_branch_only() {
+    let db = open();
+    if pick() {
+        close(db);
+    }
+}
+
+fn consumed_in_a_loop() {
+    let db = open();
+    while pick() {
+        close(db);
+    }
+}
+
+fn consumed_once_in_a_loop() {
+    let db = open();
+    loop {
+        close(db);
+        break;
+    }
+}
+
+fn reassigned_in_a_loop() {
+    var db = open();
+    while pick() {
+        close(db);
+        db = open();
+    }
+    close(db);
+}
+
+fn early_return(early: bool) {
+    let db = open();
+    if early {
+        return;
+    }
+    close(db);
+}
+
+fn early_break() {
+    while pick() {
+        let db = open();
+        if pick() {
+            break;
+        }
+        close(db);
+    }
+}
+
+fn early_continue() {
+    while pick() {
+        let db = open();
+        if pick() {
+            continue;
+        }
+        close(db);
+    }
+}
+
+fn early_try() -> Result<void, DbError> {
+    let db = open();
+    let other = try open_checked();
+    close(db);
+    close(other);
+    return Ok();
+}
+
+fn overwritten() {
+    var db = open();
+    db = open();
+    close(db);
+}
+
+fn overwritten_after_consume() {
+    var db = open();
+    close(db);
+    db = open();
+    close(db);
+}
+
+fn unbound_result() {
+    open();
+}
+
+fn wildcard_result() {
+    let _ = open();
+}
+
+fn partial_move(session: Session) {
+    close(session.db);
+}
+
+fn leftover_linear_field(session: Session) {
+    let Session { id, db: _ } = session;
+}
+
+fn matched_and_leaked(maybe: Option<Database>) {
+    match maybe {
+        Some(_) => {}
+        None => {}
+    }
+}
+
+fn used_after_consume() {
+    let db = open();
+    close(db);
+    close(db);
+}
+
+fn overwritten_through_reference(target: &mut Database) {
+    *target = open();
+}
+
+fn overwritten_field(session: &mut Session) {
+    session.db = open();
+}
+
+fn overwritten_owned_field(session: Session) {
+    var owned = session;
+    owned.db = open();
+    let Session { db, id } = owned;
+    close(db);
+}
+
+fn if_let_leaves_the_rest(maybe: Option<Database>) {
+    if let Some(db) = maybe {
+        close(db);
+    }
+}
+
+fn while_let(maybe: Option<Database>) {
+    while let Some(db) = maybe {
+        close(db);
+    }
+}
+
+fn borrowed_in_a_call(db: &Database) -> i32 {
+    return query(db);
+}
+
+fn passed_through(db: Database) -> Database {
+    return db;
+}
+
+@linear
+enum Phase {
+    Idle,
+    Running(Database),
+}
+
+fn make_phase() -> Phase;
+fn next_phase(phase: Phase) -> Phase;
+
+fn phase_matched(phase: Phase) {
+    match phase {
+        Phase.Idle => {}
+        Phase.Running(db) => close(db),
+    }
+}
+
+fn phase_forgotten(phase: Phase) {
+}
+
+fn phase_chain() -> Phase {
+    let first = make_phase();
+    return next_phase(first);
+}

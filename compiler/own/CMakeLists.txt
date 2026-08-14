@@ -2,11 +2,13 @@ add_library(mosaic_own
     src/analyze/access.cpp
     src/analyze/explain.cpp
     src/analyze/glue.cpp
+    src/analyze/linear.cpp
     src/analyze/liveness.cpp
     src/analyze/paths.cpp
     src/analyze/solve.cpp
     src/analyze/transfer.cpp
     src/check.cpp
+    src/validate/linear.cpp
     src/validate/liveness.cpp
     src/validate/replay.cpp
     src/validate/validate.cpp
@@ -20,6 +22,7 @@ if(MOSAIC_BUILD_TESTS)
     mosaic_add_unit_tests(mosaic_own_tests
         tests/analysis.cpp
         tests/closures.cpp
+        tests/linear.cpp
         tests/validator.cpp
     )
     target_link_libraries(mosaic_own_tests PRIVATE mosaic::own)

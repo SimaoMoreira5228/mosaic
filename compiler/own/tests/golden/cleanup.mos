@@ -91,18 +91,3 @@ fn scoped_cleanup_maybe_moved(flag: bool) {
         let other = move(h);
     }
 }
-
-fn explicit_deferred_deinit_doubles() {
-    var h = Handle.open();
-    defer h.deinit();
-}
-
-fn explicit_deinit_doubles() {
-    var h = Handle.open();
-    h.deinit();
-}
-
-fn manual_opt_out() {
-    var h = Handle.open() @manual;
-    defer h.deinit();
-}

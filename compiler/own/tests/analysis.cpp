@@ -168,20 +168,6 @@ TEST(Ownership, ErrdeferIsDischargedByTheSuccessPathMove) {
     EXPECT_FALSE(program.codes("early").empty());
 }
 
-TEST(Ownership, ExplicitCleanupOnScopedValueIsADoubleRelease) {
-    const Program program(
-        "struct Handle { fd: i32; pub static fn open() -> Handle; pub fn deinit(&mut self);"
-        " pub fn drop(&mut self) {} }"
-        "fn deferred() { var h = Handle.open(); defer h.deinit(); }"
-        "fn manual() { var h = Handle.open(); h.deinit(); }"
-        "fn opted_out() { var h = Handle.open() @manual; defer h.deinit(); }"
-    );
-    ASSERT_TRUE(program.ready);
-    EXPECT_TRUE(has_code(program.codes("deferred"), "E-CLEANUP-DOUBLE"));
-    EXPECT_TRUE(has_code(program.codes("manual"), "E-CLEANUP-DOUBLE"));
-    EXPECT_TRUE(program.codes("opted_out").empty());
-}
-
 TEST(Ownership, GuardedArmsDoNotMoveBeforeTheGuardPasses) {
     const Program program(
         "enum Message { Text(string), Quit }"

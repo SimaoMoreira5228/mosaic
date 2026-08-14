@@ -21,7 +21,7 @@ struct Explanation {
     std::string_view rejected;
 };
 
-constexpr std::array<Explanation, 15> explanations = {{
+constexpr std::array<Explanation, 17> explanations = {{
     Explanation{
         .code = "E-CLEANUP-PENDING-MOVE",
         .summary = "moving a value that a defer or errdefer still has to release",
@@ -63,33 +63,105 @@ fn handoff() {
     },
     Explanation{
         .code = "E-OWN-UNCONSUMED",
-        .summary = "a resource value leaves scope without being released or handed off",
+        .summary = "a linear value is still available where its scope or the function ends",
         .detail =
-            "Mosaic treats a live, uniquely owned resource that silently leaves scope as an error. "
-            "Release it with scoped cleanup, pass it on with `move`, or mark the binding `@manual` "
-            "when the release really happens elsewhere. The current checker does not emit this "
-            "code yet; the rule is normative and the snippet below is what it will reject.",
-        .accepted = R"(struct Buffer {
-    size: usize;
-
-    pub static fn allocate(n: usize) -> Buffer;
-    pub fn deinit(&mut self);
+            "A `@linear` type has no `drop`, so the compiler never releases its values for you. "
+            "Every path must consume each linear value exactly once: pass it by value to a "
+            "function, destructure it, or return it. This error means the value is still "
+            "available when the scope ends, when the function returns, at a `break`, `continue` "
+            "or `try` error edge, when it is overwritten, or when an unbound temporary such as "
+            "an ignored call result goes away. A struct, enum, array, `Option` or `Result` that "
+            "contains a linear value is linear too, so a destructuring pattern must bind every "
+            "linear field.",
+        .accepted = R"(@linear
+struct Database {
+    handle: i32;
 }
+
+fn open() -> Database;
+fn close(db: Database);
 
 fn scoped() {
-    var b = Buffer.allocate(64);
-    defer b.deinit();
+    let db = open();
+    close(db);
 }
 )",
-        .rejected = R"(struct Buffer {
-    size: usize;
-
-    pub static fn allocate(n: usize) -> Buffer;
-    pub fn deinit(&mut self);
+        .rejected = R"(@linear
+struct Database {
+    handle: i32;
 }
 
+fn open() -> Database;
+
 fn leak() {
-    var b = Buffer.allocate(64);
+    let db = open();
+}
+)",
+    },
+    Explanation{
+        .code = "E-OWN-JOIN",
+        .summary = "a linear value is consumed on some paths but not on others",
+        .detail =
+            "Where two paths meet, a linear value must be in the same state on both: consumed on "
+            "both or still available on both. A branch that consumes it while the other leaves "
+            "it available, a loop that consumes an outer value on one iteration without "
+            "reassigning it, and a conditionally initialised linear variable all end here. "
+            "Consume the value on every path, or move the consumption out of the branch.",
+        .accepted = R"(@linear
+struct Database {
+    handle: i32;
+}
+
+fn open() -> Database;
+fn close(db: Database);
+fn pick() -> bool;
+
+fn both() {
+    let db = open();
+    if pick() {
+        close(db);
+    } else {
+        close(db);
+    }
+}
+)",
+        .rejected = R"(@linear
+struct Database {
+    handle: i32;
+}
+
+fn open() -> Database;
+fn close(db: Database);
+fn pick() -> bool;
+
+fn one_side() {
+    let db = open();
+    if pick() {
+        close(db);
+    }
+}
+)",
+    },
+    Explanation{
+        .code = "E-TYPE-LINEAR",
+        .summary = "a `@linear` declaration or a use of a linear type breaks a linearity rule",
+        .detail =
+            "A `@linear` type cannot be `Copy`, cannot declare `drop`, and takes no arguments. "
+            "A type that contains a linear value is linear and cannot be `Copy` either. Type "
+            "parameters are affine, so a function or `extend` block with a type parameter "
+            "cannot be instantiated with a linear type.",
+        .accepted = R"(@linear
+struct Database {
+    handle: i32;
+}
+
+fn close(db: Database);
+)",
+        .rejected = R"(@linear
+struct Database {
+    handle: i32;
+
+    fn drop(&mut self) {}
 }
 )",
     },
@@ -359,9 +431,9 @@ fn first(xs: slice<i32>) -> i32 {
         .detail =
             "Attributes are item-specific. Functions accept `@inline`, `@noinline`, `@checkfree`, "
             "`@must_use`, `@deprecated`, `@export`, `@c_global`, `@c_variadic`, `@c_symbol`, "
-            "`@bitfield` and `@used`. Structs accept `@repr`, `@derive` and `@state`; enums "
-            "accept `@repr` and `@derive`. Struct fields and enum variants accept `@deprecated`. "
-            "A typo is an error instead of being ignored.",
+            "`@bitfield` and `@used`. Structs accept `@repr`, `@derive`, `@state` and `@linear`; "
+            "enums accept `@repr`, `@derive` and `@linear`. Struct fields and enum variants accept "
+            "`@deprecated`. A typo is an error instead of being ignored.",
         .accepted = R"(
 @inline
 fn square(x: u32) -> u32 {

@@ -7,8 +7,7 @@
 namespace mosaic::own {
 
 Analyzer::Analyzer(const mir::Env& env, base::Diagnostics& diagnostics) :
-    env_(env), diagnostics_(diagnostics), drop_symbol_(env.interner.find("drop")),
-    deinit_symbol_(env.interner.find("deinit")) {
+    env_(env), diagnostics_(diagnostics), drop_symbol_(env.interner.find("drop")) {
 }
 
 bool Analyzer::run(const mir::Body& body) {

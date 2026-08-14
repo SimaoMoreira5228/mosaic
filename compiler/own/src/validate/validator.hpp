@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -27,6 +28,11 @@ struct Touch {
     bool deep = true;
     bool operand = false;
     bool borrow = false;
+};
+
+struct LinearFrame {
+    const sema::AdtInfo* info = nullptr;
+    std::span<const sema::TypeRef> args;
 };
 
 class Validator {
@@ -69,6 +75,17 @@ class Validator {
     [[nodiscard]] bool declares_glue(sema::DefId def, int depth) const;
     [[nodiscard]] bool has_user_drop(sema::DefId def) const;
     void check_leaks();
+    void require_consumed(const mir::RequireConsumed& required);
+    void mark_consumed(const mir::MarkConsumed& marked);
+    [[nodiscard]] bool owns_linear(sema::TypeRef type, int depth) const;
+    [[nodiscard]] bool
+    linear_in(sema::TypeRef type, std::vector<LinearFrame>& frames, int depth) const;
+    [[nodiscard]] bool
+    param_is_linear(sema::TypeRef type, std::vector<LinearFrame>& frames, int depth) const;
+    [[nodiscard]] bool
+    adt_is_linear(sema::TypeRef type, std::vector<LinearFrame>& frames, int depth) const;
+    [[nodiscard]] bool
+    payloads_linear(const sema::AdtInfo& info, std::vector<LinearFrame>& frames, int depth) const;
     void check_return();
     void check_conflict(const mir::Place& place, Use use, bool whole);
     void check_edge(std::uint32_t target);

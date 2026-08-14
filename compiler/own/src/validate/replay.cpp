@@ -196,7 +196,7 @@ void Validator::check_glue_precondition(
 }
 
 bool Validator::owns_glue(sema::TypeRef type, int depth) const {
-    if (depth > 8) {
+    if (depth > 8 || owns_linear(type, 0)) {
         return false;
     }
 
@@ -262,8 +262,11 @@ void Validator::check_leaks() {
         const bool owned = root != none && facts_.paths[root].tracked &&
             (path_state_[root] & place_state::available) != 0;
 
-        if (owned && !body_.locals[local].manual && owns_glue(body_.locals[local].type, 0)) {
+        if (owned && owns_glue(body_.locals[local].type, 0)) {
             fail("a value that needs drop is still owned at return");
+        }
+        if (owned && owns_linear(body_.locals[local].type, 0)) {
+            fail("a linear value is still available at return");
         }
     }
 }
@@ -287,6 +290,10 @@ void Validator::step(const mir::Statement& statement, std::uint32_t id) {
             registers ? obligation_state::pending : obligation_state::idle;
     } else if (const auto* dropped = std::get_if<mir::DropIfAvailable>(&statement.data)) {
         drop(*dropped, id);
+    } else if (const auto* required = std::get_if<mir::RequireConsumed>(&statement.data)) {
+        require_consumed(*required);
+    } else if (const auto* marked = std::get_if<mir::MarkConsumed>(&statement.data)) {
+        mark_consumed(*marked);
     }
 }
 

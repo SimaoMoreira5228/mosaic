@@ -15,6 +15,10 @@ void Analyzer::transfer(const mir::Statement& statement, std::uint32_t statement
         transfer_event(*event);
     } else if (const auto* drop = std::get_if<mir::DropIfAvailable>(&statement.data)) {
         transfer_drop(*drop, statement_id);
+    } else if (const auto* require = std::get_if<mir::RequireConsumed>(&statement.data)) {
+        transfer_require(*require);
+    } else if (const auto* mark = std::get_if<mir::MarkConsumed>(&statement.data)) {
+        transfer_mark(*mark);
     }
 }
 
@@ -226,14 +230,6 @@ void Analyzer::transfer_event(const mir::ObligationEvent& event) {
     }
 
     state = obligation_state::pending;
-    if (!report_) {
-        return;
-    }
-
-    const mir::Obligation& obligation = body_->obligations[event.id.value];
-    if (obligation.kind != mir::ObligationKind::Drop && obligation.has_call) {
-        check_deinit(obligation.callee, obligation.args);
-    }
 }
 
 void Analyzer::transfer_drop(const mir::DropIfAvailable& drop, std::uint32_t statement_id) {
@@ -291,7 +287,6 @@ void Analyzer::transfer_call(const mir::Call& call) {
     }
 
     if (report_) {
-        check_deinit(call.callee, call.args);
         check_activation(call);
     }
 
