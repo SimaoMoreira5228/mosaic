@@ -344,8 +344,8 @@ void FunctionLowerer::lower_assign(
     if (expr.op == front::BinaryOp::Assign) {
         const Operand value = lower_operand_as(expr.rhs, target_type);
         const Place place = lower_place(expr.lhs);
-        if (copy_.needs_drop(target_type) && !through_raw_deref(place)) {
-            builder_.emit(span, DropIfAvailable{.place = place});
+        if (copy_.needs_release(target_type) && !through_raw_deref(place)) {
+            emit_overwrite_release(place, target_type, span);
         }
         builder_.emit(span, Assign{.dest = place, .value = Use{.operand = value}});
         return;

@@ -69,6 +69,7 @@ struct BoundCheck {
     DefId interface;
     base::Span span;
     TypeRef fn_sig;
+    bool affine = false;
 };
 
 struct ClosureFrame {

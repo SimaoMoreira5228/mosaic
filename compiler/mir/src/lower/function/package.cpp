@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "lower/lowerer.hpp"
+#include "types/adt/linear.hpp"
 
 namespace mosaic::mir {
 
@@ -127,6 +128,9 @@ Mir lower_package(
             early_returns || typed.closures.info(static_cast<std::uint32_t>(id)).early_return;
     }
 
+    const bool drops = has_drop_methods(resolved.package, drop);
+    const bool linears = sema::has_linear_types(typed.adts);
+
     const LowerContext context{
         .resolved = resolved,
         .typed = typed,
@@ -134,7 +138,9 @@ Mir lower_package(
         .diagnostics = diagnostics,
         .sources = sources,
         .drop_name = drop,
-        .has_drop_types = has_drop_methods(resolved.package, drop),
+        .has_drop_types = drops,
+        .has_linear_types = linears,
+        .has_release_types = drops || linears,
         .early_returns = early_returns,
     };
 

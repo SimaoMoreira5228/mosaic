@@ -15,12 +15,14 @@ bool is_unsized_target(sema::TypeKind kind) {
 
 LocalId FunctionLowerer::new_temp(sema::TypeRef type) {
     const LocalId temp = builder_.new_temp(type);
-    if (!live() || !copy_.needs_drop(type)) {
+    if (!live() || !copy_.needs_release(type)) {
         return temp;
     }
 
-    builder_.emit({}, DropIfAvailable{.place = builder_.place(temp)});
-    register_drop(temp, {});
+    if (!copy_.is_linear(type)) {
+        builder_.emit({}, DropIfAvailable{.place = builder_.place(temp)});
+    }
+    register_drop(temp, statement_span_);
     return temp;
 }
 

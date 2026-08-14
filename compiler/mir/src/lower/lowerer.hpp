@@ -135,7 +135,7 @@ class FunctionLowerer {
     void begin(front::ItemId item, sema::TypeRef ret, BodyKind kind);
     void lower_root(front::ExprId root, bool is_block_body);
     void finish();
-    void lower_body_block(const front::BlockExpr& block);
+    void lower_body_block(front::ExprId id, const front::BlockExpr& block);
 
     [[nodiscard]] LocalId new_temp(sema::TypeRef type);
     [[nodiscard]] Operand operand_of(const Place& place, sema::TypeRef type);
@@ -576,9 +576,12 @@ class FunctionLowerer {
     void register_defer(const front::DeferStmt& defer, base::Span span);
     void register_drop(LocalId local, base::Span span);
     void push_entry(CleanupEntry entry);
-    void emit_cleanups(std::size_t down_to, ExitKind kind);
+    void emit_cleanups(std::size_t down_to, ExitKind kind, base::Span exit = {});
+    void emit_release(const Place& place, sema::TypeRef type, base::Span span, base::Span exit);
+    void emit_forget(const Place& place, sema::TypeRef type, base::Span span);
+    void emit_overwrite_release(const Place& place, sema::TypeRef type, base::Span span);
     void emit_deferred(const CleanupEntry& entry);
-    void pop_scope(std::size_t mark);
+    void pop_scope(std::size_t mark, base::Span exit = {});
     [[nodiscard]] std::vector<CleanupEntry> held_since(std::size_t mark) const;
     void run_held(const std::vector<CleanupEntry>& held);
     void emit_return(ReturnClass cls, base::Span span);
@@ -616,6 +619,8 @@ class FunctionLowerer {
     std::vector<std::uint64_t> reported_;
     std::size_t depth_ = 0;
     std::size_t in_defer_ = 0;
+    base::Span statement_span_;
+    base::Span implicit_exit_;
     bool suppress_early_checks_ = false;
     bool guard_peek_ = false;
     bool guard_peeked_move_ = false;

@@ -4,6 +4,7 @@
 #include <variant>
 
 #include "check/body/checker.hpp"
+#include "types/adt/linear.hpp"
 #include "types/core/errors.hpp"
 
 namespace mosaic::sema {
@@ -231,6 +232,21 @@ void BodyChecker::report_literals(Finalizer& finalizer) {
 void BodyChecker::report_bounds(Finalizer& finalizer) {
     for (const BoundCheck& bound : bounds_) {
         const TypeRef type = finalizer.finalize(bound.type);
+        if (bound.affine) {
+            if (is_linear_type(ctx_.typed, ctx_.typed.types, type)) {
+                error(
+                    type_error::linear,
+                    bound.span,
+                    std::format(
+                        "type parameters are affine, so they cannot be instantiated with the "
+                        "linear type `{}`",
+                        type_name(ctx_.typed, package_, ctx_.interner, type)
+                    )
+                );
+            }
+            continue;
+        }
+
         if (satisfies(ctx_.typed.types, type, bound.interface, 0)) {
             continue;
         }

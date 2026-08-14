@@ -35,6 +35,14 @@ void Printer::statement(std::string& out, const Statement& statement) {
                 const Obligation& obligation = body_.obligations[data.id.value];
                 out += std::string(name_of(data.action)) + " " +
                     std::string(name_of(obligation.kind)) + " #" + std::to_string(data.id.value);
+            } else if constexpr (std::is_same_v<T, RequireConsumed>) {
+                out += data.overwrite ? "require_consumed_before_write(" : "require_consumed(";
+                place(out, data.place);
+                out += ')';
+            } else if constexpr (std::is_same_v<T, MarkConsumed>) {
+                out += "mark_consumed(";
+                place(out, data.place);
+                out += ')';
             } else {
                 out += data.run_glue ? "drop_if_available(" : "forget(";
                 place(out, data.place);

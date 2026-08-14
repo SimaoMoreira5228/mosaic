@@ -131,7 +131,7 @@ void FunctionLowerer::lower_closure(const PendingClosure& pending) {
     }
 
     for (std::uint32_t i = 2; i <= body_.arg_count; ++i) {
-        if (copy_.needs_drop(body_.locals[i].type)) {
+        if (copy_.needs_release(body_.locals[i].type)) {
             register_drop(LocalId{i}, ast_.exprs[info.expr].span);
         }
     }

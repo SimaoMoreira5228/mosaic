@@ -69,7 +69,7 @@ void FunctionLowerer::lower_fn(front::ItemId item, const sema::FnSig& sig) {
     receiver_ = fn.receiver;
 
     for (std::uint32_t i = 1; i <= body_.arg_count; ++i) {
-        if (copy_.needs_drop(body_.locals[i].type)) {
+        if (copy_.needs_release(body_.locals[i].type)) {
             register_drop(LocalId{i}, ast_.items[item].span);
         }
     }
@@ -104,7 +104,7 @@ void FunctionLowerer::lower_root(front::ExprId root, bool is_block_body) {
     const auto* block = std::get_if<front::BlockExpr>(&ast_.exprs[root].data);
 
     if (is_block_body && block != nullptr) {
-        lower_body_block(*block);
+        lower_body_block(root, *block);
         return;
     }
 
@@ -112,7 +112,10 @@ void FunctionLowerer::lower_root(front::ExprId root, bool is_block_body) {
     emit_return(ReturnClass::Normal, span_of(root));
 }
 
-void FunctionLowerer::lower_body_block(const front::BlockExpr& block) {
+void FunctionLowerer::lower_body_block(front::ExprId id, const front::BlockExpr& block) {
+    const base::Span block_span = span_of(id);
+    implicit_exit_ = base::Span{.start = block_span.end - 1, .end = block_span.end};
+
     for (const front::StmtId stmt : ast_.stmt_lists[block.statements]) {
         lower_stmt(stmt);
     }

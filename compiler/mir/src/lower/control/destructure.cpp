@@ -38,13 +38,13 @@ void FunctionLowerer::finish_pattern(front::PatternId id, const Place& place, se
 }
 
 void FunctionLowerer::forget_consumed(const Place& place, sema::TypeRef type, base::Span span) {
-    if (place.projections.empty() && live() && copy_.needs_drop(type)) {
-        builder_.emit(span, DropIfAvailable{.place = place, .run_glue = false});
+    if (place.projections.empty() && live() && copy_.needs_release(type)) {
+        emit_forget(place, type, span);
     }
 }
 
 void FunctionLowerer::settle_pattern(front::PatternId id, const Place& place, sema::TypeRef type) {
-    if (ctx_.has_drop_types && id.valid() && live() && !through_deref(body_, place)) {
+    if (ctx_.has_release_types && id.valid() && live() && !through_deref(body_, place)) {
         settle_destructure(id, place, type);
     }
 }
@@ -65,11 +65,11 @@ void FunctionLowerer::settle_destructure(
 
     const base::Span span = ast_.patterns[id].span;
     for (const Place& leftover : leftovers_) {
-        builder_.emit(span, DropIfAvailable{.place = leftover});
+        emit_release(leftover, place_type(leftover), span, {});
     }
 
     if (place.projections.empty()) {
-        builder_.emit(span, DropIfAvailable{.place = place, .run_glue = false});
+        emit_forget(place, type, span);
     }
 }
 
@@ -86,11 +86,15 @@ void FunctionLowerer::collect_leftovers(
     }
 
     const front::Pattern& pattern = ast_.patterns[id];
+    const bool destructures = std::holds_alternative<front::PathPattern>(pattern.data) ||
+        std::holds_alternative<front::VariantPattern>(pattern.data) ||
+        std::holds_alternative<front::StructPattern>(pattern.data);
+    moved = moved || (destructures && copy_.is_linear(type));
 
     if (const auto* binding = std::get_if<front::BindingPattern>(&pattern.data)) {
-        moved = moved || (binding->mode == front::BindingMode::Value && copy_.needs_drop(type));
+        moved = moved || (binding->mode == front::BindingMode::Value && copy_.needs_release(type));
     } else if (std::holds_alternative<front::WildcardPattern>(pattern.data)) {
-        if (copy_.needs_drop(type)) {
+        if (copy_.needs_release(type)) {
             leftovers_.push_back(place);
         }
     } else if (const auto* variant = std::get_if<front::VariantPattern>(&pattern.data)) {
@@ -132,7 +136,7 @@ void FunctionLowerer::collect_variant_leftovers(
 
         if (i < elements.size()) {
             collect_leftovers(elements[i], field, field_type, moved, complete, depth + 1);
-        } else if (copy_.needs_drop(field_type)) {
+        } else if (copy_.needs_release(field_type)) {
             leftovers_.push_back(field);
         }
     }
@@ -174,11 +178,11 @@ void FunctionLowerer::collect_record_leftovers(
             if (fields[i].pattern.valid()) {
                 collect_leftovers(fields[i].pattern, sub, field_type, moved, complete, depth + 1);
             } else {
-                moved = moved || copy_.needs_drop(field_type);
+                moved = moved || copy_.needs_release(field_type);
             }
         }
 
-        if (!listed && copy_.needs_drop(field_type)) {
+        if (!listed && copy_.needs_release(field_type)) {
             leftovers_.push_back(sub);
         }
     }

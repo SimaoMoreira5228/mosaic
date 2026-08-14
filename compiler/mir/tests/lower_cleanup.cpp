@@ -181,12 +181,6 @@ TEST(LowerCleanup, DropTypesGetDropIfAvailableAtScopeExit) {
     EXPECT_TRUE(Lowered::has(text, "drop_if_available(_1)"));
 }
 
-TEST(LowerCleanup, ManualBindingsOptOutOfDrop) {
-    const Lowered lowered(with("fn f() { var r = Res { n: 1 } @manual; }"));
-    expect_valid(lowered);
-    EXPECT_FALSE(Lowered::has(lowered.text("f"), "drop_if_available"));
-}
-
 TEST(LowerCleanup, DropRunsOnEarlyReturns) {
     const Lowered lowered(with("fn f() { let r = Res { n: 1 }; if cond() { return; } }"));
     expect_valid(lowered);
@@ -244,6 +238,45 @@ TEST(LowerCleanup, DestructuringForgetsTheConsumedValue) {
     ));
     expect_valid(lowered);
     EXPECT_TRUE(Lowered::has(lowered.text("f"), "forget(_1)"));
+}
+
+TEST(LowerCleanup, LinearValuesAreCheckedNotDropped) {
+    const Lowered lowered(with(
+        "@linear struct Token { id: i32; }\n"
+        "fn f() { let t = Token { id: 1 }; }\n"
+        "fn g(t: Token) {}\n"
+        "fn h() { let t = Token { id: 1 }; if cond() { return; } }\n"
+    ));
+    expect_valid(lowered);
+
+    EXPECT_TRUE(Lowered::has(lowered.text("f"), "require_consumed(_1)"));
+    EXPECT_FALSE(Lowered::has(lowered.text("f"), "drop_if_available"));
+    EXPECT_TRUE(Lowered::has(lowered.text("g"), "require_consumed(_1)"));
+    EXPECT_EQ(Lowered::count(lowered.text("h"), "require_consumed(_1)"), 2U);
+}
+
+TEST(LowerCleanup, ContainersOfLinearValuesNeverGetGlue) {
+    const Lowered lowered(with(
+        "@linear struct Token { id: i32; }\n"
+        "struct Holder { res: Res; token: Token; }\n"
+        "fn f(h: Holder) {}\n"
+        "fn g(o: Option<Token>) {}\n"
+    ));
+    expect_valid(lowered);
+
+    EXPECT_TRUE(Lowered::has(lowered.text("f"), "require_consumed(_1)"));
+    EXPECT_FALSE(Lowered::has(lowered.text("f"), "drop_if_available"));
+    EXPECT_TRUE(Lowered::has(lowered.text("g"), "require_consumed(_1)"));
+}
+
+TEST(LowerCleanup, OverwritingALinearPlaceRequiresItToBeConsumed) {
+    const Lowered lowered(with(
+        "@linear struct Token { id: i32; }\n"
+        "fn make() -> Token;\n"
+        "fn f() { var t = make(); t = make(); }\n"
+    ));
+    expect_valid(lowered);
+    EXPECT_TRUE(Lowered::has(lowered.text("f"), "require_consumed_before_write(_1)"));
 }
 
 }

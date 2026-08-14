@@ -243,7 +243,8 @@ void FunctionLowerer::lower_block_into(
         assign_unit(dest, dest_type, span_of(id));
     }
 
-    pop_scope(mark);
+    const base::Span block_span = span_of(id);
+    pop_scope(mark, base::Span{.start = block_span.end - 1, .end = block_span.end});
 }
 
 void FunctionLowerer::lower_stmt(front::StmtId id) {
@@ -252,6 +253,7 @@ void FunctionLowerer::lower_stmt(front::StmtId id) {
     }
 
     const front::Stmt& stmt = ast_.stmts[id];
+    statement_span_ = stmt.span;
 
     if (const auto* let = std::get_if<front::LetStmt>(&stmt.data)) {
         lower_let(*let, stmt.span);
@@ -272,7 +274,7 @@ void FunctionLowerer::register_uninitialized_drop(const front::LetStmt& let, bas
     }
 
     const LocalId local = local_of(resolution.id);
-    if (live() && copy_.needs_drop(body_.locals[local.value].type)) {
+    if (live() && copy_.needs_release(body_.locals[local.value].type)) {
         register_drop(local, span);
     }
 }
@@ -288,11 +290,6 @@ void FunctionLowerer::lower_let(const front::LetStmt& let, base::Span span) {
     }
 
     const std::size_t temporaries = cleanup_.size();
-    bool manual = false;
-    for (const front::Attr& attr : ast_.attrs[let.attrs]) {
-        manual = manual || text(attr.name) == "manual";
-    }
-
     const front::Pattern& pattern = ast_.patterns[let.pattern];
     const auto* binding = std::get_if<front::BindingPattern>(&pattern.data);
     const sema::Resolution& resolution = res_.patterns[let.pattern.value];
@@ -301,11 +298,10 @@ void FunctionLowerer::lower_let(const front::LetStmt& let, base::Span span) {
         resolution.kind == sema::ResKind::Local) {
         const LocalId local = local_of(resolution.id);
         const sema::TypeRef type = body_.locals[local.value].type;
-        body_.locals[local.value].manual = manual;
         lower_into(builder_.place(local), type, let.init);
         pop_scope(temporaries);
 
-        if (!manual && live() && copy_.needs_drop(type)) {
+        if (live() && copy_.needs_release(type)) {
             register_drop(local, span);
         }
         return;

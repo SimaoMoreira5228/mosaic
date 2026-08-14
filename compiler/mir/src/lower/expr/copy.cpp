@@ -5,6 +5,7 @@
 #include "ast/ast.hpp"
 #include "def/def.hpp"
 #include "lower/expr/adt.hpp"
+#include "types/adt/linear.hpp"
 
 namespace mosaic::mir {
 
@@ -40,8 +41,27 @@ bool CopyOracle::has_user_drop(sema::TypeRef type) const {
     return member.valid() && package.defs[member].kind == sema::DefKind::Method;
 }
 
+bool CopyOracle::is_linear(sema::TypeRef type) {
+    if (!context_.has_linear_types) {
+        return false;
+    }
+
+    const auto found = linear_cache_.find(type.value);
+    if (found != linear_cache_.end()) {
+        return found->second;
+    }
+
+    const bool result = sema::is_linear_type(context_.typed, types_, type);
+    linear_cache_.emplace(type.value, result);
+    return result;
+}
+
+bool CopyOracle::needs_release(sema::TypeRef type) {
+    return is_linear(type) || needs_drop(type);
+}
+
 bool CopyOracle::needs_drop(sema::TypeRef type) {
-    if (!context_.has_drop_types) {
+    if (!context_.has_drop_types || is_linear(type)) {
         return false;
     }
 

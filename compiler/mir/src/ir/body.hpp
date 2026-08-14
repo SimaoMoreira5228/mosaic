@@ -42,7 +42,6 @@ struct LocalDecl {
     base::Symbol name = {};
     bool is_mut = false;
     bool has_name = false;
-    bool manual = false;
 };
 
 struct BasicBlock {

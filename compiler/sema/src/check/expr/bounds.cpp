@@ -1,6 +1,7 @@
 #include <variant>
 
 #include "check/body/checker.hpp"
+#include "types/adt/linear.hpp"
 
 namespace mosaic::sema {
 
@@ -106,6 +107,9 @@ bool BodyChecker::satisfies(
     case TypeKind::Param:
         return param_has_bound(node, interface, depth);
     case TypeKind::Adt: {
+        if (wanted == InterfaceClass::Copy && is_linear_type(ctx_.typed, table, type)) {
+            return false;
+        }
         if (ctx_.typed.sigs.conforms(DefId{node.a}, interface)) {
             return true;
         }

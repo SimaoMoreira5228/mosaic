@@ -1,0 +1,32 @@
+#pragma once
+
+#include "def/def.hpp"
+#include "diagnostics.hpp"
+#include "interner.hpp"
+#include "package/package.hpp"
+#include "types/adt/adt.hpp"
+#include "types/core/table.hpp"
+#include "types/core/typed.hpp"
+
+namespace mosaic::sema {
+
+void apply_linear_attribute(
+    const Package& package,
+    const base::Interner& interner,
+    base::Diagnostics& diagnostics,
+    const Def& def,
+    AdtInfo* info
+);
+
+void validate_linear_types(
+    const Package& package,
+    const base::Interner& interner,
+    base::Diagnostics& diagnostics,
+    const Typed& typed
+);
+
+[[nodiscard]] bool is_linear_type(const Typed& typed, const TypeTable& types, TypeRef type);
+
+[[nodiscard]] bool has_linear_types(const AdtTable& adts);
+
+}

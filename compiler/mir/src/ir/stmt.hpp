@@ -49,7 +49,18 @@ struct DropIfAvailable {
     bool run_glue = true;
 };
 
-using StatementData = std::variant<Assign, ObligationEvent, DropIfAvailable>;
+struct RequireConsumed {
+    Place place;
+    base::Span exit;
+    bool overwrite = false;
+};
+
+struct MarkConsumed {
+    Place place;
+};
+
+using StatementData =
+    std::variant<Assign, ObligationEvent, DropIfAvailable, RequireConsumed, MarkConsumed>;
 
 struct Statement {
     base::Span span;

@@ -508,7 +508,7 @@ void FunctionLowerer::bind_pattern(front::PatternId id, const Place& place, sema
 }
 
 void FunctionLowerer::register_pattern_drops(front::PatternId id, std::size_t depth) {
-    if (!ctx_.has_drop_types || !id.valid() || depth >= max_pattern_depth || !live()) {
+    if (!ctx_.has_release_types || !id.valid() || depth >= max_pattern_depth || !live()) {
         return;
     }
 
@@ -518,7 +518,7 @@ void FunctionLowerer::register_pattern_drops(front::PatternId id, std::size_t de
     if (const auto* binding = std::get_if<front::BindingPattern>(&pattern.data)) {
         const LocalId local = local_of(resolution.id);
         if (binding->mode == front::BindingMode::Value && resolution.kind == sema::ResKind::Local &&
-            copy_.needs_drop(body_.locals[local.value].type)) {
+            copy_.needs_release(body_.locals[local.value].type)) {
             register_drop(local, pattern.span);
         }
     } else if (const auto* variant = std::get_if<front::VariantPattern>(&pattern.data)) {
@@ -534,7 +534,7 @@ void FunctionLowerer::register_pattern_drops(front::PatternId id, std::size_t de
                 register_pattern_drops(fields[i].pattern, depth + 1);
             } else if (
                 shorthand.kind == sema::ResKind::Local &&
-                copy_.needs_drop(body_.locals[local.value].type)
+                copy_.needs_release(body_.locals[local.value].type)
             ) {
                 register_drop(local, fields[i].span);
             }

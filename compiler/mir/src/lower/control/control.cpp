@@ -87,7 +87,7 @@ void FunctionLowerer::lower_if_into(
 void FunctionLowerer::lower_while(const front::WhileExpr& expr, base::Span span) {
     const BlockId head = builder_.new_block();
     const BlockId exit = builder_.new_block();
-    const BlockId miss = ctx_.has_drop_types ? builder_.new_block() : exit;
+    const BlockId miss = ctx_.has_release_types ? builder_.new_block() : exit;
     const std::size_t mark = cleanup_.size();
 
     builder_.terminate(span, Goto{.target = head});
@@ -172,7 +172,7 @@ void FunctionLowerer::lower_break(const front::BreakExpr& expr, base::Span span)
         lower_discard(expr.value);
     }
 
-    emit_cleanups(target.cleanup_mark, ExitKind::Normal);
+    emit_cleanups(target.cleanup_mark, ExitKind::Normal, span);
     builder_.terminate(span, Goto{.target = target.break_block});
 }
 
@@ -183,7 +183,7 @@ void FunctionLowerer::lower_continue(const front::ContinueExpr& expr, base::Span
     }
 
     const LoopFrame target = *frame;
-    emit_cleanups(target.cleanup_mark, ExitKind::Normal);
+    emit_cleanups(target.cleanup_mark, ExitKind::Normal, span);
     builder_.terminate(span, Goto{.target = target.continue_block});
 }
 

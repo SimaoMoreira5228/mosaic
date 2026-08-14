@@ -71,7 +71,40 @@ void FunctionLowerer::emit_deferred(const CleanupEntry& entry) {
     defer_loop_floor_ = saved_floor;
 }
 
-void FunctionLowerer::emit_cleanups(std::size_t down_to, ExitKind kind) {
+void FunctionLowerer::emit_release(
+    const Place& place,
+    sema::TypeRef type,
+    base::Span span,
+    base::Span exit
+) {
+    if (copy_.is_linear(type)) {
+        builder_.emit(span, RequireConsumed{.place = place, .exit = exit});
+        return;
+    }
+    builder_.emit(span, DropIfAvailable{.place = place});
+}
+
+void FunctionLowerer::emit_forget(const Place& place, sema::TypeRef type, base::Span span) {
+    if (copy_.is_linear(type)) {
+        builder_.emit(span, MarkConsumed{.place = place});
+        return;
+    }
+    builder_.emit(span, DropIfAvailable{.place = place, .run_glue = false});
+}
+
+void FunctionLowerer::emit_overwrite_release(
+    const Place& place,
+    sema::TypeRef type,
+    base::Span span
+) {
+    if (copy_.is_linear(type)) {
+        builder_.emit(span, RequireConsumed{.place = place, .exit = span, .overwrite = true});
+        return;
+    }
+    builder_.emit(span, DropIfAvailable{.place = place});
+}
+
+void FunctionLowerer::emit_cleanups(std::size_t down_to, ExitKind kind, base::Span exit) {
     for (std::size_t i = cleanup_.size(); i > down_to; --i) {
         if (!live()) {
             return;
@@ -92,7 +125,12 @@ void FunctionLowerer::emit_cleanups(std::size_t down_to, ExitKind kind) {
         }
 
         if (entry.kind == ObligationKind::Drop) {
-            builder_.emit(entry.span, DropIfAvailable{.place = builder_.place(entry.local)});
+            emit_release(
+                builder_.place(entry.local),
+                body_.locals[entry.local.value].type,
+                entry.span,
+                exit
+            );
         } else {
             emit_deferred(entry);
         }
@@ -100,7 +138,7 @@ void FunctionLowerer::emit_cleanups(std::size_t down_to, ExitKind kind) {
 }
 
 std::vector<CleanupEntry> FunctionLowerer::held_since(std::size_t mark) const {
-    if (!ctx_.has_drop_types) {
+    if (!ctx_.has_release_types) {
         return {};
     }
     return std::vector<CleanupEntry>(
@@ -120,8 +158,8 @@ void FunctionLowerer::run_held(const std::vector<CleanupEntry>& held) {
     cleanup_.resize(base);
 }
 
-void FunctionLowerer::pop_scope(std::size_t mark) {
-    emit_cleanups(mark, ExitKind::Normal);
+void FunctionLowerer::pop_scope(std::size_t mark, base::Span exit) {
+    emit_cleanups(mark, ExitKind::Normal, exit);
     cleanup_.resize(mark);
 }
 
@@ -182,7 +220,7 @@ ReturnClass FunctionLowerer::classify_return(front::ExprId value) const {
 }
 
 void FunctionLowerer::emit_return_edge(ExitKind kind, base::Span span) {
-    emit_cleanups(0, kind);
+    emit_cleanups(0, kind, span.empty() ? implicit_exit_ : span);
     builder_.terminate(span, Return{});
 }
 

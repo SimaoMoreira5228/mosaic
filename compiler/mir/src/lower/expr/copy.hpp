@@ -15,7 +15,9 @@ class CopyOracle {
     CopyOracle(const LowerContext& context, sema::TypeTable& types);
 
     [[nodiscard]] bool is_copy(sema::TypeRef type);
+    [[nodiscard]] bool is_linear(sema::TypeRef type);
     [[nodiscard]] bool needs_drop(sema::TypeRef type);
+    [[nodiscard]] bool needs_release(sema::TypeRef type);
     [[nodiscard]] bool has_user_drop(sema::TypeRef type) const;
 
   private:
@@ -34,6 +36,7 @@ class CopyOracle {
     sema::TypeTable& types_;
     std::unordered_map<std::uint32_t, bool> cache_;
     std::unordered_map<std::uint32_t, bool> drop_cache_;
+    std::unordered_map<std::uint32_t, bool> linear_cache_;
 };
 
 }
