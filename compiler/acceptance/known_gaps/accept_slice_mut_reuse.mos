@@ -1,0 +1,14 @@
+module known_gap_slice_mut_reuse;
+
+fn fill(out: slice_mut<u8>, value: u8) {
+    out[0] = value;
+}
+
+fn main() {
+    var bytes: u8[2] = [0, 0];
+    let sink = &mut bytes;
+    let out = sink[:];
+    fill(out, 1);
+    fill(out, 2);
+    print(bytes[0]);
+}

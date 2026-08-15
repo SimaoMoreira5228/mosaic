@@ -43,6 +43,7 @@ add_subdirectory(compiler/stdlib)
 add_subdirectory(compiler/c-import)
 add_subdirectory(compiler/c-analyze)
 add_subdirectory(compiler/driver)
+add_subdirectory(compiler/acceptance)
 
 if(MOSAIC_BUILD_TESTS)
     find_program(MOSAIC_TREE_SITTER_EXECUTABLE tree-sitter)

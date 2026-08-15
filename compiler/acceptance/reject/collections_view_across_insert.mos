@@ -1,0 +1,20 @@
+module reject_collections_view_across_insert;
+
+import std.alloc.map;
+import std.alloc.string;
+import std.alloc.tracking;
+import std.alloc.vec;
+import std.core.option;
+import std.core.result;
+
+type Squares = map.Map<u64, u64, tracking.Shared>;
+
+type Words = vec.Vec<string.String<tracking.Shared>, tracking.Shared>;
+
+fn misuse(allocator: tracking.Shared) -> u64 {
+    var squares: Squares = map.Map.new_in(allocator);
+    squares.try_insert(2, 4).unwrap();
+    let four = squares.get(&2).unwrap();
+    squares.try_insert(3, 9).unwrap();
+    return *four;
+}

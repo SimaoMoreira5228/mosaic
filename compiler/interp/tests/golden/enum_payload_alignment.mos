@@ -1,0 +1,42 @@
+module enum_payload_alignment;
+
+import std.alloc.bump;
+import std.alloc.tracking;
+import std.alloc.vec;
+import std.core.option;
+import std.core.result;
+import std.testing;
+
+@derive(Copy)
+struct Samples { bytes: slice<u8>; }
+
+enum Message {
+    Ping(u32),
+    Data(u8, slice<u8>),
+    Samples(Samples),
+}
+
+fn show(message: &Message) {
+    match message {
+        Message.Data(channel, payload) => { print(payload.len()); }
+        Message.Samples(s) => { print(s.bytes.len()); }
+        Message.Ping(n) => { print(n); }
+    }
+}
+
+fn main() {
+    print(size_of<Message>());
+    var raw: u8[8] = [1, 2, 3, 4, 5, 6, 7, 8];
+    let view = &raw;
+    let all = view[0:8];
+    var storage = [
+        testing.ZERO_KILOBYTE,
+    ];
+    var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 1024));
+    var messages: vec.Vec<Message, tracking.Shared> = vec.Vec.new_in(tracking.share(&mut tracker));
+    messages.try_push(Message.Data(7, all[1:5])).unwrap();
+    show(messages.get(0).unwrap());
+    messages.try_push(Message.Samples(Samples { bytes: all[0:6] })).unwrap();
+    show(messages.get(0).unwrap());
+    show(messages.get(1).unwrap());
+}

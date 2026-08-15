@@ -1,0 +1,2 @@
+@stderr error[E-BORROW-CONFLICT]: cannot borrow `words` as mutable because it is also borrowed as shared
+@exit 1

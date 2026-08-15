@@ -1,0 +1,22 @@
+module reject_collections_get_mut_twice;
+
+import std.alloc.map;
+import std.alloc.string;
+import std.alloc.tracking;
+import std.alloc.vec;
+import std.core.option;
+import std.core.result;
+
+type Squares = map.Map<u64, u64, tracking.Shared>;
+
+type Words = vec.Vec<string.String<tracking.Shared>, tracking.Shared>;
+
+fn misuse(allocator: tracking.Shared) {
+    var words: Words = vec.Vec.new_in(allocator);
+    words.try_push(string.String.from_str_in("a", allocator).unwrap()).unwrap();
+    words.try_push(string.String.from_str_in("b", allocator).unwrap()).unwrap();
+    let first = words.get_mut(0).unwrap();
+    let second = words.get_mut(1).unwrap();
+    first.clear();
+    second.clear();
+}

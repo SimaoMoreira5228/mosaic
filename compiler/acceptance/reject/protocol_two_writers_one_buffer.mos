@@ -1,0 +1,32 @@
+module reject_protocol_two_writers_one_buffer;
+
+import std.core.option;
+import std.core.result;
+
+enum ProtocolError {
+    Truncated(usize),
+    BadMagic,
+}
+
+enum Message {
+    Ping(u32),
+    Data(u8, slice<u8>),
+}
+
+struct Frame {
+    message: Message;
+    consumed: usize;
+}
+
+fn parse_frame(input: slice<u8>) -> Result<Frame, ProtocolError>;
+
+fn encode_frame(out: slice_mut<u8>, kind: u8, payload: slice<u8>) -> Result<usize, ProtocolError>;
+
+fn misuse() {
+    var packet: u8[8] = [0, 0, 0, 0, 0, 0, 0, 0];
+    let sink = &mut packet;
+    let first = sink[0:4];
+    let second = sink[4:8];
+    encode_frame(first, 1, [1][:]).unwrap();
+    encode_frame(second, 1, [1][:]).unwrap();
+}

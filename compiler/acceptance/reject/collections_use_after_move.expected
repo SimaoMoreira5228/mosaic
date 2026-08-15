@@ -1,0 +1,2 @@
+@stderr error[E-MOVE-USE]: use of moved value `squares`
+@exit 1

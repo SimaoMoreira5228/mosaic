@@ -1,0 +1,11 @@
+module reject_iteration_mutates_array;
+
+fn misuse() -> i32 {
+    var numbers = [1, 2, 3];
+    var total = 0;
+    for number in &numbers {
+        numbers[0] = 5;
+        total += number;
+    }
+    return total;
+}

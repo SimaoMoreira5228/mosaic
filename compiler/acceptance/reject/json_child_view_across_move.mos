@@ -1,0 +1,37 @@
+module reject_json_child_view_across_move;
+
+import std.alloc.string;
+import std.alloc.tracking;
+import std.core.alloc;
+import std.core.option;
+import std.core.result;
+
+enum JsonError {
+    UnexpectedEnd,
+    OutOfMemory,
+}
+
+enum Json<A: alloc.Allocator + Copy> {
+    Null,
+    Text(string_view),
+    Array(A),
+}
+
+extend<A: alloc.Allocator + Copy> Json<A> {
+    fn at(&self, index: usize) -> Option<&Json<A>>;
+    fn as_text(&self) -> Option<string_view>;
+    fn len(&self) -> usize;
+}
+
+fn parse<A: alloc.Allocator + Copy>(input: string_view, allocator: A) -> Result<Json<A>, JsonError>;
+
+type Document = Json<tracking.Shared>;
+
+fn consume(document: Document) {}
+
+fn misuse(allocator: tracking.Shared) -> usize {
+    let document: Document = parse("[[1]]", allocator).unwrap();
+    let child = document.at(0).unwrap();
+    consume(document);
+    return child.len();
+}

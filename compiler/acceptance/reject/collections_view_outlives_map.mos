@@ -1,0 +1,18 @@
+module reject_collections_view_outlives_map;
+
+import std.alloc.map;
+import std.alloc.string;
+import std.alloc.tracking;
+import std.alloc.vec;
+import std.core.option;
+import std.core.result;
+
+type Squares = map.Map<u64, u64, tracking.Shared>;
+
+type Words = vec.Vec<string.String<tracking.Shared>, tracking.Shared>;
+
+fn misuse(allocator: tracking.Shared) -> Option<&u64> {
+    var squares: Squares = map.Map.new_in(allocator);
+    squares.try_insert(2, 4).unwrap();
+    return squares.get(&2);
+}

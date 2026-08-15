@@ -1,0 +1,383 @@
+module acceptance_protocol;
+
+import std.alloc.bump;
+import std.alloc.tracking;
+import std.alloc.vec;
+import std.core.alloc;
+import std.core.option;
+import std.core.result;
+import std.testing;
+
+const MAGIC: u8 = 165;
+
+const VERSION: u8 = 2;
+
+const HEADER_SIZE: usize = 5;
+
+const TRAILER_SIZE: usize = 1;
+
+const KIND_PING: u8 = 1;
+
+const KIND_DATA: u8 = 2;
+
+const KIND_SAMPLES: u8 = 3;
+
+@derive(Copy, Eq)
+enum ProtocolError {
+    Truncated(usize),
+    BadMagic,
+    BadVersion(u8),
+    BadKind(u8),
+    BadLength,
+    BadChecksum,
+    OutOfMemory,
+    BufferTooSmall,
+}
+
+@derive(Copy)
+struct Samples {
+    bytes: slice<u8>;
+}
+
+enum Message {
+    Ping(u32),
+    Data(u8, slice<u8>),
+    Samples(Samples),
+}
+
+struct Reader {
+    input: slice<u8>;
+    position: usize;
+}
+
+extend Samples {
+    fn count(&self) -> usize {
+        return self.bytes.len() / 2;
+    }
+
+    fn get(&self, index: usize) -> Option<u16> {
+        if index >= self.count() {
+            return None;
+        }
+        let high = self.bytes[index * 2] as u16;
+        let low = self.bytes[index * 2 + 1] as u16;
+        return Some((high << 8) | low);
+    }
+}
+
+extend Reader {
+    fn remaining(&self) -> usize {
+        return self.input.len() - self.position;
+    }
+
+    fn require(&self, count: usize) -> Result<void, ProtocolError> {
+        if self.remaining() < count {
+            return Err(ProtocolError.Truncated(count - self.remaining()));
+        }
+        return Ok();
+    }
+
+    fn read_u8(&mut self) -> Result<u8, ProtocolError> {
+        try self.require(1);
+        let value = self.input[self.position];
+        self.position += 1;
+        return Ok(value);
+    }
+
+    fn read_u16(&mut self) -> Result<u16, ProtocolError> {
+        let high = try self.read_u8();
+        let low = try self.read_u8();
+        return Ok(((high as u16) << 8) | (low as u16));
+    }
+
+    fn read_u32(&mut self) -> Result<u32, ProtocolError> {
+        let high = try self.read_u16();
+        let low = try self.read_u16();
+        return Ok(((high as u32) << 16) | (low as u32));
+    }
+
+    fn skip(&mut self, count: usize) -> Result<void, ProtocolError> {
+        try self.require(count);
+        self.position += count;
+        return Ok();
+    }
+}
+
+fn checksum(payload: slice<u8>) -> u8 {
+    var state: u8 = 0;
+    var index: usize = 0;
+    while index < payload.len() {
+        state = state ^ payload[index];
+        index += 1;
+    }
+    return state;
+}
+
+struct Frame {
+    message: Message;
+    consumed: usize;
+}
+
+fn decode_message(kind: u8, payload: slice<u8>) -> Result<Message, ProtocolError> {
+    if kind == KIND_PING {
+        if payload.len() != 4 {
+            return Err(ProtocolError.BadLength);
+        }
+        var reader = Reader { input: payload, position: 0 };
+        return Ok(Message.Ping(try reader.read_u32()));
+    }
+    if kind == KIND_DATA {
+        if payload.len() < 1 {
+            return Err(ProtocolError.BadLength);
+        }
+        return Ok(Message.Data(payload[0], payload[1:payload.len()]));
+    }
+    if kind == KIND_SAMPLES {
+        if payload.len() % 2 != 0 {
+            return Err(ProtocolError.BadLength);
+        }
+        return Ok(Message.Samples(Samples { bytes: payload }));
+    }
+    return Err(ProtocolError.BadKind(kind));
+}
+
+fn parse_frame(input: slice<u8>) -> Result<Frame, ProtocolError> {
+    var reader = Reader { input: input, position: 0 };
+    if try reader.read_u8() != MAGIC {
+        return Err(ProtocolError.BadMagic);
+    }
+
+    let version = try reader.read_u8();
+    if version != VERSION {
+        return Err(ProtocolError.BadVersion(version));
+    }
+
+    let kind = try reader.read_u8();
+    let length = try reader.read_u16() as usize;
+    try reader.require(length + TRAILER_SIZE);
+
+    let payload = input[HEADER_SIZE:HEADER_SIZE + length];
+    try reader.skip(length);
+    if try reader.read_u8() != checksum(payload) {
+        return Err(ProtocolError.BadChecksum);
+    }
+
+    let message = try decode_message(kind, payload);
+    return Ok(Frame { message: message, consumed: reader.position });
+}
+
+fn parse_stream<A: alloc.Allocator>(
+    input: slice<u8>,
+    allocator: A,
+) -> Result<vec.Vec<Message, A>, ProtocolError> {
+    var messages: vec.Vec<Message, A> = vec.Vec.new_in(allocator);
+    var offset: usize = 0;
+    while offset < input.len() {
+        let frame = try parse_frame(input[offset:input.len()]);
+        offset += frame.consumed;
+        if messages.try_push(frame.message).is_err() {
+            return Err(ProtocolError.OutOfMemory);
+        }
+    }
+    return Ok(messages);
+}
+
+struct Writer {
+    out: slice_mut<u8>;
+    position: usize;
+}
+
+extend Writer {
+    fn put_u8(&mut self, value: u8) -> Result<void, ProtocolError> {
+        if self.position >= self.out.len() {
+            return Err(ProtocolError.BufferTooSmall);
+        }
+        self.out[self.position] = value;
+        self.position += 1;
+        return Ok();
+    }
+
+    fn put_u16(&mut self, value: u16) -> Result<void, ProtocolError> {
+        try self.put_u8((value >> 8) as u8);
+        return self.put_u8((value & 255) as u8);
+    }
+
+    fn put_bytes(&mut self, bytes: slice<u8>) -> Result<void, ProtocolError> {
+        var index: usize = 0;
+        while index < bytes.len() {
+            try self.put_u8(bytes[index]);
+            index += 1;
+        }
+        return Ok();
+    }
+}
+
+fn encode_frame(
+    out: slice_mut<u8>,
+    kind: u8,
+    lead: Option<u8>,
+    payload: slice<u8>,
+) -> Result<usize, ProtocolError> {
+    var length = payload.len();
+    var sum = checksum(payload);
+    if lead.is_some() {
+        length += 1;
+        sum = sum ^ lead.unwrap();
+    }
+    if length > 65535 {
+        return Err(ProtocolError.BadLength);
+    }
+
+    var writer = Writer { out: out, position: 0 };
+    try writer.put_u8(MAGIC);
+    try writer.put_u8(VERSION);
+    try writer.put_u8(kind);
+    try writer.put_u16(length as u16);
+    if lead.is_some() {
+        try writer.put_u8(lead.unwrap());
+    }
+    try writer.put_bytes(payload);
+    try writer.put_u8(sum);
+    return Ok(writer.position);
+}
+
+fn build_stream(buffer: &mut u8[64]) -> usize {
+    var end: usize = 0;
+
+    let ping = encode_frame(buffer[end:64], KIND_PING, None, [0, 0, 1, 44][:]).unwrap();
+    end += ping;
+
+    let data = encode_frame(buffer[end:64], KIND_DATA, Some(7), [10, 20, 30][:]).unwrap();
+    end += data;
+
+    let samples = encode_frame(
+        buffer[end:64],
+        KIND_SAMPLES,
+        None,
+        [1, 2, 0, 255, 3, 4][:],
+    ).unwrap();
+    return end + samples;
+}
+
+fn describe(message: &Message) {
+    match message {
+        Message.Ping(nonce) => {
+            print(1000);
+            print(nonce);
+        }
+        Message.Data(channel, payload) => {
+            print(2000 + channel as i32);
+            print(payload.len());
+            print(payload[payload.len() - 1]);
+        }
+        Message.Samples(samples) => {
+            print(3000);
+            print(samples.count());
+            print(samples.get(1).unwrap());
+        }
+    }
+}
+
+fn parse_whole_stream() {
+    var buffer = testing.ZERO_BYTES;
+    var storage = [
+        testing.ZERO_KILOBYTE,
+    ];
+    var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 1024));
+    let total = build_stream(&mut buffer);
+    testing.expect_eq(total, 32);
+    {
+        let readable = &buffer;
+        let messages = parse_stream(readable[0:total], tracking.share(&mut tracker)).unwrap();
+        testing.expect_eq(messages.len(), 3);
+
+        var index: usize = 0;
+        while index < messages.len() {
+            describe(messages.get(index).unwrap());
+            index += 1;
+        }
+    }
+    testing.expect_eq(tracker.allocations(), 1);
+    testing.expect_eq(tracker.live_blocks(), 0);
+}
+
+fn every_prefix_is_bounded() {
+    var buffer = testing.ZERO_BYTES;
+    var storage = [
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+    ];
+    var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 8192));
+    let total = build_stream(&mut buffer);
+    let readable = &buffer;
+    let allocator = tracking.share(&mut tracker);
+
+    var truncated: usize = 0;
+    var length: usize = 0;
+    while length < total {
+        let result = parse_stream(readable[0:length], allocator);
+        if length == 0 || length == 10 || length == 20 {
+            testing.expect(result.is_ok());
+        } else {
+            testing.expect(result.is_err());
+            truncated += 1;
+        }
+        length += 1;
+    }
+    print(truncated);
+    testing.expect_eq(tracker.live_blocks(), 0);
+}
+
+fn first_frame_error(buffer: &u8[64], length: usize) -> ProtocolError {
+    return parse_frame(buffer[0:length]).unwrap_err();
+}
+
+fn rejected_frames() {
+    var buffer = testing.ZERO_BYTES;
+    build_stream(&mut buffer);
+
+    testing.expect_eq(first_frame_error(&buffer, 3), ProtocolError.Truncated(1));
+    testing.expect_eq(first_frame_error(&buffer, 9), ProtocolError.Truncated(1));
+    testing.expect_eq(parse_frame(buffer[0:10]).unwrap().consumed, 10);
+
+    buffer[0] = 1;
+    testing.expect_eq(first_frame_error(&buffer, 10), ProtocolError.BadMagic);
+    buffer[0] = MAGIC;
+
+    buffer[1] = 9;
+    testing.expect_eq(first_frame_error(&buffer, 10), ProtocolError.BadVersion(9));
+    buffer[1] = VERSION;
+
+    buffer[2] = 77;
+    testing.expect_eq(first_frame_error(&buffer, 10), ProtocolError.BadKind(77));
+    buffer[2] = KIND_PING;
+
+    buffer[8] = buffer[8] ^ 1;
+    testing.expect_eq(first_frame_error(&buffer, 10), ProtocolError.BadChecksum);
+    buffer[8] = buffer[8] ^ 1;
+
+    buffer[4] = 3;
+    buffer[8] = 1;
+    testing.expect_eq(first_frame_error(&buffer, 10), ProtocolError.BadLength);
+}
+
+fn small_output_buffer() {
+    var tiny: u8[4] = [0, 0, 0, 0];
+    let sink = &mut tiny;
+    let result = encode_frame(sink[:], KIND_PING, None, [0, 0, 0, 1][:]);
+    testing.expect_eq(result.unwrap_err(), ProtocolError.BufferTooSmall);
+}
+
+fn main() {
+    parse_whole_stream();
+    every_prefix_is_bounded();
+    rejected_frames();
+    small_output_buffer();
+    print("done");
+}

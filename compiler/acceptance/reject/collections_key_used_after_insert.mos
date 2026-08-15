@@ -1,0 +1,21 @@
+module reject_collections_key_used_after_insert;
+
+import std.alloc.map;
+import std.alloc.string;
+import std.alloc.tracking;
+import std.alloc.vec;
+import std.core.option;
+import std.core.result;
+
+type Squares = map.Map<u64, u64, tracking.Shared>;
+
+type Words = vec.Vec<string.String<tracking.Shared>, tracking.Shared>;
+
+fn misuse(allocator: tracking.Shared) -> usize {
+    var words: map.Map<string.String<tracking.Shared>, u64, tracking.Shared> = map.Map.new_in(
+        allocator,
+    );
+    let key = string.String.from_str_in("key", allocator).unwrap();
+    words.try_insert(move(key), 1).unwrap();
+    return key.len();
+}

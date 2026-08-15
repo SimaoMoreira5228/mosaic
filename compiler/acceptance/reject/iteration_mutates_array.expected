@@ -1,0 +1,2 @@
+@stderr error[E-BORROW-CONFLICT]: cannot assign to `numbers[..]` because it is borrowed
+@exit 1

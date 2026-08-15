@@ -1,0 +1,21 @@
+module reject_collections_use_after_move;
+
+import std.alloc.map;
+import std.alloc.string;
+import std.alloc.tracking;
+import std.alloc.vec;
+import std.core.option;
+import std.core.result;
+
+type Squares = map.Map<u64, u64, tracking.Shared>;
+
+type Words = vec.Vec<string.String<tracking.Shared>, tracking.Shared>;
+
+fn consume(squares: Squares) {}
+
+fn misuse(allocator: tracking.Shared) -> usize {
+    var squares: Squares = map.Map.new_in(allocator);
+    squares.try_insert(1, 1).unwrap();
+    consume(move(squares));
+    return squares.len();
+}

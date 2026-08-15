@@ -1,0 +1,16 @@
+module known_gap_for_over_vec_push;
+
+import std.alloc.tracking;
+import std.alloc.vec;
+import std.core.option;
+import std.core.result;
+
+type Numbers = vec.Vec<u64, tracking.Shared>;
+
+fn misuse(allocator: tracking.Shared) {
+    var numbers: Numbers = vec.Vec.new_in(allocator);
+    numbers.try_push(1).unwrap();
+    for number in &numbers {
+        numbers.try_push(number).unwrap();
+    }
+}

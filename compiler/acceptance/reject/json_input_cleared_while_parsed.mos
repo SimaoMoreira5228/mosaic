@@ -1,0 +1,35 @@
+module reject_json_input_cleared_while_parsed;
+
+import std.alloc.string;
+import std.alloc.tracking;
+import std.core.alloc;
+import std.core.option;
+import std.core.result;
+
+enum JsonError {
+    UnexpectedEnd,
+    OutOfMemory,
+}
+
+enum Json<A: alloc.Allocator + Copy> {
+    Null,
+    Text(string_view),
+    Array(A),
+}
+
+extend<A: alloc.Allocator + Copy> Json<A> {
+    fn at(&self, index: usize) -> Option<&Json<A>>;
+    fn as_text(&self) -> Option<string_view>;
+    fn len(&self) -> usize;
+}
+
+fn parse<A: alloc.Allocator + Copy>(input: string_view, allocator: A) -> Result<Json<A>, JsonError>;
+
+type Document = Json<tracking.Shared>;
+
+fn misuse(allocator: tracking.Shared) -> usize {
+    var input = string.String.from_str_in("[1, 2]", allocator).unwrap();
+    let document: Document = parse(input.as_str(), allocator).unwrap();
+    input.clear();
+    return document.len();
+}

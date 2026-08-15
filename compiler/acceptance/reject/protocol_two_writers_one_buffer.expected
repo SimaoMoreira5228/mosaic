@@ -1,0 +1,2 @@
+@stderr error[E-BORROW-CONFLICT]: cannot use `*sink` while it is mutably borrowed
+@exit 1

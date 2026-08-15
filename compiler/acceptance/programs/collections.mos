@@ -1,0 +1,251 @@
+module acceptance_collections;
+
+import std.alloc.bump;
+import std.alloc.map;
+import std.alloc.string;
+import std.alloc.tracking;
+import std.alloc.vec;
+import std.core.alloc;
+import std.core.bytes;
+import std.core.option;
+import std.core.result;
+import std.testing;
+
+type Text = string.String<tracking.Shared>;
+
+type Words = vec.Vec<Text, tracking.Shared>;
+
+type Squares = map.Map<u64, u64, tracking.Shared>;
+
+type Registry = map.Map<Text, Token, tracking.Shared>;
+
+type Tokens = map.Map<u64, Token, tracking.Shared>;
+
+struct Token {
+    id: i32;
+
+    pub fn drop(&mut self) {
+        print(-self.id);
+    }
+}
+
+fn text(allocator: tracking.Shared, value: string_view) -> Text {
+    return string.String.from_str_in(value, allocator).unwrap();
+}
+
+fn comes_before(left: &Text, right: &Text) -> bool {
+    let left_bytes = left.as_bytes();
+    let right_bytes = right.as_bytes();
+    var index: usize = 0;
+    while index < left_bytes.len() && index < right_bytes.len() {
+        if left_bytes[index] != right_bytes[index] {
+            return left_bytes[index] < right_bytes[index];
+        }
+        index += 1;
+    }
+    return left_bytes.len() < right_bytes.len();
+}
+
+fn sort_words(words: &mut Words) {
+    var pass: usize = 0;
+    while pass < words.len() {
+        var index: usize = 0;
+        while index + 1 < words.len() - pass {
+            if comes_before(words.get(index + 1).unwrap(), words.get(index).unwrap()) {
+                words.swap(index, index + 1);
+            }
+            index += 1;
+        }
+        pass += 1;
+    }
+}
+
+fn print_words(words: &Words) {
+    var index: usize = 0;
+    while index < words.len() {
+        print(words.get(index).unwrap().as_str());
+        index += 1;
+    }
+}
+
+fn strings_in_a_vector() {
+    var storage = [
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+    ];
+    var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 4096));
+    {
+        let allocator = tracking.share(&mut tracker);
+        var words: Words = vec.Vec.new_in(allocator);
+        words.try_push(text(allocator, "delta")).unwrap();
+        words.try_push(text(allocator, "alpha")).unwrap();
+        words.try_push(text(allocator, "charlie")).unwrap();
+        words.try_push(text(allocator, "bravo")).unwrap();
+        words.try_push(text(allocator, "echo")).unwrap();
+
+        let last = words.pop().unwrap();
+        print(last.as_str());
+
+        let removed = words.remove(1).unwrap();
+        print(removed.as_str());
+        testing.expect_eq(words.len(), 3);
+
+        sort_words(&mut words);
+        print_words(&words);
+
+        testing.expect(words.remove(7).is_none());
+        words.truncate(1);
+        print_words(&words);
+    }
+    testing.expect_eq(tracker.live_blocks(), 0);
+    print(tracker.allocations());
+}
+
+fn squares_table() {
+    var storage = [
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+    ];
+    var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 8192));
+    {
+        var squares: Squares = map.Map.new_in(tracking.share(&mut tracker));
+        var key: u64 = 0;
+        while key < 60 {
+            testing.expect(squares.try_insert(key, key * key).unwrap().is_none());
+            key += 1;
+        }
+        testing.expect_eq(squares.len(), 60);
+        testing.expect_eq(squares.capacity(), 128);
+
+        key = 0;
+        var total: u64 = 0;
+        while key < 60 {
+            total += *squares.get(&key).unwrap();
+            key += 1;
+        }
+        print(total);
+
+        key = 0;
+        while key < 60 {
+            testing.expect_eq(squares.remove(&key).unwrap(), key * key);
+            key += 2;
+        }
+        testing.expect_eq(squares.len(), 30);
+        testing.expect(squares.get(&40).is_none());
+        testing.expect(!squares.contains_key(&0));
+        testing.expect_eq(*squares.get(&41).unwrap(), 1681);
+
+        key = 0;
+        while key < 60 {
+            squares.try_insert(key, 1).unwrap();
+            key += 3;
+        }
+        print(squares.len());
+        print(squares.try_insert(41, 5).unwrap().unwrap());
+        *squares.get_mut(&41).unwrap() += 1;
+        print(*squares.get(&41).unwrap());
+
+        squares.clear();
+        testing.expect(squares.is_empty());
+        testing.expect(squares.get(&41).is_none());
+    }
+    testing.expect_eq(tracker.live_blocks(), 0);
+}
+
+fn registry_of_tokens() {
+    var storage = [
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+    ];
+    var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 4096));
+    {
+        let allocator = tracking.share(&mut tracker);
+        var registry: Registry = map.Map.new_in(allocator);
+        registry.try_insert(text(allocator, "one"), Token { id: 1 }).unwrap();
+        registry.try_insert(text(allocator, "two"), Token { id: 2 }).unwrap();
+        registry.try_insert(text(allocator, "three"), Token { id: 3 }).unwrap();
+
+        print(registry.get(&text(allocator, "two")).unwrap().id);
+        registry.get_mut(&text(allocator, "two")).unwrap().id = 22;
+
+        print(1000);
+        registry.try_insert(text(allocator, "one"), Token { id: 11 }).unwrap();
+        print(1001);
+
+        let taken = registry.remove(&text(allocator, "three")).unwrap();
+        print(taken.id);
+        print(1002);
+    }
+    testing.expect_eq(tracker.live_blocks(), 0);
+}
+
+fn allocation_failures() {
+    var storage = [
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+    ];
+    var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 4096));
+    {
+        let allocator = tracking.share(&mut tracker);
+        var tokens: Tokens = map.Map.new_in(allocator);
+        var key: u64 = 0;
+        while key < 6 {
+            tokens.try_insert(key, Token { id: key as i32 + 10 }).unwrap();
+            key += 1;
+        }
+        testing.expect_eq(tokens.capacity(), 8);
+
+        let extra = text(allocator, "extra");
+        tracker.set_budget(0);
+
+        let refused = tokens.try_insert(6, Token { id: 99 });
+        testing.expect(refused.is_err());
+        let failure = refused.unwrap_err();
+        testing.expect_eq(failure.error(), alloc.AllocError.OutOfMemory);
+        print(1000);
+        print(failure.into_value().id);
+        print(1001);
+
+        testing.expect_eq(tokens.len(), 6);
+        testing.expect_eq(tokens.capacity(), 8);
+        testing.expect_eq(tokens.get(&3).unwrap().id, 13);
+        testing.expect(!tokens.contains_key(&6));
+
+        var words: Words = vec.Vec.new_in(allocator);
+        let pushed = words.try_push(extra);
+        testing.expect(pushed.is_err());
+        testing.expect_eq(pushed.unwrap_err().error(), alloc.AllocError.OutOfMemory);
+        print(1002);
+
+        let text_failure = string.String.from_str_in("no room", allocator);
+        testing.expect(text_failure.is_err());
+        testing.expect_eq(tracker.failures(), 3);
+
+        tracker.set_budget(1000);
+        tokens.try_insert(6, Token { id: 99 }).unwrap();
+        testing.expect_eq(tokens.len(), 7);
+        testing.expect_eq(tokens.capacity(), 16);
+        testing.expect_eq(tokens.get(&6).unwrap().id, 99);
+    }
+    testing.expect_eq(tracker.live_blocks(), 0);
+}
+
+fn main() {
+    strings_in_a_vector();
+    squares_table();
+    registry_of_tokens();
+    allocation_failures();
+    print("done");
+}

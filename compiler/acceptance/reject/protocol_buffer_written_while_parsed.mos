@@ -1,0 +1,31 @@
+module reject_protocol_buffer_written_while_parsed;
+
+import std.core.option;
+import std.core.result;
+
+enum ProtocolError {
+    Truncated(usize),
+    BadMagic,
+}
+
+enum Message {
+    Ping(u32),
+    Data(u8, slice<u8>),
+}
+
+struct Frame {
+    message: Message;
+    consumed: usize;
+}
+
+fn parse_frame(input: slice<u8>) -> Result<Frame, ProtocolError>;
+
+fn encode_frame(out: slice_mut<u8>, kind: u8, payload: slice<u8>) -> Result<usize, ProtocolError>;
+
+fn misuse() -> usize {
+    var packet: u8[4] = [165, 2, 0, 0];
+    let readable = &packet;
+    let frame = parse_frame(readable[0:4]).unwrap();
+    packet[0] = 0;
+    return frame.consumed;
+}

@@ -1,0 +1,22 @@
+module known_gap_view_from_mutable_receiver;
+
+struct Parser {
+    source: string_view;
+    position: usize;
+}
+
+extend Parser {
+    pub fn word(&mut self) -> string_view {
+        let start = self.position;
+        self.position += 2;
+        return self.source[start:self.position];
+    }
+}
+
+fn main() {
+    var parser = Parser { source: "abcdef", position: 0 };
+    let first = parser.word();
+    let second = parser.word();
+    print(first);
+    print(second);
+}

@@ -1,0 +1,2 @@
+@stderr error[E-BORROW-ESCAPE]: returns a reference to `input`, which does not outlive the function
+@exit 1

@@ -1,0 +1,444 @@
+module acceptance_json;
+
+import std.alloc.bump;
+import std.alloc.tracking;
+import std.alloc.vec;
+import std.core.alloc;
+import std.core.option;
+import std.core.result;
+import std.core.str;
+import std.testing;
+
+const MAX_DEPTH: usize = 8;
+
+const QUOTE: u8 = 34;
+
+const BACKSLASH: u8 = 92;
+
+const COMMA: u8 = 44;
+
+const COLON: u8 = 58;
+
+const OPEN_BRACE: u8 = 123;
+
+const CLOSE_BRACE: u8 = 125;
+
+const OPEN_BRACKET: u8 = 91;
+
+const CLOSE_BRACKET: u8 = 93;
+
+const MINUS: u8 = 45;
+
+@derive(Copy, Eq)
+enum JsonError {
+    UnexpectedEnd,
+    UnexpectedByte(usize),
+    BadNumber(usize),
+    TooDeep,
+    OutOfMemory,
+}
+
+struct Member<A: alloc.Allocator + Copy> {
+    key: string_view;
+    value: Json<A>;
+}
+
+enum Json<A: alloc.Allocator + Copy> {
+    Null,
+    Bool(bool),
+    Number(i64),
+    Text(string_view),
+    Array(vec.Vec<Json<A>, A>),
+    Object(vec.Vec<Member<A>, A>),
+}
+
+@derive(Copy)
+struct Cursor {
+    source: string_view;
+    position: usize;
+}
+
+struct Parsed<A: alloc.Allocator + Copy> {
+    value: Json<A>;
+    rest: Cursor;
+}
+
+extend Cursor {
+    fn peek(self) -> Option<u8> {
+        return self.source.byte_at(self.position);
+    }
+
+    fn advance(self, count: usize) -> Cursor {
+        return Cursor { source: self.source, position: self.position + count };
+    }
+
+    fn skip_space(self) -> Cursor {
+        var cursor = self;
+        while true {
+            let byte = match cursor.peek() {
+                Some(value) => value,
+                None => return cursor,
+            };
+            if byte != 32 && byte != 10 && byte != 13 && byte != 9 {
+                return cursor;
+            }
+            cursor = cursor.advance(1);
+        }
+        return cursor;
+    }
+
+    fn expect(self, byte: u8) -> Result<Cursor, JsonError> {
+        let found = match self.peek() {
+            Some(value) => value,
+            None => return Err(JsonError.UnexpectedEnd),
+        };
+        if found != byte {
+            return Err(JsonError.UnexpectedByte(self.position));
+        }
+        return Ok(self.advance(1));
+    }
+
+    fn take_literal(self, word: string_view) -> Result<Cursor, JsonError> {
+        var cursor = self;
+        var index: usize = 0;
+        while index < word.len() {
+            cursor = try cursor.expect(word[index]);
+            index += 1;
+        }
+        return Ok(cursor);
+    }
+}
+
+struct TextStep {
+    text: string_view;
+    rest: Cursor;
+}
+
+fn is_digit(byte: u8) -> bool {
+    return byte >= 48 && byte <= 57;
+}
+
+fn parse_string(cursor: Cursor) -> Result<TextStep, JsonError> {
+    let opened = try cursor.expect(QUOTE);
+    var end = opened.position;
+    while true {
+        let byte = match opened.source.byte_at(end) {
+            Some(value) => value,
+            None => return Err(JsonError.UnexpectedEnd),
+        };
+        if byte == QUOTE {
+            break;
+        }
+        if byte == BACKSLASH {
+            end += 2;
+        } else {
+            end += 1;
+        }
+    }
+
+    return Ok(
+        TextStep {
+            text: opened.source[opened.position:end],
+            rest: Cursor { source: opened.source, position: end + 1 },
+        },
+    );
+}
+
+fn parse_number<A: alloc.Allocator + Copy>(cursor: Cursor) -> Result<Parsed<A>, JsonError> {
+    var end = cursor.position;
+    while true {
+        let byte = match cursor.source.byte_at(end) {
+            Some(value) => value,
+            None => break,
+        };
+        if !is_digit(byte) && byte != MINUS {
+            break;
+        }
+        end += 1;
+    }
+
+    let number = match cursor.source[cursor.position:end].parse_i64() {
+        Some(value) => value,
+        None => return Err(JsonError.BadNumber(cursor.position)),
+    };
+    return Ok(
+        Parsed {
+            value: Json.Number(number),
+            rest: Cursor { source: cursor.source, position: end },
+        },
+    );
+}
+
+fn parse_array<A: alloc.Allocator + Copy>(
+    cursor: Cursor,
+    allocator: A,
+    depth: usize,
+) -> Result<Parsed<A>, JsonError> {
+    var rest = try cursor.expect(OPEN_BRACKET);
+    var items: vec.Vec<Json<A>, A> = vec.Vec.new_in(allocator);
+
+    rest = rest.skip_space();
+    if rest.peek().unwrap_or(0) == CLOSE_BRACKET {
+        return Ok(Parsed { value: Json.Array(items), rest: rest.advance(1) });
+    }
+
+    while true {
+        let element = try parse_value(rest, allocator, depth + 1);
+        let Parsed { value, rest: after } = element;
+        if items.try_push(value).is_err() {
+            return Err(JsonError.OutOfMemory);
+        }
+
+        let separator = after.skip_space();
+        let byte = match separator.peek() {
+            Some(found) => found,
+            None => return Err(JsonError.UnexpectedEnd),
+        };
+        if byte == CLOSE_BRACKET {
+            return Ok(Parsed { value: Json.Array(items), rest: separator.advance(1) });
+        }
+        rest = try separator.expect(COMMA);
+    }
+    return Err(JsonError.UnexpectedEnd);
+}
+
+fn parse_object<A: alloc.Allocator + Copy>(
+    cursor: Cursor,
+    allocator: A,
+    depth: usize,
+) -> Result<Parsed<A>, JsonError> {
+    var rest = try cursor.expect(OPEN_BRACE);
+    var members: vec.Vec<Member<A>, A> = vec.Vec.new_in(allocator);
+
+    rest = rest.skip_space();
+    if rest.peek().unwrap_or(0) == CLOSE_BRACE {
+        return Ok(Parsed { value: Json.Object(members), rest: rest.advance(1) });
+    }
+
+    while true {
+        let name = try parse_string(rest.skip_space());
+        let colon = try name.rest.skip_space().expect(COLON);
+        let element = try parse_value(colon, allocator, depth + 1);
+        let Parsed { value, rest: after } = element;
+        if members.try_push(Member { key: name.text, value: value }).is_err() {
+            return Err(JsonError.OutOfMemory);
+        }
+
+        let separator = after.skip_space();
+        let byte = match separator.peek() {
+            Some(found) => found,
+            None => return Err(JsonError.UnexpectedEnd),
+        };
+        if byte == CLOSE_BRACE {
+            return Ok(Parsed { value: Json.Object(members), rest: separator.advance(1) });
+        }
+        rest = try separator.expect(COMMA);
+    }
+    return Err(JsonError.UnexpectedEnd);
+}
+
+fn parse_value<A: alloc.Allocator + Copy>(
+    cursor: Cursor,
+    allocator: A,
+    depth: usize,
+) -> Result<Parsed<A>, JsonError> {
+    if depth > MAX_DEPTH {
+        return Err(JsonError.TooDeep);
+    }
+
+    let start = cursor.skip_space();
+    let byte = match start.peek() {
+        Some(value) => value,
+        None => return Err(JsonError.UnexpectedEnd),
+    };
+
+    if byte == QUOTE {
+        let step = try parse_string(start);
+        return Ok(Parsed { value: Json.Text(step.text), rest: step.rest });
+    }
+    if byte == OPEN_BRACKET {
+        return parse_array(start, allocator, depth);
+    }
+    if byte == OPEN_BRACE {
+        return parse_object(start, allocator, depth);
+    }
+    if byte == 110 {
+        return Ok(Parsed { value: Json.Null, rest: try start.take_literal("null") });
+    }
+    if byte == 116 {
+        return Ok(Parsed { value: Json.Bool(true), rest: try start.take_literal("true") });
+    }
+    if byte == 102 {
+        return Ok(Parsed { value: Json.Bool(false), rest: try start.take_literal("false") });
+    }
+    if byte == MINUS || is_digit(byte) {
+        return parse_number(start);
+    }
+    return Err(JsonError.UnexpectedByte(start.position));
+}
+
+fn parse<A: alloc.Allocator + Copy>(input: string_view, allocator: A) -> Result<
+    Json<A>,
+    JsonError,
+> {
+    let parsed = try parse_value(Cursor { source: input, position: 0 }, allocator, 0);
+    let Parsed { value, rest } = parsed;
+
+    let tail = rest.skip_space();
+    if tail.position != input.len() {
+        return Err(JsonError.UnexpectedByte(tail.position));
+    }
+    return Ok(value);
+}
+
+extend<A: alloc.Allocator + Copy> Json<A> {
+    fn get(&self, key: string_view) -> Option<&Json<A>> {
+        return match self {
+            Json.Object(&members) => {
+                var index: usize = 0;
+                while index < members.len() {
+                    let member = members.get(index).unwrap();
+                    if member.key == key {
+                        return Some(&member.value);
+                    }
+                    index += 1;
+                }
+                None
+            }
+            _ => None,
+        };
+    }
+
+    fn at(&self, index: usize) -> Option<&Json<A>> {
+        return match self {
+            Json.Array(&items) => items.get(index),
+            _ => None,
+        };
+    }
+
+    fn as_text(&self) -> Option<string_view> {
+        return match self {
+            Json.Text(text) => Some(text),
+            _ => None,
+        };
+    }
+
+    fn as_number(&self) -> Option<i64> {
+        return match self {
+            Json.Number(number) => Some(number),
+            _ => None,
+        };
+    }
+
+    fn as_bool(&self) -> Option<bool> {
+        return match self {
+            Json.Bool(flag) => Some(flag),
+            _ => None,
+        };
+    }
+
+    fn is_null(&self) -> bool {
+        return match self {
+            Json.Null => true,
+            _ => false,
+        };
+    }
+
+    fn len(&self) -> usize {
+        return match self {
+            Json.Array(&items) => items.len(),
+            Json.Object(&members) => members.len(),
+            _ => 0,
+        };
+    }
+}
+
+type Document = Json<tracking.Shared>;
+
+const SAMPLE: string_view = "{\"name\": \"mosaic\", \"version\": 12, \"tags\": [\"a\", \"b\", \"c\"], \"nested\": {\"ok\": true, \"none\": null, \"neg\": -42}}";
+
+fn text_of(document: &Document, key: string_view) -> string_view {
+    return document.get(key).unwrap().as_text().unwrap();
+}
+
+fn borrowed_values() {
+    var storage = [
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+    ];
+    var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 2048));
+    {
+        let document = parse(SAMPLE, tracking.share(&mut tracker)).unwrap();
+        testing.expect_eq(document.len(), 4);
+        print(text_of(&document, "name"));
+        print(document.get("version").unwrap().as_number().unwrap());
+
+        let tags = document.get("tags").unwrap();
+        testing.expect_eq(tags.len(), 3);
+        print(tags.at(2).unwrap().as_text().unwrap());
+        testing.expect(tags.at(3).is_none());
+
+        let nested = document.get("nested").unwrap();
+        testing.expect(nested.get("ok").unwrap().as_bool().unwrap());
+        testing.expect(nested.get("none").unwrap().is_null());
+        print(nested.get("neg").unwrap().as_number().unwrap());
+        testing.expect(document.get("missing").is_none());
+
+        testing.expect_eq(tracker.allocations(), 3);
+    }
+    testing.expect_eq(tracker.frees(), 3);
+}
+
+fn failures_free_everything() {
+    var storage = [
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+    ];
+    var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 2048));
+    {
+        let allocator = tracking.share(&mut tracker);
+        testing.expect_eq(
+            parse("{\"a\": [1, 2", allocator).unwrap_err(),
+            JsonError.UnexpectedEnd,
+        );
+        testing.expect_eq(
+            parse("[1, [2, @]]", allocator).unwrap_err(),
+            JsonError.UnexpectedByte(8),
+        );
+        testing.expect_eq(parse("[1] 2", allocator).unwrap_err(), JsonError.UnexpectedByte(4));
+        testing.expect_eq(parse("[-]", allocator).unwrap_err(), JsonError.BadNumber(1));
+        testing.expect_eq(
+            parse("[[[[[[[[[[1]]]]]]]]]]", allocator).unwrap_err(),
+            JsonError.TooDeep,
+        );
+        testing.expect_eq(parse("tru", allocator).unwrap_err(), JsonError.UnexpectedEnd);
+        testing.expect_eq(parse("", allocator).unwrap_err(), JsonError.UnexpectedEnd);
+        print(tracker.allocations());
+    }
+    testing.expect_eq(tracker.live_blocks(), 0);
+}
+
+fn allocation_failure_while_parsing() {
+    var storage = [
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+    ];
+    var tracker = tracking.Tracking.failing_after(
+        bump.new(&raw mut storage[0][0] as raw<u8>, 2048),
+        2,
+    );
+    {
+        let allocator = tracking.share(&mut tracker);
+        let failed = parse(SAMPLE, allocator);
+        testing.expect_eq(failed.unwrap_err(), JsonError.OutOfMemory);
+        testing.expect_eq(tracker.failures(), 1);
+    }
+    testing.expect_eq(tracker.live_blocks(), 0);
+}
+
+fn main() {
+    borrowed_values();
+    failures_free_everything();
+    allocation_failure_while_parsing();
+    print("done");
+}

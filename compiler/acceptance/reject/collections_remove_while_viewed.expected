@@ -1,0 +1,2 @@
+@stderr error[E-BORROW-CONFLICT]: cannot borrow `squares` as mutable because it is also borrowed as mutable
+@exit 1

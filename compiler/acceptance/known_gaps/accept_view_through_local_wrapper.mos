@@ -1,0 +1,20 @@
+module known_gap_view_through_local_wrapper;
+
+struct Entry {
+    text: string_view;
+}
+
+extend Entry {
+    pub fn text(&self) -> string_view {
+        return self.text;
+    }
+}
+
+fn first_word(source: string_view) -> string_view {
+    let entry = Entry { text: source[0:3] };
+    return entry.text();
+}
+
+fn main() {
+    print(first_word("abcdef"));
+}

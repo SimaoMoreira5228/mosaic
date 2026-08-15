@@ -235,11 +235,27 @@ void Layouts::compute_adt(RType type, Layout& layout) {
         built.tag = info->tag;
         built.is_enum = true;
 
+        std::vector<std::vector<RType>> variant_types;
+        std::uint32_t payload_align = 1;
         for (const sema::VariantInfo& variant : typed_.adts.variants_of(*info)) {
-            std::vector<RType> types;
+            variant_types.emplace_back();
+            if (!payload_types(typed_.adts.payload(variant), variant_types.back())) {
+                return;
+            }
+
+            for (const RType field_type : variant_types.back()) {
+                const Layout part = of(field_type);
+                if (!part.ok()) {
+                    return;
+                }
+                payload_align = std::max(payload_align, part.align);
+            }
+        }
+
+        const std::uint32_t payload_start = align_up(tag_bytes, payload_align);
+        for (const std::vector<RType>& types : variant_types) {
             groups.emplace_back();
-            if (!payload_types(typed_.adts.payload(variant), types) ||
-                !place_fields(types, tag_bytes, built, groups.back())) {
+            if (!place_fields(types, payload_start, built, groups.back())) {
                 return;
             }
         }
