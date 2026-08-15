@@ -110,6 +110,7 @@ class Generator {
     [[nodiscard]] std::uint32_t location(base::Span span);
     [[nodiscard]] bool build_subst(mir::List<mir::TypeArg> args);
     void remap_method_subst(sema::DefId declared, sema::DefId found);
+    void bind_extend_generics(sema::DefId method, RType receiver);
     [[nodiscard]] std::uint32_t resolve_method(sema::DefId def, RType receiver);
     [[nodiscard]] bool is_c_function(sema::DefId def) const;
     void write_global(Buffer& out, sema::DefId def);

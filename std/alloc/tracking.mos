@@ -1,0 +1,149 @@
+module std.alloc.tracking;
+
+import std.alloc.bump;
+import std.core.alloc;
+import std.core.int;
+import std.core.result;
+
+pub struct Tracking {
+    inner: bump.Bump;
+    attempts: usize;
+    budget: usize;
+    allocations: usize;
+    frees: usize;
+    failures: usize;
+}
+
+extend Tracking {
+    pub static fn wrap(inner: bump.Bump) -> Tracking {
+        return Tracking {
+            inner: inner,
+            attempts: 0,
+            budget: usize.max_value(),
+            allocations: 0,
+            frees: 0,
+            failures: 0,
+        };
+    }
+
+    pub static fn failing_after(inner: bump.Bump, budget: usize) -> Tracking {
+        return Tracking {
+            inner: inner,
+            attempts: 0,
+            budget: budget,
+            allocations: 0,
+            frees: 0,
+            failures: 0,
+        };
+    }
+
+    pub fn allocations(&self) -> usize {
+        return self.allocations;
+    }
+
+    pub fn frees(&self) -> usize {
+        return self.frees;
+    }
+
+    pub fn failures(&self) -> usize {
+        return self.failures;
+    }
+
+    pub fn live_blocks(&self) -> usize {
+        return self.allocations - self.frees;
+    }
+
+    pub fn set_budget(&mut self, budget: usize) {
+        self.attempts = 0;
+        self.budget = budget;
+    }
+
+    fn admit(&mut self) -> bool {
+        if self.attempts >= self.budget {
+            self.failures += 1;
+            return false;
+        }
+        self.attempts += 1;
+        return true;
+    }
+}
+
+extend Tracking : alloc.Allocator {
+    pub fn alloc(&mut self, layout: alloc.Layout) -> Result<raw<u8>, alloc.AllocError> {
+        if !self.admit() {
+            return Err(alloc.AllocError.OutOfMemory);
+        }
+
+        let block = self.inner.alloc(layout);
+        if block.is_ok() {
+            self.allocations += 1;
+        }
+        return block;
+    }
+
+    pub fn realloc(&mut self, pointer: raw<u8>, old: alloc.Layout, new_size: usize) -> Result<
+        raw<u8>,
+        alloc.AllocError,
+    > {
+        if !self.admit() {
+            return Err(alloc.AllocError.OutOfMemory);
+        }
+        return self.inner.realloc(pointer, old, new_size);
+    }
+
+    pub fn free(&mut self, pointer: raw<u8>, layout: alloc.Layout) {
+        self.frees += 1;
+        self.inner.free(pointer, layout);
+    }
+}
+
+pub struct Lent {
+    inner: &mut Tracking;
+}
+
+pub fn lend(tracking: &mut Tracking) -> Lent {
+    return Lent { inner: tracking };
+}
+
+extend Lent : alloc.Allocator {
+    pub fn alloc(&mut self, layout: alloc.Layout) -> Result<raw<u8>, alloc.AllocError> {
+        return self.inner.alloc(layout);
+    }
+
+    pub fn realloc(&mut self, pointer: raw<u8>, old: alloc.Layout, new_size: usize) -> Result<
+        raw<u8>,
+        alloc.AllocError,
+    > {
+        return self.inner.realloc(pointer, old, new_size);
+    }
+
+    pub fn free(&mut self, pointer: raw<u8>, layout: alloc.Layout) {
+        self.inner.free(pointer, layout);
+    }
+}
+
+@derive(Copy)
+pub struct Shared {
+    target: raw<Tracking>;
+}
+
+pub fn share(tracking: &mut Tracking) -> Shared {
+    return Shared { target: tracking as raw<Tracking> };
+}
+
+extend Shared : alloc.Allocator {
+    pub fn alloc(&mut self, layout: alloc.Layout) -> Result<raw<u8>, alloc.AllocError> {
+        return unsafe { (*self.target).alloc(layout) };
+    }
+
+    pub fn realloc(&mut self, pointer: raw<u8>, old: alloc.Layout, new_size: usize) -> Result<
+        raw<u8>,
+        alloc.AllocError,
+    > {
+        return unsafe { (*self.target).realloc(pointer, old, new_size) };
+    }
+
+    pub fn free(&mut self, pointer: raw<u8>, layout: alloc.Layout) {
+        unsafe { (*self.target).free(pointer, layout); }
+    }
+}

@@ -282,6 +282,13 @@ if(MOSAIC_BUILD_TESTS)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/permissive.cmake
     )
 
+    add_test(NAME driver.trust_report
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_trust_report
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/trust_report.cmake
+    )
+
     add_test(NAME driver.c_import_inspect
         COMMAND ${CMAKE_COMMAND}
             -DMOSAIC=$<TARGET_FILE:mosaic>

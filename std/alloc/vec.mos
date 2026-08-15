@@ -75,6 +75,10 @@ extend<T, A: alloc.Allocator> Vec<T, A> {
         return self.capacity;
     }
 
+    pub fn allocator(&self) -> &A {
+        return &self.allocator;
+    }
+
     pub fn as_pointer(&self) -> raw<T> {
         return self.data;
     }

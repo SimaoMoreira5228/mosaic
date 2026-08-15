@@ -224,6 +224,7 @@ void BodyChecker::add_bounds(
                     .interface = interface,
                     .span = span,
                     .fn_sig = fn_sig,
+                    .arena_allocator = {},
                 }
             );
         }
@@ -236,6 +237,7 @@ void BodyChecker::add_bounds(
                     .span = span,
                     .fn_sig = {},
                     .affine = true,
+                    .arena_allocator = {},
                 }
             );
         }

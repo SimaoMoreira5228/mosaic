@@ -1,0 +1,42 @@
+module interface_generic_impl;
+
+interface Sink {
+    fn put(&mut self, n: i32) -> i32;
+}
+
+struct Base { total: i32; }
+
+extend Base : Sink {
+    pub fn put(&mut self, n: i32) -> i32 {
+        self.total += n;
+        return self.total;
+    }
+}
+
+struct Wrap<S: Sink> { inner: S; count: i32; }
+
+extend<S: Sink> Wrap<S> : Sink {
+    pub fn put(&mut self, n: i32) -> i32 {
+        self.count += 1;
+        return self.inner.put(n);
+    }
+}
+
+fn feed<S: Sink>(sink: &mut S) -> i32 {
+    return sink.put(2);
+}
+
+struct Holder<S: Sink> { sink: S; }
+
+extend<S: Sink> Holder<S> {
+    pub fn go(&mut self) -> i32 {
+        return self.sink.put(3);
+    }
+}
+
+fn main() {
+    var w = Wrap { inner: Base { total: 0 }, count: 0 };
+    print(feed(&mut w));
+    var h = Holder { sink: w };
+    print(h.go());
+}

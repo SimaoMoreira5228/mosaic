@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <map>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -9,28 +11,203 @@ namespace mosaic::driver {
 
 namespace {
 
-std::size_t unsafe_blocks(const front::Ast& ast) {
-    std::size_t count = 0;
+using FunctionCounts = std::map<std::string, std::size_t>;
 
-    for (std::uint32_t i = 0; i < ast.exprs.size(); ++i) {
-        const auto* block = std::get_if<front::BlockExpr>(&ast.exprs[front::ExprId{i}].data);
-        if (block != nullptr && block->is_unsafe) {
-            ++count;
+struct ModuleTrust {
+    std::size_t unsafe_blocks = 0;
+    std::map<std::string, FunctionCounts> primitives;
+};
+
+struct FunctionSpan {
+    base::Span span;
+    std::string name;
+};
+
+class TrustScanner {
+  public:
+    TrustScanner(
+        const sema::Resolved& resolved,
+        const sema::Typed& typed,
+        const base::Interner& interner
+    ) :
+        resolved_(resolved), typed_(typed), interner_(interner),
+        modules_(resolved.package.modules.size()), functions_(resolved.package.units.size()) {
+    }
+
+    [[nodiscard]] std::vector<ModuleTrust> scan() {
+        collect_functions();
+
+        for (std::uint32_t unit = 0; unit < resolved_.package.units.size(); ++unit) {
+            scan_unit(unit);
+        }
+
+        return std::move(modules_);
+    }
+
+  private:
+    void collect_functions() {
+        const sema::Package& package = resolved_.package;
+
+        for (std::uint32_t i = 0; i < package.defs.size(); ++i) {
+            const sema::Def& def = package.defs[sema::DefId{i}];
+            const bool is_function =
+                def.kind == sema::DefKind::Fn || def.kind == sema::DefKind::Method;
+            if (!is_function || !def.item.valid()) {
+                continue;
+            }
+
+            const front::Ast& ast = package.ast(def.unit);
+            functions_[def.unit].push_back(
+                FunctionSpan{.span = ast.items[def.item].span, .name = qualified_name(def)}
+            );
         }
     }
 
-    return count;
-}
+    [[nodiscard]] std::string qualified_name(const sema::Def& def) const {
+        const std::string name(interner_.resolve(def.name));
+        if (def.kind != sema::DefKind::Method || !def.parent.valid()) {
+            return name;
+        }
 
-}
+        sema::DefId owner = def.parent;
+        if (resolved_.package.defs[owner].kind == sema::DefKind::Extend) {
+            owner = resolved_.package.defs[owner].parent;
+        }
+        if (!owner.valid()) {
+            return name;
+        }
 
-void report_trust(const sema::Package& package, const base::Interner& interner, std::ostream& out) {
-    std::vector<std::size_t> counts(package.modules.size(), 0);
-
-    for (std::uint32_t unit = 0; unit < package.units.size(); ++unit) {
-        const sema::ModuleId module = package.unit_modules[unit];
-        counts[module.value] += unsafe_blocks(package.ast(unit));
+        return std::string(interner_.resolve(resolved_.package.defs[owner].name)) + "." + name;
     }
+
+    [[nodiscard]] std::string enclosing_function(std::uint32_t unit, base::Span span) const {
+        const FunctionSpan* innermost = nullptr;
+
+        for (const FunctionSpan& function : functions_[unit]) {
+            const bool contains =
+                function.span.start <= span.start && span.end <= function.span.end;
+            if (!contains) {
+                continue;
+            }
+
+            if (innermost == nullptr || function.span.length() < innermost->span.length()) {
+                innermost = &function;
+            }
+        }
+
+        return innermost == nullptr ? "<top-level>" : innermost->name;
+    }
+
+    void record(std::uint32_t unit, front::ExprId expr, const std::string& primitive) {
+        const sema::ModuleId module = resolved_.package.unit_modules[unit];
+        const base::Span span = resolved_.package.ast(unit).exprs[expr].span;
+
+        ++modules_[module.value].primitives[primitive][enclosing_function(unit, span)];
+    }
+
+    void scan_unit(std::uint32_t unit) {
+        const front::Ast& ast = resolved_.package.ast(unit);
+        const sema::ModuleId module = resolved_.package.unit_modules[unit];
+
+        for (std::uint32_t i = 0; i < ast.exprs.size(); ++i) {
+            const front::ExprId id{i};
+            const front::ExprData& data = ast.exprs[id].data;
+
+            if (const auto* block = std::get_if<front::BlockExpr>(&data)) {
+                modules_[module.value].unsafe_blocks += block->is_unsafe ? 1 : 0;
+            } else if (const auto* unary = std::get_if<front::UnaryExpr>(&data)) {
+                scan_unary(unit, id, *unary);
+            } else if (const auto* call = std::get_if<front::CallExpr>(&data)) {
+                scan_callee(unit, id, resolved_.units[unit].of(call->callee));
+            } else if (std::holds_alternative<front::MethodCallExpr>(data)) {
+                scan_callee(unit, id, resolved_.units[unit].of(id));
+            }
+        }
+    }
+
+    void scan_unary(std::uint32_t unit, front::ExprId id, const front::UnaryExpr& unary) {
+        if (unary.op != front::UnaryOp::Deref) {
+            return;
+        }
+
+        const sema::TypeRef operand = typed_.units[unit].of(unary.operand);
+        if (typed_.types.kind(operand) == sema::TypeKind::Raw) {
+            record(unit, id, "raw-deref");
+        }
+    }
+
+    void scan_callee(std::uint32_t unit, front::ExprId call, const sema::Resolution& callee) {
+        const bool is_def =
+            callee.kind == sema::ResKind::Item || callee.kind == sema::ResKind::Builtin;
+        if (!is_def) {
+            return;
+        }
+
+        const sema::DefId def{callee.id};
+        const std::string name(interner_.resolve(resolved_.package.defs[def].name));
+
+        if (callee.kind == sema::ResKind::Builtin && name.starts_with("ptr_")) {
+            record(unit, call, name);
+            return;
+        }
+
+        if (is_c_function(def)) {
+            record(unit, call, "c-call:" + name);
+        }
+    }
+
+    [[nodiscard]] bool is_c_function(sema::DefId def) const {
+        const sema::FnSig* sig = typed_.sigs.fn(def);
+        if (sig == nullptr || sig->has_body) {
+            return false;
+        }
+        if (sig->is_extern_c) {
+            return true;
+        }
+
+        const sema::ModuleId module =
+            resolved_.package.unit_modules[resolved_.package.defs[def].unit];
+        return interner_.resolve(resolved_.package.modules[module].path).starts_with("c.h");
+    }
+
+    const sema::Resolved& resolved_;
+    const sema::Typed& typed_;
+    const base::Interner& interner_;
+    std::vector<ModuleTrust> modules_;
+    std::vector<std::vector<FunctionSpan>> functions_;
+};
+
+void print_primitive(
+    std::ostream& out,
+    const std::string& primitive,
+    const FunctionCounts& functions
+) {
+    std::size_t total = 0;
+    for (const auto& [name, count] : functions) {
+        total += count;
+    }
+
+    out << "  " << primitive << " count=" << total << " in";
+
+    const char* separator = " ";
+    for (const auto& [name, count] : functions) {
+        out << separator << name << " x" << count;
+        separator = ", ";
+    }
+
+    out << '\n';
+}
+
+}
+
+void report_trust(
+    const sema::Resolved& resolved,
+    const sema::Typed& typed,
+    const base::Interner& interner,
+    std::ostream& out
+) {
+    const sema::Package& package = resolved.package;
+    const std::vector<ModuleTrust> trust = TrustScanner(resolved, typed, interner).scan();
 
     std::vector<sema::ModuleId> order;
     order.reserve(package.modules.size());
@@ -45,9 +222,15 @@ void report_trust(const sema::Package& package, const base::Interner& interner, 
 
     for (const sema::ModuleId id : order) {
         const sema::ModuleInfo& module = package.modules[id];
+        const ModuleTrust& entry = trust[id.value];
+
         out << "module " << interner.resolve(module.path) << ' '
             << (module.permissive ? "[permissive]" : "[strict]")
-            << " unsafe-blocks=" << counts[id.value] << '\n';
+            << " unsafe-blocks=" << entry.unsafe_blocks << '\n';
+
+        for (const auto& [primitive, functions] : entry.primitives) {
+            print_primitive(out, primitive, functions);
+        }
     }
 }
 

@@ -121,6 +121,53 @@ std::vector<SubstEntry> TypeStore::closure_subst(RType type) const {
     return entries;
 }
 
+void TypeStore::bind_params(
+    const sema::TypeTable& table,
+    sema::TypeRef pattern,
+    RType actual,
+    std::vector<SubstEntry>& bindings
+) const {
+    if (!pattern.valid() || !actual.valid()) {
+        return;
+    }
+
+    const sema::TypeNode node = table.node(pattern);
+    if (node.kind == sema::TypeKind::Param) {
+        bindings.push_back(SubstEntry{.unit = node.b, .index = node.a, .type = actual});
+        return;
+    }
+
+    const RNode& concrete = nodes_[actual.value];
+    if (node.kind != concrete.kind) {
+        return;
+    }
+
+    switch (node.kind) {
+    case sema::TypeKind::Ref:
+    case sema::TypeKind::RefMut:
+    case sema::TypeKind::Raw:
+    case sema::TypeKind::Slice:
+    case sema::TypeKind::SliceMut:
+    case sema::TypeKind::Array:
+        bind_params(table, sema::TypeRef{node.a}, RType{concrete.a}, bindings);
+        return;
+    case sema::TypeKind::Adt: {
+        if (node.a != concrete.a) {
+            return;
+        }
+
+        const std::span<const sema::TypeRef> pattern_args = table.args_of(node);
+        const std::span<const std::uint32_t> actual_args = words(actual);
+        for (std::size_t i = 0; i < pattern_args.size() && i < actual_args.size(); ++i) {
+            bind_params(table, pattern_args[i], RType{actual_args[i]}, bindings);
+        }
+        return;
+    }
+    default:
+        return;
+    }
+}
+
 RType TypeStore::convert(
     const sema::TypeTable& table,
     sema::TypeRef type,

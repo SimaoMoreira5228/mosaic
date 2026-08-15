@@ -68,6 +68,13 @@ class TypeStore {
 
     [[nodiscard]] std::vector<SubstEntry> closure_subst(RType type) const;
 
+    void bind_params(
+        const sema::TypeTable& table,
+        sema::TypeRef pattern,
+        RType actual,
+        std::vector<SubstEntry>& bindings
+    ) const;
+
     [[nodiscard]] std::size_t size() const {
         return nodes_.size();
     }

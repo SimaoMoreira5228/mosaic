@@ -298,7 +298,7 @@ int check_command(
     const int status = check_report_into(paths, mode, target, sysroot, compilation);
 
     if (mode.trust_report && !compilation.resolved.package.units.empty()) {
-        report_trust(compilation.resolved.package, compilation.interner, std::cout);
+        report_trust(compilation.resolved, compilation.typed, compilation.interner, std::cout);
     }
 
     mosaic::driver::print_diagnostics(compilation, format);

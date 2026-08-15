@@ -86,6 +86,15 @@ void Generator::remap_method_subst(sema::DefId declared, sema::DefId found) {
     call_subst_ = std::move(remapped);
 }
 
+void Generator::bind_extend_generics(sema::DefId method, RType receiver) {
+    const sema::FnSig* sig = env_.typed.sigs.fn(method);
+    if (sig == nullptr || !sig->self_type.valid()) {
+        return;
+    }
+
+    types_.bind_params(env_.typed.types, sig->self_type, receiver, call_subst_);
+}
+
 std::uint32_t Generator::resolve_method(sema::DefId def, RType receiver) {
     RType type = receiver;
     while (types_.kind(type) == sema::TypeKind::Ref ||
@@ -107,6 +116,7 @@ std::uint32_t Generator::resolve_method(sema::DefId def, RType receiver) {
     }
 
     remap_method_subst(def, found);
+    bind_extend_generics(found, type);
     return by_def_[found.value];
 }
 

@@ -1,0 +1,67 @@
+module std.core.hash;
+
+const OFFSET_BASIS: u64 = 14695981039346656037;
+
+const PRIME: u64 = 1099511628211;
+
+pub interface Hash {
+    fn hash(&self) -> u64;
+    fn same(&self, other: &Self) -> bool;
+}
+
+pub fn fnv1a(bytes: byte_view) -> u64 {
+    var state = OFFSET_BASIS;
+    var index: usize = 0;
+    while index < bytes.len() {
+        state = wrapping_mul(state ^ (bytes[index] as u64), PRIME);
+        index += 1;
+    }
+    return state;
+}
+
+pub fn mix(value: u64) -> u64 {
+    var state = value;
+    state = wrapping_mul(state ^ (state >> 33), 18397679294719823053);
+    state = wrapping_mul(state ^ (state >> 29), 14181476777654086739);
+    return state ^ (state >> 32);
+}
+
+extend u64 : Hash {
+    pub fn hash(&self) -> u64 {
+        return mix(*self);
+    }
+
+    pub fn same(&self, other: &u64) -> bool {
+        return *self == *other;
+    }
+}
+
+extend u32 : Hash {
+    pub fn hash(&self) -> u64 {
+        return mix(*self as u64);
+    }
+
+    pub fn same(&self, other: &u32) -> bool {
+        return *self == *other;
+    }
+}
+
+extend i32 : Hash {
+    pub fn hash(&self) -> u64 {
+        return mix(*self as u32 as u64);
+    }
+
+    pub fn same(&self, other: &i32) -> bool {
+        return *self == *other;
+    }
+}
+
+extend usize : Hash {
+    pub fn hash(&self) -> u64 {
+        return mix(*self as u64);
+    }
+
+    pub fn same(&self, other: &usize) -> bool {
+        return *self == *other;
+    }
+}

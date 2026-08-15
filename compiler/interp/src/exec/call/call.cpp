@@ -141,6 +141,7 @@ bool Machine::resolve_method(const mir::Call& call, CallTarget& target) {
                 target.body = program_.body_of(found);
                 if (target.body != no_body) {
                     remap_method_subst(target.def, found);
+                    bind_extend_generics(found, type);
                     target.def = found;
                 }
             }
@@ -157,6 +158,15 @@ bool Machine::resolve_method(const mir::Call& call, CallTarget& target) {
         std::format("`{}` has no body to run (extern or interface method)", name)
     );
     return false;
+}
+
+void Machine::bind_extend_generics(sema::DefId method, RType receiver) {
+    const sema::FnSig* sig = program_.env().typed.sigs.fn(method);
+    if (sig == nullptr || !sig->self_type.valid()) {
+        return;
+    }
+
+    types_.bind_params(program_.env().typed.types, sig->self_type, receiver, call_subst_);
 }
 
 void Machine::remap_method_subst(sema::DefId declared, sema::DefId found) {

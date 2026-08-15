@@ -1,0 +1,118 @@
+module selftest_map;
+
+import std.alloc.bump;
+import std.alloc.map;
+import std.alloc.tracking;
+import std.core.alloc;
+import std.core.bytes;
+import std.core.hash;
+import std.core.mem;
+import std.core.option;
+import std.core.result;
+import std.testing;
+
+type Numbers = map.Map<u32, u32, tracking.Shared>;
+
+fn insert_get_remove() {
+    var storage = [
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+    ];
+    var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 4096));
+    {
+        var numbers: Numbers = map.Map.new_in(tracking.share(&mut tracker));
+        testing.expect(numbers.is_empty());
+        testing.expect(numbers.get(&1).is_none());
+        testing.expect(numbers.remove(&1).is_none());
+
+        var key: u32 = 0;
+        while key < 40 {
+            testing.expect(numbers.try_insert(key, key + 100).unwrap().is_none());
+            key += 1;
+        }
+        testing.expect_eq(numbers.len(), 40);
+
+        testing.expect_eq(numbers.try_insert(7, 1).unwrap().unwrap(), 107);
+        testing.expect_eq(numbers.len(), 40);
+        testing.expect_eq(*numbers.get(&7).unwrap(), 1);
+
+        testing.expect_eq(numbers.remove(&7).unwrap(), 1);
+        testing.expect(!numbers.contains_key(&7));
+        testing.expect(numbers.contains_key(&8));
+        testing.expect_eq(numbers.len(), 39);
+    }
+    testing.expect_eq(tracker.live_blocks(), 0);
+}
+
+fn tombstones_are_reused() {
+    var storage = [
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+    ];
+    var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 4096));
+    {
+        var numbers: Numbers = map.Map.new_in(tracking.share(&mut tracker));
+        var round: u32 = 0;
+        while round < 200 {
+            numbers.try_insert(round, round).unwrap();
+            testing.expect_eq(numbers.remove(&round).unwrap(), round);
+            round += 1;
+        }
+        testing.expect(numbers.is_empty());
+        testing.expect_eq(numbers.capacity(), 8);
+    }
+    testing.expect_eq(tracker.live_blocks(), 0);
+}
+
+fn failed_growth_changes_nothing() {
+    var storage = [
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+    ];
+    var tracker = tracking.Tracking.failing_after(
+        bump.new(&raw mut storage[0][0] as raw<u8>, 2048),
+        1,
+    );
+    {
+        var numbers: Numbers = map.Map.new_in(tracking.share(&mut tracker));
+        var key: u32 = 0;
+        while key < 6 {
+            numbers.try_insert(key, key).unwrap();
+            key += 1;
+        }
+
+        let refused = numbers.try_insert(6, 6);
+        testing.expect(refused.is_err());
+        testing.expect_eq(refused.unwrap_err().error(), alloc.AllocError.OutOfMemory);
+        testing.expect_eq(numbers.len(), 6);
+        testing.expect_eq(*numbers.get(&5).unwrap(), 5);
+    }
+}
+
+fn replace_swaps_values() {
+    var left = 1;
+    let previous = mem.replace(&mut left, 2);
+    testing.expect_eq(previous, 1);
+    testing.expect_eq(left, 2);
+}
+
+fn hashes_agree_with_equality() {
+    let first: u64 = 41;
+    let second: u64 = 41;
+    testing.expect(first.same(&second));
+    testing.expect_eq(first.hash(), second.hash());
+    testing.expect(hash.fnv1a("abc".as_bytes()) != hash.fnv1a("abd".as_bytes()));
+}
+
+fn main() {
+    insert_get_remove();
+    tombstones_are_reused();
+    failed_growth_changes_nothing();
+    replace_swaps_values();
+    hashes_agree_with_equality();
+    print("ok");
+}

@@ -1,0 +1,10 @@
+module std.core.mem;
+
+pub fn replace<T>(target: &mut T, value: T) -> T {
+    let slot = target as raw<T>;
+    unsafe {
+        let previous = ptr_read(slot);
+        ptr_write(slot, value);
+        return previous;
+    }
+}

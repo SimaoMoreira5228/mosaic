@@ -125,6 +125,7 @@ class Machine {
     [[nodiscard]] bool resolve_indirect(const mir::Call& call, CallTarget& target);
     [[nodiscard]] bool resolve_method(const mir::Call& call, CallTarget& target);
     void remap_method_subst(sema::DefId declared, sema::DefId found);
+    void bind_extend_generics(sema::DefId method, RType receiver);
     [[nodiscard]] bool build_subst(mir::List<mir::TypeArg> args);
     [[nodiscard]] bool copy_arguments(const mir::Call& call, const CallTarget& target);
     [[nodiscard]] std::uint32_t intern_fn_ref(sema::DefId def, std::span<const SubstEntry> subst);

@@ -3,6 +3,7 @@ module std.alloc.string;
 import std.alloc.vec;
 import std.core.alloc;
 import std.core.bytes as byte_utils;
+import std.core.hash;
 import std.core.result;
 import std.core.str;
 
@@ -167,5 +168,15 @@ extend<A: alloc.Allocator> String<A> {
 
     pub fn clear(&mut self) {
         self.bytes.clear();
+    }
+}
+
+extend<A: alloc.Allocator> String<A> : hash.Hash {
+    pub fn hash(&self) -> u64 {
+        return hash.fnv1a(self.as_bytes());
+    }
+
+    pub fn same(&self, other: &String<A>) -> bool {
+        return self.as_str() == other.as_str();
     }
 }

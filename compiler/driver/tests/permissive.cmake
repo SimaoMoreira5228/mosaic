@@ -109,7 +109,7 @@ if(report_code EQUAL 0)
 endif()
 
 string(FIND "${report_out}" "module app [strict] unsafe-blocks=0" app_at)
-string(FIND "${report_out}" "module legacy [permissive] unsafe-blocks=1" legacy_at)
+string(FIND "${report_out}" "module legacy [permissive] unsafe-blocks=1\n  raw-deref count=2 in read x1, unchecked x1\n" legacy_at)
 if(app_at EQUAL -1)
     message(FATAL_ERROR "the trust report did not classify app as strict: ${report_out}")
 endif()

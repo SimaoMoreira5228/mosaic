@@ -1,0 +1,310 @@
+module std.alloc.map;
+
+import std.alloc.vec;
+import std.core.alloc;
+import std.core.hash;
+import std.core.int;
+import std.core.mem;
+import std.core.option;
+import std.core.result;
+
+const INITIAL_SLOTS: usize = 8;
+
+struct Entry<K, V> {
+    key: K;
+    value: V;
+    hash: u64;
+    settled: bool;
+}
+
+enum Slot<K, V> {
+    Empty,
+    Deleted,
+    Full(Entry<K, V>),
+}
+
+pub struct InsertError<K, V> {
+    key: K;
+    value: V;
+    error: alloc.AllocError;
+}
+
+extend<K, V> InsertError<K, V> {
+    pub fn error(&self) -> alloc.AllocError {
+        return self.error;
+    }
+
+    pub fn into_value(self) -> V {
+        let InsertError { value, .. } = self;
+        return value;
+    }
+}
+
+pub struct Map<K: hash.Hash, V, A: alloc.Allocator> {
+    slots: vec.Vec<Slot<K, V>, A>;
+    length: usize;
+    tombstones: usize;
+}
+
+fn is_vacant<K, V>(slot: &Slot<K, V>) -> bool {
+    return match slot {
+        Slot.Full(_) => false,
+        _ => true,
+    };
+}
+
+fn is_settled<K, V>(slot: &Slot<K, V>) -> bool {
+    return match slot {
+        Slot.Full(&entry) => entry.settled,
+        _ => false,
+    };
+}
+
+extend<K: hash.Hash, V, A: alloc.Allocator> Map<K, V, A> {
+    pub static fn new_in(allocator: A) -> Map<K, V, A> {
+        return Map {
+            slots: vec.Vec.new_in(allocator),
+            length: 0,
+            tombstones: 0,
+        };
+    }
+
+    pub fn len(&self) -> usize {
+        return self.length;
+    }
+
+    pub fn is_empty(&self) -> bool {
+        return self.length == 0;
+    }
+
+    pub fn capacity(&self) -> usize {
+        return self.slots.len();
+    }
+
+    pub fn allocator(&self) -> &A {
+        return self.slots.allocator();
+    }
+
+    pub fn contains_key(&self, key: &K) -> bool {
+        return self.find(key, key.hash()).is_some();
+    }
+
+    pub fn get(&self, key: &K) -> Option<&V> {
+        let index = match self.find(key, key.hash()) {
+            Some(value) => value,
+            None => return None,
+        };
+        return match self.slots.get(index).unwrap() {
+            Slot.Full(&entry) => Some(&entry.value),
+            _ => None,
+        };
+    }
+
+    pub fn get_mut(&mut self, key: &K) -> Option<&mut V> {
+        let index = match self.find(key, key.hash()) {
+            Some(value) => value,
+            None => return None,
+        };
+        return match self.slots.get_mut(index).unwrap() {
+            Slot.Full(&mut entry) => Some(&mut entry.value),
+            _ => None,
+        };
+    }
+
+    pub fn try_insert(&mut self, key: K, value: V) -> Result<Option<V>, InsertError<K, V>> {
+        let key_hash = key.hash();
+        match self.find(&key, key_hash) {
+            Some(index) => return Ok(self.replace_value(index, value)),
+            None => {}
+        }
+
+        let reserved = self.reserve_one();
+        if reserved.is_err() {
+            return Err(
+                InsertError {
+                    key: key,
+                    value: value,
+                    error: reserved.unwrap_err(),
+                },
+            );
+        }
+
+        self.place(key, value, key_hash);
+        return Ok(None);
+    }
+
+    pub fn remove(&mut self, key: &K) -> Option<V> {
+        let index = match self.find(key, key.hash()) {
+            Some(value) => value,
+            None => return None,
+        };
+
+        let removed = mem.replace(self.slots.get_mut(index).unwrap(), Slot.Deleted);
+        self.length -= 1;
+        self.tombstones += 1;
+        return match removed {
+            Slot.Full(entry) => {
+                let Entry { value, .. } = entry;
+                Some(value)
+            }
+            _ => None,
+        };
+    }
+
+    pub fn clear(&mut self) {
+        var index: usize = 0;
+        while index < self.slots.len() {
+            mem.replace(self.slots.get_mut(index).unwrap(), Slot.Empty);
+            index += 1;
+        }
+        self.length = 0;
+        self.tombstones = 0;
+    }
+
+    fn find(&self, key: &K, key_hash: u64) -> Option<usize> {
+        let size = self.slots.len();
+        if size == 0 {
+            return None;
+        }
+
+        let mask = size - 1;
+        var index = (key_hash as usize) & mask;
+        var probes: usize = 0;
+        while probes < size {
+            match self.slots.get(index).unwrap() {
+                Slot.Empty => return None,
+                Slot.Deleted => {}
+                Slot.Full(&entry) => {
+                    if entry.hash == key_hash && entry.key.same(key) {
+                        return Some(index);
+                    }
+                }
+            }
+            index = (index + 1) & mask;
+            probes += 1;
+        }
+        return None;
+    }
+
+    fn replace_value(&mut self, index: usize, value: V) -> Option<V> {
+        return match self.slots.get_mut(index).unwrap() {
+            Slot.Full(&mut entry) => Some(mem.replace(&mut entry.value, value)),
+            _ => None,
+        };
+    }
+
+    fn place(&mut self, key: K, value: V, key_hash: u64) {
+        let mask = self.slots.len() - 1;
+        var index = (key_hash as usize) & mask;
+        while !is_vacant(self.slots.get(index).unwrap()) {
+            index = (index + 1) & mask;
+        }
+
+        let entry = Entry { key: key, value: value, hash: key_hash, settled: true };
+        let previous = mem.replace(self.slots.get_mut(index).unwrap(), Slot.Full(entry));
+        match previous {
+            Slot.Deleted => self.tombstones -= 1,
+            _ => {}
+        }
+        self.length += 1;
+    }
+
+    fn reserve_one(&mut self) -> Result<void, alloc.AllocError> {
+        let size = self.slots.len();
+        if size != 0 && (self.length + self.tombstones + 1) * 4 <= size * 3 {
+            return Ok();
+        }
+
+        if size == 0 {
+            return self.resize(INITIAL_SLOTS);
+        }
+        if (self.length + 1) * 2 <= size {
+            return self.resize(size);
+        }
+        if size > usize.max_value() / 2 {
+            return Err(alloc.AllocError.OutOfMemory);
+        }
+        return self.resize(size * 2);
+    }
+
+    fn resize(&mut self, target: usize) -> Result<void, alloc.AllocError> {
+        let size = self.slots.len();
+        if target > size {
+            let reserved = self.slots.try_reserve(target - size);
+            if reserved.is_err() {
+                return reserved;
+            }
+
+            var added = size;
+            while added < target {
+                let pushed = self.slots.try_push(Slot.Empty);
+                if pushed.is_err() {
+                    return Err(pushed.unwrap_err().error());
+                }
+                added += 1;
+            }
+        }
+
+        self.rehash();
+        return Ok();
+    }
+
+    fn rehash(&mut self) {
+        let size = self.slots.len();
+        let mask = size - 1;
+
+        var index: usize = 0;
+        while index < size {
+            self.unsettle(index);
+            index += 1;
+        }
+        self.tombstones = 0;
+
+        index = 0;
+        while index < size {
+            while self.settle(index, mask) {}
+            index += 1;
+        }
+    }
+
+    fn unsettle(&mut self, index: usize) {
+        let slot = self.slots.get_mut(index).unwrap();
+        match slot {
+            Slot.Full(&mut entry) => entry.settled = false,
+            Slot.Deleted => {
+                mem.replace(slot, Slot.Empty);
+            }
+            Slot.Empty => {}
+        }
+    }
+
+    fn settle(&mut self, index: usize, mask: usize) -> bool {
+        let key_hash = match self.slots.get(index).unwrap() {
+            Slot.Full(&entry) => {
+                if entry.settled {
+                    return false;
+                }
+                entry.hash
+            }
+            _ => return false,
+        };
+
+        var target = (key_hash as usize) & mask;
+        while is_settled(self.slots.get(target).unwrap()) {
+            target = (target + 1) & mask;
+        }
+
+        if target != index {
+            self.slots.swap(index, target);
+        }
+        self.mark_settled(target);
+        return target != index && !is_vacant(self.slots.get(index).unwrap());
+    }
+
+    fn mark_settled(&mut self, index: usize) {
+        match self.slots.get_mut(index).unwrap() {
+            Slot.Full(&mut entry) => entry.settled = true,
+            _ => {}
+        }
+    }
+}
