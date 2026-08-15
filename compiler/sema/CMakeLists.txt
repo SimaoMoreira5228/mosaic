@@ -2,6 +2,7 @@ add_library(mosaic_sema
     src/check/body/body.cpp
     src/check/body/control.cpp
     src/check/body/entry.cpp
+    src/check/expr/arena.cpp
     src/check/expr/bounds.cpp
     src/check/expr/call.cpp
     src/check/expr/closure.cpp
@@ -37,6 +38,7 @@ add_library(mosaic_sema
     src/symbols/extend.cpp
     src/types/abi/export.cpp
     src/types/adt/bitfield.cpp
+    src/types/adt/arena.cpp
     src/types/adt/linear.cpp
     src/types/adt/member_attrs.cpp
     src/types/adt/repr.cpp
@@ -73,6 +75,7 @@ if(MOSAIC_BUILD_TESTS)
         tests/check_generics.cpp
         tests/check_index.cpp
         tests/check_infer.cpp
+        tests/check_arena.cpp
         tests/check_linear.cpp
         tests/check_items.cpp
         tests/check_match.cpp

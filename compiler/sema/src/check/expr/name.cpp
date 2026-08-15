@@ -240,6 +240,8 @@ void BodyChecker::add_bounds(
             );
         }
     }
+
+    add_arena_pairs(unit, generics, first_arg, span);
 }
 
 void BodyChecker::instantiate_extend(

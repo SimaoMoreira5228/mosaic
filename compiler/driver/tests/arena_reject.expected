@@ -1,0 +1,3 @@
+@stderr E-TYPE-ARENA
+@stderr values placed in the arena `Bump` must be `Copy`, but `Token` is not
+@exit 1

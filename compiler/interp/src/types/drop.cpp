@@ -24,6 +24,28 @@ sema::DefId DropShapes::user_drop(RType type) const {
     return member;
 }
 
+std::vector<SubstEntry> DropShapes::drop_substitution(RType type, sema::DefId method) const {
+    std::vector<SubstEntry> entries;
+
+    const sema::FnSig* sig = env_.typed.sigs.fn(method);
+    if (sig == nullptr || !sig->self_type.valid()) {
+        return entries;
+    }
+
+    const auto declared = env_.typed.types.args(sig->self_type);
+    const std::span<const std::uint32_t> actual = types_.words(type);
+    for (std::size_t i = 0; i < declared.size() && i < actual.size(); ++i) {
+        const sema::TypeNode node = env_.typed.types.node(declared[i]);
+        if (node.kind != sema::TypeKind::Param) {
+            continue;
+        }
+
+        entries.push_back(SubstEntry{.unit = node.b, .index = node.a, .type = RType{actual[i]}});
+    }
+
+    return entries;
+}
+
 bool DropShapes::is_aggregate(RType type) const {
     const sema::TypeKind kind = types_.kind(type);
     return kind == sema::TypeKind::Adt || kind == sema::TypeKind::Closure ||

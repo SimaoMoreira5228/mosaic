@@ -70,6 +70,7 @@ struct BoundCheck {
     base::Span span;
     TypeRef fn_sig;
     bool affine = false;
+    TypeRef arena_allocator;
 };
 
 struct ClosureFrame {
@@ -361,6 +362,17 @@ class BodyChecker {
     [[nodiscard]] bool interface_extends(DefId interface, DefId target, std::size_t depth) const;
     [[nodiscard]] bool has_class(TypeRef type, InterfaceClass wanted);
     [[nodiscard]] bool adt_has_class(DefId adt, InterfaceClass wanted) const;
+    [[nodiscard]] bool is_arena_type(TypeRef type) const;
+    [[nodiscard]] bool param_is_copy(const TypeNode& param);
+    [[nodiscard]] bool is_copy_type(TypeRef type, std::size_t depth);
+    [[nodiscard]] bool is_allocator_param(const front::GenericParam& param, std::uint32_t unit);
+    void add_arena_pairs(
+        std::uint32_t unit,
+        front::List<front::GenericParam> generics,
+        std::size_t first_arg,
+        base::Span span
+    );
+    void report_arena(const BoundCheck& bound, Finalizer& finalizer);
 
     CheckContext& ctx_;
     const Package& package_;

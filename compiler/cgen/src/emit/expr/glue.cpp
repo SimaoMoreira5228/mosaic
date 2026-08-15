@@ -30,15 +30,7 @@ void Generator::write_user_drop(RType type, Buffer& out) {
         return;
     }
 
-    call_subst_.clear();
-    const sema::DefId adt{types_.node(type).a};
-    const sema::AdtInfo* info = env_.typed.adts.find(adt);
-    const std::span<const std::uint32_t> args = types_.words(type);
-    for (std::uint32_t i = 0; info != nullptr && i < info->param_count && i < args.size(); ++i) {
-        call_subst_.push_back(
-            SubstEntry{.unit = info->unit, .index = info->param_base + i, .type = RType{args[i]}}
-        );
-    }
+    call_subst_ = drops_.drop_substitution(type, drops_.user_drop(type));
 
     const sema::TypeKind receiver = callee.types.kind(callee.locals[1].type);
     const bool by_pointer = receiver == sema::TypeKind::Ref || receiver == sema::TypeKind::RefMut;

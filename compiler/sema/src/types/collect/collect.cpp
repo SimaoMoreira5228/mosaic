@@ -13,6 +13,7 @@
 #include <variant>
 
 #include "types/abi/export.hpp"
+#include "types/adt/arena.hpp"
 #include "types/adt/bitfield.hpp"
 #include "types/adt/linear.hpp"
 #include "types/adt/member_attrs.hpp"
@@ -181,7 +182,7 @@ class Collector {
             }
             if (std::holds_alternative<front::StructItem>(data)) {
                 return name == "repr" || name == "derive" || name == "state" || name == "linear" ||
-                    name == "deprecated";
+                    name == "arena" || name == "deprecated";
             }
             if (std::holds_alternative<front::EnumItem>(data)) {
                 return name == "repr" || name == "derive" || name == "state" || name == "linear" ||
@@ -286,6 +287,7 @@ class Collector {
         repr::apply(info, resolved_.package, interner_, diagnostics_, def, false);
         apply_state_attributes(resolved_.package, interner_, diagnostics_, def, info, false);
         apply_linear_attribute(resolved_.package, interner_, diagnostics_, def, info);
+        apply_arena_attribute(resolved_.package, interner_, diagnostics_, def, info);
         if (info != nullptr && info->is_state && !info->repr_c) {
             diagnostics_.error(
                 type_error::state,

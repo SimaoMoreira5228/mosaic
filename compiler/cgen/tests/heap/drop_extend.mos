@@ -1,0 +1,69 @@
+module heap_drop_extend;
+
+struct Token {
+    id: i32;
+
+    pub fn drop(&mut self) {
+        print(self.id);
+    }
+}
+
+struct Counted<T> {
+    value: T;
+    mark: i32;
+}
+
+extend<T> Counted<T> {
+    pub fn drop(&mut self) {
+        print(self.mark);
+    }
+}
+
+struct Pair<T, A> {
+    first: T;
+    second: A;
+}
+
+extend<T, A> Pair<T, A> {
+    pub fn drop(&mut self) {
+        print(size_of<T>() as i32);
+        print(size_of<A>() as i32);
+    }
+}
+
+struct Plain {
+    id: i32;
+}
+
+extend Plain {
+    pub fn drop(&mut self) {
+        print(self.id);
+    }
+}
+
+fn plain() {
+    let value = Plain { id: 70 };
+    print(0);
+}
+
+fn counted() {
+    let outer = Counted { value: Token { id: 1 }, mark: 10 };
+    print(0);
+}
+
+fn nested() {
+    let outer = Counted { value: Counted { value: Token { id: 2 }, mark: 20 }, mark: 21 };
+    print(0);
+}
+
+fn pair() {
+    let value = Pair { first: 7u8, second: Token { id: 3 } };
+    print(0);
+}
+
+fn main() {
+    plain();
+    counted();
+    nested();
+    pair();
+}

@@ -5,6 +5,7 @@ import std.core.int;
 import std.core.option;
 import std.core.result;
 
+@arena
 pub struct Bump {
     base: raw<u8>;
     size: usize;

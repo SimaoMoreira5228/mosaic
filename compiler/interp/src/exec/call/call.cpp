@@ -456,15 +456,7 @@ void Machine::call_user_drop(const PendingDrop& item, sema::DefId method) {
         return;
     }
 
-    call_subst_.clear();
-    const sema::DefId adt{types_.node(item.type).a};
-    const sema::AdtInfo* info = program_.env().typed.adts.find(adt);
-    const std::span<const std::uint32_t> args = types_.words(item.type);
-    for (std::uint32_t i = 0; info != nullptr && i < info->param_count && i < args.size(); ++i) {
-        call_subst_.push_back(
-            SubstEntry{.unit = info->unit, .index = info->param_base + i, .type = RType{args[i]}}
-        );
-    }
+    call_subst_ = drops_.drop_substitution(item.type, method);
 
     --frame().stmt;
     if (!push_frame(body, call_subst_, 0, mir::BlockId::none)) {

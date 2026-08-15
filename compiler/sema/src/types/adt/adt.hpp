@@ -46,6 +46,7 @@ struct AdtInfo {
     std::uint32_t align = 0;
     bool is_state = false;
     bool is_linear = false;
+    bool is_arena = false;
     TypeKind tag = TypeKind::I32;
     bool tag_set = false;
 };

@@ -1,0 +1,21 @@
+module arena_reject;
+
+import std.alloc.bump;
+import std.alloc.vec;
+
+struct Token {
+    id: i32;
+
+    pub fn drop(&mut self) {
+        print(self.id);
+    }
+}
+
+fn region() -> bump.Bump {
+    return bump.new(unsafe { 0 as raw<u8> }, 0);
+}
+
+fn main() {
+    let numbers: vec.Vec<i32, bump.Bump> = vec.Vec.new_in(region());
+    let tokens: vec.Vec<Token, bump.Bump> = vec.Vec.new_in(region());
+}

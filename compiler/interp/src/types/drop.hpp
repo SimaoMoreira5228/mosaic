@@ -15,6 +15,7 @@ class DropShapes {
 
     [[nodiscard]] bool needs_drop(RType type);
     [[nodiscard]] sema::DefId user_drop(RType type) const;
+    [[nodiscard]] std::vector<SubstEntry> drop_substitution(RType type, sema::DefId method) const;
 
     [[nodiscard]] bool is_aggregate(RType type) const;
 

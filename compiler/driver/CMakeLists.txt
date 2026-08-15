@@ -482,6 +482,15 @@ if(MOSAIC_BUILD_TESTS)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/../interp/tests/run_golden.cmake
     )
 
+    add_test(NAME arena.reject
+        COMMAND ${CMAKE_COMMAND}
+            -DRUNNER=$<TARGET_FILE:mosaic>
+            -DRUNNER_ARGS=check
+            -DPROGRAM=${CMAKE_CURRENT_SOURCE_DIR}/tests/arena_reject.mos
+            -DEXPECTED=${CMAKE_CURRENT_SOURCE_DIR}/tests/arena_reject.expected
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/../interp/tests/run_golden.cmake
+    )
+
     foreach(c_compiler IN ITEMS clang gcc)
         find_program(c_compiler_path ${c_compiler})
         if(c_compiler_path)

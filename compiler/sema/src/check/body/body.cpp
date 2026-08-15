@@ -231,6 +231,11 @@ void BodyChecker::report_literals(Finalizer& finalizer) {
 
 void BodyChecker::report_bounds(Finalizer& finalizer) {
     for (const BoundCheck& bound : bounds_) {
+        if (bound.arena_allocator.valid()) {
+            report_arena(bound, finalizer);
+            continue;
+        }
+
         const TypeRef type = finalizer.finalize(bound.type);
         if (bound.affine) {
             if (is_linear_type(ctx_.typed, ctx_.typed.types, type)) {

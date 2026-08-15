@@ -21,7 +21,7 @@ struct Explanation {
     std::string_view rejected;
 };
 
-constexpr std::array<Explanation, 17> explanations = {{
+constexpr std::array<Explanation, 18> explanations = {{
     Explanation{
         .code = "E-CLEANUP-PENDING-MOVE",
         .summary = "moving a value that a defer or errdefer still has to release",
@@ -162,6 +162,36 @@ struct Database {
     handle: i32;
 
     fn drop(&mut self) {}
+}
+)",
+    },
+    Explanation{
+        .code = "E-TYPE-ARENA",
+        .summary = "a value without `Copy` is placed in an arena allocator",
+        .detail =
+            "An `@arena` allocator releases its memory in bulk and never runs drop glue for what "
+            "it held. Every type argument that is instantiated next to an `@arena` allocator "
+            "type, such as the element type of `Vec<T, Bump>`, must therefore be `Copy`, and "
+            "`@arena` takes no arguments. Use a pooling or global allocator for values that own "
+            "a resource or declare `drop`.",
+        .accepted = R"(import std.alloc.bump;
+import std.alloc.vec;
+
+fn numbers(arena: bump.Bump) -> vec.Vec<i32, bump.Bump> {
+    return vec.Vec.new_in(arena);
+}
+)",
+        .rejected = R"(import std.alloc.bump;
+import std.alloc.vec;
+
+struct Token {
+    id: i32;
+
+    pub fn drop(&mut self) {}
+}
+
+fn tokens(arena: bump.Bump) -> vec.Vec<Token, bump.Bump> {
+    return vec.Vec.new_in(arena);
 }
 )",
     },
