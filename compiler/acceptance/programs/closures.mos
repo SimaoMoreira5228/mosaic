@@ -1,0 +1,125 @@
+module acceptance_closures;
+
+import std.alloc.bump;
+import std.alloc.string;
+import std.alloc.tracking;
+import std.alloc.vec;
+import std.core.option;
+import std.core.result;
+import std.testing;
+
+type Text = string.String<tracking.Shared>;
+
+struct Token {
+    id: i32;
+
+    pub fn drop(&mut self) {
+        print(-self.id);
+    }
+}
+
+struct Tally {
+    seen: i32;
+    sum: i32;
+}
+
+fn apply<F: Fn(i32) -> i32>(value: i32, f: F) -> i32 {
+    return f(value);
+}
+
+fn each_token<F: Fn(&Token)>(tokens: &vec.Vec<Token, tracking.Shared>, visit: F) {
+    var index: usize = 0;
+    while index < tokens.len() {
+        visit(tokens.get(index).unwrap());
+        index += 1;
+    }
+}
+
+fn borrowed_capture() {
+    let offset = 10;
+    print(apply(5) { it + offset });
+
+    var tally = Tally { seen: 0, sum: 0 };
+    print(
+        apply(3) {
+            tally.seen += 1;
+            tally.sum += it;
+            tally.sum
+        },
+    );
+    print(
+        apply(4) {
+            tally.seen += 1;
+            tally.sum += it;
+            tally.sum
+        },
+    );
+    print(tally.seen);
+}
+
+fn moved_capture() {
+    var storage = [
+        testing.ZERO_KILOBYTE,
+    ];
+    var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 1024));
+    {
+        let allocator = tracking.share(&mut tracker);
+        let label: Text = string.String.from_str_in("captured", allocator).unwrap();
+        let length = apply(1) move { label.len() as i32 + it };
+        print(length);
+        testing.expect_eq(tracker.live_blocks(), 0);
+    }
+    testing.expect_eq(tracker.live_blocks(), 0);
+}
+
+fn closure_over_vector() {
+    var storage = [
+        testing.ZERO_KILOBYTE,
+    ];
+    var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 1024));
+    {
+        var tokens: vec.Vec<Token, tracking.Shared> = vec.Vec.new_in(tracking.share(&mut tracker));
+        tokens.try_push(Token { id: 1 }).unwrap();
+        tokens.try_push(Token { id: 2 }).unwrap();
+        tokens.try_push(Token { id: 3 }).unwrap();
+
+        var total = 0;
+        each_token(&tokens) { total += it.id; };
+        print(total);
+
+        var largest = 0;
+        tokens.each() {
+            if it.id > largest {
+                largest = it.id;
+            }
+        };
+        print(largest);
+
+        let wanted = 2;
+        var found = false;
+        tokens.each() {
+            if it.id == wanted {
+                found = true;
+            }
+        };
+        print(found);
+    }
+    testing.expect_eq(tracker.live_blocks(), 0);
+}
+
+fn option_map_captures() {
+    let factor = 3;
+    let doubled = Some(7).map() { it * factor };
+    print(doubled.unwrap());
+
+    let missing: Option<i32> = None;
+    print(missing.map() { it * factor }.unwrap_or(-1));
+}
+
+fn main() {
+    borrowed_capture();
+    moved_capture();
+    closure_over_vector();
+    option_map_captures();
+    print("done");
+}

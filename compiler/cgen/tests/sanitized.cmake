@@ -6,6 +6,16 @@ endforeach()
 
 file(MAKE_DIRECTORY ${WORK_DIR})
 
+set(include_flags "")
+if(DEFINED INCLUDE_DIR)
+    set(include_flags -I${INCLUDE_DIR})
+endif()
+
+set(extra_sources "")
+if(DEFINED C_SOURCES)
+    set(extra_sources ${C_SOURCES})
+endif()
+
 execute_process(
     COMMAND ${MOSAIC} emit-c ${PROGRAM} -o ${WORK_DIR}/program.c
     RESULT_VARIABLE emit_code
@@ -17,7 +27,7 @@ endif()
 
 execute_process(
     COMMAND ${CC} -g -fsanitize=address,undefined -fno-sanitize-recover=undefined
-        ${WORK_DIR}/program.c -o ${WORK_DIR}/program -lm
+        ${include_flags} ${WORK_DIR}/program.c ${extra_sources} -o ${WORK_DIR}/program -lm
     RESULT_VARIABLE compile_code
     ERROR_VARIABLE compile_error
 )

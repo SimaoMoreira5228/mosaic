@@ -1,0 +1,2 @@
+@stderr error[E-TYPE-UNSAFE]: call to an unsafe method requires an `unsafe` block or `unsafe fn`
+@exit 1

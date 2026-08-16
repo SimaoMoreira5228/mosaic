@@ -1,0 +1,2 @@
+@stderr error[E-MOVE-OUT-BORROW]: cannot move out of `buffer` because it is behind a reference
+@exit 1

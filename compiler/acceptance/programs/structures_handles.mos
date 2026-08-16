@@ -1,0 +1,314 @@
+module acceptance_structures_handles;
+
+import std.alloc.pool;
+import std.core.option;
+import std.core.result;
+import std.testing;
+
+struct Token {
+    id: i32;
+
+    pub fn drop(&mut self) {
+        print(-self.id);
+    }
+}
+
+struct Node {
+    token: Token;
+    next: Option<pool.Handle<Node>>;
+    previous: Option<pool.Handle<Node>>;
+}
+
+struct List {
+    nodes: pool.SlotPool<Node>;
+    head: Option<pool.Handle<Node>>;
+    tail: Option<pool.Handle<Node>>;
+    length: usize;
+}
+
+extend List {
+    pub static fn over(nodes: pool.SlotPool<Node>) -> List {
+        return List { nodes: nodes, head: None, tail: None, length: 0 };
+    }
+
+    pub fn len(&self) -> usize {
+        return self.length;
+    }
+
+    pub fn push_back(&mut self, token: Token) -> Result<pool.Handle<Node>, Token> {
+        let node = Node { token: token, next: None, previous: self.tail };
+        let handle = match self.nodes.insert(node) {
+            Ok(value) => value,
+            Err(rejected) => {
+                let Node { token: returned, .. } = rejected;
+                return Err(returned);
+            }
+        };
+
+        match self.tail {
+            Some(last) => self.nodes.get_mut(last).unwrap().next = Some(handle),
+            None => self.head = Some(handle),
+        }
+        self.tail = Some(handle);
+        self.length += 1;
+        return Ok(handle);
+    }
+
+    pub fn push_front(&mut self, token: Token) -> Result<pool.Handle<Node>, Token> {
+        let node = Node { token: token, next: self.head, previous: None };
+        let handle = match self.nodes.insert(node) {
+            Ok(value) => value,
+            Err(rejected) => {
+                let Node { token: returned, .. } = rejected;
+                return Err(returned);
+            }
+        };
+
+        match self.head {
+            Some(first) => self.nodes.get_mut(first).unwrap().previous = Some(handle),
+            None => self.tail = Some(handle),
+        }
+        self.head = Some(handle);
+        self.length += 1;
+        return Ok(handle);
+    }
+
+    pub fn get(&self, handle: pool.Handle<Node>) -> Option<&Token> {
+        return match self.nodes.get(handle) {
+            Some(node) => Some(&node.token),
+            None => None,
+        };
+    }
+
+    pub fn remove(&mut self, handle: pool.Handle<Node>) -> Option<Token> {
+        let node = match self.nodes.remove(handle) {
+            Some(value) => value,
+            None => return None,
+        };
+
+        match node.previous {
+            Some(before) => self.nodes.get_mut(before).unwrap().next = node.next,
+            None => self.head = node.next,
+        }
+        match node.next {
+            Some(after) => self.nodes.get_mut(after).unwrap().previous = node.previous,
+            None => self.tail = node.previous,
+        }
+        self.length -= 1;
+
+        let Node { token, .. } = node;
+        return Some(token);
+    }
+
+    pub fn pop_front(&mut self) -> Option<Token> {
+        return match self.head {
+            Some(first) => self.remove(first),
+            None => None,
+        };
+    }
+
+    pub fn sum(&self) -> i32 {
+        var total = 0;
+        var cursor = self.head;
+        while cursor.is_some() {
+            let node = self.nodes.get(cursor.unwrap()).unwrap();
+            total += node.token.id;
+            cursor = node.next;
+        }
+        return total;
+    }
+
+    pub fn print_forward(&self) {
+        var cursor = self.head;
+        while cursor.is_some() {
+            let node = self.nodes.get(cursor.unwrap()).unwrap();
+            print(node.token.id);
+            cursor = node.next;
+        }
+    }
+
+    pub fn print_backward(&self) {
+        var cursor = self.tail;
+        while cursor.is_some() {
+            let node = self.nodes.get(cursor.unwrap()).unwrap();
+            print(node.token.id);
+            cursor = node.previous;
+        }
+    }
+}
+
+struct Branch {
+    key: i32;
+    token: Token;
+    left: Option<pool.Handle<Branch>>;
+    right: Option<pool.Handle<Branch>>;
+}
+
+struct Tree {
+    branches: pool.SlotPool<Branch>;
+    root: Option<pool.Handle<Branch>>;
+}
+
+extend Tree {
+    pub static fn over(branches: pool.SlotPool<Branch>) -> Tree {
+        return Tree { branches: branches, root: None };
+    }
+
+    pub fn insert(&mut self, key: i32, token: Token) -> bool {
+        let branch = Branch { key: key, token: token, left: None, right: None };
+        let handle = match self.branches.insert(branch) {
+            Ok(value) => value,
+            Err(_) => return false,
+        };
+
+        var parent = match self.root {
+            Some(top) => top,
+            None => {
+                self.root = Some(handle);
+                return true;
+            }
+        };
+
+        while true {
+            let current = self.branches.get(parent).unwrap();
+            let goes_left = key < current.key;
+            let child = if goes_left { current.left } else { current.right };
+            match child {
+                Some(next) => parent = next,
+                None => {
+                    let slot = self.branches.get_mut(parent).unwrap();
+                    if goes_left {
+                        slot.left = Some(handle);
+                    } else {
+                        slot.right = Some(handle);
+                    }
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    pub fn contains(&self, key: i32) -> bool {
+        var cursor = self.root;
+        while cursor.is_some() {
+            let current = self.branches.get(cursor.unwrap()).unwrap();
+            if key == current.key {
+                return true;
+            }
+            cursor = if key < current.key { current.left } else { current.right };
+        }
+        return false;
+    }
+
+    pub fn height(&self) -> usize {
+        return self.height_below(self.root);
+    }
+
+    fn height_below(&self, at: Option<pool.Handle<Branch>>) -> usize {
+        return match at {
+            Some(handle) => {
+                let branch = self.branches.get(handle).unwrap();
+                let left = self.height_below(branch.left);
+                let right = self.height_below(branch.right);
+                1 + if left > right { left } else { right }
+            }
+            None => 0,
+        };
+    }
+
+    pub fn print_in_order(&self) {
+        self.print_below(self.root);
+    }
+
+    fn print_below(&self, at: Option<pool.Handle<Branch>>) {
+        match at {
+            Some(handle) => {
+                let branch = self.branches.get(handle).unwrap();
+                self.print_below(branch.left);
+                print(branch.key);
+                self.print_below(branch.right);
+            }
+            None => {}
+        }
+    }
+}
+
+fn list_operations() {
+    var slots: Option<Node>[6] = [None, None, None, None, None, None];
+    var generations: u32[6] = [0, 0, 0, 0, 0, 0];
+    let slot_storage = &mut slots;
+    let generation_storage = &mut generations;
+    var list = List.over(pool.new(slot_storage[:], generation_storage[:]));
+
+    let one = list.push_back(Token { id: 1 }).unwrap();
+    let two = list.push_back(Token { id: 2 }).unwrap();
+    list.push_back(Token { id: 3 }).unwrap();
+    list.push_front(Token { id: 0 }).unwrap();
+    testing.expect_eq(list.len(), 4);
+    testing.expect_eq(list.sum(), 6);
+    list.print_forward();
+    list.print_backward();
+
+    print(1000);
+    let first = list.pop_front().unwrap();
+    print(first.id);
+    print(1001);
+
+    let removed = list.remove(two).unwrap();
+    print(removed.id);
+    testing.expect_eq(list.len(), 2);
+    list.print_forward();
+
+    testing.expect(list.get(two).is_none());
+    testing.expect(list.remove(two).is_none());
+    testing.expect_eq(list.get(one).unwrap().id, 1);
+
+    let reused = list.push_back(Token { id: 4 }).unwrap();
+    testing.expect(list.get(two).is_none());
+    testing.expect_eq(list.get(reused).unwrap().id, 4);
+    list.print_forward();
+
+    list.push_back(Token { id: 5 }).unwrap();
+    list.push_back(Token { id: 6 }).unwrap();
+    list.push_back(Token { id: 7 }).unwrap();
+    let refused = list.push_back(Token { id: 8 });
+    testing.expect(refused.is_err());
+    print(2000);
+    print(refused.unwrap_err().id);
+    print(2001);
+}
+
+fn tree_operations() {
+    var slots: Option<Branch>[8] = [None, None, None, None, None, None, None, None];
+    var generations: u32[8] = [0, 0, 0, 0, 0, 0, 0, 0];
+    let slot_storage = &mut slots;
+    let generation_storage = &mut generations;
+    var tree = Tree.over(pool.new(slot_storage[:], generation_storage[:]));
+
+    testing.expect_eq(tree.height(), 0);
+    testing.expect(tree.insert(5, Token { id: 50 }));
+    testing.expect(tree.insert(3, Token { id: 30 }));
+    testing.expect(tree.insert(8, Token { id: 80 }));
+    testing.expect(tree.insert(1, Token { id: 10 }));
+    testing.expect(tree.insert(4, Token { id: 40 }));
+    testing.expect(tree.insert(7, Token { id: 70 }));
+    testing.expect(tree.insert(9, Token { id: 90 }));
+    tree.print_in_order();
+
+    testing.expect_eq(tree.height(), 3);
+    testing.expect(tree.contains(4));
+    testing.expect(!tree.contains(6));
+
+    print(3000);
+    testing.expect(tree.insert(6, Token { id: 60 }));
+    print(3001);
+    testing.expect(!tree.insert(2, Token { id: 20 }));
+    print(3002);
+}
+
+fn main() {
+    list_operations();
+    tree_operations();
+    print("done");
+}

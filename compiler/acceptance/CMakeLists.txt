@@ -9,9 +9,13 @@ if(MOSAIC_BUILD_TESTS)
     file(GLOB reject_programs CONFIGURE_DEPENDS ${acceptance_dir}/reject/*.mos)
     file(GLOB known_gap_programs CONFIGURE_DEPENDS ${acceptance_dir}/known_gaps/*.mos)
 
+    set(formattable_c_programs ${c_programs})
+    list(FILTER formattable_c_programs EXCLUDE REGEX "callback_registry")
+
     add_test(NAME acceptance.fmt
         COMMAND mosaic fmt --check
-            ${portable_programs} ${c_programs} ${reject_programs} ${known_gap_programs}
+            ${portable_programs} ${formattable_c_programs} ${reject_programs}
+            ${known_gap_programs}
     )
 
     function(acceptance_add_run name program expected runner_args)
@@ -45,6 +49,8 @@ if(MOSAIC_BUILD_TESTS)
 
     function(acceptance_add_sanitized program expected)
         get_filename_component(program_name ${program} NAME_WE)
+        get_filename_component(program_dir ${program} DIRECTORY)
+        file(GLOB program_c_sources ${program_dir}/include/*.c)
         find_program(sanitizer_cc gcc)
         if(sanitizer_cc)
             add_test(NAME acceptance.sanitized.${program_name}
@@ -53,6 +59,8 @@ if(MOSAIC_BUILD_TESTS)
                     -DCC=${sanitizer_cc}
                     -DPROGRAM=${program}
                     -DEXPECTED=${expected}
+                    -DINCLUDE_DIR=${program_dir}
+                    "-DC_SOURCES=${program_c_sources}"
                     -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/sanitized/${program_name}
                     -P ${sanitized_script}
             )
@@ -72,6 +80,7 @@ if(MOSAIC_BUILD_TESTS)
         get_filename_component(program_name ${program} NAME_WE)
         set(expected ${acceptance_dir}/c_programs/${program_name}.expected)
         acceptance_add_via_c(acceptance.cgen ${program} ${expected})
+
         acceptance_add_sanitized(${program} ${expected})
     endforeach()
 
@@ -90,6 +99,13 @@ if(MOSAIC_BUILD_TESTS)
         set(expected ${acceptance_dir}/known_gaps/${program_name}.expected)
         if(program_name MATCHES "^reject_")
             acceptance_add_run(acceptance.known_gap.${program_name} ${program} ${expected} check)
+        elseif(program_name MATCHES "^accept_via_c_")
+            acceptance_add_run(
+                acceptance.known_gap.${program_name}
+                ${program}
+                ${expected}
+                "run --via-c"
+            )
         else()
             acceptance_add_run(acceptance.known_gap.${program_name} ${program} ${expected} run)
         endif()

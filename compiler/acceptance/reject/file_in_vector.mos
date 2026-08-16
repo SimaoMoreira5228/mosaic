@@ -1,0 +1,31 @@
+module reject_file_in_vector;
+
+import std.alloc.tracking;
+import std.alloc.vec;
+import std.core.option;
+import std.core.result;
+
+enum FileError {
+    OpenFailed,
+    FlushFailed,
+}
+
+@linear
+struct File {
+    handle: i32;
+}
+
+fn open_plain() -> File;
+
+fn write(file: &mut File);
+
+fn dispose(file: File);
+
+fn pick() -> bool;
+
+fn maybe_open() -> Option<File>;
+
+fn misuse(allocator: tracking.Shared) {
+    var files: vec.Vec<File, tracking.Shared> = vec.Vec.new_in(allocator);
+    files.try_push(open_plain());
+}

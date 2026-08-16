@@ -1,0 +1,7 @@
+module known_gap_interpreter_c_call;
+
+import c "math.h" as math;
+
+fn main() {
+    print(math.sqrt(9.0));
+}

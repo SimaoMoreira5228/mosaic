@@ -26,8 +26,8 @@ fn show(message: &Message) {
 
 fn main() {
     print(size_of<Message>());
-    var raw: u8[8] = [1, 2, 3, 4, 5, 6, 7, 8];
-    let view = &raw;
+    var bytes: u8[8] = [1, 2, 3, 4, 5, 6, 7, 8];
+    let view = &bytes;
     let all = view[0:8];
     var storage = [
         testing.ZERO_KILOBYTE,

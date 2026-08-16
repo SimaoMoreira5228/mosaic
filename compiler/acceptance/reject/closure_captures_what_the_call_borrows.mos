@@ -1,0 +1,17 @@
+module reject_closure_captures_what_the_call_borrows;
+
+struct Buffer {
+    size: usize;
+}
+
+fn apply<F: Fn(i32) -> i32>(value: i32, f: F) -> i32;
+
+fn both<F: Fn(i32) -> i32>(buffer: &mut Buffer, f: F);
+
+fn consume(buffer: Buffer);
+
+fn read(buffer: &Buffer) -> i32;
+
+fn misuse(buffer: &mut Buffer) {
+    both(&mut *buffer) { read(&*buffer) };
+}

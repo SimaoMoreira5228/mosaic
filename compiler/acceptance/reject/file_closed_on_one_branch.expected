@@ -1,0 +1,2 @@
+@stderr error[E-OWN-JOIN]: `file` is linear and is consumed on some paths but not on others
+@exit 1

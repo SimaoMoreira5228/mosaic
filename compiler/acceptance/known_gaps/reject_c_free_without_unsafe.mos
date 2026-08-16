@@ -1,0 +1,9 @@
+module known_gap_c_free_without_unsafe;
+
+import c "stdlib.h" as libc;
+
+fn misuse() {
+    let block = libc.malloc(16);
+    libc.free(block);
+    libc.free(block);
+}

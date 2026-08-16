@@ -1,0 +1,31 @@
+module reject_structures_view_across_push;
+
+import std.alloc.pool;
+import std.core.option;
+import std.core.result;
+
+struct Node {
+    value: i32;
+    next: Option<pool.Handle<Node>>;
+}
+
+struct Leaf {
+    key: i32;
+}
+
+struct List {
+    nodes: pool.SlotPool<Node>;
+    head: Option<pool.Handle<Node>>;
+}
+
+extend List {
+    fn get(&self, handle: pool.Handle<Node>) -> Option<&Node>;
+    fn push_back(&mut self, value: i32) -> Result<pool.Handle<Node>, i32>;
+    fn remove(&mut self, handle: pool.Handle<Node>) -> Option<Node>;
+}
+
+fn misuse(list: &mut List, handle: pool.Handle<Node>) -> i32 {
+    let node = list.get(handle).unwrap();
+    list.push_back(1).unwrap();
+    return node.value;
+}

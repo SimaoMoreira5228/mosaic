@@ -259,6 +259,11 @@ void CTypes::define_all() {
 }
 
 void CTypes::define(RType type) {
+    if (store_.kind(type) == sema::TypeKind::SliceMut) {
+        define(store_.make(sema::TypeKind::Slice, store_.inner(type).value, {}));
+        return;
+    }
+
     Entry& entry = entries_[type.value];
 
     if (entry.state == State::Defined) {

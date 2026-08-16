@@ -1,0 +1,14 @@
+module known_gap_linear_move_capture;
+
+@linear
+struct File {
+    handle: i32;
+}
+
+fn run<F: Fn(i32) -> i32>(value: i32, f: F) -> i32;
+
+fn inspect(file: &File) -> i32;
+
+fn misuse(file: File) {
+    run(1) move { inspect(&file) };
+}

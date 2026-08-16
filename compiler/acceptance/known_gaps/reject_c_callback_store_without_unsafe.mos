@@ -1,0 +1,14 @@
+module known_gap_c_callback_store_without_unsafe;
+
+import c "include/store_callback.h" as store;
+
+struct State {
+    value: i32;
+}
+
+fn on_event(context: raw<void>, value: c_int) {}
+
+fn misuse() {
+    var state = State { value: 0 };
+    store.store_callback(on_event, &raw mut state as raw<void>);
+}

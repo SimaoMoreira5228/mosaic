@@ -1,0 +1,177 @@
+module acceptance_file_wrapper;
+
+import c "stdio.h" as stdio;
+import std.core.option;
+import std.core.result;
+import std.core.str;
+import std.testing;
+
+enum FileError {
+    OpenFailed,
+    WriteFailed,
+    ReadFailed,
+    FlushFailed,
+}
+
+@linear
+struct File {
+    handle: raw<stdio._IO_FILE>;
+}
+
+@linear
+struct CloseFailure {
+    file: File;
+    error: FileError;
+}
+
+extend File {
+    pub static fn temporary() -> Result<File, FileError> {
+        let handle = unsafe { stdio.tmpfile() };
+        if handle == null {
+            return Err(FileError.OpenFailed);
+        }
+        return Ok(File { handle: handle });
+    }
+
+    pub static fn create(path: c_string_view) -> Result<File, FileError> {
+        let handle = unsafe { stdio.fopen(path.as_raw(), c"w") };
+        if handle == null {
+            return Err(FileError.OpenFailed);
+        }
+        return Ok(File { handle: handle });
+    }
+
+    pub fn write_text(&mut self, text: c_string_view) -> Result<void, FileError> {
+        let status = unsafe { stdio.fputs(text.as_raw(), self.handle) };
+        if status < 0 {
+            return Err(FileError.WriteFailed);
+        }
+        return Ok();
+    }
+
+    pub fn rewind(&mut self) {
+        unsafe {
+            stdio.rewind(self.handle);
+        }
+    }
+
+    pub fn read_byte(&mut self) -> Result<Option<u8>, FileError> {
+        let value = unsafe { stdio.fgetc(self.handle) };
+        if value >= 0 {
+            return Ok(Some(value as u8));
+        }
+
+        let failed = unsafe { stdio.ferror(self.handle) };
+        if failed != 0 {
+            return Err(FileError.ReadFailed);
+        }
+        return Ok(None);
+    }
+
+    pub fn close(self) -> Result<void, CloseFailure> {
+        let File { handle } = self;
+        let flushed = unsafe { stdio.fflush(handle) };
+        if flushed != 0 {
+            return Err(
+                CloseFailure { file: File { handle: handle }, error: FileError.FlushFailed },
+            );
+        }
+
+        unsafe {
+            stdio.fclose(handle);
+        }
+        return Ok();
+    }
+
+    pub fn abandon(self) {
+        let File { handle } = self;
+        unsafe {
+            stdio.fclose(handle);
+        }
+    }
+}
+
+fn close_retrying(file: File, attempts: i32) -> Result<void, FileError> {
+    var open = file;
+    var remaining = attempts;
+    while remaining > 0 {
+        match open.close() {
+            Ok(_) => return Ok(),
+            Err(failure) => {
+                let CloseFailure { file: again, error } = failure;
+                print(remaining);
+                open = again;
+            }
+        }
+        remaining -= 1;
+    }
+
+    open.abandon();
+    return Err(FileError.FlushFailed);
+}
+
+fn round_trip() -> Result<void, FileError> {
+    var file = try File.temporary();
+    match file.write_text(c"mosaic") {
+        Ok(_) => {}
+        Err(error) => {
+            file.abandon();
+            return Err(error);
+        }
+    }
+    file.rewind();
+
+    var count = 0;
+    while true {
+        match file.read_byte() {
+            Ok(Some(byte)) => {
+                print(byte);
+                count += 1;
+            }
+            Ok(None) => break,
+            Err(error) => {
+                file.abandon();
+                return Err(error);
+            }
+        }
+    }
+    print(count);
+
+    match file.close() {
+        Ok(_) => return Ok(),
+        Err(failure) => {
+            let CloseFailure { file: stuck, error } = failure;
+            stuck.abandon();
+            return Err(error);
+        }
+    }
+}
+
+fn failing_disk(attempts: i32) -> Result<void, FileError> {
+    var file = try File.create(c"/dev/full");
+    match file.write_text(c"payload") {
+        Ok(_) => {}
+        Err(error) => {
+            file.abandon();
+            return Err(error);
+        }
+    }
+    return close_retrying(file, attempts);
+}
+
+fn open_missing() -> bool {
+    match File.create(c"/nonexistent-directory/file") {
+        Ok(file) => {
+            file.abandon();
+            return false;
+        }
+        Err(error) => return true,
+    }
+}
+
+fn main() {
+    print(round_trip().is_ok());
+    print(failing_disk(1).is_err());
+    print(failing_disk(3).is_ok());
+    print(open_missing());
+}

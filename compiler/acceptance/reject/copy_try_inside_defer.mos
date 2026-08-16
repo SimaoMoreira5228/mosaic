@@ -1,0 +1,27 @@
+module reject_copy_try_inside_defer;
+
+import std.core.result;
+
+struct Station {
+    locked: bool;
+    opened: i32;
+    closed: i32;
+}
+
+enum CopyError {
+    Locked,
+    Failed,
+}
+
+fn finish(station: Station) {}
+
+fn check(station: &Station) -> Result<void, CopyError>;
+
+fn release(station: &mut Station);
+
+fn misuse(station: &mut Station) -> Result<void, CopyError> {
+    defer {
+        try check(station);
+    }
+    return Ok();
+}

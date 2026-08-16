@@ -1,0 +1,215 @@
+module acceptance_copy;
+
+import std.core.bytes;
+import std.core.option;
+import std.core.result;
+import std.io;
+import std.testing;
+
+enum CopyError {
+    Read(io.IoError),
+    Write(io.IoError),
+    Locked,
+}
+
+struct Station {
+    locked: bool;
+    opened: i32;
+    closed: i32;
+}
+
+struct FlakyReader {
+    inner: io.BufferReader;
+    reads_left: usize;
+}
+
+struct StingyWriter {
+    inner: io.BufferWriter;
+    writes_left: usize;
+}
+
+extend FlakyReader : io.Reader {
+    pub fn read(&mut self, buffer: slice_mut<u8>) -> Result<usize, io.IoError> {
+        if self.reads_left == 0 {
+            return Err(io.IoError.Other);
+        }
+        self.reads_left -= 1;
+        return self.inner.read(buffer);
+    }
+}
+
+extend StingyWriter : io.Writer {
+    pub fn write(&mut self, bytes: slice<u8>) -> Result<usize, io.IoError> {
+        if self.writes_left == 0 {
+            return Err(io.IoError.NoSpace);
+        }
+        self.writes_left -= 1;
+        return self.inner.write(bytes);
+    }
+}
+
+extend Station {
+    fn lock(&mut self) -> Result<void, CopyError> {
+        if self.locked {
+            return Err(CopyError.Locked);
+        }
+        self.locked = true;
+        self.opened += 1;
+        return Ok();
+    }
+
+    fn unlock(&mut self) {
+        self.locked = false;
+        self.closed += 1;
+        print(100 + self.closed);
+    }
+}
+
+fn io_code(error: &io.IoError) -> i32 {
+    return match error {
+        io.IoError.NoSpace => 1,
+        io.IoError.InvalidInput => 2,
+        io.IoError.Other => 3,
+    };
+}
+
+fn code(error: &CopyError) -> i32 {
+    return match error {
+        CopyError.Read(&inner) => 10 + io_code(inner),
+        CopyError.Write(&inner) => 20 + io_code(inner),
+        CopyError.Locked => 30,
+    };
+}
+
+fn copy_stream<R: io.Reader, W: io.Writer>(
+    reader: &mut R,
+    writer: &mut W,
+    scratch: &mut u8[8],
+) -> Result<usize, CopyError> {
+    var total: usize = 0;
+    while true {
+        let count = match reader.read(scratch[:]) {
+            Ok(value) => value,
+            Err(error) => return Err(CopyError.Read(error)),
+        };
+        if count == 0 {
+            break;
+        }
+
+        let chunk = &scratch;
+        match io.write_all(&mut *writer, chunk[0:count]) {
+            Ok(_) => {}
+            Err(error) => return Err(CopyError.Write(error)),
+        }
+        total += count;
+    }
+    return Ok(total);
+}
+
+fn copy_file<R: io.Reader>(
+    station: &mut Station,
+    reader: &mut R,
+    writer: &mut StingyWriter,
+    scratch: &mut u8[8],
+) -> Result<usize, CopyError> {
+    try station.lock();
+    defer station.unlock();
+    errdefer writer.inner.reset();
+
+    return copy_stream(&mut *reader, &mut *writer, &mut *scratch);
+}
+
+const TEXT: string_view = "the quick brown fox jumps";
+
+fn same_bytes(written: slice<u8>, expected: string_view) -> bool {
+    let bytes = expected.as_bytes();
+    if written.len() != bytes.len() {
+        return false;
+    }
+
+    var index: usize = 0;
+    while index < bytes.len() {
+        if written[index] != bytes[index] {
+            return false;
+        }
+        index += 1;
+    }
+    return true;
+}
+
+fn successful_copy() {
+    var station = Station { locked: false, opened: 0, closed: 0 };
+    var scratch: u8[8] = [0, 0, 0, 0, 0, 0, 0, 0];
+    var output = testing.ZERO_BYTES;
+    let sink = &mut output;
+
+    var reader = FlakyReader { inner: io.BufferReader.new(TEXT.as_bytes()), reads_left: 100 };
+    var writer = StingyWriter { inner: io.BufferWriter.new(sink[:]), writes_left: 100 };
+
+    let copied = copy_file(&mut station, &mut reader, &mut writer, &mut scratch).unwrap();
+    testing.expect_eq(copied, TEXT.len());
+    testing.expect(same_bytes(writer.inner.view(), TEXT));
+    testing.expect_eq(station.opened, 1);
+    testing.expect_eq(station.closed, 1);
+    testing.expect(!station.locked);
+    print(copied);
+}
+
+fn failures_clean_up() {
+    var station = Station { locked: false, opened: 0, closed: 0 };
+    var scratch: u8[8] = [0, 0, 0, 0, 0, 0, 0, 0];
+    var output = testing.ZERO_BYTES;
+    let sink = &mut output;
+    var writer = StingyWriter { inner: io.BufferWriter.new(sink[:]), writes_left: 100 };
+
+    var flaky = FlakyReader { inner: io.BufferReader.new(TEXT.as_bytes()), reads_left: 2 };
+    let read_failure = copy_file(&mut station, &mut flaky, &mut writer, &mut scratch);
+    print(code(&read_failure.unwrap_err()));
+    testing.expect(writer.inner.is_empty());
+    testing.expect(!station.locked);
+
+    var healthy = FlakyReader { inner: io.BufferReader.new(TEXT.as_bytes()), reads_left: 100 };
+    writer.writes_left = 1;
+    let write_failure = copy_file(&mut station, &mut healthy, &mut writer, &mut scratch);
+    print(code(&write_failure.unwrap_err()));
+    testing.expect(writer.inner.is_empty());
+
+    testing.expect_eq(station.opened, 2);
+    testing.expect_eq(station.closed, 2);
+}
+
+fn full_output_buffer() {
+    var station = Station { locked: false, opened: 0, closed: 0 };
+    var scratch: u8[8] = [0, 0, 0, 0, 0, 0, 0, 0];
+    var small: u8[10] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    let sink = &mut small;
+    var reader = FlakyReader { inner: io.BufferReader.new(TEXT.as_bytes()), reads_left: 100 };
+    var writer = StingyWriter { inner: io.BufferWriter.new(sink[:]), writes_left: 100 };
+
+    let failure = copy_file(&mut station, &mut reader, &mut writer, &mut scratch);
+    print(code(&failure.unwrap_err()));
+    testing.expect(writer.inner.is_empty());
+    testing.expect_eq(station.closed, 1);
+}
+
+fn locked_station() {
+    var station = Station { locked: true, opened: 0, closed: 0 };
+    var scratch: u8[8] = [0, 0, 0, 0, 0, 0, 0, 0];
+    var output = testing.ZERO_BYTES;
+    let sink = &mut output;
+    var reader = FlakyReader { inner: io.BufferReader.new(TEXT.as_bytes()), reads_left: 100 };
+    var writer = StingyWriter { inner: io.BufferWriter.new(sink[:]), writes_left: 100 };
+
+    let failure = copy_file(&mut station, &mut reader, &mut writer, &mut scratch);
+    print(code(&failure.unwrap_err()));
+    testing.expect_eq(station.closed, 0);
+    testing.expect(station.locked);
+}
+
+fn main() {
+    successful_copy();
+    failures_clean_up();
+    full_output_buffer();
+    locked_station();
+    print("done");
+}

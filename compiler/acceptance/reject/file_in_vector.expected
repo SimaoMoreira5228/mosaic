@@ -1,0 +1,2 @@
+@stderr error[E-TYPE-LINEAR]: type parameters are affine, so they cannot be instantiated with the linear type `File`
+@exit 1

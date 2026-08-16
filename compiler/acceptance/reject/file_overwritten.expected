@@ -1,0 +1,2 @@
+@stderr error[E-OWN-UNCONSUMED]: `file` is linear and may still be available when it is overwritten; consume it before assigning a new value
+@exit 1

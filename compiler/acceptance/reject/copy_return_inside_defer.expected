@@ -1,0 +1,2 @@
+@stderr error[E-MIR-DEFER-CONTROL]: `return` is not allowed inside a `defer` block
+@exit 1

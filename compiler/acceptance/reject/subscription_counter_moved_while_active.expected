@@ -1,0 +1,2 @@
+@stderr error[E-BORROW-CONFLICT]: cannot move out of `counter` because it is borrowed
+@exit 1

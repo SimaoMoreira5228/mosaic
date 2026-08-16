@@ -1,0 +1,25 @@
+module reject_copy_moved_while_defer_pending;
+
+import std.core.result;
+
+struct Station {
+    locked: bool;
+    opened: i32;
+    closed: i32;
+}
+
+enum CopyError {
+    Locked,
+    Failed,
+}
+
+fn finish(station: Station) {}
+
+fn check(station: &Station) -> Result<void, CopyError>;
+
+fn release(station: &mut Station);
+
+fn misuse(station: Station) {
+    defer print(station.opened);
+    finish(station);
+}

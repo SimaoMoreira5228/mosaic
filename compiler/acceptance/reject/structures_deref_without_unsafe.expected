@@ -1,0 +1,2 @@
+@stderr error[E-TYPE-UNSAFE]: dereferencing a raw pointer requires an `unsafe` block or `unsafe fn`
+@exit 1

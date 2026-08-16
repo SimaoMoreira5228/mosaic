@@ -1,0 +1,14 @@
+module known_gap_static_state_in_header;
+
+import c "include/static_registry.h" as totals;
+
+fn add_twice() {
+    totals.add_to_total(2);
+    totals.add_to_total(3);
+}
+
+fn main() {
+    add_twice();
+    totals.add_to_total(4);
+    print(totals.read_total());
+}

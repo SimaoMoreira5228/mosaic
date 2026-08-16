@@ -1,0 +1,34 @@
+module reject_file_leaked_by_early_return;
+
+import std.alloc.tracking;
+import std.alloc.vec;
+import std.core.option;
+import std.core.result;
+
+enum FileError {
+    OpenFailed,
+    FlushFailed,
+}
+
+@linear
+struct File {
+    handle: i32;
+}
+
+fn open_plain() -> File;
+
+fn write(file: &mut File);
+
+fn dispose(file: File);
+
+fn pick() -> bool;
+
+fn maybe_open() -> Option<File>;
+
+fn misuse() {
+    let file = open_plain();
+    if pick() {
+        return;
+    }
+    dispose(file);
+}

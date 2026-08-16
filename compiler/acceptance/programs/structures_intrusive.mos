@@ -1,0 +1,452 @@
+module acceptance_structures_intrusive;
+
+import std.alloc.bump;
+import std.alloc.tracking;
+import std.core.alloc;
+import std.core.option;
+import std.core.result;
+import std.testing;
+
+struct Token {
+    id: i32;
+
+    pub fn drop(&mut self) {
+        print(-self.id);
+    }
+}
+
+struct Link<T> {
+    value: T;
+    previous: raw<Link<T>>;
+    next: raw<Link<T>>;
+}
+
+struct Chain<T, A: alloc.Allocator> {
+    head: raw<Link<T>>;
+    tail: raw<Link<T>>;
+    length: usize;
+    allocator: A;
+
+    pub fn drop(&mut self) {
+        while self.length > 0 {
+            self.pop_front();
+        }
+    }
+}
+
+fn link_value<T>(node: raw<Link<T>>) -> &T {
+    return unsafe { &(*node).value };
+}
+
+fn link_next<T>(node: raw<Link<T>>) -> raw<Link<T>> {
+    return unsafe { (*node).next };
+}
+
+fn link_previous<T>(node: raw<Link<T>>) -> raw<Link<T>> {
+    return unsafe { (*node).previous };
+}
+
+fn set_next<T>(node: raw<Link<T>>, next: raw<Link<T>>) {
+    unsafe {
+        (*node).next = next;
+    }
+}
+
+fn set_previous<T>(node: raw<Link<T>>, previous: raw<Link<T>>) {
+    unsafe {
+        (*node).previous = previous;
+    }
+}
+
+fn read_link<T>(node: raw<Link<T>>) -> Link<T> {
+    return unsafe { ptr_read(node) };
+}
+
+fn write_link<T>(node: raw<Link<T>>, link: Link<T>) {
+    unsafe {
+        ptr_write(node, link);
+    }
+}
+
+extend<T, A: alloc.Allocator> Chain<T, A> {
+    pub static fn new_in(allocator: A) -> Chain<T, A> {
+        return Chain { head: null, tail: null, length: 0, allocator: allocator };
+    }
+
+    pub fn len(&self) -> usize {
+        return self.length;
+    }
+
+    fn allocate(&mut self, value: T) -> Result<raw<Link<T>>, T> {
+        let layout = alloc.Layout.new(size_of<Link<T>>(), align_of<Link<T>>()).unwrap();
+        let bytes = match self.allocator.alloc(layout) {
+            Ok(pointer) => pointer,
+            Err(_) => return Err(value),
+        };
+
+        let node = bytes as raw<Link<T>>;
+        write_link(node, Link { value: value, previous: null, next: null });
+        return Ok(node);
+    }
+
+    fn release(&mut self, node: raw<Link<T>>) -> T {
+        let layout = alloc.Layout.new(size_of<Link<T>>(), align_of<Link<T>>()).unwrap();
+        let Link { value, .. } = read_link(node);
+        self.allocator.free(node as raw<u8>, layout);
+        return value;
+    }
+
+    pub fn push_back(&mut self, value: T) -> Result<void, T> {
+        let node = match self.allocate(value) {
+            Ok(created) => created,
+            Err(rejected) => return Err(rejected),
+        };
+
+        if self.tail == null {
+            self.head = node;
+        } else {
+            set_next(self.tail, node);
+            set_previous(node, self.tail);
+        }
+        self.tail = node;
+        self.length += 1;
+        return Ok();
+    }
+
+    pub fn push_front(&mut self, value: T) -> Result<void, T> {
+        let node = match self.allocate(value) {
+            Ok(created) => created,
+            Err(rejected) => return Err(rejected),
+        };
+
+        if self.head == null {
+            self.tail = node;
+        } else {
+            set_previous(self.head, node);
+            set_next(node, self.head);
+        }
+        self.head = node;
+        self.length += 1;
+        return Ok();
+    }
+
+    pub unsafe fn unlink(&mut self, node: raw<Link<T>>) -> T {
+        let before = link_previous(node);
+        let after = link_next(node);
+
+        if before == null {
+            self.head = after;
+        } else {
+            set_next(before, after);
+        }
+        if after == null {
+            self.tail = before;
+        } else {
+            set_previous(after, before);
+        }
+        self.length -= 1;
+        return self.release(node);
+    }
+
+    pub fn pop_front(&mut self) -> Option<T> {
+        if self.head == null {
+            return None;
+        }
+        return Some(unsafe { self.unlink(self.head) });
+    }
+
+    pub fn remove_at(&mut self, index: usize) -> Option<T> {
+        var node = self.head;
+        var position: usize = 0;
+        while node != null && position < index {
+            node = link_next(node);
+            position += 1;
+        }
+        if node == null {
+            return None;
+        }
+        return Some(unsafe { self.unlink(node) });
+    }
+
+    pub fn get(&self, index: usize) -> Option<&T> {
+        var node = self.head;
+        var position: usize = 0;
+        while node != null && position < index {
+            node = link_next(node);
+            position += 1;
+        }
+        if node == null {
+            return None;
+        }
+        return Some(link_value(node));
+    }
+
+    pub fn node_at(&self, index: usize) -> raw<Link<T>> {
+        var node = self.head;
+        var position: usize = 0;
+        while node != null && position < index {
+            node = link_next(node);
+            position += 1;
+        }
+        return node;
+    }
+}
+
+extend<A: alloc.Allocator> Chain<Token, A> {
+    pub fn sum(&self) -> i32 {
+        var total = 0;
+        var node = self.head;
+        while node != null {
+            total += link_value(node).id;
+            node = link_next(node);
+        }
+        return total;
+    }
+
+    pub fn print_forward(&self) {
+        var node = self.head;
+        while node != null {
+            print(link_value(node).id);
+            node = link_next(node);
+        }
+    }
+
+    pub fn print_backward(&self) {
+        var node = self.tail;
+        while node != null {
+            print(link_value(node).id);
+            node = link_previous(node);
+        }
+    }
+}
+
+struct Branch<V> {
+    key: i32;
+    value: V;
+    left: raw<Branch<V>>;
+    right: raw<Branch<V>>;
+}
+
+struct Tree<V, A: alloc.Allocator> {
+    root: raw<Branch<V>>;
+    allocator: A;
+
+    pub fn drop(&mut self) {
+        self.release_below(self.root);
+    }
+}
+
+fn branch_key<V>(node: raw<Branch<V>>) -> i32 {
+    return unsafe { (*node).key };
+}
+
+fn branch_left<V>(node: raw<Branch<V>>) -> raw<Branch<V>> {
+    return unsafe { (*node).left };
+}
+
+fn branch_right<V>(node: raw<Branch<V>>) -> raw<Branch<V>> {
+    return unsafe { (*node).right };
+}
+
+fn attach_left<V>(node: raw<Branch<V>>, child: raw<Branch<V>>) {
+    unsafe {
+        (*node).left = child;
+    }
+}
+
+fn attach_right<V>(node: raw<Branch<V>>, child: raw<Branch<V>>) {
+    unsafe {
+        (*node).right = child;
+    }
+}
+
+fn read_branch<V>(node: raw<Branch<V>>) -> Branch<V> {
+    return unsafe { ptr_read(node) };
+}
+
+fn write_branch<V>(node: raw<Branch<V>>, branch: Branch<V>) {
+    unsafe {
+        ptr_write(node, branch);
+    }
+}
+
+extend<V, A: alloc.Allocator> Tree<V, A> {
+    pub static fn new_in(allocator: A) -> Tree<V, A> {
+        return Tree { root: null, allocator: allocator };
+    }
+
+    pub fn insert(&mut self, key: i32, value: V) -> bool {
+        let layout = alloc.Layout.new(size_of<Branch<V>>(), align_of<Branch<V>>()).unwrap();
+        let bytes = match self.allocator.alloc(layout) {
+            Ok(pointer) => pointer,
+            Err(_) => return false,
+        };
+
+        let node = bytes as raw<Branch<V>>;
+        write_branch(node, Branch { key: key, value: value, left: null, right: null });
+        if self.root == null {
+            self.root = node;
+            return true;
+        }
+
+        var parent = self.root;
+        while true {
+            if key < branch_key(parent) {
+                let next = branch_left(parent);
+                if next == null {
+                    attach_left(parent, node);
+                    return true;
+                }
+                parent = next;
+            } else {
+                let next = branch_right(parent);
+                if next == null {
+                    attach_right(parent, node);
+                    return true;
+                }
+                parent = next;
+            }
+        }
+        return false;
+    }
+
+    pub fn contains(&self, key: i32) -> bool {
+        var node = self.root;
+        while node != null {
+            if key == branch_key(node) {
+                return true;
+            }
+            node = if key < branch_key(node) { branch_left(node) } else { branch_right(node) };
+        }
+        return false;
+    }
+
+    pub fn height(&self) -> usize {
+        return self.height_below(self.root);
+    }
+
+    fn height_below(&self, node: raw<Branch<V>>) -> usize {
+        if node == null {
+            return 0;
+        }
+        let left = self.height_below(branch_left(node));
+        let right = self.height_below(branch_right(node));
+        return 1 + if left > right { left } else { right };
+    }
+
+    pub fn print_in_order(&self) {
+        self.print_below(self.root);
+    }
+
+    fn print_below(&self, node: raw<Branch<V>>) {
+        if node == null {
+            return;
+        }
+        self.print_below(branch_left(node));
+        print(branch_key(node));
+        self.print_below(branch_right(node));
+    }
+
+    fn release_below(&mut self, node: raw<Branch<V>>) {
+        if node == null {
+            return;
+        }
+        self.release_below(branch_left(node));
+        self.release_below(branch_right(node));
+
+        let layout = alloc.Layout.new(size_of<Branch<V>>(), align_of<Branch<V>>()).unwrap();
+        let Branch { value, .. } = read_branch(node);
+        self.allocator.free(node as raw<u8>, layout);
+    }
+}
+
+type Pooled = tracking.Shared;
+
+fn chain_operations() {
+    var storage = [
+        testing.ZERO_KILOBYTE,
+    ];
+    var tracker = tracking.Tracking.failing_after(
+        bump.new(&raw mut storage[0][0] as raw<u8>, 1024),
+        7,
+    );
+    {
+        var chain: Chain<Token, Pooled> = Chain.new_in(tracking.share(&mut tracker));
+        chain.push_back(Token { id: 1 }).unwrap();
+        chain.push_back(Token { id: 2 }).unwrap();
+        chain.push_back(Token { id: 3 }).unwrap();
+        chain.push_front(Token { id: 0 }).unwrap();
+        testing.expect_eq(chain.len(), 4);
+        testing.expect_eq(chain.sum(), 6);
+        chain.print_forward();
+        chain.print_backward();
+
+        print(1000);
+        let first = chain.pop_front().unwrap();
+        print(first.id);
+        print(1001);
+
+        let second = chain.node_at(0);
+        testing.expect(second != null);
+        let removed = unsafe { chain.unlink(chain.node_at(0)) };
+        print(removed.id);
+        testing.expect_eq(chain.len(), 2);
+        chain.print_forward();
+
+        let by_position = chain.remove_at(0).unwrap();
+        print(by_position.id);
+        testing.expect(chain.remove_at(5).is_none());
+        testing.expect_eq(chain.get(0).unwrap().id, 3);
+
+        chain.push_back(Token { id: 4 }).unwrap();
+        chain.print_forward();
+        chain.push_back(Token { id: 5 }).unwrap();
+        chain.push_back(Token { id: 6 }).unwrap();
+
+        let refused = chain.push_back(Token { id: 7 });
+        testing.expect(refused.is_err());
+        print(2000);
+        print(refused.unwrap_err().id);
+        print(2001);
+    }
+    testing.expect_eq(tracker.live_blocks(), 0);
+}
+
+fn tree_operations() {
+    var storage = [
+        testing.ZERO_KILOBYTE,
+    ];
+    var tracker = tracking.Tracking.failing_after(
+        bump.new(&raw mut storage[0][0] as raw<u8>, 1024),
+        8,
+    );
+    {
+        var tree: Tree<Token, Pooled> = Tree.new_in(tracking.share(&mut tracker));
+        testing.expect_eq(tree.height(), 0);
+        testing.expect(tree.insert(5, Token { id: 50 }));
+        testing.expect(tree.insert(3, Token { id: 30 }));
+        testing.expect(tree.insert(8, Token { id: 80 }));
+        testing.expect(tree.insert(1, Token { id: 10 }));
+        testing.expect(tree.insert(4, Token { id: 40 }));
+        testing.expect(tree.insert(7, Token { id: 70 }));
+        testing.expect(tree.insert(9, Token { id: 90 }));
+        tree.print_in_order();
+
+        testing.expect_eq(tree.height(), 3);
+        testing.expect(tree.contains(4));
+        testing.expect(!tree.contains(6));
+
+        print(3000);
+        testing.expect(tree.insert(6, Token { id: 60 }));
+        print(3001);
+        testing.expect(!tree.insert(2, Token { id: 20 }));
+        print(3002);
+    }
+    testing.expect_eq(tracker.live_blocks(), 0);
+}
+
+fn main() {
+    chain_operations();
+    tree_operations();
+    print("done");
+}

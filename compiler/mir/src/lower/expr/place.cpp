@@ -359,8 +359,13 @@ void FunctionLowerer::lower_slice_into(
     }
 
     Operand lower = int_operand(0, usize);
+    bool lower_is_zero = true;
     if (expr.lower.valid()) {
         lower = lower_operand_as(expr.lower, usize);
+
+        Constant folded;
+        lower_is_zero =
+            folded_literal(expr.lower, folded) && folded.kind == ConstKind::Int && folded.bits == 0;
     }
 
     const sema::TypeRef boolean = primitive(sema::TypeKind::Bool);
@@ -398,7 +403,7 @@ void FunctionLowerer::lower_slice_into(
         static_cast<void>(builder_.enter(upper_ok));
     }
 
-    if (expr.lower.valid()) {
+    if (!lower_is_zero) {
         if (!trap.valid()) {
             trap = builder_.trap_block(TrapKind::SliceRange);
         }

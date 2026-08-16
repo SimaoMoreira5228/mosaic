@@ -1,0 +1,22 @@
+module reject_closure_captures_value_mutated_by_peer;
+
+struct Buffer {
+    size: usize;
+}
+
+fn apply<F: Fn(i32) -> i32>(value: i32, f: F) -> i32;
+
+fn both<F: Fn(i32) -> i32>(buffer: &mut Buffer, f: F);
+
+fn consume(buffer: Buffer);
+
+fn read(buffer: &Buffer) -> i32;
+
+fn misuse(buffer: &mut Buffer) -> i32 {
+    let view = &*buffer;
+    apply(1) {
+        buffer.size += 1;
+        it
+    };
+    return read(view);
+}

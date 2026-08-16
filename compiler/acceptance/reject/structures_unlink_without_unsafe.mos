@@ -1,0 +1,28 @@
+module reject_structures_unlink_without_unsafe;
+
+import std.core.alloc;
+import std.core.option;
+import std.core.result;
+
+struct Link<T> {
+    value: T;
+    previous: raw<Link<T>>;
+    next: raw<Link<T>>;
+}
+
+struct Chain<T, A: alloc.Allocator> {
+    head: raw<Link<T>>;
+    tail: raw<Link<T>>;
+    allocator: A;
+}
+
+extend<T, A: alloc.Allocator> Chain<T, A> {
+    fn get(&self, index: usize) -> Option<&T>;
+    fn push_back(&mut self, value: T) -> Result<void, T>;
+    unsafe fn unlink(&mut self, node: raw<Link<T>>) -> T;
+    fn node_at(&self, index: usize) -> raw<Link<T>>;
+}
+
+fn misuse<T, A: alloc.Allocator>(chain: &mut Chain<T, A>) -> T {
+    return chain.unlink(chain.node_at(0));
+}

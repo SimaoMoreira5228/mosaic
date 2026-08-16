@@ -1,0 +1,39 @@
+module reject_file_overwritten;
+
+import std.alloc.vec;
+import std.core.option;
+import std.core.result;
+
+enum FileError {
+    OpenFailed,
+    FlushFailed,
+}
+
+@linear
+struct File {
+    handle: i32;
+}
+
+@linear
+struct CloseFailure {
+    file: File;
+    error: FileError;
+}
+
+fn open() -> Result<File, FileError>;
+
+fn open_plain() -> File;
+
+fn write(file: &mut File) -> Result<void, FileError>;
+
+fn close(file: File) -> Result<void, CloseFailure>;
+
+fn run<F: Fn(i32) -> i32>(value: i32, f: F) -> i32;
+
+fn pick() -> bool;
+
+fn misuse() {
+    var file = open_plain();
+    file = open_plain();
+    close(file);
+}

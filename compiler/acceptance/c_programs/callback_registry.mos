@@ -1,0 +1,51 @@
+module acceptance_callback_registry;
+
+import c "include/registry.h" with "include/registry.c" as registry;
+import std.core.option;
+
+struct Counter {
+    total: i32;
+    events: i32;
+}
+
+@linear
+struct Subscription {
+    context: &mut Counter;
+}
+
+fn on_value(context: raw<void>, value: c_int) {
+    unsafe {
+        let counter = context as raw<Counter>;
+        (*counter).total += value as i32;
+        (*counter).events += 1;
+    }
+}
+
+fn subscribe(context: &mut Counter) -> Subscription {
+    unsafe {
+        registry.registry_set(on_value, &raw mut *context as raw<void>);
+    }
+    return Subscription { context: context };
+}
+
+extend Subscription {
+    pub fn cancel(self) {
+        unsafe {
+            registry.registry_clear();
+        }
+        let Subscription { context } = self;
+    }
+}
+
+fn main() {
+    var counter = Counter { total: 0, events: 0 };
+    let subscription = subscribe(&mut counter);
+    registry.registry_fire(5);
+    registry.registry_fire(7);
+    subscription.cancel();
+    registry.registry_fire(100);
+
+    print(counter.total);
+    print(counter.events);
+    print(registry.registry_active());
+}
