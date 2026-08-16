@@ -25,7 +25,9 @@ def Config.classify (c : Config) (external : List Addr) : Verdict :=
   let handedOver := match c.result with
     | some v => ownedCells c.mem 64 v
     | none => []
-  let leaked := c.liveCells.filter fun a => !external.contains a && !handedOver.contains a
+  let callerOwned := external.flatMap fun a =>
+    a :: ((c.mem a).map (ownedCells c.mem 64)).getD []
+  let leaked := c.liveCells.filter fun a => !callerOwned.contains a && !handedOver.contains a
   let dangling := match c.result with
     | some v => v.refAddrs.any fun a => (c.mem a).isNone
     | none => false

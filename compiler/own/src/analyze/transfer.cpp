@@ -8,6 +8,7 @@ namespace mosaic::own {
 
 void Analyzer::transfer(const mir::Statement& statement, std::uint32_t statement_id) {
     live_ready_ = false;
+    exclude_ = none;
 
     if (const auto* assign = std::get_if<mir::Assign>(&statement.data)) {
         transfer_assign(*assign, statement_id);

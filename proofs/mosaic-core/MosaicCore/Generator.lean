@@ -20,7 +20,10 @@ def tyPool : List Ty :=
   [Ty.int, Ty.int, Ty.box Ty.int, Ty.lin, Ty.pair (Ty.box Ty.int) Ty.int,
    Ty.sharedRef Ty.int, Ty.mutRef Ty.int, Ty.sharedRef (Ty.box Ty.int),
    Ty.pair (Ty.sharedRef Ty.int) Ty.int, Ty.box (Ty.box Ty.int), Ty.unit,
-   Ty.mutRef (Ty.pair Ty.int Ty.int), Ty.pair Ty.int Ty.int]
+   Ty.mutRef (Ty.pair Ty.int Ty.int), Ty.pair Ty.int Ty.int,
+   Ty.pair (Ty.box Ty.int) (Ty.sharedRef Ty.int), Ty.pair (Ty.mutRef Ty.int) (Ty.mutRef Ty.int),
+   Ty.mutRef (Ty.box Ty.int), Ty.pair (Ty.mutRef (Ty.box Ty.int)) (Ty.sharedRef Ty.int),
+   Ty.pair (Ty.sharedRef Ty.int) (Ty.sharedRef Ty.int)]
 
 instance : Inhabited Ty := ⟨Ty.unit⟩
 
@@ -147,7 +150,7 @@ def genFunc : Gen Func := do
     let e ← genExpr env 3 t
     locals := locals ++ [(10 + i, e)]
     env := (10 + i, t) :: env
-  let body ← genStmt env 100 3
+  let body ← genStmt env 100 5
   let rt ← pick tyPool
   let result ← genExpr env 2 rt
   pure { params, locals, body, result }

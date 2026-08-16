@@ -1,0 +1,15 @@
+module reject_view_outlives_block_scope;
+
+import std.alloc.string;
+import std.alloc.tracking;
+import std.core.option;
+import std.core.result;
+
+fn misuse(allocator: tracking.Shared) -> usize {
+    var outer = "abc";
+    {
+        let inner = string.String.from_str_in("xyz", allocator).unwrap();
+        outer = inner.as_str();
+    }
+    return outer.len();
+}

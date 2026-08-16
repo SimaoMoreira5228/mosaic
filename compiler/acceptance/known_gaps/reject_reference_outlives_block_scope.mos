@@ -1,0 +1,14 @@
+module known_gap_reference_outlives_block_scope;
+
+struct Source {
+    size: usize;
+}
+
+fn misuse(base: &Source) -> usize {
+    var chosen = base;
+    {
+        let inner = Source { size: 3 };
+        chosen = &inner;
+    }
+    return chosen.size;
+}

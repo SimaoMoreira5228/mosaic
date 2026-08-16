@@ -1,0 +1,22 @@
+module known_gap_view_stored_through_mut_parameter;
+
+struct Source {
+    size: usize;
+}
+
+struct Slot {
+    source: &Source;
+}
+
+fn put(slot: &mut Slot, source: &Source) {
+    slot.source = source;
+}
+
+fn misuse(base: &Source) -> usize {
+    var slot = Slot { source: base };
+    {
+        let inner = Source { size: 3 };
+        put(&mut slot, &inner);
+    }
+    return slot.source.size;
+}

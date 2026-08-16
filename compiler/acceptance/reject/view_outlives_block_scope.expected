@@ -1,0 +1,2 @@
+@stderr error[E-BORROW-CONFLICT]: `inner` is dropped while it is still borrowed
+@exit 1
