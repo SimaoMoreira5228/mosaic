@@ -17,7 +17,7 @@ def requireAvail (σ : AState) (x : Var) : Except Err Unit :=
 
 def requireFree (σ : AState) (live : List Var) (held : List Loan) (access : Mode)
     (info : PInfo) : Except Err Unit :=
-  if loansConflict σ live held access info.locs (some info.root) then
+  if loansConflict σ live held access info.locs (if info.direct then none else some info.root) then
     throw Err.borrowConflict
   else
     pure ()
@@ -68,6 +68,7 @@ def checkExpr (sigs : List Sig) (σ : AState) (live : List Var) (held : List Loa
   | .pair left right => do
     let a ← checkExpr sigs σ (live ++ right.vars) held left
     let b ← checkExpr sigs a.state live (unionLoans held a.loans) right
+    if loansClash (unionLoans held a.loans) b.loans then throw Err.borrowConflict
     pure ⟨Ty.pair a.ty b.ty, unionLoans a.loans b.loans, b.state⟩
   | .call callee args => do
     let some sig := sigs[callee]? | throw Err.badSignature
@@ -87,6 +88,7 @@ def checkArgs (sigs : List Sig) (σ : AState) (live : List Var) (held : List Loa
   | e :: es, t :: ts => do
     let a ← checkExpr sigs σ (live ++ Expr.listVars es) held e
     unless a.ty == t do throw Err.type
+    if loansClash held a.loans then throw Err.borrowConflict
     let (rest, σ') ← checkArgs sigs a.state live (unionLoans held a.loans) es ts
     pure (a.loans :: rest, σ')
   | _, _ => throw Err.type

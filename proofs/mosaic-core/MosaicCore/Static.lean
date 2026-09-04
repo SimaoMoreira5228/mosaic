@@ -82,6 +82,10 @@ def loansConflict (σ : AState) (live : List Var) (held : List Loan) (access : M
   (fromVars ++ held).any fun l =>
     locs.any (·.overlaps l.loc) && (access == Mode.exclusive || l.mode == Mode.exclusive)
 
+def loansClash (a b : List Loan) : Bool :=
+  a.any fun l => b.any fun w =>
+    l.loc.overlaps w.loc && (l.mode == Mode.exclusive || w.mode == Mode.exclusive)
+
 structure PInfo where
   ty : Ty
   locs : List Loc

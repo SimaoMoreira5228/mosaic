@@ -48,8 +48,10 @@ def checkAssign (sigs : List Sig) (σ : AState) (live : List Var) (target : Plac
     requireAvail t.state info.root
     if info.ty.hasLinear then throw Err.unconsumed
     if info.direct then
+      let stored := loansFor info.ty t.loans
+      if loansClash stored current.loans then throw Err.borrowConflict
       pure (t.state.update info.root fun i =>
-        { i with loans := unionLoans i.loans (loansFor info.ty t.loans) })
+        { i with loans := unionLoans i.loans stored })
     else
       pure t.state
 

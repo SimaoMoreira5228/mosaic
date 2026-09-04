@@ -232,9 +232,11 @@ theorem checkExpr_bounded {params : List Var} (sigs : List Sig) :
         have hB := checkExpr_bounded sigs right a.state live (unionLoans held a.loans) b hA.1
           (unionLoans_bounded hh hA.2) hb
         simp only [checkExpr, ha, hb, bind, Except.bind] at h
-        have h' := Except.ok.inj h
-        subst h'
-        exact ⟨hB.1, unionLoans_bounded hA.2 hB.2⟩
+        split at h
+        · simp [throw, throwThe, MonadExceptOf.throw] at h
+        · have h' := Except.ok.inj h
+          subst h'
+          exact ⟨hB.1, unionLoans_bounded hA.2 hB.2⟩
   | .call callee args, σ, live, held, t, hσ, hh, h => by
     simp only [checkExpr, bind, Except.bind] at h
     split at h
@@ -284,7 +286,9 @@ theorem checkArgs_bounded {params : List Var} (sigs : List Sig) :
       have hA := checkExpr_bounded sigs e σ (live ++ Expr.listVars es) held a hσ hh ha
       simp only [checkArgs, ha, bind, Except.bind] at h
       split at h
-      · cases hr : checkArgs sigs a.state live (unionLoans held a.loans) es ts with
+      · split at h
+        · simp [throw, throwThe, MonadExceptOf.throw] at h
+        cases hr : checkArgs sigs a.state live (unionLoans held a.loans) es ts with
         | error err => simp [hr] at h
         | ok r =>
           obtain ⟨rest, σ2⟩ := r

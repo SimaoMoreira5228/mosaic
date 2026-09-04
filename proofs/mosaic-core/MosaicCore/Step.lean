@@ -22,8 +22,8 @@ def stepStmt (sigs : List Sig) (c : Config) (rest : List Task) : Stmt → Option
     let c1 : Config := { c with mem := p.mem, next := p.next, ks := rest }
     let r ← accessRef c1 [] p.value.refs Mode.exclusive target
     let old ← p.mem.read r
-    let m ← p.mem.write r p.value
-    some { c1 with mem := m, ks := p.consumed.map Task.consumeVal ++ (.dropVal old :: rest) }
+    some { c1 with
+      ks := p.consumed.map Task.consumeVal ++ (.dropVal old :: .storeVal r p.value :: rest) }
   | .cond test t e => do
     let c1 : Config := { c with ks := rest }
     let r ← accessRef c1 [] [] Mode.shared test
@@ -69,6 +69,9 @@ def step (sigs : List Sig) (c : Config) : Option Config :=
         some { c0 with ks := .consumeVal w :: .freeCell b :: rest }
       | .res a => some { c0 with ks := .freeCell a :: rest }
       | _ => some c0
+    | .storeVal r v => do
+      let m ← c.mem.write r v
+      some { c0 with mem := m }
     | .freeCell a => releaseCell c0 a
     | .exitScope a => do
       let v ← c.mem a

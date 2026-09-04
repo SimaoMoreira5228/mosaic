@@ -50,9 +50,10 @@ theorem use_after_free_stuck (sigs : List Sig) (c : Config) (later : List Var)
   simp [evalExpr, hr, Mem.read, hv]
 
 theorem conflicting_access_stuck (c : Config) (later : List Var) (held : List (Mode × Ref))
-    (access : Mode) (p : Place) (r : Ref)
-    (hr : resolve c (c.liveRefs (some p.root) later ++ held) p = some r)
-    (hc : conflicts (c.liveRefs (some p.root) later ++ held) access r = true) :
+    (access : Mode) (p : Place) (r : Ref) (viaRef : Bool)
+    (hr : resolve c (c.liveRefs (some p.root) later ++ held) p = some (r, viaRef))
+    (hc : conflicts (c.liveRefs (if viaRef then some p.root else none) later ++ held) access r =
+      true) :
     accessRef c later held access p = none := by
   simp [accessRef, hr, hc, ensure]
 

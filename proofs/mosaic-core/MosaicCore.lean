@@ -8,6 +8,7 @@ import MosaicCore.CheckStmt
 import MosaicCore.CheckFunc
 import MosaicCore.Harness
 import MosaicCore.Examples
+import MosaicCore.Counterexamples
 import MosaicCore.Proofs.Stuck
 import MosaicCore.Proofs.OriginStmt
 import MosaicCore.Proofs.OriginFunc

@@ -6,6 +6,7 @@ inductive Task where
   | run (s : Stmt)
   | dropVal (v : Val)
   | consumeVal (v : Val)
+  | storeVal (target : Ref) (v : Val)
   | freeCell (a : Addr)
   | exitScope (a : Addr)
   | popEnv
@@ -33,24 +34,24 @@ def Config.liveRefs (c : Config) (exempt : Option Var) (later : List Var) :
     | none => []
   held ++ (c.result.map Val.refs).getD []
 
-def resolve (c : Config) (live : List (Mode × Ref)) : Place → Option Ref
-  | .var x => (c.env.lookup x).map fun a => ⟨a, []⟩
-  | .fst q => (resolve c live q).map fun r => ⟨r.addr, r.path ++ [Step.fst]⟩
-  | .snd q => (resolve c live q).map fun r => ⟨r.addr, r.path ++ [Step.snd]⟩
+def resolve (c : Config) (live : List (Mode × Ref)) : Place → Option (Ref × Bool)
+  | .var x => (c.env.lookup x).map fun a => (⟨a, []⟩, false)
+  | .fst q => (resolve c live q).map fun (r, viaRef) => (⟨r.addr, r.path ++ [Step.fst]⟩, viaRef)
+  | .snd q => (resolve c live q).map fun (r, viaRef) => (⟨r.addr, r.path ++ [Step.snd]⟩, viaRef)
   | .deref q => do
-    let r ← resolve c live q
+    let (r, viaRef) ← resolve c live q
     ensure (!conflicts live Mode.shared r)
     let v ← c.mem.read r
     match v with
-    | .box b => some ⟨b, []⟩
-    | .sharedRef t => some t
-    | .mutRef t => some t
+    | .box b => some (⟨b, []⟩, viaRef)
+    | .sharedRef t => some (t, true)
+    | .mutRef t => some (t, true)
     | _ => none
 
 def accessRef (c : Config) (later : List Var) (held : List (Mode × Ref)) (access : Mode)
     (p : Place) : Option Ref := do
-  let live := c.liveRefs (some p.root) later ++ held
-  let r ← resolve c live p
+  let (r, viaRef) ← resolve c (c.liveRefs (some p.root) later ++ held) p
+  let live := c.liveRefs (if viaRef then some p.root else none) later ++ held
   ensure (!conflicts live access r)
   pure r
 
