@@ -85,7 +85,7 @@ theorem returned_view_origin (sigs : List Sig) (f : Func) (h : checkFunc sigs f 
         cases h3 : checkExpr sigs σ2 [] [] f.result with
         | error e => simp [h3] at h
         | ok r =>
-          simp only [h3] at h
+          simp only [h3, require, pure, Except.pure] at h
           have hb0 : StateBounded (f.params.map Prod.fst) σ0 :=
             bindParams_bounded f.params [] σ0 (fun p hp => List.mem_map_of_mem hp)
               (fun x i hi => by simp at hi) h0
@@ -94,12 +94,11 @@ theorem returned_view_origin (sigs : List Sig) (f : Func) (h : checkFunc sigs f 
           have hr := checkExpr_bounded sigs f.result σ2 [] [] r hb2 (by simp) h3
           refine ⟨σ2, r, h3, ?_⟩
           intro l hl
-          split at h
-          · rename_i hext
-            have hl' := List.all_eq_true.mp hext l hl
+          by_cases hext : r.loans.all Loan.isExternal = true
+          · have hl' := List.all_eq_true.mp hext l hl
             cases hroot : l.loc.root with
             | frame x => simp [Loan.isExternal, hroot] at hl'
             | ext x => exact ⟨x, rfl, hr.2 l hl x hroot⟩
-          · simp at h
+          · simp [hext, throw, throwThe, MonadExceptOf.throw] at h
 
 end MosaicCore

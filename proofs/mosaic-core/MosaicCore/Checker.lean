@@ -17,10 +17,8 @@ def requireAvail (σ : AState) (x : Var) : Except Err Unit :=
 
 def requireFree (σ : AState) (live : List Var) (held : List Loan) (access : Mode)
     (info : PInfo) : Except Err Unit :=
-  if loansConflict σ live held access info.locs (if info.direct then none else some info.root) then
-    throw Err.borrowConflict
-  else
-    pure ()
+  require (!loansConflict σ live held access info.locs
+      (if info.direct then none else some info.root)) Err.borrowConflict
 
 def loansFor (ty : Ty) (loans : List Loan) : List Loan :=
   if ty.hasBorrow then loans else []
@@ -39,7 +37,7 @@ def checkExpr (sigs : List Sig) (σ : AState) (live : List Var) (held : List Loa
   | .copy p => do
     let info ← analyze σ p
     requireAvail σ info.root
-    unless info.ty.isCopy do throw Err.type
+    require info.ty.isCopy Err.type
     requireFree σ live held Mode.shared info
     let loans := if info.direct then loansFor info.ty (σ.loansOf info.root) else []
     pure ⟨info.ty, loans, σ⟩
@@ -53,8 +51,8 @@ def checkExpr (sigs : List Sig) (σ : AState) (live : List Var) (held : List Loa
   | .borrow mode p => do
     let info ← analyze σ p
     requireAvail σ info.root
-    unless info.ty.wellFormed && !info.ty.hasBorrow do throw Err.type
-    if mode == Mode.exclusive && !info.writable then throw Err.notMutable
+    require (info.ty.wellFormed && !info.ty.hasBorrow) Err.type
+    require (!(mode == Mode.exclusive && !info.writable)) Err.notMutable
     requireFree σ live held mode info
     let loans := info.locs.map fun l => ({ loc := l, mode := mode } : Loan)
     let ty := match mode with
@@ -63,18 +61,18 @@ def checkExpr (sigs : List Sig) (σ : AState) (live : List Var) (held : List Loa
     pure ⟨ty, loans, σ⟩
   | .alloc inner => do
     let t ← checkExpr sigs σ live held inner
-    if t.ty.hasBorrow then throw Err.type
+    require (!t.ty.hasBorrow) Err.type
     pure ⟨Ty.box t.ty, [], t.state⟩
   | .pair left right => do
     let a ← checkExpr sigs σ (live ++ right.vars) held left
     let b ← checkExpr sigs a.state live (unionLoans held a.loans) right
-    if loansClash (unionLoans held a.loans) b.loans then throw Err.borrowConflict
+    require (!loansClash (unionLoans held a.loans) b.loans) Err.borrowConflict
     pure ⟨Ty.pair a.ty b.ty, unionLoans a.loans b.loans, b.state⟩
   | .call callee args => do
     let some sig := sigs[callee]? | throw Err.badSignature
-    unless sig.params.all Ty.wellFormed do throw Err.badSignature
+    require (sig.params.all Ty.wellFormed) Err.badSignature
     let some resultTy := sig.resultTy | throw Err.badSignature
-    unless args.length == sig.params.length do throw Err.type
+    require (args.length == sig.params.length) Err.type
     let (loanLists, σ') ← checkArgs sigs σ live held args sig.params
     let loans :=
       match sig.ret, sig.source with
@@ -87,8 +85,8 @@ def checkArgs (sigs : List Sig) (σ : AState) (live : List Var) (held : List Loa
   | [], [] => pure ([], σ)
   | e :: es, t :: ts => do
     let a ← checkExpr sigs σ (live ++ Expr.listVars es) held e
-    unless a.ty == t do throw Err.type
-    if loansClash held a.loans then throw Err.borrowConflict
+    require (a.ty == t) Err.type
+    require (!loansClash held a.loans) Err.borrowConflict
     let (rest, σ') ← checkArgs sigs a.state live (unionLoans held a.loans) es ts
     pure (a.loans :: rest, σ')
   | _, _ => throw Err.type

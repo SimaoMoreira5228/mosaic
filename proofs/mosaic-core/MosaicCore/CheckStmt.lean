@@ -5,25 +5,24 @@ namespace MosaicCore
 def exitVar (σ : AState) (live : List Var) (ghost : List Loan) (x : Var) :
     Except Err AState := do
   let some info := σ.lookup x | throw Err.unbound
-  match info.init with
-  | .avail | .maybe => if info.ty.hasLinear then throw Err.unconsumed
-  | _ => pure ()
+  require (!(info.init == Init.avail || info.init == Init.maybe) || !info.ty.hasLinear)
+    Err.unconsumed
   let site := [({ root := Root.frame x, path := [] } : Loc)]
-  if loansConflict σ [] ghost Mode.exclusive site none then throw Err.borrowEscape
-  if loansConflict σ live [] Mode.exclusive site none then throw Err.borrowConflict
+  require (!loansConflict σ [] ghost Mode.exclusive site none) Err.borrowEscape
+  require (!loansConflict σ live [] Mode.exclusive site none) Err.borrowConflict
   pure (σ.filter fun (y, _) => y != x)
 
 def joinInfo (a b : VarInfo) : Except Err VarInfo := do
-  unless a.ty == b.ty do throw Err.type
+  require (a.ty == b.ty) Err.type
   let disagree := (a.init == Init.avail) != (b.init == Init.avail)
-  if a.ty.hasLinear && (disagree || a.init == Init.maybe || b.init == Init.maybe) then
-    throw Err.joinMismatch
+  require (!(a.ty.hasLinear && (disagree || a.init == Init.maybe || b.init == Init.maybe)))
+    Err.joinMismatch
   pure { ty := a.ty, init := a.init.join b.init, loans := unionLoans a.loans b.loans }
 
 def joinStates : AState → AState → Except Err AState
   | [], [] => pure []
   | (x, a) :: as, (y, b) :: bs => do
-    unless x == y do throw Err.type
+    require (x == y) Err.type
     let i ← joinInfo a b
     let rest ← joinStates as bs
     pure ((x, i) :: rest)
@@ -33,23 +32,22 @@ def checkAssign (sigs : List Sig) (σ : AState) (live : List Var) (target : Plac
     (value : Expr) : Except Err AState := do
   let t ← checkExpr sigs σ (target.root :: live) [] value
   let info ← analyze t.state target
-  unless info.ty == t.ty do throw Err.type
-  unless info.writable do throw Err.notMutable
+  require (info.ty == t.ty) Err.type
+  require info.writable Err.notMutable
   let some current := t.state.lookup info.root | throw Err.unbound
   requireFree t.state live t.loans Mode.exclusive info
   match target with
   | .var x =>
-    match current.init with
-    | .avail | .maybe => if info.ty.hasLinear then throw Err.unconsumed
-    | _ => pure ()
+    require (!(current.init == Init.avail || current.init == Init.maybe) || !info.ty.hasLinear)
+      Err.unconsumed
     pure (t.state.update x fun i =>
       { i with init := Init.avail, loans := loansFor info.ty t.loans })
   | _ =>
     requireAvail t.state info.root
-    if info.ty.hasLinear then throw Err.unconsumed
+    require (!info.ty.hasLinear) Err.unconsumed
     if info.direct then
       let stored := loansFor info.ty t.loans
-      if loansClash stored current.loans then throw Err.borrowConflict
+      require (!loansClash stored current.loans) Err.borrowConflict
       pure (t.state.update info.root fun i =>
         { i with loans := unionLoans i.loans stored })
     else
@@ -62,7 +60,7 @@ def checkStmt (sigs : List Sig) (σ : AState) (live : List Var) :
     let σ1 ← checkStmt sigs σ (second.vars ++ live) first
     checkStmt sigs σ1 live second
   | .letIn x init body => do
-    if (σ.lookup x).isSome then throw Err.shadowing
+    require (σ.lookup x).isNone Err.shadowing
     let t ← checkExpr sigs σ (body.vars ++ live) [] init
     let entry : VarInfo := ⟨t.ty, Init.avail, loansFor t.ty t.loans⟩
     let σ1 ← checkStmt sigs ((x, entry) :: t.state) live body
@@ -71,7 +69,7 @@ def checkStmt (sigs : List Sig) (σ : AState) (live : List Var) :
   | .cond test thenBranch elseBranch => do
     let info ← analyze σ test
     requireAvail σ info.root
-    unless info.ty == Ty.int do throw Err.type
+    require (info.ty == Ty.int) Err.type
     requireFree σ live [] Mode.shared info
     let a ← checkStmt sigs σ live thenBranch
     let b ← checkStmt sigs σ live elseBranch
@@ -84,7 +82,7 @@ def checkStmt (sigs : List Sig) (σ : AState) (live : List Var) :
     let x ← wholeVar target
     let info ← analyze σ target
     requireAvail σ x
-    unless info.ty.hasLinear do throw Err.type
+    require info.ty.hasLinear Err.type
     requireFree σ live [] Mode.exclusive info
     pure (σ.update x fun i => { i with init := Init.moved, loans := [] })
   | .ret _ => throw Err.misplacedReturn

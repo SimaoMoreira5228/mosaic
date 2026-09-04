@@ -231,14 +231,14 @@ theorem checkExpr_bounded {params : List Var} (sigs : List Sig) :
       | ok b =>
         have hB := checkExpr_bounded sigs right a.state live (unionLoans held a.loans) b hA.1
           (unionLoans_bounded hh hA.2) hb
-        simp only [checkExpr, ha, hb, bind, Except.bind] at h
+        simp only [checkExpr, ha, hb, bind, Except.bind, require, pure, Except.pure] at h
         split at h
         · simp [throw, throwThe, MonadExceptOf.throw] at h
         · have h' := Except.ok.inj h
           subst h'
           exact ⟨hB.1, unionLoans_bounded hA.2 hB.2⟩
   | .call callee args, σ, live, held, t, hσ, hh, h => by
-    simp only [checkExpr, bind, Except.bind] at h
+    simp only [checkExpr, bind, Except.bind, require, pure, Except.pure] at h
     split at h
     · rename_i sig hsig
       by_cases h1 : sig.params.all Ty.wellFormed = true
@@ -284,27 +284,28 @@ theorem checkArgs_bounded {params : List Var} (sigs : List Sig) :
     | error err => simp [checkArgs, ha, bind, Except.bind] at h
     | ok a =>
       have hA := checkExpr_bounded sigs e σ (live ++ Expr.listVars es) held a hσ hh ha
-      simp only [checkArgs, ha, bind, Except.bind] at h
-      split at h
-      · split at h
-        · simp [throw, throwThe, MonadExceptOf.throw] at h
-        cases hr : checkArgs sigs a.state live (unionLoans held a.loans) es ts with
-        | error err => simp [hr] at h
-        | ok r =>
-          obtain ⟨rest, σ2⟩ := r
-          have hR := checkArgs_bounded sigs es ts a.state live (unionLoans held a.loans) rest σ2
-            hA.1 (unionLoans_bounded hh hA.2) hr
-          simp only [hr] at h
-          have h' := Except.ok.inj h
-          simp only [Prod.mk.injEq] at h'
-          obtain ⟨rfl, rfl⟩ := h'
-          refine ⟨hR.1, ?_⟩
-          intro ll hll
-          simp at hll
-          rcases hll with rfl | hll
-          · exact hA.2
-          · exact hR.2 ll hll
-      · simp at h
+      simp only [checkArgs, ha, bind, Except.bind, require, pure, Except.pure] at h
+      by_cases h1 : (a.ty == t) = true
+      · by_cases h2 : loansClash held a.loans = false
+        · simp only [h1, h2, ↓reduceIte] at h
+          cases hr : checkArgs sigs a.state live (unionLoans held a.loans) es ts with
+          | error err => simp [hr] at h
+          | ok r =>
+            obtain ⟨rest, σ2⟩ := r
+            have hR := checkArgs_bounded sigs es ts a.state live (unionLoans held a.loans) rest σ2
+              hA.1 (unionLoans_bounded hh hA.2) hr
+            simp only [hr] at h
+            have h' := Except.ok.inj h
+            simp only [Prod.mk.injEq] at h'
+            obtain ⟨rfl, rfl⟩ := h'
+            refine ⟨hR.1, ?_⟩
+            intro ll hll
+            simp at hll
+            rcases hll with rfl | hll
+            · exact hA.2
+            · exact hR.2 ll hll
+        · simp [h1, h2, throw, throwThe, MonadExceptOf.throw] at h
+      · simp [h1, throw, throwThe, MonadExceptOf.throw] at h
   | [], _ :: _, σ, live, held, lists, σ', hσ, hh, h => by
     simp [checkArgs, throw, throwThe, MonadExceptOf.throw] at h
   | _ :: _, [], σ, live, held, lists, σ', hσ, hh, h => by
@@ -357,12 +358,12 @@ theorem joinStates_bounded {params : List Var} :
       obtain ⟨y, j⟩ := e'
       by_cases hxy : (x == y) = true
       · cases hj : joinInfo i j with
-        | error err => simp [joinStates, hxy, hj, bind, Except.bind] at h
+        | error err => simp [joinStates, hxy, hj, bind, Except.bind, require, pure, Except.pure] at h
         | ok ii =>
           cases hr : joinStates rest rest' with
-          | error err => simp [joinStates, hxy, hj, hr, bind, Except.bind] at h
+          | error err => simp [joinStates, hxy, hj, hr, bind, Except.bind, require, pure, Except.pure] at h
           | ok rr =>
-            simp only [joinStates, hxy, hj, hr, bind, Except.bind, ↓reduceIte] at h
+            simp only [joinStates, hxy, hj, hr, bind, Except.bind, ↓reduceIte, require, pure, Except.pure] at h
             have h' := Except.ok.inj h
             subst h'
             have hrest := ih rest' rr (fun z k hk => ha z k (List.mem_cons_of_mem _ hk))
@@ -374,7 +375,7 @@ theorem joinStates_bounded {params : List Var} :
               rw [joinInfo_loans i j k hj]
               exact unionLoans_bounded (ha z i (List.mem_cons_self ..)) (hb y j (List.mem_cons_self ..))
             · exact hrest z k hk
-      · simp [joinStates, hxy, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
+      · simp [joinStates, hxy, bind, Except.bind, require, throw, throwThe, MonadExceptOf.throw] at h
 
 theorem checkAssign_bounded {params : List Var} (sigs : List Sig) (σ σ' : AState)
     (live : List Var) (target : Place) (value : Expr) (hσ : StateBounded params σ)

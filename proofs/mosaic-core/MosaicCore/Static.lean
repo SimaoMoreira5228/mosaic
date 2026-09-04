@@ -17,6 +17,9 @@ inductive Err where
   | misplacedReturn
   deriving DecidableEq, Repr
 
+def require (cond : Bool) (err : Err) : Except Err Unit :=
+  if cond then pure () else throw err
+
 inductive Init where
   | uninit
   | avail
@@ -114,11 +117,11 @@ def analyze (σ : AState) : Place → Except Err PInfo
     | .box t => pure { i with ty := t, locs := i.locs.map (·.extend PStep.down) }
     | .sharedRef t =>
       let ls := (σ.loansOf i.root).filter (·.mode == Mode.shared)
-      if ls.isEmpty then throw Err.unbound
+      require (!ls.isEmpty) Err.unbound
       pure { i with ty := t, locs := ls.map (·.loc), writable := false, direct := false }
     | .mutRef t =>
       let ls := (σ.loansOf i.root).filter (·.mode == Mode.exclusive)
-      if ls.isEmpty then throw Err.unbound
+      require (!ls.isEmpty) Err.unbound
       pure { i with ty := t, locs := ls.map (·.loc), direct := false }
     | _ => throw Err.type
 
