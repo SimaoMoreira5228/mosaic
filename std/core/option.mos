@@ -1,6 +1,8 @@
 module std.core.option;
 
-extend<T> Option<T> {
+import std.core.mem;
+
+extend<T: Linear> Option<T> {
     pub fn is_some(&self) -> bool {
         return match self {
             Some(_) => true,
@@ -36,6 +38,28 @@ extend<T> Option<T> {
         };
     }
 
+    pub fn ok_or<E>(self, error: E) -> Result<T, E> {
+        return match self {
+            Some(value) => Ok(value),
+            None => Err(error),
+        };
+    }
+
+    pub fn take(&mut self) -> Option<T> {
+        let slot = self as raw<Option<T>>;
+        unsafe {
+            let taken = ptr_read(slot);
+            ptr_write(slot, None);
+            return taken;
+        }
+    }
+
+    pub fn replace(&mut self, value: T) -> Option<T> {
+        return mem.replace(self, Some(value));
+    }
+}
+
+extend<T> Option<T> {
     pub fn unwrap_or(self, fallback: T) -> T {
         return match self {
             Some(value) => value,
@@ -95,21 +119,5 @@ extend<T> Option<T> {
             }
             None => None,
         };
-    }
-
-    pub fn ok_or<E>(self, error: E) -> Result<T, E> {
-        return match self {
-            Some(value) => Ok(value),
-            None => Err(error),
-        };
-    }
-
-    pub fn take(&mut self) -> Option<T> {
-        let slot = self as raw<Option<T>>;
-        unsafe {
-            let taken = ptr_read(slot);
-            ptr_write(slot, None);
-            return taken;
-        }
     }
 }

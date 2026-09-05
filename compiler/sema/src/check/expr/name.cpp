@@ -202,7 +202,7 @@ void BodyChecker::add_bounds(
     const auto params = owner_ast.generic_params[generics];
 
     for (std::size_t i = 0; i < params.size(); ++i) {
-        bool bounded_by_copy = false;
+        bool skips_affine_check = false;
 
         for (const front::TypeId bound : owner_ast.type_lists[params[i].bounds]) {
             const DefId interface = ctx_.lowerer.bound_def(unit, bound);
@@ -210,8 +210,9 @@ void BodyChecker::add_bounds(
                 continue;
             }
 
-            bounded_by_copy = bounded_by_copy ||
-                ctx_.typed.prelude.interface_of(interface) == InterfaceClass::Copy;
+            const InterfaceClass bound_class = ctx_.typed.prelude.interface_of(interface);
+            skips_affine_check = skips_affine_check || bound_class == InterfaceClass::Copy ||
+                bound_class == InterfaceClass::Linear;
 
             TypeRef fn_sig;
             if (interface == ctx_.typed.prelude.fn_interface) {
@@ -229,7 +230,7 @@ void BodyChecker::add_bounds(
             );
         }
 
-        if (!bounded_by_copy) {
+        if (!skips_affine_check) {
             bounds_.push_back(
                 BoundCheck{
                     .type = scratch_[first_arg + i],

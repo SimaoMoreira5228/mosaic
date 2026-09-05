@@ -7,6 +7,7 @@
 #include "types/adt/adt.hpp"
 #include "types/core/table.hpp"
 #include "types/core/typed.hpp"
+#include "types/lower/lower.hpp"
 
 namespace mosaic::sema {
 
@@ -18,6 +19,13 @@ void apply_linear_attribute(
     AdtInfo* info
 );
 
+void mark_linear_params(
+    const Resolved& resolved,
+    const TypeLowerer& lowerer,
+    base::Diagnostics& diagnostics,
+    Typed& typed
+);
+
 void validate_linear_types(
     const Package& package,
     const base::Interner& interner,
@@ -27,6 +35,6 @@ void validate_linear_types(
 
 [[nodiscard]] bool is_linear_type(const Typed& typed, const TypeTable& types, TypeRef type);
 
-[[nodiscard]] bool has_linear_types(const AdtTable& adts);
+[[nodiscard]] bool has_linear_types(const Typed& typed);
 
 }

@@ -1,0 +1,20 @@
+error[E-OWN-UNCONSUMED] 69:1 `value` is linear and is never consumed on this path; pass it to a function, destructure it or return it
+  note 69:34 it is still available when the scope exits here
+error[E-OWN-UNCONSUMED] 72:5 `again` is linear and is never consumed on this path; pass it to a function, destructure it or return it
+  note 73:1 it is still available when the scope exits here
+error[E-OWN-UNCONSUMED] 75:1 `value` is linear and is never consumed on this path; pass it to a function, destructure it or return it
+  note 79:5 it is still available when the scope exits here
+error[E-MOVE-USE] 84:18 use of moved value `value`
+  note 83:17 value moved here
+error[E-OWN-UNCONSUMED] 84:5 `second` is linear and is never consumed on this path; pass it to a function, destructure it or return it
+  note 85:5 it is still available when the scope exits here
+error[E-OWN-UNCONSUMED] 89:5 linear value `*place` is behind a reference, so overwriting it would lose the old value; consume it first or replace the whole owner
+error[E-OWN-JOIN] 92:1 `value` is linear and is consumed on some paths but not on others
+  note 94:21 value moved here
+  note 93:5 it is still available when the scope exits here
+error[E-OWN-UNCONSUMED] 94:9 `moved` is linear and is never consumed on this path; pass it to a function, destructure it or return it
+  note 95:9 it is still available when the scope exits here
+error[E-OWN-UNCONSUMED] 100:5 `slot` is linear and is never consumed on this path; pass it to a function, destructure it or return it
+  note 101:1 it is still available when the scope exits here
+error[E-OWN-UNCONSUMED] 104:5 `slot` is linear and is never consumed on this path; pass it to a function, destructure it or return it
+  note 105:1 it is still available when the scope exits here

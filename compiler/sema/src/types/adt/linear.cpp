@@ -55,19 +55,25 @@ class Classifier {
 
   private:
     [[nodiscard]] bool param_is_linear(TypeRef type, const Scope* scope, std::size_t depth) const {
+        const TypeNode node = types_.node(type);
         if (scope == nullptr) {
-            return false;
+            return declared_linear(node);
         }
 
-        const TypeNode node = types_.node(type);
         const AdtInfo& info = *scope->info;
         const bool ours = node.b == info.unit && node.a >= info.param_base &&
             node.a < info.param_base + info.param_count;
         const std::size_t index = node.a - info.param_base;
         if (!ours || index >= scope->args.size()) {
-            return false;
+            return declared_linear(node);
         }
         return type_is_linear(scope->args[index], scope->outer, depth + 1);
+    }
+
+    [[nodiscard]] bool declared_linear(const TypeNode& node) const {
+        const bool known =
+            node.b < typed_.units.size() && node.a < typed_.units[node.b].linear_params.size();
+        return known && typed_.units[node.b].linear_params[node.a] != 0;
     }
 
     [[nodiscard]] bool adt_is_linear(TypeRef type, const Scope* scope, std::size_t depth) const {
@@ -162,6 +168,43 @@ void apply_linear_attribute(
     }
 }
 
+void mark_linear_params(
+    const Resolved& resolved,
+    const TypeLowerer& lowerer,
+    base::Diagnostics& diagnostics,
+    Typed& typed
+) {
+    for (std::uint32_t unit = 0; unit < resolved.package.units.size(); ++unit) {
+        const front::Ast& ast = resolved.package.ast(unit);
+        std::vector<std::uint8_t>& linear_params = typed.units[unit].linear_params;
+
+        for (std::uint32_t index = 0; index < ast.generic_params.size(); ++index) {
+            const front::List<front::GenericParam> one{.start = index, .count = 1};
+            const front::GenericParam& param = ast.generic_params[one][0];
+
+            bool copy = false;
+            for (const front::TypeId bound : ast.type_lists[param.bounds]) {
+                const InterfaceClass kind =
+                    typed.prelude.interface_of(lowerer.bound_def(unit, bound));
+                copy = copy || kind == InterfaceClass::Copy;
+                if (kind == InterfaceClass::Linear) {
+                    linear_params[index] = 1;
+                }
+            }
+
+            if (copy && linear_params[index] != 0) {
+                diagnostics.error(
+                    type_error::bound,
+                    resolved.package.units[unit].file,
+                    param.span,
+                    "a type parameter cannot be both `Linear` and `Copy`"
+                );
+                linear_params[index] = 0;
+            }
+        }
+    }
+}
+
 void validate_linear_types(
     const Package& package,
     const base::Interner& interner,
@@ -207,10 +250,21 @@ bool is_linear_type(const Typed& typed, const TypeTable& types, TypeRef type) {
     return Classifier(typed, types).type_is_linear(type, nullptr, 0);
 }
 
-bool has_linear_types(const AdtTable& adts) {
-    return std::ranges::any_of(adts.all(), [](const AdtInfo& info) {
+bool has_linear_types(const Typed& typed) {
+    const auto is_marked = [](std::uint8_t flag) {
+        return flag != 0;
+    };
+    const auto declares_linear_param = [&](const UnitTypes& unit) {
+        return std::ranges::any_of(unit.linear_params, is_marked);
+    };
+    const auto is_linear_adt = [](const AdtInfo& info) {
         return info.is_linear;
-    });
+    };
+
+    if (std::ranges::any_of(typed.adts.all(), is_linear_adt)) {
+        return true;
+    }
+    return std::ranges::any_of(typed.units, declares_linear_param);
 }
 
 }

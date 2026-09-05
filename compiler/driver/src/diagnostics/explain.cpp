@@ -21,7 +21,7 @@ struct Explanation {
     std::string_view rejected;
 };
 
-constexpr std::array<Explanation, 18> explanations = {{
+constexpr std::array<Explanation, 20> explanations = {{
     Explanation{
         .code = "E-CLEANUP-PENDING-MOVE",
         .summary = "moving a value that a defer or errdefer still has to release",
@@ -72,7 +72,10 @@ fn handoff() {
             "or `try` error edge, when it is overwritten, or when an unbound temporary such as "
             "an ignored call result goes away. A struct, enum, array, `Option` or `Result` that "
             "contains a linear value is linear too, so a destructuring pattern must bind every "
-            "linear field.",
+            "linear field. A `T: Linear` parameter is linear inside its function. A deferred "
+            "block may consume a linear place: `defer { close(db); }` consumes it on every exit, "
+            "`errdefer { close(db); }` only on error exits, so the success path must still "
+            "consume or return the value.",
         .accepted = R"(@linear
 struct Database {
     handle: i32;
@@ -148,20 +151,115 @@ fn one_side() {
         .detail =
             "A `@linear` type cannot be `Copy`, cannot declare `drop`, and takes no arguments. "
             "A type that contains a linear value is linear and cannot be `Copy` either. Type "
-            "parameters are affine, so a function or `extend` block with a type parameter "
-            "cannot be instantiated with a linear type.",
+            "parameters are affine unless they are bounded by `Linear`, so a function or `extend` "
+            "block with an unbounded type parameter cannot be instantiated with a linear type. "
+            "A `T: Linear` parameter accepts affine and linear types, but its body must consume "
+            "every value of type `T` exactly once and can pass it only to other `Linear` "
+            "parameters.",
         .accepted = R"(@linear
 struct Database {
     handle: i32;
 }
 
 fn close(db: Database);
+
+fn forward<T: Linear>(value: T) -> T {
+    return value;
+}
+
+fn reopen(db: Database) -> Database {
+    return forward(db);
+}
 )",
         .rejected = R"(@linear
 struct Database {
     handle: i32;
+}
 
-    fn drop(&mut self) {}
+fn forward<T>(value: T) -> T {
+    return value;
+}
+
+fn reopen(db: Database) -> Database {
+    return forward(db);
+}
+)",
+    },
+    Explanation{
+        .code = "E-TYPE-BOUND",
+        .summary = "a type argument does not satisfy the bound of its type parameter",
+        .detail =
+            "A bounded type parameter such as `T: Copy` only accepts types that implement the "
+            "bound. A linear type is never `Copy`, and a parameter cannot ask for both `Copy` "
+            "and `Linear`, because `Linear` means that every value must be consumed explicitly.",
+        .accepted = R"(fn duplicate<T: Copy>(value: T) -> T {
+    return value;
+}
+
+fn run() -> i32 {
+    return duplicate(3);
+}
+)",
+        .rejected = R"(@linear
+struct Database {
+    handle: i32;
+}
+
+fn duplicate<T: Copy>(value: T) -> T {
+    return value;
+}
+
+fn open() -> Database;
+
+fn run() {
+    let db = duplicate(open());
+}
+)",
+    },
+    Explanation{
+        .code = "E-MOVE-USE",
+        .summary = "a value is used after it was moved or consumed",
+        .detail = "Passing, assigning or returning an affine or linear value moves it, and a moved "
+                  "place cannot be read until it is assigned again. A deferred block runs at scope "
+                  "exit, so a `defer { ... }` that consumes a place and a direct move of the same "
+                  "place on the same path are two uses of one value; so is an `errdefer { ... }` "
+                  "whose place was already moved before a later failing step. Move the value only "
+                  "after the last step that can fail, or return it on the success path so the "
+                  "`errdefer` is discharged.",
+        .accepted = R"(enum DbError { Busy }
+
+@linear
+struct Database {
+    handle: i32;
+}
+
+fn open() -> Database;
+fn close(db: Database);
+fn step() -> Result<void, DbError>;
+
+fn connect() -> Result<Database, DbError> {
+    let db = open();
+    errdefer {
+        close(db);
+    }
+    try step();
+    return Ok(db);
+}
+)",
+        .rejected = R"(@linear
+struct Database {
+    handle: i32;
+}
+
+fn open() -> Database;
+fn close(db: Database);
+
+fn twice() {
+    let db = open();
+    defer {
+        close(db);
+    }
+    close(db);
 }
 )",
     },

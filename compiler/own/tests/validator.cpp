@@ -9,18 +9,6 @@ namespace mosaic::own {
 
 namespace {
 
-struct Analyzed {
-    Analyzed(const Program& program, std::string_view function) :
-        body(program.find(function)), analyzer(program.env(), diagnostics) {
-        clean = body != nullptr && analyzer.run(*body);
-    }
-
-    const mir::Body* body = nullptr;
-    base::Diagnostics diagnostics;
-    Analyzer analyzer;
-    bool clean = false;
-};
-
 constexpr std::string_view accepted =
     "fn moves(flag: bool) { var a = Buffer.allocate(1);"
     " if flag { consume(move(a)); } else { a.read(); } }"

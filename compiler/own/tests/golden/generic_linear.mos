@@ -1,0 +1,105 @@
+module generic_linear;
+
+@linear
+struct Ticket {
+    id: i32;
+}
+
+struct Plain {
+    id: i32;
+}
+
+struct Slot<T: Linear> {
+    value: T;
+}
+
+struct Duo<T: Linear> {
+    left: T;
+    right: T;
+}
+
+fn issue() -> Ticket;
+
+fn spend(ticket: Ticket);
+
+fn pick() -> bool;
+
+fn pass<T: Linear>(value: T) -> T {
+    return value;
+}
+
+fn wrap<T: Linear>(value: T) -> Slot<T> {
+    return Slot { value: value };
+}
+
+fn unwrap<T: Linear>(slot: Slot<T>) -> T {
+    let Slot { value } = slot;
+    return value;
+}
+
+fn ordered<T: Linear>(flag: bool, first: T, second: T) -> Duo<T> {
+    if flag {
+        return Duo { left: first, right: second };
+    }
+    return Duo { left: second, right: first };
+}
+
+fn exchange<T: Linear>(place: &mut T, value: T) -> T {
+    let slot = place as raw<T>;
+    unsafe {
+        let old = ptr_read(slot);
+        ptr_write(slot, value);
+        return old;
+    }
+}
+
+fn matched<T: Linear>(option: Option<T>) -> Option<T> {
+    return match option {
+        Some(value) => Some(value),
+        None => None,
+    };
+}
+
+fn instantiated() {
+    let ticket = pass(issue());
+    spend(ticket);
+    let plain = pass(Plain { id: 1 });
+}
+
+fn dropped<T: Linear>(value: T) {}
+
+fn forgotten_local<T: Linear>(value: T) {
+    let again = value;
+}
+
+fn one_branch<T: Linear>(flag: bool, value: T) -> Option<T> {
+    if flag {
+        return Some(value);
+    }
+    return None;
+}
+
+fn consumed_twice<T: Linear>(value: T) -> Option<T> {
+    let first = value;
+    let second = value;
+    return Some(first);
+}
+
+fn overwritten<T: Linear>(place: &mut T, value: T) {
+    *place = value;
+}
+
+fn loop_consumes<T: Linear>(value: T) {
+    while pick() {
+        let moved = pass(value);
+        break;
+    }
+}
+
+fn leaked_wrapper<T: Linear>(value: T) {
+    let slot = wrap(value);
+}
+
+fn leaked_instance() {
+    let slot = wrap(issue());
+}

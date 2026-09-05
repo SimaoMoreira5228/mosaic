@@ -22,7 +22,7 @@ constexpr std::string_view reserved_names[] = {
     "c_ulong",   "c_ulonglong", "c_float", "c_double",   "c_size",  "Option",      "Result",
     "slice",     "slice_mut",   "Copy",    "Eq",         "Ordered", "Add",         "Sub",
     "Mul",       "Div",         "Rem",     "Allocator",  "From",    "Fn",          "Flat",
-    "Index",     "Self",        "error",
+    "Linear",    "Index",       "Self",    "error",
 };
 
 }

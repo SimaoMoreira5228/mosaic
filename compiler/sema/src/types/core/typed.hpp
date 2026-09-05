@@ -25,6 +25,7 @@ struct UnitTypes {
     std::vector<TypeRef> ast_types;
     std::vector<std::uint32_t> members;
     std::vector<DefId> methods;
+    std::vector<std::uint8_t> linear_params;
 
     void prepare(const front::Ast& ast, std::size_t local_count);
 

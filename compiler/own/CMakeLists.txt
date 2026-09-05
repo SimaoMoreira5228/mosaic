@@ -22,7 +22,9 @@ if(MOSAIC_BUILD_TESTS)
     mosaic_add_unit_tests(mosaic_own_tests
         tests/analysis.cpp
         tests/closures.cpp
+        tests/late_defer.cpp
         tests/linear.cpp
+        tests/linear_generic.cpp
         tests/validator.cpp
     )
     target_link_libraries(mosaic_own_tests PRIVATE mosaic::own)

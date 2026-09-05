@@ -1,4 +1,4 @@
-module known_gap_generic_method_on_linear;
+module generic_method_on_linear;
 
 import std.core.option;
 

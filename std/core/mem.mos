@@ -1,10 +1,20 @@
 module std.core.mem;
 
-pub fn replace<T>(target: &mut T, value: T) -> T {
-    let slot = target as raw<T>;
+pub fn replace<T: Linear>(place: &mut T, value: T) -> T {
+    let slot = place as raw<T>;
     unsafe {
-        let previous = ptr_read(slot);
+        let old = ptr_read(slot);
         ptr_write(slot, value);
-        return previous;
+        return old;
+    }
+}
+
+pub fn swap<T: Linear>(first: &mut T, second: &mut T) {
+    let first_slot = first as raw<T>;
+    let second_slot = second as raw<T>;
+    unsafe {
+        let held = ptr_read(first_slot);
+        ptr_copy(first_slot, second_slot, 1);
+        ptr_write(second_slot, held);
     }
 }

@@ -76,17 +76,17 @@ bool Validator::param_is_linear(
     std::vector<LinearFrame>& frames,
     int depth
 ) const {
+    const sema::TypeNode node = body_.types.node(type);
     if (frames.empty()) {
-        return false;
+        return declared_linear(node);
     }
 
-    const sema::TypeNode node = body_.types.node(type);
     const LinearFrame frame = frames.back();
     const sema::AdtInfo& info = *frame.info;
     const bool declared_here = node.b == info.unit && node.a >= info.param_base &&
         node.a - info.param_base < frame.args.size();
     if (!declared_here) {
-        return false;
+        return declared_linear(node);
     }
 
     const sema::TypeRef argument = frame.args[node.a - info.param_base];
@@ -96,8 +96,17 @@ bool Validator::param_is_linear(
     return linear;
 }
 
-bool Validator::adt_is_linear(sema::TypeRef type, std::vector<LinearFrame>& frames, int depth)
-    const {
+bool Validator::declared_linear(const sema::TypeNode& node) const {
+    const bool known =
+        node.b < typed_.units.size() && node.a < typed_.units[node.b].linear_params.size();
+    return known && typed_.units[node.b].linear_params[node.a] != 0;
+}
+
+bool Validator::adt_is_linear(
+    sema::TypeRef type,
+    std::vector<LinearFrame>& frames,
+    int depth
+) const {
     const sema::TypeTable& types = body_.types;
     const sema::DefId def = types.adt_def(type);
     const std::span<const sema::TypeRef> args = types.args(type);

@@ -1,0 +1,152 @@
+module late_defer;
+
+enum DbError { Busy, Other }
+
+@linear
+struct Database {
+    handle: i32;
+}
+
+struct Pair {
+    first: Database;
+    second: Database;
+}
+
+fn open(handle: i32) -> Database;
+
+fn close(db: Database);
+
+fn step(ok: bool) -> Result<void, DbError>;
+
+fn pick() -> bool;
+
+fn guarded(ok: bool) -> Result<Database, DbError> {
+    let db = open(1);
+    errdefer {
+        close(db);
+    }
+    try step(ok);
+    return Ok(db);
+}
+
+fn stacked() -> Result<Pair, DbError> {
+    let first = open(1);
+    errdefer {
+        close(first);
+    }
+    try step(true);
+    let second = open(2);
+    errdefer {
+        close(second);
+    }
+    try step(false);
+    return Ok(Pair { first: first, second: second });
+}
+
+fn consumed_on_success(ok: bool) -> Result<void, DbError> {
+    let db = open(1);
+    errdefer {
+        close(db);
+    }
+    try step(ok);
+    close(db);
+    return Ok();
+}
+
+fn pinned() {
+    let db = open(2);
+    defer {
+        close(db);
+    }
+    pick();
+}
+
+fn mixed(ok: bool) -> Result<void, DbError> {
+    let kept = open(1);
+    let failed = open(2);
+    defer {
+        close(kept);
+    }
+    errdefer {
+        close(failed);
+    }
+    try step(ok);
+    close(failed);
+    return Ok();
+}
+
+fn looped(count: i32) {
+    var index = 0;
+    while index < count {
+        let db = open(index);
+        defer {
+            close(db);
+        }
+        index += 1;
+        if pick() {
+            continue;
+        }
+    }
+}
+
+fn leaks_on_success(ok: bool) -> Result<void, DbError> {
+    let db = open(1);
+    errdefer {
+        close(db);
+    }
+    try step(ok);
+    return Ok();
+}
+
+fn plain_then_direct() {
+    let db = open(2);
+    defer {
+        close(db);
+    }
+    close(db);
+}
+
+fn plain_then_return() -> Database {
+    let db = open(2);
+    defer {
+        close(db);
+    }
+    return db;
+}
+
+fn moved_before_failure(ok: bool) -> Result<void, DbError> {
+    let db = open(1);
+    errdefer {
+        close(db);
+    }
+    close(db);
+    try step(ok);
+    return Ok();
+}
+
+fn branch_scoped(flag: bool) {
+    let db = open(1);
+    if flag {
+        defer {
+            close(db);
+        }
+    }
+}
+
+fn call_form(ok: bool) -> Result<Database, DbError> {
+    let db = open(1);
+    errdefer close(db);
+    try step(ok);
+    return Ok(db);
+}
+
+fn reassigned(ok: bool) -> Result<void, DbError> {
+    var db = open(1);
+    errdefer {
+        close(db);
+    }
+    db = open(3);
+    try step(ok);
+    close(db);
+    return Ok();
+}

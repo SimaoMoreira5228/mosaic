@@ -80,3 +80,50 @@ execute_process(
 if(NOT repeat_out STREQUAL report_out)
     message(FATAL_ERROR "the trust report is not deterministic")
 endif()
+
+file(WRITE "${WORK_DIR}/exchange.mos" [=[
+module exchange;
+
+import std.core.mem;
+
+@linear
+struct Token {
+    id: i32;
+}
+
+fn main() {
+    var first = Token { id: 1 };
+    var second = Token { id: 2 };
+    mem.swap(&mut first, &mut second);
+    let old = mem.replace(&mut first, Token { id: 3 });
+    let Token { id: first_id } = old;
+    let Token { id: second_id } = first;
+    let Token { id: third_id } = second;
+}
+]=])
+
+execute_process(
+    COMMAND "${MOSAIC}" check --trust-report "${WORK_DIR}/exchange.mos"
+    OUTPUT_VARIABLE exchange_out
+    ERROR_VARIABLE exchange_err
+    RESULT_VARIABLE exchange_code
+)
+if(NOT exchange_code EQUAL 0)
+    message(FATAL_ERROR "the exchange trust report run failed: ${exchange_err}")
+endif()
+
+set(exchange_lines
+    "module std.core.mem [strict] unsafe-blocks=2\n"
+    "  ptr_copy count=1 in swap x1\n"
+    "  ptr_read count=2 in replace x1, swap x1\n"
+    "  ptr_write count=2 in replace x1, swap x1\n"
+)
+
+set(exchange_ordered "")
+foreach(line IN LISTS exchange_lines)
+    string(APPEND exchange_ordered "${line}")
+endforeach()
+string(FIND "${exchange_out}" "${exchange_ordered}" exchange_at)
+if(exchange_at EQUAL -1)
+    message(FATAL_ERROR "the trust report does not list the exchange primitives:\n${exchange_out}")
+endif()

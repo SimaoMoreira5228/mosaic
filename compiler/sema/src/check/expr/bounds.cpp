@@ -21,6 +21,7 @@ bool primitive_has_class(TypeKind kind, InterfaceClass wanted) {
     case InterfaceClass::Arithmetic:
         return is_numeric(kind);
     case InterfaceClass::Opaque:
+    case InterfaceClass::Linear:
         return true;
     case InterfaceClass::None:
         return false;
@@ -91,6 +92,10 @@ bool BodyChecker::satisfies(
 
     const TypeNode node = table.node(type);
     const InterfaceClass wanted = ctx_.typed.prelude.interface_of(interface);
+
+    if (wanted == InterfaceClass::Linear) {
+        return true;
+    }
 
     if (interface == ctx_.typed.prelude.fn_interface && node.kind != TypeKind::Param) {
         const bool callable = node.kind == TypeKind::Closure || node.kind == TypeKind::Fn;

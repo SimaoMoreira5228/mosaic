@@ -1,0 +1,124 @@
+module linear_errdefer;
+
+enum DbError { Busy, Other }
+
+struct Trace {
+    id: i32;
+
+    pub fn drop(&mut self) {
+        print(900 + self.id);
+    }
+}
+
+@linear
+struct Database {
+    handle: i32;
+}
+
+struct Wrapper {
+    db: Database;
+    trace: Trace;
+}
+
+fn open(handle: i32) -> Database {
+    print(100 + handle);
+    return Database { handle: handle };
+}
+
+fn close(db: Database) {
+    let Database { handle } = db;
+    print(200 + handle);
+}
+
+fn step(ok: bool) -> Result<void, DbError> {
+    if ok {
+        return Ok();
+    }
+    return Err(DbError.Busy);
+}
+
+fn connect(handle: i32, ok: bool) -> Result<Wrapper, DbError> {
+    let db = open(handle);
+    errdefer {
+        close(db);
+    }
+    let trace = Trace { id: handle };
+    try step(ok);
+    return Ok(Wrapper { db: db, trace: trace });
+}
+
+fn finish(wrapper: Wrapper) {
+    let Wrapper { db, trace } = wrapper;
+    close(db);
+}
+
+fn stacked(first_ok: bool, second_ok: bool) -> Result<void, DbError> {
+    let first = open(1);
+    errdefer {
+        close(first);
+    }
+    try step(first_ok);
+    let second = open(2);
+    errdefer {
+        close(second);
+    }
+    try step(second_ok);
+    close(second);
+    close(first);
+    return Ok();
+}
+
+fn pinned(handle: i32) {
+    let db = open(handle);
+    defer {
+        close(db);
+    }
+    print(handle);
+}
+
+fn looped() {
+    var round = 0;
+    while round < 3 {
+        let db = open(10 + round);
+        defer {
+            close(db);
+        }
+        round += 1;
+        if round == 2 {
+            continue;
+        }
+        print(round);
+    }
+}
+
+fn mixed(ok: bool) -> Result<void, DbError> {
+    let kept = open(5);
+    let failed = open(6);
+    defer {
+        close(kept);
+    }
+    errdefer {
+        close(failed);
+    }
+    try step(ok);
+    close(failed);
+    return Ok();
+}
+
+fn main() {
+    match connect(1, true) {
+        Ok(wrapper) => finish(wrapper),
+        Err(error) => print(-1),
+    }
+    match connect(2, false) {
+        Ok(wrapper) => finish(wrapper),
+        Err(error) => print(-2),
+    }
+    let all_ok = stacked(true, true);
+    let second_fails = stacked(true, false);
+    let first_fails = stacked(false, true);
+    pinned(3);
+    looped();
+    let kept_ok = mixed(true);
+    let kept_failed = mixed(false);
+}

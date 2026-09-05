@@ -82,6 +82,7 @@ class Validator {
     linear_in(sema::TypeRef type, std::vector<LinearFrame>& frames, int depth) const;
     [[nodiscard]] bool
     param_is_linear(sema::TypeRef type, std::vector<LinearFrame>& frames, int depth) const;
+    [[nodiscard]] bool declared_linear(const sema::TypeNode& node) const;
     [[nodiscard]] bool
     adt_is_linear(sema::TypeRef type, std::vector<LinearFrame>& frames, int depth) const;
     [[nodiscard]] bool

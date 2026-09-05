@@ -129,7 +129,7 @@ Mir lower_package(
     }
 
     const bool drops = has_drop_methods(resolved.package, drop);
-    const bool linears = sema::has_linear_types(typed.adts);
+    const bool linears = sema::has_linear_types(typed);
 
     const LowerContext context{
         .resolved = resolved,

@@ -1,0 +1,136 @@
+module linear_generic;
+
+import std.core.mem;
+import std.core.option;
+
+struct Counted {
+    id: i32;
+
+    pub fn drop(&mut self) {
+        print(900 + self.id);
+    }
+}
+
+@linear
+struct Token {
+    id: i32;
+}
+
+struct Slot<T: Linear> {
+    value: T;
+}
+
+extend<T: Linear> Slot<T> {
+    pub static fn hold(value: T) -> Slot<T> {
+        return Slot { value: value };
+    }
+
+    pub fn exchange(&mut self, value: T) -> T {
+        return mem.replace(&mut self.value, value);
+    }
+
+    pub fn release(self) -> T {
+        let Slot { value } = self;
+        return value;
+    }
+}
+
+fn token(id: i32) -> Token {
+    return Token { id: id };
+}
+
+fn spend(value: Token) {
+    let Token { id } = value;
+    print(id);
+}
+
+fn pass<T: Linear>(value: T) -> T {
+    return value;
+}
+
+fn swap_tokens() {
+    var left = token(1);
+    var right = token(2);
+    mem.swap(&mut left, &mut right);
+    spend(left);
+    spend(right);
+}
+
+fn swap_counted() {
+    var left = Counted { id: 1 };
+    var right = Counted { id: 2 };
+    mem.swap(&mut left, &mut right);
+    print(left.id);
+    print(right.id);
+}
+
+fn replace_token() {
+    var current = token(3);
+    let previous = mem.replace(&mut current, token(4));
+    spend(previous);
+    spend(current);
+}
+
+fn replace_counted() {
+    var current = Counted { id: 3 };
+    let previous = mem.replace(&mut current, Counted { id: 4 });
+    print(previous.id);
+    print(current.id);
+}
+
+fn slot_of_token() {
+    var slot = Slot.hold(token(5));
+    let old = slot.exchange(token(6));
+    spend(old);
+    spend(slot.release());
+}
+
+fn slot_of_counted() {
+    var slot = Slot.hold(Counted { id: 5 });
+    let old = slot.exchange(Counted { id: 6 });
+    print(old.id);
+    print(slot.release().id);
+}
+
+fn option_of_token() {
+    var held = Some(token(7));
+    let taken = held.take();
+    print(held.is_none());
+    let previous = held.replace(token(8));
+    match previous {
+        Some(value) => spend(value),
+        None => print(0),
+    }
+    match taken {
+        Some(value) => spend(value),
+        None => print(0),
+    }
+    spend(held.unwrap());
+}
+
+fn option_of_counted() {
+    var held = Some(Counted { id: 7 });
+    let taken = held.take();
+    print(held.is_none());
+    let previous = held.replace(Counted { id: 8 });
+    print(previous.is_none());
+    print(taken.is_some());
+}
+
+fn forwarded() {
+    spend(pass(token(9)));
+    let counted = pass(Counted { id: 9 });
+    print(counted.id);
+}
+
+fn main() {
+    swap_tokens();
+    swap_counted();
+    replace_token();
+    replace_counted();
+    slot_of_token();
+    slot_of_counted();
+    option_of_token();
+    option_of_counted();
+    forwarded();
+}

@@ -14,18 +14,6 @@ std::size_t count_code(const std::vector<std::string>& codes, std::string_view c
     return static_cast<std::size_t>(std::ranges::count(codes, code));
 }
 
-struct Analyzed {
-    Analyzed(const Program& program, std::string_view function) :
-        body(program.find(function)), analyzer(program.env(), diagnostics) {
-        clean = body != nullptr && analyzer.run(*body);
-    }
-
-    const mir::Body* body = nullptr;
-    base::Diagnostics diagnostics;
-    Analyzer analyzer;
-    bool clean = false;
-};
-
 constexpr std::string_view accepted =
     "fn consumed() { let t = Ticket.issue(); spend(t); }"
     "fn consumed_by_method() -> i32 { let t = Ticket.issue(); return t.redeem(); }"

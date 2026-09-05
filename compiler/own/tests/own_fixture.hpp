@@ -110,6 +110,18 @@ class Program {
     bool ready = false;
 };
 
+struct Analyzed {
+    Analyzed(const Program& program, std::string_view function) :
+        body(program.find(function)), analyzer(program.env(), diagnostics) {
+        clean = body != nullptr && analyzer.run(*body);
+    }
+
+    const mir::Body* body = nullptr;
+    base::Diagnostics diagnostics;
+    Analyzer analyzer;
+    bool clean = false;
+};
+
 [[nodiscard]] inline bool has_code(const std::vector<std::string>& codes, std::string_view code) {
     return std::ranges::find(codes, code) != codes.end();
 }

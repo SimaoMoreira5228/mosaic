@@ -52,6 +52,8 @@ class Collector {
             typed_.units[unit].prepare(package.ast(unit), resolved_.units[unit].locals.size());
         }
 
+        mark_linear_params(resolved_, lowerer_, diagnostics_, typed_);
+
         typed_.deprecations.assign(package.defs.size(), {});
         collect_deprecations();
         register_adts();
@@ -717,6 +719,7 @@ void UnitTypes::prepare(const front::Ast& ast, std::size_t local_count) {
     ast_types.assign(ast.types.size(), TypeRef{});
     members.assign(ast.exprs.size(), std::numeric_limits<std::uint32_t>::max());
     methods.assign(ast.exprs.size(), DefId{});
+    linear_params.assign(ast.generic_params.size(), 0);
 }
 
 void collect_types(

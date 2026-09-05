@@ -1,0 +1,16 @@
+error[E-OWN-UNCONSUMED] 93:5 `db` is linear and is never consumed on this path; pass it to a function, destructure it or return it
+  note 98:5 it is still available when the scope exits here
+error[E-MOVE-USE] 104:9 use of moved value `db`
+  note 106:5 value moved here
+error[E-MOVE-USE] 112:9 use of moved value `db`
+  note 114:12 value moved here
+error[E-MOVE-USE] 120:9 use of moved value `db`
+  note 122:5 value moved here
+error[E-OWN-JOIN] 128:5 `db` is linear and is consumed on some paths but not on others
+  note 131:13 value moved here
+  note 129:5 it is still available when the scope exits here
+error[E-MOVE-USE] 140:12 use of moved value `db`
+  note 138:14 value moved here
+error[E-OWN-UNCONSUMED] 138:5 a temporary value is linear and is never consumed on this path; pass it to a function, destructure it or return it
+  note 140:5 it is still available when the scope exits here
+error[E-OWN-UNCONSUMED] 148:5 `db` is linear and may still be available when it is overwritten; consume it before assigning a new value

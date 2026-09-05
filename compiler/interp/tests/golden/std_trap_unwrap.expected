@@ -1,4 +1,4 @@
 before
 @exit 134
 @stderr trap[unreachable]: entered unreachable code
-@stderr std/core/option.mos:35:21
+@stderr std/core/option.mos:37:21

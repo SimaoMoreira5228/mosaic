@@ -62,6 +62,7 @@ constexpr std::array builtins = {
     BuiltinSpec{"From", BuiltinKind::Interface},
     BuiltinSpec{"Fn", BuiltinKind::Interface},
     BuiltinSpec{"Flat", BuiltinKind::Interface},
+    BuiltinSpec{"Linear", BuiltinKind::Interface},
     BuiltinSpec{"Add", BuiltinKind::Interface},
     BuiltinSpec{"Sub", BuiltinKind::Interface},
     BuiltinSpec{"Mul", BuiltinKind::Interface},
