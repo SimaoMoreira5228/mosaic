@@ -15,18 +15,19 @@ def Val.refAddrs (v : Val) : List Addr :=
   v.refs.map fun (_, r) => r.addr
 
 def ownedCells (m : Mem) : Nat → Val → List Addr
-  | 0, _ => []
+  | fuel, .pair l r => ownedCells m fuel l ++ ownedCells m fuel r
+  | 0, .box _ => []
   | fuel + 1, .box a => a :: ((m a).map (ownedCells m fuel)).getD []
-  | _ + 1, .res a => [a]
-  | fuel + 1, .pair l r => ownedCells m fuel l ++ ownedCells m fuel r
+  | _, .res a => [a]
   | _, _ => []
+termination_by fuel v => (fuel, sizeOf v)
 
 def Config.classify (c : Config) (external : List Addr) : Verdict :=
   let handedOver := match c.result with
-    | some v => ownedCells c.mem 64 v
+    | some v => ownedCells c.mem c.next v
     | none => []
   let callerOwned := external.flatMap fun a =>
-    a :: ((c.mem a).map (ownedCells c.mem 64)).getD []
+    a :: ((c.mem a).map (ownedCells c.mem c.next)).getD []
   let leaked := c.liveCells.filter fun a => !callerOwned.contains a && !handedOver.contains a
   let dangling := match c.result with
     | some v => v.refAddrs.any fun a => (c.mem a).isNone
