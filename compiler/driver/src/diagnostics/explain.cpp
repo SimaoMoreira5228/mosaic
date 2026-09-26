@@ -21,7 +21,7 @@ struct Explanation {
     std::string_view rejected;
 };
 
-constexpr std::array<Explanation, 20> explanations = {{
+constexpr std::array<Explanation, 21> explanations = {{
     Explanation{
         .code = "E-CLEANUP-PENDING-MOVE",
         .summary = "moving a value that a defer or errdefer still has to release",
@@ -260,6 +260,25 @@ fn twice() {
         close(db);
     }
     close(db);
+}
+)",
+    },
+    Explanation{
+        .code = "E-TYPE-AMBIGUOUS-BORROW",
+        .summary = "a function without `self` returns a view that could borrow from several "
+                   "parameters",
+        .detail =
+            "A returned view takes its loans from one designated argument: `self` when there is "
+            "one, otherwise the single borrowed parameter. When a free function has several "
+            "borrowed parameters and returns a view, the origin is ambiguous and the signature "
+            "is rejected. Make the function a method, return a handle, or restructure so only "
+            "one parameter is borrowed.",
+        .accepted = R"(fn first(items: slice<i32>, index: usize) -> &i32 {
+    return &items[index];
+}
+)",
+        .rejected = R"(fn pick(a: &i32, b: &i32) -> &i32 {
+    return a;
 }
 )",
     },

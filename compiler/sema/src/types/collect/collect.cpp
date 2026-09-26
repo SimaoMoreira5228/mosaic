@@ -15,6 +15,7 @@
 #include "types/abi/export.hpp"
 #include "types/adt/arena.hpp"
 #include "types/adt/bitfield.hpp"
+#include "types/adt/borrow_signature.hpp"
 #include "types/adt/linear.hpp"
 #include "types/adt/member_attrs.hpp"
 #include "types/adt/repr.hpp"
@@ -67,6 +68,7 @@ class Collector {
         validate_exports(resolved_.package, typed_, interner_, diagnostics_, export_sites_);
         validate_state_structs(resolved_.package, diagnostics_, typed_.adts);
         validate_linear_types(resolved_.package, interner_, diagnostics_, typed_);
+        validate_borrow_signatures(resolved_.package, interner_, diagnostics_, typed_);
     }
 
   private:

@@ -1,4 +1,4 @@
-module known_gap_view_from_mutable_receiver;
+module acceptance_cursor_view_from_mutable_receiver;
 
 struct Parser {
     source: string_view;

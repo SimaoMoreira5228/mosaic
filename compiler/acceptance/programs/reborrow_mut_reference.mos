@@ -1,4 +1,4 @@
-module known_gap_mut_reference_reuse;
+module acceptance_reborrow_mut_reference;
 
 struct Counter {
     value: i32;

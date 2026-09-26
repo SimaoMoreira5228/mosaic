@@ -145,6 +145,9 @@ class Analyzer {
     [[nodiscard]] bool
     adt_may_contain(sema::TypeRef holder, sema::TypeRef value, std::size_t depth) const;
     void apply_stores();
+    [[nodiscard]] bool may_own_storage(sema::TypeRef type, std::size_t depth) const;
+    [[nodiscard]] bool adt_may_own_storage(sema::TypeRef type, std::size_t depth) const;
+    void release_non_owning_loans(const mir::Place& dest);
     void check_stored_loans_outlive();
     void report_stored_escape(std::uint32_t loan, mir::LocalId target);
     void transfer_return();
@@ -213,6 +216,7 @@ class Analyzer {
     std::vector<StoreEdge> store_edges_;
     std::vector<StoreEdge> store_pending_;
     std::vector<std::uint64_t> store_pool_;
+    std::vector<std::uint64_t> release_scratch_;
     std::vector<std::uint32_t> order_;
     std::vector<std::uint32_t> remap_;
     std::vector<PathNode> raw_;

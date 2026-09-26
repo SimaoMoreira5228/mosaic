@@ -1,4 +1,4 @@
-module known_gap_slice_mut_reuse;
+module acceptance_reborrow_slice_mut;
 
 fn fill(out: slice_mut<u8>, value: u8) {
     out[0] = value;

@@ -24,11 +24,9 @@ extend List {
     fn remove(&mut self, handle: pool.Handle<Node>) -> Option<Node>;
 }
 
-fn misuse(
-    handle: pool.Handle<Node>,
-    slots: slice_mut<Option<Node>>,
-    generations: slice_mut<u32>,
-) -> Option<&Node> {
-    let list = List { nodes: pool.new(slots, generations), head: None };
+fn misuse(handle: pool.Handle<Node>, slots: slice_mut<Option<Node>>) -> Option<&Node> {
+    var generations: u32[4] = [0, 0, 0, 0];
+    let sink = &mut generations;
+    let list = List { nodes: pool.new(slots, sink[:]), head: None };
     return list.get(handle);
 }

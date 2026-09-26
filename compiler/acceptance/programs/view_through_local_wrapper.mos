@@ -1,4 +1,4 @@
-module known_gap_view_through_local_wrapper;
+module acceptance_view_through_local_wrapper;
 
 struct Entry {
     text: string_view;

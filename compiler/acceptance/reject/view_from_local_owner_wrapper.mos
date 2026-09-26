@@ -1,0 +1,16 @@
+module reject_view_from_local_owner_wrapper;
+
+struct Buffer {
+    bytes: u8[4];
+}
+
+extend Buffer {
+    pub fn view(&self) -> slice<u8> {
+        return self.bytes[:];
+    }
+}
+
+fn leak() -> slice<u8> {
+    let buffer = Buffer { bytes: [1, 2, 3, 4] };
+    return buffer.view();
+}

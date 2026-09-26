@@ -145,6 +145,8 @@ class FunctionLowerer {
     [[nodiscard]] Operand int_operand(std::uint64_t value, sema::TypeRef type);
     [[nodiscard]] Operand lower_operand(front::ExprId id);
     [[nodiscard]] Operand lower_operand_as(front::ExprId id, sema::TypeRef target);
+    [[nodiscard]] Operand lower_argument(front::ExprId arg);
+    [[nodiscard]] Operand lower_argument_as(front::ExprId arg, sema::TypeRef target);
     [[nodiscard]] Operand
     coerce_operand(const Operand& operand, sema::TypeRef from, sema::TypeRef to, base::Span span);
     [[nodiscard]] bool needs_coercion(sema::TypeRef from, sema::TypeRef to) const;

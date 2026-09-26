@@ -1,2 +1,2 @@
-@stderr error[E-BORROW-ESCAPE]: returns a reference to `list`, which does not outlive the function
+@stderr error[E-BORROW-CONFLICT]: `list` is dropped while it is still borrowed
 @exit 1

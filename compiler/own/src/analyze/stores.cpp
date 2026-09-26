@@ -201,4 +201,89 @@ void Analyzer::report_stored_escape(std::uint32_t id, mir::LocalId target) {
     note(span_, "the function returns here while the reference is still stored");
 }
 
+bool Analyzer::may_own_storage(sema::TypeRef type, std::size_t depth) const {
+    if (depth >= max_store_depth) {
+        return true;
+    }
+
+    const sema::TypeTable& types = body_->types;
+    const sema::TypeKind type_kind = types.kind(type);
+    if (sema::is_primitive(type_kind) && type_kind != sema::TypeKind::String) {
+        return false;
+    }
+
+    switch (type_kind) {
+    case sema::TypeKind::Ref:
+    case sema::TypeKind::RefMut:
+    case sema::TypeKind::Slice:
+    case sema::TypeKind::SliceMut:
+        return false;
+    case sema::TypeKind::Distinct:
+        return may_own_storage(types.underlying(type), depth + 1);
+    case sema::TypeKind::Adt:
+        return adt_may_own_storage(type, depth);
+    default:
+        return true;
+    }
+}
+
+bool Analyzer::adt_may_own_storage(sema::TypeRef type, std::size_t depth) const {
+    for (const sema::TypeRef arg : body_->types.args(type)) {
+        if (may_own_storage(arg, depth + 1)) {
+            return true;
+        }
+    }
+
+    const sema::AdtInfo* info = env_.typed.adts.find(body_->types.adt_def(type));
+    if (info == nullptr || info->is_union) {
+        return true;
+    }
+
+    const auto any_payload = [&](std::span<const sema::Payload> payloads) {
+        return std::ranges::any_of(payloads, [&](const sema::Payload& payload) {
+            return may_own_storage(payload.type, depth + 1);
+        });
+    };
+
+    if (!info->is_enum) {
+        return any_payload(env_.typed.adts.fields(*info));
+    }
+
+    return std::ranges::any_of(
+        env_.typed.adts.variants_of(*info),
+        [&](const sema::VariantInfo& variant) {
+            return any_payload(env_.typed.adts.payload(variant));
+        }
+    );
+}
+
+void Analyzer::release_non_owning_loans(const mir::Place& dest) {
+    const sema::TypeKind dest_kind = body_->types.kind(place_type(dest));
+    const bool pure_view = sema::is_slice(dest_kind) || dest_kind == sema::TypeKind::StringView ||
+        dest_kind == sema::TypeKind::CStringView || dest_kind == sema::TypeKind::ByteView;
+    if (!pure_view) {
+        return;
+    }
+
+    const std::size_t words = facts_.loan_words;
+    release_scratch_.assign(words, 0);
+
+    bit_each(incoming_.data(), words, [&](std::uint32_t id) {
+        const mir::Place& borrowed = loans_[id].place;
+        if (may_own_storage(place_type(borrowed), 0)) {
+            return;
+        }
+
+        bit_clear(incoming_.data(), id);
+        const std::uint32_t holder = facts_.holder_of[borrowed.local.value];
+        if (holder != none) {
+            static_cast<void>(
+                bit_merge(release_scratch_.data(), state_.loans.data() + (holder * words), words)
+            );
+        }
+    });
+
+    static_cast<void>(bit_merge(incoming_.data(), release_scratch_.data(), words));
+}
+
 }

@@ -66,6 +66,58 @@ Operand FunctionLowerer::slice_view_receiver(front::ExprId receiver, front::Rece
     return operand_of(builder_.place(temp), ref_type);
 }
 
+Operand FunctionLowerer::lower_argument(front::ExprId arg) {
+    const sema::TypeRef type = type_of(arg);
+    const sema::TypeKind type_kind = kind(type);
+    const bool reborrowable =
+        type_kind == sema::TypeKind::RefMut || type_kind == sema::TypeKind::SliceMut;
+    if (!live() || !reborrowable || !is_place_expr(arg)) {
+        return lower_operand(arg);
+    }
+
+    const Place place = lower_place(arg);
+    const base::Span span = span_of(arg);
+
+    if (type_kind == sema::TypeKind::RefMut) {
+        const sema::TypeRef inner = body_.types.inner(type);
+        const Place target =
+            builder_.project(place, Projection{.kind = ProjectionKind::Deref, .type = inner});
+        const LocalId temp = new_temp(type);
+        builder_.emit(
+            span,
+            Assign{
+                .dest = builder_.place(temp),
+                .value = Borrow{.kind = BorrowKind::Mut, .place = target},
+            }
+        );
+        return operand_of(builder_.place(temp), type);
+    }
+
+    const sema::TypeRef usize = primitive(sema::TypeKind::Usize);
+    const LocalId length = new_temp(usize);
+    builder_.emit(span, Assign{.dest = builder_.place(length), .value = Len{.place = place}});
+
+    const LocalId view = new_temp(type);
+    builder_.emit(
+        span,
+        Assign{
+            .dest = builder_.place(view),
+            .value = Subslice{
+                .place = place,
+                .lower = int_operand(0, usize),
+                .upper = operand_of(builder_.place(length), usize),
+                .is_mut = true,
+            },
+        }
+    );
+    return operand_of(builder_.place(view), type);
+}
+
+Operand FunctionLowerer::lower_argument_as(front::ExprId arg, sema::TypeRef target) {
+    const Operand operand = lower_argument(arg);
+    return coerce_operand(operand, type_of(arg), target, span_of(arg));
+}
+
 Operand FunctionLowerer::receiver_operand(front::ExprId receiver, const sema::FnSig& sig) {
     const front::Receiver mode = sig.receiver;
     if (needs_slice_view(receiver, sig)) {
@@ -156,7 +208,7 @@ bool FunctionLowerer::build_direct_call(
     const std::size_t first = actual.size();
     for (const front::ExprId arg : args) {
         actual.push_back(type_of(arg));
-        const Operand operand = lower_operand(arg);
+        const Operand operand = lower_argument(arg);
         operands_.push_back(operand);
     }
 
@@ -327,7 +379,7 @@ void FunctionLowerer::lower_call_into(
     const std::vector<sema::TypeRef> declared(params.begin(), params.end());
     for (std::size_t i = 0; i < args.size(); ++i) {
         const Operand operand =
-            i < declared.size() ? lower_operand_as(args[i], declared[i]) : lower_operand(args[i]);
+            i < declared.size() ? lower_argument_as(args[i], declared[i]) : lower_argument(args[i]);
         operands_.push_back(operand);
     }
 

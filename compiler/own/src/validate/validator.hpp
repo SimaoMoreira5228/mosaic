@@ -113,6 +113,9 @@ class Validator {
     [[nodiscard]] bool adt_can_hold(sema::TypeRef container, sema::TypeRef value, int depth) const;
     void stage_stores(const mir::Call& call);
     void commit_stores();
+    [[nodiscard]] bool can_own_storage(sema::TypeRef type, int depth) const;
+    [[nodiscard]] bool adt_can_own_storage(sema::TypeRef type, int depth) const;
+    void release_non_owning_loans(const mir::Place& dest);
     void check_stored_loans_outlive();
 
     const mir::Body& body_;

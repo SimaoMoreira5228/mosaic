@@ -325,6 +325,7 @@ void Analyzer::transfer_call(const mir::Call& call) {
     for (const mir::Operand& operand : body_->operands_of(call.args)) {
         use_operand(operand);
     }
+    release_non_owning_loans(call.dest);
     assign_dest(call.dest, !call.dest.projections.empty());
     apply_stores();
 }

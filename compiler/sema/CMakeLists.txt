@@ -39,6 +39,7 @@ add_library(mosaic_sema
     src/types/abi/export.cpp
     src/types/adt/bitfield.cpp
     src/types/adt/arena.cpp
+    src/types/adt/borrow_signature.cpp
     src/types/adt/linear.cpp
     src/types/adt/member_attrs.cpp
     src/types/adt/repr.cpp
@@ -76,6 +77,7 @@ if(MOSAIC_BUILD_TESTS)
         tests/check_index.cpp
         tests/check_infer.cpp
         tests/check_arena.cpp
+        tests/check_borrow_signature.cpp
         tests/check_linear.cpp
         tests/check_items.cpp
         tests/check_match.cpp

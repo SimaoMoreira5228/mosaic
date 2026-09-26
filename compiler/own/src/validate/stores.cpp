@@ -162,4 +162,89 @@ void Validator::check_stored_loans_outlive() {
     }
 }
 
+bool Validator::can_own_storage(sema::TypeRef type, int depth) const {
+    if (depth >= max_store_depth) {
+        return true;
+    }
+
+    const sema::TypeKind kind = body_.types.kind(type);
+    if (sema::is_primitive(kind) && kind != sema::TypeKind::String) {
+        return false;
+    }
+
+    switch (kind) {
+    case sema::TypeKind::Ref:
+    case sema::TypeKind::RefMut:
+    case sema::TypeKind::Slice:
+    case sema::TypeKind::SliceMut:
+        return false;
+    case sema::TypeKind::Distinct:
+        return can_own_storage(body_.types.underlying(type), depth + 1);
+    case sema::TypeKind::Adt:
+        return adt_can_own_storage(type, depth);
+    default:
+        return true;
+    }
+}
+
+bool Validator::adt_can_own_storage(sema::TypeRef type, int depth) const {
+    for (const sema::TypeRef arg : body_.types.args(type)) {
+        if (can_own_storage(arg, depth + 1)) {
+            return true;
+        }
+    }
+
+    const sema::AdtInfo* info = typed_.adts.find(body_.types.adt_def(type));
+    if (info == nullptr || info->is_union) {
+        return true;
+    }
+
+    const auto any_payload = [&](std::span<const sema::Payload> payloads) {
+        return std::ranges::any_of(payloads, [&](const sema::Payload& payload) {
+            return can_own_storage(payload.type, depth + 1);
+        });
+    };
+
+    if (!info->is_enum) {
+        return any_payload(typed_.adts.fields(*info));
+    }
+
+    return std::ranges::any_of(
+        typed_.adts.variants_of(*info),
+        [&](const sema::VariantInfo& variant) {
+            return any_payload(typed_.adts.payload(variant));
+        }
+    );
+}
+
+void Validator::release_non_owning_loans(const mir::Place& dest) {
+    const sema::TypeKind kind = body_.types.kind(place_type(dest));
+    const bool pure_view = sema::is_slice(kind) || kind == sema::TypeKind::StringView ||
+        kind == sema::TypeKind::CStringView || kind == sema::TypeKind::ByteView;
+    if (!pure_view) {
+        return;
+    }
+
+    std::vector<std::uint64_t> inherited(words_, 0);
+    for (std::uint32_t id = 0; id < facts_.loan_statement.size(); ++id) {
+        const mir::Place* borrowed = nullptr;
+        bool exclusive = false;
+        const bool held = ((incoming_[id / 64] >> (id % 64)) & 1U) != 0;
+        if (!held || !loan_of(id, borrowed, exclusive) ||
+            can_own_storage(place_type(*borrowed), 0)) {
+            continue;
+        }
+
+        incoming_[id / 64] &= ~(std::uint64_t{1} << (id % 64));
+        const std::uint32_t slot = holder(borrowed->local);
+        for (std::size_t w = 0; slot != none && w < words_; ++w) {
+            inherited[w] |= loan_state_[slot * words_ + w];
+        }
+    }
+
+    for (std::size_t w = 0; w < words_; ++w) {
+        incoming_[w] |= inherited[w];
+    }
+}
+
 }

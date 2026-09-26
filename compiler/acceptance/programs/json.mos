@@ -357,10 +357,6 @@ type Document = Json<tracking.Shared>;
 
 const SAMPLE: string_view = "{\"name\": \"mosaic\", \"version\": 12, \"tags\": [\"a\", \"b\", \"c\"], \"nested\": {\"ok\": true, \"none\": null, \"neg\": -42}}";
 
-fn text_of(document: &Document, key: string_view) -> string_view {
-    return document.get(key).unwrap().as_text().unwrap();
-}
-
 fn borrowed_values() {
     var storage = [
         testing.ZERO_KILOBYTE,
@@ -370,7 +366,7 @@ fn borrowed_values() {
     {
         let document = parse(SAMPLE, tracking.share(&tracker)).unwrap();
         testing.expect_eq(document.len(), 4);
-        print(text_of(&document, "name"));
+        print(document.get("name").unwrap().as_text().unwrap());
         print(document.get("version").unwrap().as_number().unwrap());
 
         let tags = document.get("tags").unwrap();

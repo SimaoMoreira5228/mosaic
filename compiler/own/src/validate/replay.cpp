@@ -373,6 +373,9 @@ void Validator::step_terminator(const mir::Terminator& terminator) {
         apply(touch, 0);
     }
 
+    if (dest != nullptr && std::holds_alternative<mir::Call>(terminator.data)) {
+        release_non_owning_loans(*dest);
+    }
     if (dest != nullptr) {
         write(*dest, dest->projections.empty(), !dest->projections.empty());
     }
