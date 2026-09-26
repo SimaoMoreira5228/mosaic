@@ -77,7 +77,7 @@ fn strings_in_a_vector() {
     ];
     var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 4096));
     {
-        let allocator = tracking.share(&mut tracker);
+        let allocator = tracking.share(&tracker);
         var words: Words = vec.Vec.new_in(allocator);
         words.try_push(text(allocator, "delta")).unwrap();
         words.try_push(text(allocator, "alpha")).unwrap();
@@ -116,7 +116,7 @@ fn squares_table() {
     ];
     var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 8192));
     {
-        var squares: Squares = map.Map.new_in(tracking.share(&mut tracker));
+        var squares: Squares = map.Map.new_in(tracking.share(&tracker));
         var key: u64 = 0;
         while key < 60 {
             testing.expect(squares.try_insert(key, key * key).unwrap().is_none());
@@ -169,7 +169,7 @@ fn registry_of_tokens() {
     ];
     var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 4096));
     {
-        let allocator = tracking.share(&mut tracker);
+        let allocator = tracking.share(&tracker);
         var registry: Registry = map.Map.new_in(allocator);
         registry.try_insert(text(allocator, "one"), Token { id: 1 }).unwrap();
         registry.try_insert(text(allocator, "two"), Token { id: 2 }).unwrap();
@@ -198,7 +198,7 @@ fn allocation_failures() {
     ];
     var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 4096));
     {
-        let allocator = tracking.share(&mut tracker);
+        let allocator = tracking.share(&tracker);
         var tokens: Tokens = map.Map.new_in(allocator);
         var key: u64 = 0;
         while key < 6 {
@@ -208,7 +208,7 @@ fn allocation_failures() {
         testing.expect_eq(tokens.capacity(), 8);
 
         let extra = text(allocator, "extra");
-        tracker.set_budget(0);
+        allocator.set_budget(0);
 
         let refused = tokens.try_insert(6, Token { id: 99 });
         testing.expect(refused.is_err());
@@ -233,7 +233,7 @@ fn allocation_failures() {
         testing.expect(text_failure.is_err());
         testing.expect_eq(tracker.failures(), 3);
 
-        tracker.set_budget(1000);
+        allocator.set_budget(1000);
         tokens.try_insert(6, Token { id: 99 }).unwrap();
         testing.expect_eq(tokens.len(), 7);
         testing.expect_eq(tokens.capacity(), 16);

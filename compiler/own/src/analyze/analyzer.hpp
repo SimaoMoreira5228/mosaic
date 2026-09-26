@@ -48,6 +48,11 @@ struct Loan {
     mir::Place place;
 };
 
+struct StoreEdge {
+    std::uint32_t target = none;
+    std::size_t offset = none;
+};
+
 struct Resolved {
     std::uint32_t path = none;
     bool indirect = false;
@@ -115,6 +120,7 @@ class Analyzer {
     void transfer_rvalue(const mir::Rvalue& value, std::uint32_t statement_id);
     void transfer_event(const mir::ObligationEvent& event);
     void transfer_drop(const mir::DropIfAvailable& drop, std::uint32_t statement_id);
+    void reject_linear_move_captures(const mir::Aggregate& closure);
     void transfer_require(const mir::RequireConsumed& require);
     void transfer_mark(const mir::MarkConsumed& mark);
     [[nodiscard]] bool subtree_has_moved_descendant(std::uint32_t path) const;
@@ -128,6 +134,19 @@ class Analyzer {
     void check_leaks();
     [[nodiscard]] bool certainly_drops(sema::TypeRef type, std::size_t depth) const;
     void transfer_call(const mir::Call& call);
+    [[nodiscard]] bool is_store_target(const mir::Operand& operand) const;
+    [[nodiscard]] sema::TypeRef place_type(const mir::Place& place) const;
+    void collect_stores(const mir::Call& call);
+    void collect_store_holders(const mir::Operand& target);
+    void queue_store_edges(std::size_t first_edge, std::size_t offset);
+    void discard_store_templates(std::size_t first_edge);
+    [[nodiscard]] bool
+    may_contain(sema::TypeRef holder, sema::TypeRef value, std::size_t depth) const;
+    [[nodiscard]] bool
+    adt_may_contain(sema::TypeRef holder, sema::TypeRef value, std::size_t depth) const;
+    void apply_stores();
+    void check_stored_loans_outlive();
+    void report_stored_escape(std::uint32_t loan, mir::LocalId target);
     void transfer_return();
     void use_operand(const mir::Operand& operand);
     void borrow_place(const mir::Place& place, bool exclusive, std::uint32_t statement_id);
@@ -191,6 +210,9 @@ class Analyzer {
     std::vector<std::uint8_t> reserved_;
     std::vector<std::uint32_t> mentions_;
     std::vector<std::uint32_t> call_moves_;
+    std::vector<StoreEdge> store_edges_;
+    std::vector<StoreEdge> store_pending_;
+    std::vector<std::uint64_t> store_pool_;
     std::vector<std::uint32_t> order_;
     std::vector<std::uint32_t> remap_;
     std::vector<PathNode> raw_;

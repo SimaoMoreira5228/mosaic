@@ -1,4 +1,4 @@
-module known_gap_c_free_without_unsafe;
+module reject_c_free_without_unsafe;
 
 import c "stdlib.h" as libc;
 

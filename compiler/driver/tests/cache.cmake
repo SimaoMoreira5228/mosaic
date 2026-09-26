@@ -114,7 +114,7 @@ standard = "c11"
 module main;
 import c "native.h" as native;
 fn main() {
-    print(native.native_answer());
+    print(unsafe { native.native_answer() });
 }
 ]=])
 endfunction()
@@ -143,7 +143,7 @@ standard = "c11"
 module main;
 import c "value.h" as value;
 fn main() {
-    print(value.imported_value());
+    print(unsafe { value.imported_value() });
 }
 ]=])
 endfunction()

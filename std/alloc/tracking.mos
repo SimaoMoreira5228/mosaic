@@ -124,26 +124,32 @@ extend Lent : alloc.Allocator {
 
 @derive(Copy)
 pub struct Shared {
-    target: raw<Tracking>;
+    target: &Tracking;
 }
 
-pub fn share(tracking: &mut Tracking) -> Shared {
-    return Shared { target: tracking as raw<Tracking> };
+pub fn share(tracking: &Tracking) -> Shared {
+    return Shared { target: tracking };
+}
+
+extend Shared {
+    pub fn set_budget(&self, budget: usize) {
+        unsafe { (*(self.target as raw<Tracking>)).set_budget(budget); }
+    }
 }
 
 extend Shared : alloc.Allocator {
     pub fn alloc(&mut self, layout: alloc.Layout) -> Result<raw<u8>, alloc.AllocError> {
-        return unsafe { (*self.target).alloc(layout) };
+        return unsafe { (*(self.target as raw<Tracking>)).alloc(layout) };
     }
 
     pub fn realloc(&mut self, pointer: raw<u8>, old: alloc.Layout, new_size: usize) -> Result<
         raw<u8>,
         alloc.AllocError,
     > {
-        return unsafe { (*self.target).realloc(pointer, old, new_size) };
+        return unsafe { (*(self.target as raw<Tracking>)).realloc(pointer, old, new_size) };
     }
 
     pub fn free(&mut self, pointer: raw<u8>, layout: alloc.Layout) {
-        unsafe { (*self.target).free(pointer, layout); }
+        unsafe { (*(self.target as raw<Tracking>)).free(pointer, layout); }
     }
 }

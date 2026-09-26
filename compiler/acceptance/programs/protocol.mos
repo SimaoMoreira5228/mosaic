@@ -288,7 +288,7 @@ fn parse_whole_stream() {
     testing.expect_eq(total, 32);
     {
         let readable = &buffer;
-        let messages = parse_stream(readable[0:total], tracking.share(&mut tracker)).unwrap();
+        let messages = parse_stream(readable[0:total], tracking.share(&tracker)).unwrap();
         testing.expect_eq(messages.len(), 3);
 
         var index: usize = 0;
@@ -316,7 +316,7 @@ fn every_prefix_is_bounded() {
     var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 8192));
     let total = build_stream(&mut buffer);
     let readable = &buffer;
-    let allocator = tracking.share(&mut tracker);
+    let allocator = tracking.share(&tracker);
 
     var truncated: usize = 0;
     var length: usize = 0;

@@ -63,7 +63,7 @@ fn moved_capture() {
     ];
     var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 1024));
     {
-        let allocator = tracking.share(&mut tracker);
+        let allocator = tracking.share(&tracker);
         let label: Text = string.String.from_str_in("captured", allocator).unwrap();
         let length = apply(1) move { label.len() as i32 + it };
         print(length);
@@ -78,7 +78,7 @@ fn closure_over_vector() {
     ];
     var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 1024));
     {
-        var tokens: vec.Vec<Token, tracking.Shared> = vec.Vec.new_in(tracking.share(&mut tracker));
+        var tokens: vec.Vec<Token, tracking.Shared> = vec.Vec.new_in(tracking.share(&tracker));
         tokens.try_push(Token { id: 1 }).unwrap();
         tokens.try_push(Token { id: 2 }).unwrap();
         tokens.try_push(Token { id: 3 }).unwrap();

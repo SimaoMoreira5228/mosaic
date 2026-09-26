@@ -1,4 +1,4 @@
-module known_gap_linear_move_capture;
+module reject_linear_move_capture;
 
 @linear
 struct File {

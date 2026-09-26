@@ -6,11 +6,13 @@ add_library(mosaic_own
     src/analyze/liveness.cpp
     src/analyze/paths.cpp
     src/analyze/solve.cpp
+    src/analyze/stores.cpp
     src/analyze/transfer.cpp
     src/check.cpp
     src/validate/linear.cpp
     src/validate/liveness.cpp
     src/validate/replay.cpp
+    src/validate/stores.cpp
     src/validate/validate.cpp
 )
 add_library(mosaic::own ALIAS mosaic_own)

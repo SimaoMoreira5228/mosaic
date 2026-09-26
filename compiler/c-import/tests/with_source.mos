@@ -3,5 +3,6 @@ module import_with_source;
 import c "include/with_source.h" with "with_source.c" as demo;
 
 fn main() {
-    print(demo.with_source_answer());
+    let answer = unsafe { demo.with_source_answer() };
+    print(answer);
 }

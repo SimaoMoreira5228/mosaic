@@ -22,7 +22,7 @@ fn insert_get_remove() {
     ];
     var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 4096));
     {
-        var numbers: Numbers = map.Map.new_in(tracking.share(&mut tracker));
+        var numbers: Numbers = map.Map.new_in(tracking.share(&tracker));
         testing.expect(numbers.is_empty());
         testing.expect(numbers.get(&1).is_none());
         testing.expect(numbers.remove(&1).is_none());
@@ -55,7 +55,7 @@ fn tombstones_are_reused() {
     ];
     var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 4096));
     {
-        var numbers: Numbers = map.Map.new_in(tracking.share(&mut tracker));
+        var numbers: Numbers = map.Map.new_in(tracking.share(&tracker));
         var round: u32 = 0;
         while round < 200 {
             numbers.try_insert(round, round).unwrap();
@@ -78,7 +78,7 @@ fn failed_growth_changes_nothing() {
         1,
     );
     {
-        var numbers: Numbers = map.Map.new_in(tracking.share(&mut tracker));
+        var numbers: Numbers = map.Map.new_in(tracking.share(&tracker));
         var key: u32 = 0;
         while key < 6 {
             numbers.try_insert(key, key).unwrap();

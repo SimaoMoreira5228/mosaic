@@ -554,7 +554,7 @@ standard = "c11"
 file(WRITE "${WORK_DIR}/csources/src/main.mos" [=[
 module main;
 import c "demo.h" as demo;
-fn main() { print(demo.demo_answer()); }
+fn main() { print(unsafe { demo.demo_answer() }); }
 ]=])
 
 execute_process(
@@ -681,7 +681,7 @@ file(WRITE "${WORK_DIR}/cdep/dep/src/lib.mos" [=[
 module dep;
 import c "dep.h" as native;
 pub fn answer() -> c_int {
-    return native.dep_answer();
+    return unsafe { native.dep_answer() };
 }
 ]=])
 file(WRITE "${WORK_DIR}/cdep/app/mosaic.toml" [=[

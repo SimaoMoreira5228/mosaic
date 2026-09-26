@@ -368,7 +368,7 @@ fn borrowed_values() {
     ];
     var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 2048));
     {
-        let document = parse(SAMPLE, tracking.share(&mut tracker)).unwrap();
+        let document = parse(SAMPLE, tracking.share(&tracker)).unwrap();
         testing.expect_eq(document.len(), 4);
         print(text_of(&document, "name"));
         print(document.get("version").unwrap().as_number().unwrap());
@@ -396,7 +396,7 @@ fn failures_free_everything() {
     ];
     var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 2048));
     {
-        let allocator = tracking.share(&mut tracker);
+        let allocator = tracking.share(&tracker);
         testing.expect_eq(
             parse("{\"a\": [1, 2", allocator).unwrap_err(),
             JsonError.UnexpectedEnd,
@@ -428,7 +428,7 @@ fn allocation_failure_while_parsing() {
         2,
     );
     {
-        let allocator = tracking.share(&mut tracker);
+        let allocator = tracking.share(&tracker);
         let failed = parse(SAMPLE, allocator);
         testing.expect_eq(failed.unwrap_err(), JsonError.OutOfMemory);
         testing.expect_eq(tracker.failures(), 1);

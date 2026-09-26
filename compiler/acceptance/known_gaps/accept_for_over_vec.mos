@@ -12,7 +12,7 @@ fn main() {
         testing.ZERO_KILOBYTE,
     ];
     var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 1024));
-    var numbers: vec.Vec<u64, tracking.Shared> = vec.Vec.new_in(tracking.share(&mut tracker));
+    var numbers: vec.Vec<u64, tracking.Shared> = vec.Vec.new_in(tracking.share(&tracker));
     numbers.try_push(4).unwrap();
     numbers.try_push(5).unwrap();
 

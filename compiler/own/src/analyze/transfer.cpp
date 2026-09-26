@@ -86,9 +86,36 @@ void Analyzer::transfer_rvalue(const mir::Rvalue& value, std::uint32_t statement
         return;
     }
 
+    if (const auto* aggregate = std::get_if<mir::Aggregate>(&value)) {
+        if (aggregate->kind == mir::AggregateKind::Closure && report_) {
+            reject_linear_move_captures(*aggregate);
+        }
+    }
+
     each_rvalue_operand(*body_, value, [&](const mir::Operand& operand) {
         use_operand(operand);
     });
+}
+
+void Analyzer::reject_linear_move_captures(const mir::Aggregate& closure) {
+    const sema::ClosureInfo& info = env_.typed.closures.info(body_->types.node(closure.type).a);
+    if (!info.is_move) {
+        return;
+    }
+
+    for (const sema::Capture& capture : env_.typed.closures.captures_of(info)) {
+        if (!is_linear(capture.type)) {
+            continue;
+        }
+
+        error(
+            code::unconsumed,
+            span_,
+            "`" + std::string(env_.interner.resolve(capture.name)) +
+                "` is linear and a closure cannot consume a captured value, so capturing it by "
+                "move would lose it; pass it to the call as an argument instead"
+        );
+    }
 }
 
 void Analyzer::use_operand(const mir::Operand& operand) {
@@ -281,7 +308,6 @@ void Analyzer::transfer_drop(const mir::DropIfAvailable& drop, std::uint32_t sta
     }
 }
 
-// TODO: references stored through `&mut` arguments are not tracked.
 void Analyzer::transfer_call(const mir::Call& call) {
     if (call.dest.projections.empty()) {
         exclude_ = call.dest.local.value;
@@ -291,6 +317,8 @@ void Analyzer::transfer_call(const mir::Call& call) {
         check_activation(call);
     }
 
+    collect_stores(call);
+
     if (call.callee.kind == mir::CalleeKind::Indirect) {
         use_operand(call.callee.value);
     }
@@ -298,6 +326,7 @@ void Analyzer::transfer_call(const mir::Call& call) {
         use_operand(operand);
     }
     assign_dest(call.dest, !call.dest.projections.empty());
+    apply_stores();
 }
 
 // TODO: borrows of block-scoped locals that outlive their block need storage-dead markers in MIR.
@@ -307,6 +336,7 @@ void Analyzer::transfer_return() {
     }
 
     check_leaks();
+    check_stored_loans_outlive();
 
     const std::uint32_t holder = facts_.holder_of[mir::Body::return_local.value];
     if (holder == none) {

@@ -40,12 +40,12 @@ extend Subscription {
 fn main() {
     var counter = Counter { total: 0, events: 0 };
     let subscription = subscribe(&mut counter);
-    registry.registry_fire(5);
-    registry.registry_fire(7);
+    unsafe { registry.registry_fire(5) };
+    unsafe { registry.registry_fire(7) };
     subscription.cancel();
-    registry.registry_fire(100);
+    unsafe { registry.registry_fire(100) };
 
     print(counter.total);
     print(counter.events);
-    print(registry.registry_active());
+    print(unsafe { registry.registry_active() });
 }

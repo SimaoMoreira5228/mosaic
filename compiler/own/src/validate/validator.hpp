@@ -35,6 +35,11 @@ struct LinearFrame {
     std::span<const sema::TypeRef> args;
 };
 
+struct StagedStore {
+    std::uint32_t receiver = none;
+    std::vector<std::uint64_t> loans;
+};
+
 class Validator {
   public:
     Validator(const mir::Body& body, const mir::Env& env, const Facts& facts) :
@@ -102,6 +107,13 @@ class Validator {
     [[nodiscard]] bool loan_of(std::uint32_t id, const mir::Place*& place, bool& exclusive) const;
     void find_weak();
     void check_activation(const mir::Call& call);
+    [[nodiscard]] sema::TypeRef place_type(const mir::Place& place) const;
+    [[nodiscard]] bool stores_through(const mir::Operand& operand) const;
+    [[nodiscard]] bool can_hold(sema::TypeRef container, sema::TypeRef value, int depth) const;
+    [[nodiscard]] bool adt_can_hold(sema::TypeRef container, sema::TypeRef value, int depth) const;
+    void stage_stores(const mir::Call& call);
+    void commit_stores();
+    void check_stored_loans_outlive();
 
     const mir::Body& body_;
     const mir::Env& env_;
@@ -121,6 +133,7 @@ class Validator {
     std::vector<std::uint64_t> live_in_;
     std::vector<std::uint64_t> live_after_;
     std::vector<std::uint64_t> live_scratch_;
+    std::vector<StagedStore> staged_stores_;
     std::vector<Touch> touched_;
     std::vector<Touch> live_touched_;
     std::vector<std::uint8_t> weak_;

@@ -3,6 +3,6 @@ module import_math;
 import c "math.h" as math;
 
 fn main() {
-    print(math.sqrt(9.0));
-    print(math.fabs(-2.5));
+    print(unsafe { math.sqrt(9.0) });
+    print(unsafe { math.fabs(-2.5) });
 }

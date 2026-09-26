@@ -9,42 +9,42 @@ fn twice(value: c_int) -> c_int {
 }
 
 fn main() {
-    print(demo.demo_add(2, 3));
+    print(unsafe { demo.demo_add(2, 3) });
     print(demo.DEMO_LIMIT);
     print(demo.DEMO_SHIFT);
     print(demo.DEMO_MASK);
     print(demo.DEMO_FAILED);
     let negative: c_int = demo.DEMO_NEGATIVE;
     print(negative);
-    print(demo.demo_state() == demo.DEMO_BUSY);
+    print(unsafe { demo.demo_state() } == demo.DEMO_BUSY);
 
     var point = demo.Point { x: 4, y: 5 };
     print(point.x + point.y);
 
     let point_pointer = &raw mut point;
-    let same = demo.demo_identity(point_pointer);
+    let same = unsafe { demo.demo_identity(point_pointer) };
     print(unsafe { (*same).y });
 
     var blob = demo.Blob { bytes: [1, 2, 3, 4], origin: point };
     let blob_pointer = &raw mut blob;
-    print(demo.demo_blob_sum(blob_pointer));
+    print(unsafe { demo.demo_blob_sum(blob_pointer) });
     print(blob.origin.y);
 
-    print(demo.demo_apply(twice, 21));
+    print(unsafe { demo.demo_apply(twice, 21) });
 
     print(demo.DEMO_PI > 3.0);
     print(demo.DEMO_CAST);
     print(demo.DEMO_NAME);
 
     var marker: i32 = 1;
-    print(demo.demo_pointer_bits(&raw mut marker as raw<void>));
+    print(unsafe { demo.demo_pointer_bits(&raw mut marker as raw<void>) });
 
-    let counter = demo.demo_counter();
+    let counter = unsafe { demo.demo_counter() };
     print(unsafe { *counter });
     unsafe { *counter = 9; }
     print(unsafe { *counter });
 
-    let origin = demo.demo_origin();
+    let origin = unsafe { demo.demo_origin() };
     print(unsafe { (*origin).x + (*origin).y });
 
     let small: i16 = 4;
@@ -54,7 +54,7 @@ fn main() {
     let half: f32 = 1.5;
     print(unsafe { demo.demo_vararg_double(2, half, 2.5) });
 
-    print(text.strlen(c"mosaic"));
+    print(unsafe { text.strlen(c"mosaic") });
     let c_text: raw<c_char> = c"mosaic";
     print(c_text != null);
 

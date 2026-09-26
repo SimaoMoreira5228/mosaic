@@ -375,7 +375,7 @@ module app;
 import c "native.h" as native;
 
 test "c call" {
-    assert(native.native_answer() == 42);
+    assert(unsafe { native.native_answer() } == 42);
 }
 ]=])
 

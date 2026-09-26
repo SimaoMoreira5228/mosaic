@@ -19,8 +19,8 @@ fn point_identity(point: raw<cb.callback_point>) -> raw<cb.callback_point> {
 
 fn fill(data: raw<void>, length: cb.size_t) {
     if length >= 2 {
-        cb.callback_write_byte(data, 0, 7);
-        cb.callback_write_byte(data, 1, 9);
+        unsafe { cb.callback_write_byte(data, 0, 7) };
+        unsafe { cb.callback_write_byte(data, 1, 9) };
     }
 }
 
@@ -38,22 +38,22 @@ fn double_value(value: c_int) -> c_int {
 
 fn main() {
     var point = cb.callback_point { x: 3, y: 4 };
-    print(cb.callback_apply_point(point_total, &raw mut point));
+    print(unsafe { cb.callback_apply_point(point_total, &raw mut point) });
 
     var point_pointer = &raw mut point;
-    print(cb.callback_apply_point_ptr(point_total_ptr, &raw mut point_pointer));
+    print(unsafe { cb.callback_apply_point_ptr(point_total_ptr, &raw mut point_pointer) });
 
-    let identity = cb.callback_apply_identity(point_identity, &raw mut point);
+    let identity = unsafe { cb.callback_apply_identity(point_identity, &raw mut point) };
     print(unsafe { (*identity).y });
 
     var bytes: u8[2] = [0, 0];
-    cb.callback_apply_bytes(fill, &raw mut bytes[0] as raw<void>, 2);
+    unsafe { cb.callback_apply_bytes(fill, &raw mut bytes[0] as raw<void>, 2) };
     print(bytes[0]);
     print(bytes[1]);
 
-    let marker = cb.callback_apply_same(same, &raw mut point as raw<void>);
+    let marker = unsafe { cb.callback_apply_same(same, &raw mut point as raw<void>) };
     print(marker != null);
 
-    cb.callback_apply_handle(ignore_handle, null);
-    print(cb.callback_apply_shadow(double_value, 5));
+    unsafe { cb.callback_apply_handle(ignore_handle, null) };
+    print(unsafe { cb.callback_apply_shadow(double_value, 5) });
 }

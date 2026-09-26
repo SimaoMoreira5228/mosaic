@@ -371,7 +371,7 @@ fn chain_operations() {
         7,
     );
     {
-        var chain: Chain<Token, Pooled> = Chain.new_in(tracking.share(&mut tracker));
+        var chain: Chain<Token, Pooled> = Chain.new_in(tracking.share(&tracker));
         chain.push_back(Token { id: 1 }).unwrap();
         chain.push_back(Token { id: 2 }).unwrap();
         chain.push_back(Token { id: 3 }).unwrap();
@@ -421,7 +421,7 @@ fn tree_operations() {
         8,
     );
     {
-        var tree: Tree<Token, Pooled> = Tree.new_in(tracking.share(&mut tracker));
+        var tree: Tree<Token, Pooled> = Tree.new_in(tracking.share(&tracker));
         testing.expect_eq(tree.height(), 0);
         testing.expect(tree.insert(5, Token { id: 50 }));
         testing.expect(tree.insert(3, Token { id: 30 }));

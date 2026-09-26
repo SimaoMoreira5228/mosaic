@@ -608,6 +608,10 @@ class Collector {
 
         const bool has_body = fn->body.valid();
         const bool c_variadic = is_c_variadic && !has_body;
+        const ModuleId owner_module = resolved_.package.unit_modules[def.unit];
+        const bool imported_from_c =
+            interner_.resolve(resolved_.package.modules[owner_module].path).starts_with("c.h");
+        const bool raw_c = !has_body && (is_extern_c || imported_from_c);
 
         typed_.sigs.add_fn(
             id,
@@ -616,7 +620,7 @@ class Collector {
                 .self_type = is_method ? lowerer_.self_type(def.parent) : TypeRef{},
                 .receiver = fn->receiver,
                 .is_static = fn->is_static,
-                .is_unsafe = fn->is_unsafe || c_variadic,
+                .is_unsafe = fn->is_unsafe || c_variadic || raw_c,
                 .has_body = has_body,
                 .is_c_global = is_c_global,
                 .is_c_variadic = c_variadic,

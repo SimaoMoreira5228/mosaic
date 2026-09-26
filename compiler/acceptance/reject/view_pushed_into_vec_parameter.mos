@@ -1,4 +1,4 @@
-module known_gap_view_container_escape;
+module reject_view_pushed_into_vec_parameter;
 
 import std.alloc.string;
 import std.alloc.tracking;
@@ -6,11 +6,7 @@ import std.alloc.vec;
 import std.core.option;
 import std.core.result;
 
-type Views = vec.Vec<string_view, tracking.Shared>;
-
-fn misuse(allocator: tracking.Shared) -> Views {
+fn misuse(allocator: tracking.Shared, views: &mut vec.Vec<string_view, tracking.Shared>) {
     let text = string.String.from_str_in("abc", allocator).unwrap();
-    var views: Views = vec.Vec.new_in(allocator);
     views.try_push(text.as_str()).unwrap();
-    return views;
 }

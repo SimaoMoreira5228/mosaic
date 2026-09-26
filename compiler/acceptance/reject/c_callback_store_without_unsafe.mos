@@ -1,4 +1,4 @@
-module known_gap_c_callback_store_without_unsafe;
+module reject_c_callback_store_without_unsafe;
 
 import c "include/store_callback.h" as store;
 

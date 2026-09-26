@@ -1,4 +1,4 @@
-module known_gap_shared_allocator_outlives_owner;
+module reject_shared_allocator_outlives_owner;
 
 import std.alloc.bump;
 import std.alloc.tracking;
@@ -10,7 +10,7 @@ type Numbers = vec.Vec<u64, tracking.Shared>;
 
 fn misuse(storage: raw<u8>) -> Numbers {
     var tracker = tracking.Tracking.wrap(bump.new(storage, 1024));
-    var numbers: Numbers = vec.Vec.new_in(tracking.share(&mut tracker));
+    var numbers: Numbers = vec.Vec.new_in(tracking.share(&tracker));
     numbers.try_push(1).unwrap();
     return numbers;
 }

@@ -5,5 +5,6 @@ import c "include/with_source.h" with "with_source.c" as demo;
 extern "C" fn with_source_answer() -> i32;
 
 fn main() {
-    print(with_source_answer());
+    let answer = unsafe { with_source_answer() };
+    print(answer);
 }

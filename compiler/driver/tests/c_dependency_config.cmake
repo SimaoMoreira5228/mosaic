@@ -27,7 +27,7 @@ module cdep;
 import c "native.h" as native;
 
 pub fn answer() -> c_int {
-    return native.native_value();
+    return unsafe { native.native_value() };
 }
 ]=])
 

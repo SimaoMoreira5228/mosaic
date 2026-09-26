@@ -10,7 +10,7 @@ file(MAKE_DIRECTORY "${WORK_DIR}/src")
 file(WRITE "${WORK_DIR}/mosaic.toml" "[package]\nname = \"cflags_demo\"\n\n[c.native]\nheaders = [\"native.h\"]\nsources = [\"native.c\"]\ninclude_dirs = [\".\"]\ncflags = [\"-DNATIVE_VALUE=42\"]\nlink_flags = [\"-Wl,--no-undefined\"]\n")
 file(WRITE "${WORK_DIR}/native.h" "int native_value(void);\n")
 file(WRITE "${WORK_DIR}/native.c" "#include \"native.h\"\nint native_value(void) { return NATIVE_VALUE; }\n")
-file(WRITE "${WORK_DIR}/src/main.mos" "module main;\nimport c \"native.h\" as native;\nfn main() { print(native.native_value()); }\n")
+file(WRITE "${WORK_DIR}/src/main.mos" "module main;\nimport c \"native.h\" as native;\nfn main() { print(unsafe { native.native_value() }); }\n")
 
 execute_process(
     COMMAND "${MOSAIC}" build -o "${WORK_DIR}/demo" --cc "${CC}"

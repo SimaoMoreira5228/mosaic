@@ -186,7 +186,7 @@ void Translation::emit_bitfields(const RecordEntry& record, const BitfieldRecord
     for (const BitfieldField& field : bitfields.fields) {
         out_ += std::format("    pub fn get_{}(&self) -> {} {{\n", field.name, field.type);
         out_ += std::format(
-            "        return __mosaic_bf_get_{}(self as raw<{}>);\n",
+            "        return unsafe {{ __mosaic_bf_get_{}(self as raw<{}>) }};\n",
             field.unique,
             record.name
         );
@@ -194,7 +194,7 @@ void Translation::emit_bitfields(const RecordEntry& record, const BitfieldRecord
 
         out_ += std::format(
             "    pub fn set_{}(&mut self, value: {}) {{\n"
-            "        __mosaic_bf_set_{}(self as raw<{}>, value);\n"
+            "        unsafe {{ __mosaic_bf_set_{}(self as raw<{}>, value); }}\n"
             "    }}\n\n",
             field.name,
             field.type,

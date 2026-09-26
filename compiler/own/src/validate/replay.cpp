@@ -299,6 +299,7 @@ void Validator::step(const mir::Statement& statement, std::uint32_t id) {
 
 void Validator::check_return() {
     check_leaks();
+    check_stored_loans_outlive();
 
     const std::uint32_t slot = holder(mir::Body::return_local);
     if (slot == none) {
@@ -363,6 +364,7 @@ void Validator::step_terminator(const mir::Terminator& terminator) {
 
     if (const auto* call = std::get_if<mir::Call>(&terminator.data)) {
         check_activation(*call);
+        stage_stores(*call);
     }
 
     touches(terminator, touched_);
@@ -374,6 +376,7 @@ void Validator::step_terminator(const mir::Terminator& terminator) {
     if (dest != nullptr) {
         write(*dest, dest->projections.empty(), !dest->projections.empty());
     }
+    commit_stores();
     if (std::holds_alternative<mir::Return>(terminator.data)) {
         check_return();
     }

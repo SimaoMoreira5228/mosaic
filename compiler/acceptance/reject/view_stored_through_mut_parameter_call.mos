@@ -1,0 +1,18 @@
+module reject_view_stored_through_mut_parameter_call;
+
+struct Source {
+    size: usize;
+}
+
+struct Slot {
+    source: &Source;
+}
+
+fn put(slot: &mut Slot, source: &Source) {
+    slot.source = source;
+}
+
+fn misuse(slot: &mut Slot) {
+    let inner = Source { size: 3 };
+    put(slot, &inner);
+}
