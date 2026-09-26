@@ -12,3 +12,6 @@ import MosaicCore.Counterexamples
 import MosaicCore.Proofs.Stuck
 import MosaicCore.Proofs.OriginStmt
 import MosaicCore.Proofs.OriginFunc
+import MosaicCore.Proofs.Verdict
+import MosaicCore.Proofs.Fragment
+import MosaicCore.Proofs.OwnsRefs

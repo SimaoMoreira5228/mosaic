@@ -33,7 +33,7 @@ theorem OwnsTys.toList {m : Mem} :
   | [], [], n, h => h
   | t :: ts, v :: vs, n, h => by
     obtain ⟨n1, n2, h1, h2, hsum⟩ := h
-    exact ⟨t, n1, n2, h1, OwnsTys.toList h2, hsum⟩
+    exact Or.inl ⟨t, n1, n2, h1, OwnsTys.toList h2, hsum⟩
   | [], _ :: _, n, h => h.elim
   | _ :: _, [], n, h => h.elim
 
@@ -45,10 +45,11 @@ theorem OwnsList.append {m : Mem} :
     subst h1
     simpa [Cnt.zero_add] using h2
   | x :: xs, ys, n1, n2, h1, h2 => by
-    obtain ⟨t, a, b, hx, hxs, hsum⟩ := h1
-    subst hsum
-    refine ⟨t, a, b + n2, hx, OwnsList.append hxs h2, ?_⟩
-    exact Cnt.ext fun y => by simp <;> omega
+    rcases h1 with ⟨t, a, b, hx, hxs, hsum⟩ | ⟨hx, hxs⟩
+    · subst hsum
+      refine Or.inl ⟨t, a, b + n2, hx, OwnsList.append hxs h2, ?_⟩
+      exact Cnt.ext fun y => by simp <;> omega
+    · exact Or.inr ⟨hx, OwnsList.append hxs h2⟩
 
 theorem OwnsTys.view {m : Mem} :
     ∀ {ts : List Ty} {vs : List Val} {n : Cnt} (i : Nat) {t : Ty},
@@ -66,7 +67,7 @@ theorem OwnsTys.view {m : Mem} :
     simp at hi
     obtain ⟨v, nv, rest, hv, hown, hrest, hn⟩ := OwnsTys.view i h2 hi
     refine ⟨v, nv, n1 + rest, by simpa using hv, hown, ?_, ?_⟩
-    · exact ⟨t0, n1, rest, h1, hrest, rfl⟩
+    · exact Or.inl ⟨t0, n1, rest, h1, hrest, rfl⟩
     · subst hsum hn
       exact Cnt.ext fun y => by simp <;> omega
   | [], _ :: _, n, i, t, h, hi => h.elim

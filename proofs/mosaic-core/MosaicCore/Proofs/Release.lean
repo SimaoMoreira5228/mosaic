@@ -7,19 +7,27 @@ def NoRefs (c : Config) : Prop :=
   (∀ y a v, c.env.lookup y = some a → c.mem a = some v → v.refs = []) ∧
     (c.result.map Val.refs).getD [] = []
 
+def Val.isRef : Val → Bool
+  | .sharedRef _ => true
+  | .mutRef _ => true
+  | _ => false
+
 def OwnsList (m : Mem) : List Val → Cnt → Prop
   | [], n => n = 0
-  | v :: vs, n => ∃ t n1 n2, Owns m t v n1 ∧ OwnsList m vs n2 ∧ n = n1 + n2
+  | v :: vs, n =>
+    (∃ t n1 n2, Owns m t v n1 ∧ OwnsList m vs n2 ∧ n = n1 + n2) ∨
+      (v.isRef = true ∧ OwnsList m vs n)
 
 theorem OwnsList.frame {m m' : Mem} :
     ∀ {vs : List Val} {n : Cnt}, OwnsList m vs n → (∀ b, 0 < n b → m' b = m b) →
       OwnsList m' vs n
   | [], n, h, _ => h
   | v :: vs, n, h, hm => by
-    obtain ⟨t, n1, n2, h1, h2, hsum⟩ := h
-    subst hsum
-    refine ⟨t, n1, n2, Owns.frame h1 (fun b hb => hm b (by simp; omega)),
-      OwnsList.frame h2 (fun b hb => hm b (by simp; omega)), rfl⟩
+    rcases h with ⟨t, n1, n2, h1, h2, hsum⟩ | ⟨hv, h2⟩
+    · subst hsum
+      exact Or.inl ⟨t, n1, n2, Owns.frame h1 (fun b hb => hm b (by simp; omega)),
+        OwnsList.frame h2 (fun b hb => hm b (by simp; omega)), rfl⟩
+    · exact Or.inr ⟨hv, OwnsList.frame h2 hm⟩
 
 theorem Mem.erase_zero (m : Mem) : m.erase 0 = m := by
   funext a
@@ -215,7 +223,13 @@ theorem consume_list_ok (sigs : List Sig) :
     rw [Mem.erase_zero]
     simpa using Reaches.refl (c.withKs rest)
   | v :: vs, n, c, rest, h, hn, hle => by
-    obtain ⟨t, n1, n2, h1, h2, hsum⟩ := h
+    rcases h with ⟨t, n1, n2, h1, h2, hsum⟩ | ⟨hv, h2⟩
+    rotate_left
+    · have hstep : step sigs (c.withKs (Task.consumeVal v :: (vs.map Task.consumeVal ++ rest))) =
+          some (c.withKs (vs.map Task.consumeVal ++ rest)) := by
+        cases v <;> simp_all [Val.isRef, step, Config.withKs]
+      have hB := consume_list_ok sigs vs n c rest h2 hn hle
+      exact Reaches.step hstep (by simpa using hB)
     subst hsum
     have hA := consume_ok sigs t v n1 c (vs.map Task.consumeVal ++ rest) h1 hn
       (fun b => by have := hle b; simp at this; omega)

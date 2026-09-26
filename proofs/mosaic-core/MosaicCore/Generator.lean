@@ -23,7 +23,9 @@ def tyPool : List Ty :=
    Ty.mutRef (Ty.pair Ty.int Ty.int), Ty.pair Ty.int Ty.int,
    Ty.pair (Ty.box Ty.int) (Ty.sharedRef Ty.int), Ty.pair (Ty.mutRef Ty.int) (Ty.mutRef Ty.int),
    Ty.mutRef (Ty.box Ty.int), Ty.pair (Ty.mutRef (Ty.box Ty.int)) (Ty.sharedRef Ty.int),
-   Ty.pair (Ty.sharedRef Ty.int) (Ty.sharedRef Ty.int)]
+   Ty.pair (Ty.sharedRef Ty.int) (Ty.sharedRef Ty.int),
+   Ty.pair (Ty.mutRef Ty.int) Ty.int, Ty.pair (Ty.mutRef Ty.int) (Ty.sharedRef Ty.int),
+   Ty.sharedRef (Ty.pair Ty.int Ty.int), Ty.mutRef (Ty.box Ty.int)]
 
 instance : Inhabited Ty := ⟨Ty.unit⟩
 
@@ -36,7 +38,13 @@ def fuzzSigs : List Sig :=
   , { hasSelf := false, params := [Ty.lin], ret := .unit }
   , { hasSelf := false, params := [Ty.box Ty.int], ret := .unit }
   , { hasSelf := false, params := [Ty.mutRef Ty.int], ret := .view }
-  , { hasSelf := false, params := [Ty.sharedRef Ty.int, Ty.sharedRef Ty.int], ret := .unit } ]
+  , { hasSelf := false, params := [Ty.sharedRef Ty.int, Ty.sharedRef Ty.int], ret := .unit }
+  , { hasSelf := true, params := [Ty.mutRef (Ty.box Ty.int)], ret := .view }
+  , { hasSelf := true, params := [Ty.pair (Ty.mutRef Ty.int) Ty.int], ret := .view }
+  , { hasSelf := true, params := [Ty.mutRef (Ty.pair Ty.int Ty.int), Ty.sharedRef Ty.int],
+      ret := .view }
+  , { hasSelf := false, params := [Ty.pair (Ty.mutRef Ty.int) (Ty.sharedRef Ty.int)],
+      ret := .unit } ]
 
 def placesOf (env : TEnv) : List (Place × Ty) :=
   let step (ps : List (Place × Ty)) : List (Place × Ty) :=
