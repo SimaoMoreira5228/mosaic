@@ -10,12 +10,6 @@ theorem Cover.nil (c : Config) (loans : List Loan) : Cover c [] loans := by
   intro h hh
   simp at hh
 
-theorem Cover.mono {c : Config} {held : List (Mode × Ref)} {a b : List Loan}
-    (h : Cover c held a) (hab : ∀ l ∈ a, l ∈ b) : Cover c held b := by
-  intro x hx
-  obtain ⟨l, hl, hrest⟩ := h x hx
-  exact ⟨l, hab l hl, hrest⟩
-
 theorem EnvOK.cell_pos {m : Mem} {σ : AState} {env : List (Var × Addr)} {e : Cnt}
     (h : EnvOK m σ env e) {x : Var} {a : Addr} (hl : env.lookup x = some a) : 0 < e a := by
   induction h with

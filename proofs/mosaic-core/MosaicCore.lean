@@ -16,4 +16,9 @@ import MosaicCore.Proofs.Verdict
 import MosaicCore.Proofs.Fragment
 import MosaicCore.Proofs.OwnsRefs
 import MosaicCore.Proofs.EvalFrag
+import MosaicCore.Proofs.LiveCover
+import MosaicCore.Proofs.ScalarInv
+import MosaicCore.Proofs.ScalarExpr
+import MosaicCore.Proofs.ScalarEnv
+import MosaicCore.StoredGenerator
 import MosaicCore.BorrowExamples

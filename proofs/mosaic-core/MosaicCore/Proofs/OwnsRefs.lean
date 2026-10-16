@@ -27,17 +27,4 @@ theorem OwnsTysR.toList {m : Mem} :
   | [], _ :: _, n, h => h.elim
   | _ :: _, [], n, h => h.elim
 
-theorem OwnsTysR.frame {m m' : Mem} :
-    ∀ {ts : List Ty} {vs : List Val} {n : Cnt}, OwnsTysR m ts vs n →
-      (∀ b, 0 < n b → m' b = m b) → OwnsTysR m' ts vs n
-  | [], [], n, h, _ => h
-  | t :: ts, v :: vs, n, h, hm => by
-    rcases h with ⟨n1, n2, h1, h2, hsum⟩ | ⟨hr, h2⟩
-    · subst hsum
-      exact Or.inl ⟨n1, n2, Owns.frame h1 (fun b hb => hm b (by simp; omega)),
-        OwnsTysR.frame h2 (fun b hb => hm b (by simp; omega)), rfl⟩
-    · exact Or.inr ⟨hr, OwnsTysR.frame h2 hm⟩
-  | [], _ :: _, n, h, _ => h.elim
-  | _ :: _, [], n, h, _ => h.elim
-
 end MosaicCore
