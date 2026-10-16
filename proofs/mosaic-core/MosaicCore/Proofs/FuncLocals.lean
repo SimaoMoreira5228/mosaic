@@ -39,7 +39,7 @@ theorem bindLocals_cons_inv {sigs : List Sig} {LV : List Var} {x : Var} {e : Exp
 
 theorem run_locals (sigs : List Sig) (LV : List Var) (g : List Loan) :
     ∀ (locals : List (Var × Expr)) (σ σ1 : AState),
-      bindLocals sigs LV locals σ = .ok σ1 → (∀ p ∈ locals, p.2.noBorrow = true) →
+      bindLocals sigs LV locals σ = .ok σ1 → (∀ p ∈ locals, p.2.fragOK sigs = true) →
       ∀ (inner : Stmt) (σ2 σ3 : AState), RunSpecR sigs σ1 σ2 inner →
         exitAll σ2 g (locals.reverse.map Prod.fst) = .ok σ3 →
         RunSpecR sigs σ σ3 (locals.foldr (fun p acc => Stmt.letIn p.1 p.2 acc) inner)

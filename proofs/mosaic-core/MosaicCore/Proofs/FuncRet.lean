@@ -28,13 +28,13 @@ def RunSpecR (sigs : List Sig) (σ σ' : AState) (s : Stmt) : Prop :=
     ∃ c' fl', Reaches sigs (c.withKs (Task.run s :: rest)) (c'.withKs rest) ∧ Inv σ' c' fl' ∧
       c'.env = c.env ∧ ResOwn c' fl'
 
-theorem run_ret (sigs : List Sig) (σ : AState) (e : Expr) (r : Typed) (hb : e.noBorrow = true)
+theorem run_ret (sigs : List Sig) (σ : AState) (e : Expr) (r : Typed) (hb : e.fragOK sigs = true)
     (h : checkExpr sigs σ [] [] e = .ok r) : RunSpecR sigs σ r.state (.ret e) := by
   intro c rest hI hres
   have hR : NoRefs c := hI.noRefs (by rw [hres]; rfl)
   obtain ⟨envC, hE, hN, hA⟩ := hI
   obtain ⟨p, envC', nv, nc, hev, hE', hown, hcons, hA', hfr⟩ :=
-    eval_ok sigs e σ [] [] r h hb (c.withKs rest) [] envC 0 hE hN
+    eval_okF sigs e σ [] [] r h hb (c.withKs rest) [] envC 0 hE hN
       (hA.withKs rest |>.congr (Cnt.ext fun y => by simp)) (hR.withKs rest)
   have hN' := nodup_of_env hE hE' hN
   let c1 : Config := (((c.withMN p.mem p.next).withResult (some p.value)).withKs rest)
@@ -72,7 +72,7 @@ theorem run_seqR (sigs : List Sig) (σ σ1 σ2 : AState) (a b : Stmt) (ha : RunS
   · exact Reaches.trans hr1 hr2
 
 theorem run_letInR (sigs : List Sig) (σ σ' : AState) (live : List Var) (x : Var) (init : Expr)
-    (body : Stmt) (hb : init.noBorrow = true) (t : Typed)
+    (body : Stmt) (hb : init.fragOK sigs = true) (t : Typed)
     (L : List Var) (ht : checkExpr sigs σ L [] init = .ok t) (hnone : (σ.lookup x).isNone = true)
     (σ1 : AState)
     (hbody : RunSpecR sigs ((x, (⟨t.ty, Init.avail, loansFor t.ty t.loans⟩ : VarInfo)) :: t.state)
@@ -85,7 +85,7 @@ theorem run_letInR (sigs : List Sig) (σ σ' : AState) (live : List Var) (x : Va
   let fl : Cnt := 0
   obtain ⟨envC, hE, hN, hA⟩ := hI
   obtain ⟨p, envC', nv, nc, hev, hE', hown, hcons, hA', hfr⟩ :=
-    eval_ok sigs init σ L [] t ht hb
+    eval_okF sigs init σ L [] t ht hb
       (c.withKs (Task.run body :: rest)) [] envC fl hE hN (hA.withKs _) (hR.withKs _)
   have hN' := nodup_of_env hE hE' hN
   have hfree : (envC' + fl + nv + nc) p.next = 0 := hA'.free_next

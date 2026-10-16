@@ -15,3 +15,5 @@ import MosaicCore.Proofs.OriginFunc
 import MosaicCore.Proofs.Verdict
 import MosaicCore.Proofs.Fragment
 import MosaicCore.Proofs.OwnsRefs
+import MosaicCore.Proofs.EvalFrag
+import MosaicCore.BorrowExamples

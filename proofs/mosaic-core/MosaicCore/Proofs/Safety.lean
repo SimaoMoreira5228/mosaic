@@ -1,4 +1,5 @@
 import MosaicCore.Proofs.FuncExit
+import MosaicCore.Proofs.FragCompat
 import MosaicCore.Harness
 
 namespace MosaicCore
@@ -7,10 +8,16 @@ def BorrowFree (f : Func) : Prop :=
   (∀ p ∈ f.params, ¬ p.2.hasBorrow = true) ∧ (∀ p ∈ f.locals, p.2.noBorrow = true) ∧
     f.body.noBorrow = true ∧ f.result.noBorrow = true
 
+theorem BorrowFree.argBorrowFree (sigs : List Sig) {f : Func} (h : BorrowFree f) :
+    ArgBorrowFree sigs f := by
+  obtain ⟨hp, hl, hb, hr⟩ := h
+  exact ⟨hp, fun p hp' => Expr.fragOK_of_noBorrow sigs _ (hl p hp'),
+    Stmt.fragOK_of_noBorrow sigs _ hb, Expr.fragOK_of_noBorrow sigs _ hr⟩
+
 theorem empty_acct : Acct ({ mem := fun _ => none, next := 0, env := [], ks := [], result := none } : Config) 0 :=
   ⟨fun a => by simp, fun a => by simp, fun a _ => rfl⟩
 
-theorem func_runs (sigs : List Sig) (f : Func) (hbf : BorrowFree f)
+theorem func_runs (sigs : List Sig) (f : Func) (hbf : ArgBorrowFree sigs f)
     (hc : checkFunc sigs f = .ok ()) :
     ∃ c fl, Reaches sigs f.start.config c ∧ c.ks = [] ∧ Inv [] c fl ∧ ResOwn c fl := by
   obtain ⟨hpar, hloc, hbody, hres⟩ := hbf
@@ -66,7 +73,8 @@ theorem EnvOK.empty_total {m : Mem} {env : List (Var × Addr)} {e : Cnt} (h : En
   cases h
   rfl
 
-theorem safety (sigs : List Sig) (f : Func) (hbf : BorrowFree f) (hc : checkFunc sigs f = .ok ()) :
+theorem safety_args (sigs : List Sig) (f : Func) (hbf : ArgBorrowFree sigs f)
+    (hc : checkFunc sigs f = .ok ()) :
     ∀ fuel, match run sigs fuel f.start.config with
       | .stuck _ => False
       | _ => True := by
@@ -76,7 +84,7 @@ theorem safety (sigs : List Sig) (f : Func) (hbf : BorrowFree f) (hc : checkFunc
   revert this
   cases run sigs fuel f.start.config <;> simp
 
-theorem no_leaks (sigs : List Sig) (f : Func) (hbf : BorrowFree f)
+theorem no_leaks_args (sigs : List Sig) (f : Func) (hbf : ArgBorrowFree sigs f)
     (hc : checkFunc sigs f = .ok ()) (fuel : Nat) (d : Config)
     (hd : run sigs fuel f.start.config = .finished d) :
     ∃ v t n, d.result = some v ∧ Owns d.mem t v n ∧
@@ -92,8 +100,8 @@ theorem no_leaks (sigs : List Sig) (f : Func) (hbf : BorrowFree f)
   obtain ⟨v, t, hv, ho⟩ := hown
   exact ⟨v, t, fl, hv, ho, fun a => by simpa using hA.iff a⟩
 
-theorem safety_program (p : Program) (hp : check p = true)
-    (hbf : ∀ f ∈ p.funcs, BorrowFree f) :
+theorem safety_program_args (p : Program) (hp : check p = true)
+    (hbf : ∀ f ∈ p.funcs, ArgBorrowFree p.sigs f) :
     ∀ f ∈ p.funcs, ∀ fuel, match run p.sigs fuel f.start.config with
       | .stuck _ => False
       | _ => True := by
@@ -115,6 +123,26 @@ theorem safety_program (p : Program) (hp : check p = true)
       rcases List.mem_cons.mp hg with rfl | hg
       · cases u; exact hx
       · exact ih hxs g hg
-  exact safety p.sigs f (hbf f hf) (key p.funcs hres f hf)
+  exact safety_args p.sigs f (hbf f hf) (key p.funcs hres f hf)
+
+theorem safety (sigs : List Sig) (f : Func) (hbf : BorrowFree f) (hc : checkFunc sigs f = .ok ()) :
+    ∀ fuel, match run sigs fuel f.start.config with
+      | .stuck _ => False
+      | _ => True :=
+  safety_args sigs f (hbf.argBorrowFree sigs) hc
+
+theorem no_leaks (sigs : List Sig) (f : Func) (hbf : BorrowFree f)
+    (hc : checkFunc sigs f = .ok ()) (fuel : Nat) (d : Config)
+    (hd : run sigs fuel f.start.config = .finished d) :
+    ∃ v t n, d.result = some v ∧ Owns d.mem t v n ∧
+      ∀ a, (d.mem a).isSome = true ↔ n a = 1 :=
+  no_leaks_args sigs f (hbf.argBorrowFree sigs) hc fuel d hd
+
+theorem safety_program (p : Program) (hp : check p = true)
+    (hbf : ∀ f ∈ p.funcs, BorrowFree f) :
+    ∀ f ∈ p.funcs, ∀ fuel, match run p.sigs fuel f.start.config with
+      | .stuck _ => False
+      | _ => True :=
+  safety_program_args p hp fun f hf => (hbf f hf).argBorrowFree p.sigs
 
 end MosaicCore

@@ -18,7 +18,7 @@ theorem varOK_old {m : Mem} {i : VarInfo} {a : Addr} {n : Cnt} (h : VarOK m i a 
     · exact Or.inr ⟨hk, hlin (Or.inr hi)⟩
 
 theorem run_assign_var (sigs : List Sig) (σ σ' : AState) (live : List Var) (x : Var)
-    (value : Expr) (hb : value.noBorrow = true)
+    (value : Expr) (hb : value.fragOK sigs = true)
     (h : checkAssign sigs σ live (.var x) value = .ok σ') :
     RunSpec sigs σ σ' (.assign (.var x) value) := by
   obtain ⟨t, i, ht, hl, hty, hlin, rfl⟩ := assign_var_inv h
@@ -26,7 +26,7 @@ theorem run_assign_var (sigs : List Sig) (σ σ' : AState) (live : List Var) (x 
   have hR := hI.noRefs hres
   obtain ⟨envC, hE, hN, hA⟩ := hI
   obtain ⟨p, envC', nv, nc, hev, hE', hown, hcons, hA', hfr⟩ :=
-    eval_ok sigs value σ (x :: live) [] t ht hb (c.withKs rest) [x] envC fl hE hN (hA.withKs rest)
+    eval_okF sigs value σ (x :: live) [] t ht hb (c.withKs rest) [x] envC fl hE hN (hA.withKs rest)
       (hR.withKs rest)
   have hN' := nodup_of_env hE hE' hN
   obtain ⟨a, nold, ctx, hel, hv, he, hcl⟩ := hE'.split hN' hl

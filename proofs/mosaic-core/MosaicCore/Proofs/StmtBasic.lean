@@ -1,4 +1,4 @@
-import MosaicCore.Proofs.EvalOk
+import MosaicCore.Proofs.EvalFrag
 import MosaicCore.Proofs.EnvJoin
 import MosaicCore.Proofs.StmtInv
 

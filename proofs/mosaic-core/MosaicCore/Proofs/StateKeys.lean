@@ -34,11 +34,57 @@ theorem filter_head_keys {σ0 : AState} {x : Var} {i : VarInfo} (h : x ∉ σ0.m
   have : y ≠ x := fun hh => h (by rw [← hh]; exact List.mem_map_of_mem (f := Prod.fst) he)
   simp [this]
 
+theorem leaf_keys (sigs : List Sig) (e : Expr) (σ : AState) (live : List Var)
+    (held : List Loan) (tr : Typed) (hl : e.leaf = true)
+    (h : checkExpr sigs σ live held e = .ok tr) : tr.state.map Prod.fst = σ.map Prod.fst := by
+  cases e with
+  | unit => simp only [checkExpr, pure_ok] at h; subst h; rfl
+  | int k => simp only [checkExpr, pure_ok] at h; subst h; rfl
+  | openResource => simp only [checkExpr, pure_ok] at h; subst h; rfl
+  | copy p =>
+    obtain ⟨_, _, _, _, _, hst⟩ := copy_inv sigs σ live held p tr h
+    rw [hst]
+  | move p =>
+    obtain ⟨x, i, _, _, _, _, hst⟩ := move_inv sigs σ live held p tr h
+    rw [hst, update_keys]
+  | _ => simp [Expr.leaf] at hl
+
+theorem args_tailKeys (sigs : List Sig) :
+    ∀ (es : List Expr) (σ : AState) (live : List Var) (held : List Loan) (tys : List Ty)
+      (lists : List (List Loan)) (σ' : AState),
+      checkArgs sigs σ live held es tys = .ok (lists, σ') → Expr.allTail es = true →
+      σ'.map Prod.fst = σ.map Prod.fst
+  | [], σ, live, held, tys, lists, σ', h, _ => by
+    rcases args_inv sigs σ live held [] tys lists σ' h with
+      ⟨_, _, hσ⟩ | ⟨e, es', t, ts', a, lists', σ2, hes, _⟩
+    · rw [hσ]
+    · simp at hes
+  | e :: es', σ, live, held, tys, lists, σ', h, hb => by
+    rcases args_inv sigs σ live held (e :: es') tys lists σ' h with
+      ⟨hes, _⟩ | ⟨e0, es0, t, ts, a, lists', σ2, hes, hts, ha, hty, hr, hσ⟩
+    · simp at hes
+    · obtain ⟨rfl, rfl⟩ := List.cons.inj hes
+      subst hts hσ
+      simp only [Expr.allTail, List.all_cons, Bool.and_eq_true, Expr.tailItem,
+        Bool.or_eq_true] at hb
+      rw [args_tailKeys sigs es' a.state live _ ts lists' σ' hr hb.2]
+      by_cases hfl : e.flatBorrow = true
+      · cases e with
+        | borrow mode p =>
+          obtain ⟨_, _, _, _, hst, _⟩ := borrow_inv sigs σ _ held mode p a ha
+          rw [hst]
+        | _ => simp [Expr.flatBorrow] at hfl
+      · have hleaf : e.leaf = true := by
+          rcases hb.1 with h1 | h1
+          · exact absurd h1 hfl
+          · exact h1
+        exact leaf_keys sigs e σ _ held a hleaf ha
+
 mutual
 
 theorem expr_keys (sigs : List Sig) :
     ∀ (e : Expr) (σ : AState) (live : List Var) (held : List Loan) (tr : Typed),
-      checkExpr sigs σ live held e = .ok tr → e.noBorrow = true →
+      checkExpr sigs σ live held e = .ok tr → e.fragOK sigs = true →
       tr.state.map Prod.fst = σ.map Prod.fst
   | .unit, σ, live, held, tr, h, _ => by
     simp only [checkExpr, pure_ok] at h; subst h; rfl
@@ -52,21 +98,23 @@ theorem expr_keys (sigs : List Sig) :
   | .move p, σ, live, held, tr, h, _ => by
     obtain ⟨x, i, _, _, _, _, hst⟩ := move_inv sigs σ live held p tr h
     rw [hst, update_keys]
-  | .borrow _ _, σ, live, held, tr, h, hb => by simp [Expr.noBorrow] at hb
+  | .borrow _ _, σ, live, held, tr, h, hb => by simp [Expr.fragOK] at hb
   | .alloc inner, σ, live, held, tr, h, hb => by
     obtain ⟨t, ht, _, hst⟩ := alloc_inv sigs σ live held inner tr h
     rw [hst]
     exact expr_keys sigs inner σ live held t ht hb
   | .pair left right, σ, live, held, tr, h, hb => by
     obtain ⟨a, b, ha, hb', _, hst⟩ := pair_inv sigs σ live held left right tr h
-    simp only [Expr.noBorrow, Bool.and_eq_true] at hb
+    simp only [Expr.fragOK, Bool.and_eq_true] at hb
     rw [hst, expr_keys sigs right a.state live _ b hb' hb.2,
       expr_keys sigs left σ _ held a ha hb.1]
   | .call callee args, σ, live, held, tr, h, hb => by
-    obtain ⟨sig, lists, σ', _, _, _, hc, hst⟩ := call_inv sigs σ live held callee args tr h
-    simp only [Expr.noBorrow] at hb
+    obtain ⟨sig, lists, σ', hsig, _, _, hc, hst⟩ := call_inv sigs σ live held callee args tr h
     rw [hst]
-    exact args_keys sigs args sig.params σ live held lists σ' hc hb
+    by_cases hnb : Expr.listNoBorrow args = true
+    · exact args_keys sigs args sig.params σ live held lists σ' hc hnb
+    · exact args_keysF sigs args sig.params σ live held lists σ' hc
+        (call_frag_inv sigs callee args sig hsig hb hnb).2
 
 theorem args_keys (sigs : List Sig) :
     ∀ (es : List Expr) (tys : List Ty) (σ : AState) (live : List Var) (held : List Loan)
@@ -85,24 +133,52 @@ theorem args_keys (sigs : List Sig) :
       subst hts hσ
       simp only [Expr.listNoBorrow, Bool.and_eq_true] at hb
       rw [args_keys sigs es' ts a.state live _ lists' σ' hr hb.2,
-        expr_keys sigs e σ _ held a ha hb.1]
+        expr_keys sigs e σ _ held a ha (Expr.fragOK_of_noBorrow sigs e hb.1)]
+
+theorem args_keysF (sigs : List Sig) :
+    ∀ (es : List Expr) (tys : List Ty) (σ : AState) (live : List Var) (held : List Loan)
+      (lists : List (List Loan)) (σ' : AState),
+      checkArgs sigs σ live held es tys = .ok (lists, σ') → Expr.argsFrag sigs es = true →
+      σ'.map Prod.fst = σ.map Prod.fst
+  | [], tys, σ, live, held, lists, σ', h, hb => by
+    rcases args_inv sigs σ live held [] tys lists σ' h with ⟨_, _, hσ⟩ | ⟨e, es', t, ts', a, lists', σ2, hes, _⟩
+    · rw [hσ]
+    · simp at hes
+  | e :: es', tys, σ, live, held, lists, σ', h, hb => by
+    by_cases hfl : e.flatBorrow = true
+    · have hb' : Expr.allTail es' = true := by
+        simpa [Expr.argsFrag, hfl] using hb
+      have hall : Expr.allTail (e :: es') = true := by
+        simp only [Expr.allTail, List.all_cons, Bool.and_eq_true, Expr.tailItem, hfl,
+          Bool.true_or, true_and]
+        exact hb'
+      exact args_tailKeys sigs (e :: es') σ live held tys lists σ' h hall
+    · rcases args_inv sigs σ live held (e :: es') tys lists σ' h with
+        ⟨hes, _⟩ | ⟨e0, es0, t, ts, a, lists', σ2, hes, hts, ha, hty, hr, hσ⟩
+      · simp at hes
+      · obtain ⟨rfl, rfl⟩ := List.cons.inj hes
+        subst hts hσ
+        have hfl' : e.flatBorrow = false := by simpa using hfl
+        simp only [Expr.argsFrag, hfl', Bool.false_eq_true, ite_false, Bool.and_eq_true] at hb
+        rw [args_keysF sigs es' ts a.state live _ lists' σ' hr hb.2,
+          expr_keys sigs e σ _ held a ha hb.1]
 
 end
 
 theorem stmt_keys (sigs : List Sig) :
     ∀ (s : Stmt) (σ : AState) (live : List Var) (σ' : AState),
-      checkStmt sigs σ live s = .ok σ' → s.noBorrow = true →
+      checkStmt sigs σ live s = .ok σ' → s.fragOK sigs = true →
       σ'.map Prod.fst = σ.map Prod.fst
   | .skip, σ, live, σ', h, _ => by
     unfold checkStmt at h
     rw [← pure_ok.mp h.symm]
   | .seq a b, σ, live, σ', h, hb => by
     obtain ⟨σ1, h1, h2⟩ := seq_inv h
-    simp only [Stmt.noBorrow, Bool.and_eq_true] at hb
+    simp only [Stmt.fragOK, Bool.and_eq_true] at hb
     rw [stmt_keys sigs b σ1 live σ' h2 hb.2, stmt_keys sigs a σ _ σ1 h1 hb.1]
   | .letIn x init body, σ, live, σ', h, hb => by
     obtain ⟨hnone, t, ht, σ1, hbc, hexit⟩ := letIn_inv h
-    simp only [Stmt.noBorrow, Bool.and_eq_true] at hb
+    simp only [Stmt.fragOK, Bool.and_eq_true] at hb
     have hk := stmt_keys sigs body _ live σ1 hbc hb.2
     simp only [List.map_cons] at hk
     rw [expr_keys sigs init σ _ [] t ht hb.1] at hk
@@ -117,7 +193,7 @@ theorem stmt_keys (sigs : List Sig) :
         rw [hk2]; exact lookup_none_not_mem (by simpa using hnone)
       rw [filter_head_keys hx, hk2]
   | .assign target value, σ, live, σ', h, hb => by
-    simp only [Stmt.noBorrow] at hb
+    simp only [Stmt.fragOK] at hb
     have h' : checkAssign sigs σ live target value = .ok σ' := by
       unfold checkStmt at h; exact h
     by_cases hv : ∃ x, target = .var x
@@ -132,10 +208,10 @@ theorem stmt_keys (sigs : List Sig) :
       · rw [update_keys, this]
   | .cond test t e, σ, live, σ', h, hb => by
     obtain ⟨info, a, b, _, _, _, hta, htb, hj⟩ := cond_inv h
-    simp only [Stmt.noBorrow, Bool.and_eq_true] at hb
+    simp only [Stmt.fragOK, Bool.and_eq_true] at hb
     rw [join_keys hj, stmt_keys sigs t σ live a hta hb.1]
   | .repeatN n body, σ, live, σ', h, hb => by
-    simp only [Stmt.noBorrow] at hb
+    simp only [Stmt.fragOK] at hb
     induction n generalizing σ with
     | zero => rw [repeat_zero_inv h]
     | succ n ih =>

@@ -5,7 +5,7 @@ namespace MosaicCore
 
 theorem bindLocals_keys (sigs : List Sig) (LV : List Var) :
     ∀ (locals : List (Var × Expr)) (σ σ1 : AState), bindLocals sigs LV locals σ = .ok σ1 →
-      (∀ p ∈ locals, p.2.noBorrow = true) →
+      (∀ p ∈ locals, p.2.fragOK sigs = true) →
       σ1.map Prod.fst = locals.reverse.map Prod.fst ++ σ.map Prod.fst
   | [], σ, σ1, h, _ => by
     simp [bindLocals, pure, Except.pure] at h

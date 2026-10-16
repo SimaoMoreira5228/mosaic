@@ -112,7 +112,7 @@ theorem start_external :
     rw [this]
     simp [Builder.fresh, h1]
 
-theorem execute_ok (sigs : List Sig) (f : Func) (hbf : BorrowFree f)
+theorem execute_ok_args (sigs : List Sig) (f : Func) (hbf : ArgBorrowFree sigs f)
     (hc : checkFunc sigs f = .ok ()) (fuel : Nat) :
     execute sigs f fuel = .clean ∨ execute sigs f fuel = .outOfFuel := by
   obtain ⟨c, fl, hr, hk, hI, hown⟩ := func_runs sigs f hbf hc
@@ -157,5 +157,10 @@ theorem execute_ok (sigs : List Sig) (f : Func) (hbf : BorrowFree f)
       simp [Val.refAddrs, Owns.refs ho]
     simp [hdang]
     exact hcont
+
+theorem execute_ok (sigs : List Sig) (f : Func) (hbf : BorrowFree f)
+    (hc : checkFunc sigs f = .ok ()) (fuel : Nat) :
+    execute sigs f fuel = .clean ∨ execute sigs f fuel = .outOfFuel :=
+  execute_ok_args sigs f (hbf.argBorrowFree sigs) hc fuel
 
 end MosaicCore

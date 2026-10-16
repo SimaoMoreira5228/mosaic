@@ -38,7 +38,7 @@ theorem filter_head {σ0 : AState} {x : Var} {i : VarInfo} (hN : NodupKeys ((x, 
   simp [this]
 
 theorem run_letIn (sigs : List Sig) (σ σ' : AState) (live : List Var) (x : Var) (init : Expr)
-    (body : Stmt) (hb : init.noBorrow = true)
+    (body : Stmt) (hb : init.fragOK sigs = true)
     (hbody : ∀ σb σ1, checkStmt sigs σb live body = .ok σ1 → RunSpec sigs σb σ1 body)
     (h : checkStmt sigs σ live (.letIn x init body) = .ok σ') :
     RunSpec sigs σ σ' (.letIn x init body) := by
@@ -47,7 +47,7 @@ theorem run_letIn (sigs : List Sig) (σ σ' : AState) (live : List Var) (x : Var
   have hR := hI.noRefs hres
   obtain ⟨envC, hE, hN, hA⟩ := hI
   obtain ⟨p, envC', nv, nc, hev, hE', hown, hcons, hA', hfr⟩ :=
-    eval_ok sigs init σ (body.vars ++ live) [] t ht hb
+    eval_okF sigs init σ (body.vars ++ live) [] t ht hb
       (c.withKs (Task.run body :: rest)) [] envC fl hE hN (hA.withKs _) (hR.withKs _)
   have hN' := nodup_of_env hE hE' hN
   have hfree : (envC' + fl + nv + nc) p.next = 0 := hA'.free_next

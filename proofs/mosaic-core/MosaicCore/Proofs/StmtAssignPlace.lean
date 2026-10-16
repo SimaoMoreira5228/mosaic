@@ -3,7 +3,7 @@ import MosaicCore.Proofs.StmtAssignVar
 namespace MosaicCore
 
 theorem run_assign_place (sigs : List Sig) (σ σ' : AState) (live : List Var) (target : Place)
-    (value : Expr) (hb : value.noBorrow = true) (hv : ∀ x, target ≠ .var x)
+    (value : Expr) (hb : value.fragOK sigs = true) (hv : ∀ x, target ≠ .var x)
     (h : checkAssign sigs σ live target value = .ok σ') :
     RunSpec sigs σ σ' (.assign target value) := by
   obtain ⟨t, info, ht, ha, hty, hav, hlin, hσ'⟩ := assign_place_inv hv h
@@ -11,7 +11,7 @@ theorem run_assign_place (sigs : List Sig) (σ σ' : AState) (live : List Var) (
   have hR := hI.noRefs hres
   obtain ⟨envC, hE, hN, hA⟩ := hI
   obtain ⟨p, envC', nv, nc, hev, hE', hown, hcons, hA', hfr⟩ :=
-    eval_ok sigs value σ (target.root :: live) [] t ht hb (c.withKs rest) [target.root] envC fl
+    eval_okF sigs value σ (target.root :: live) [] t ht hb (c.withKs rest) [target.root] envC fl
       hE hN (hA.withKs rest) (hR.withKs rest)
   have hN' := nodup_of_env hE hE' hN
   let c0 := c.withKs rest
