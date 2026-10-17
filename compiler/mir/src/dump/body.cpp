@@ -43,6 +43,10 @@ void Printer::statement(std::string& out, const Statement& statement) {
                 out += "mark_consumed(";
                 place(out, data.place);
                 out += ')';
+            } else if constexpr (std::is_same_v<T, StorageDead>) {
+                out += "storage_dead(";
+                place(out, data.place);
+                out += ')';
             } else {
                 out += data.run_glue ? "drop_if_available(" : "forget(";
                 place(out, data.place);

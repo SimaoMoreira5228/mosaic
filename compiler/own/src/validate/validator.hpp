@@ -20,6 +20,7 @@ enum class Use : std::uint8_t {
     Write,
     Move,
     Drop,
+    ScopeEnd,
 };
 
 struct Touch {
@@ -133,6 +134,7 @@ class Validator {
     std::vector<std::uint8_t> obligation_state_;
     std::vector<std::uint64_t> loan_state_;
     std::vector<std::uint64_t> incoming_;
+    std::vector<std::uint64_t> conflict_loans_;
     std::vector<std::uint64_t> live_in_;
     std::vector<std::uint64_t> live_after_;
     std::vector<std::uint64_t> live_scratch_;

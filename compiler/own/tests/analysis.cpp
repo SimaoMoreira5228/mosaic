@@ -352,4 +352,42 @@ TEST(Ownership, StringViewsOwnNothingTheyPointTo) {
     EXPECT_TRUE(program.codes("first").empty());
 }
 
+TEST(Ownership, ReferenceToBlockLocalMayNotOutliveItsBlock) {
+    const Program program(
+        "fn f(base: &Buffer) -> usize { var chosen = base;"
+        " { let inner = Buffer.allocate(1); chosen = &inner; } return chosen.read(); }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(has_code(program.codes("f"), "E-BORROW-CONFLICT"));
+}
+
+TEST(Ownership, ReferenceToBlockLocalMayDieWithItsBlock) {
+    const Program program(
+        "fn f() -> usize { var total = 0;"
+        " { let inner = Buffer.allocate(1); let view = &inner; total = view.read(); }"
+        " return total; }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(program.codes("f").empty());
+}
+
+TEST(Ownership, ReferenceToBlockLocalMayNotLeaveThroughBreak) {
+    const Program program(
+        "fn f(base: &Buffer) -> usize { var chosen = base;"
+        " while pick() { let inner = Buffer.allocate(1); chosen = &inner; break; }"
+        " return chosen.read(); }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(has_code(program.codes("f"), "E-BORROW-CONFLICT"));
+}
+
+TEST(Ownership, ReborrowThroughAReferenceOutlivesTheReferenceLocal) {
+    const Program program(
+        "fn f(base: &Buffer) -> usize { var chosen = base;"
+        " { let inner = base; chosen = &*inner; } return chosen.read(); }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(program.codes("f").empty());
+}
+
 }

@@ -59,8 +59,12 @@ struct MarkConsumed {
     Place place;
 };
 
-using StatementData =
-    std::variant<Assign, ObligationEvent, DropIfAvailable, RequireConsumed, MarkConsumed>;
+struct StorageDead {
+    Place place;
+};
+
+using StatementData = std::
+    variant<Assign, ObligationEvent, DropIfAvailable, RequireConsumed, MarkConsumed, StorageDead>;
 
 struct Statement {
     base::Span span;

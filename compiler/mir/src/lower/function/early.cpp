@@ -139,7 +139,7 @@ void FunctionLowerer::emit_early_check(const EarlyScope& scope, base::Span span)
 
         const bool saved = suppress_early_checks_;
         suppress_early_checks_ = true;
-        emit_cleanups(0, ExitKind::Normal, span);
+        emit_cleanups(0, ExitKind::Normal, span, Leaves::Function);
         suppress_early_checks_ = saved;
         builder_.terminate(span, Return{});
     }

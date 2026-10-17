@@ -1,0 +1,85 @@
+module scopes;
+
+struct Source {
+    size: usize;
+}
+
+struct Slot {
+    source: &Source;
+}
+
+fn put(slot: &mut Slot, source: &Source) {
+    slot.source = source;
+}
+
+fn reference_outlives_block(base: &Source) -> usize {
+    var chosen = base;
+    {
+        let inner = Source { size: 3 };
+        chosen = &inner;
+    }
+    return chosen.size;
+}
+
+fn reference_dies_with_its_block(base: &Source) -> usize {
+    var total = 0;
+    {
+        let inner = Source { size: 3 };
+        let view = &inner;
+        total = view.size;
+    }
+    return total + base.size;
+}
+
+fn stored_through_mut_parameter(base: &Source) -> usize {
+    var slot = Slot { source: base };
+    {
+        let inner = Source { size: 3 };
+        put(&mut slot, &inner);
+    }
+    return slot.source.size;
+}
+
+fn escapes_through_break(base: &Source) -> usize {
+    var chosen = base;
+    while true {
+        let inner = Source { size: 3 };
+        chosen = &inner;
+        break;
+    }
+    return chosen.size;
+}
+
+fn escapes_through_loop_iteration(base: &Source) -> usize {
+    var chosen = base;
+    var count = 0;
+    while count < 2 {
+        let inner = Source { size: count };
+        if count > 0 {
+            count += chosen.size;
+        }
+        chosen = &inner;
+        count += 1;
+    }
+    return count;
+}
+
+fn escapes_from_match_arm(base: &Source, pick: Option<Source>) -> usize {
+    var chosen = base;
+    match pick {
+        Some(found) => {
+            chosen = &found;
+        }
+        None => {}
+    }
+    return chosen.size;
+}
+
+fn reborrow_through_reference_may_outlive(base: &Source) -> usize {
+    var chosen = base;
+    {
+        let inner = base;
+        chosen = &*inner;
+    }
+    return chosen.size;
+}

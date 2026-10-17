@@ -156,4 +156,16 @@ TEST(Validator, ChecksEveryBodyOfAPackageWhenAsked) {
     EXPECT_FALSE(diagnostics.has_errors());
 }
 
+TEST(Validator, ReplayFindsAReferenceThatOutlivesItsBlock) {
+    const Program program(
+        "fn outlives(base: &Buffer) -> usize { var chosen = base;"
+        " { let inner = Buffer.allocate(1); chosen = &inner; } return chosen.read(); }"
+    );
+    ASSERT_TRUE(program.ready);
+
+    const Analyzed result(program, "outlives");
+    ASSERT_FALSE(result.clean);
+    EXPECT_FALSE(validate(*result.body, program.env(), result.analyzer.facts()).empty());
+}
+
 }

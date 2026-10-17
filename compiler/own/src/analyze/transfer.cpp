@@ -20,6 +20,8 @@ void Analyzer::transfer(const mir::Statement& statement, std::uint32_t statement
         transfer_require(*require);
     } else if (const auto* mark = std::get_if<mir::MarkConsumed>(&statement.data)) {
         transfer_mark(*mark);
+    } else if (const auto* dead = std::get_if<mir::StorageDead>(&statement.data)) {
+        transfer_storage_dead(*dead);
     }
 }
 
@@ -308,6 +310,12 @@ void Analyzer::transfer_drop(const mir::DropIfAvailable& drop, std::uint32_t sta
     }
 }
 
+void Analyzer::transfer_storage_dead(const mir::StorageDead& dead) {
+    if (report_) {
+        check_conflict(dead.place, Access::ScopeEnd, false);
+    }
+}
+
 void Analyzer::transfer_call(const mir::Call& call) {
     if (call.dest.projections.empty()) {
         exclude_ = call.dest.local.value;
@@ -330,7 +338,6 @@ void Analyzer::transfer_call(const mir::Call& call) {
     apply_stores();
 }
 
-// TODO: borrows of block-scoped locals that outlive their block need storage-dead markers in MIR.
 void Analyzer::transfer_return() {
     if (!report_) {
         return;

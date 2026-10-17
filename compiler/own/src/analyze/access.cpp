@@ -14,7 +14,7 @@ bool loan_conflicts(bool exclusive, Access access) {
         return true;
     }
     return access == Access::MutBorrow || access == Access::Write || access == Access::Move ||
-        access == Access::Drop;
+        access == Access::Drop || access == Access::ScopeEnd;
 }
 
 bool has_deref(const mir::Body& body, const mir::Place& place) {
@@ -157,13 +157,17 @@ void Analyzer::check_conflict(const mir::Place& place, Access access, bool whole
         collect_live_loans();
     }
 
-    const bool pins = access == Access::Move || access == Access::Write || access == Access::Drop;
+    const bool pins = access == Access::Move || access == Access::Write || access == Access::Drop ||
+        access == Access::ScopeEnd;
     const std::uint64_t* live = pins ? live_loans_.data() : live_weak_.data();
 
     std::uint32_t conflict = none;
     bit_each(live, facts_.loan_words, [&](std::uint32_t id) {
         const Loan& loan = loans_[id];
         if (conflict != none || !loan_conflicts(loan.exclusive, access)) {
+            return;
+        }
+        if (access == Access::ScopeEnd && !owns_storage(loan.place)) {
             return;
         }
 
@@ -278,6 +282,9 @@ void Analyzer::report_conflict(std::uint32_t id, const mir::Place& place, Access
         break;
     case Access::Drop:
         error(code::borrow_conflict, span_, name + " is dropped while it is still borrowed");
+        break;
+    case Access::ScopeEnd:
+        error(code::borrow_conflict, span_, name + " goes out of scope while it is still borrowed");
         break;
     }
     explain_loan(id);

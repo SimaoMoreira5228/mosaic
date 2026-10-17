@@ -78,6 +78,12 @@ TypeRef BodyChecker::check_struct_literal(front::ExprId id, const front::StructL
 
     Substitution subst(types_);
     subst.add(info->unit, info->param_base, args);
+    add_arena_pairs(
+        info->unit,
+        front::List<front::GenericParam>{info->param_base, info->param_count},
+        mark,
+        span_of(id)
+    );
     scratch_.resize(mark);
 
     std::span<const Payload> payload;

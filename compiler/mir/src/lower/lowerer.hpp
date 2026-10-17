@@ -31,6 +31,11 @@ enum class ExitKind : std::uint8_t {
     Error,
 };
 
+enum class Leaves : std::uint8_t {
+    Scope,
+    Function,
+};
+
 enum class ReturnClass : std::uint8_t {
     Normal,
     Error,
@@ -55,6 +60,7 @@ struct CleanupEntry {
     front::ExprId body;
     LocalId local;
     bool has_call = false;
+    bool storage_only = false;
     PreparedCall call;
     base::Span span;
 };
@@ -413,8 +419,8 @@ class FunctionLowerer {
         std::uint32_t field,
         sema::TypeRef& field_type
     );
-    void register_uninitialized_drop(const front::LetStmt& let, base::Span span);
-    void register_pattern_drops(front::PatternId id, std::size_t depth);
+    void register_uninitialized_local(const front::LetStmt& let, base::Span span);
+    void register_pattern_locals(front::PatternId id, std::size_t depth);
     void finish_pattern(front::PatternId id, const Place& place, sema::TypeRef type);
     [[nodiscard]] bool through_raw_deref(const Place& place) const;
     void forget_consumed(const Place& place, sema::TypeRef type, base::Span span);
@@ -577,8 +583,14 @@ class FunctionLowerer {
 
     void register_defer(const front::DeferStmt& defer, base::Span span);
     void register_drop(LocalId local, base::Span span);
+    void register_local(LocalId local, base::Span span, bool owns_value);
     void push_entry(CleanupEntry entry);
-    void emit_cleanups(std::size_t down_to, ExitKind kind, base::Span exit = {});
+    void emit_cleanups(
+        std::size_t down_to,
+        ExitKind kind,
+        base::Span exit = {},
+        Leaves leaves = Leaves::Scope
+    );
     void emit_release(const Place& place, sema::TypeRef type, base::Span span, base::Span exit);
     void emit_forget(const Place& place, sema::TypeRef type, base::Span span);
     void emit_overwrite_release(const Place& place, sema::TypeRef type, base::Span span);

@@ -102,6 +102,10 @@ void Machine::step() {
 }
 
 void Machine::exec_statement(const mir::Statement& statement) {
+    if (std::holds_alternative<mir::StorageDead>(statement.data)) {
+        return;
+    }
+
     note_span(statement.span);
 
     if (const auto* assign = std::get_if<mir::Assign>(&statement.data)) {

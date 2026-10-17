@@ -1,4 +1,4 @@
-module known_gap_reference_outlives_block_scope;
+module reject_reference_outlives_block_scope;
 
 struct Source {
     size: usize;

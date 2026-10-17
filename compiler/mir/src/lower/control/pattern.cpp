@@ -507,8 +507,8 @@ void FunctionLowerer::bind_pattern(front::PatternId id, const Place& place, sema
     }
 }
 
-void FunctionLowerer::register_pattern_drops(front::PatternId id, std::size_t depth) {
-    if (!ctx_.has_release_types || !id.valid() || depth >= max_pattern_depth || !live()) {
+void FunctionLowerer::register_pattern_locals(front::PatternId id, std::size_t depth) {
+    if (!id.valid() || depth >= max_pattern_depth || !live()) {
         return;
     }
 
@@ -516,33 +516,31 @@ void FunctionLowerer::register_pattern_drops(front::PatternId id, std::size_t de
     const sema::Resolution& resolution = res_.patterns[id.value];
 
     if (const auto* binding = std::get_if<front::BindingPattern>(&pattern.data)) {
-        const LocalId local = local_of(resolution.id);
-        if (binding->mode == front::BindingMode::Value && resolution.kind == sema::ResKind::Local &&
-            copy_.needs_release(body_.locals[local.value].type)) {
-            register_drop(local, pattern.span);
+        if (resolution.kind == sema::ResKind::Local) {
+            register_local(
+                local_of(resolution.id),
+                pattern.span,
+                binding->mode == front::BindingMode::Value
+            );
         }
     } else if (const auto* variant = std::get_if<front::VariantPattern>(&pattern.data)) {
         for (const front::PatternId element : ast_.pattern_lists[variant->elements]) {
-            register_pattern_drops(element, depth + 1);
+            register_pattern_locals(element, depth + 1);
         }
     } else if (const auto* record = std::get_if<front::StructPattern>(&pattern.data)) {
         const auto fields = ast_.field_patterns[record->fields];
         for (std::uint32_t i = 0; i < fields.size(); ++i) {
             const sema::Resolution& shorthand = res_.field_patterns[record->fields.start + i];
-            const LocalId local = local_of(shorthand.id);
             if (fields[i].pattern.valid()) {
-                register_pattern_drops(fields[i].pattern, depth + 1);
-            } else if (
-                shorthand.kind == sema::ResKind::Local &&
-                copy_.needs_release(body_.locals[local.value].type)
-            ) {
-                register_drop(local, fields[i].span);
+                register_pattern_locals(fields[i].pattern, depth + 1);
+            } else if (shorthand.kind == sema::ResKind::Local) {
+                register_local(local_of(shorthand.id), fields[i].span, true);
             }
         }
     } else if (const auto* alternatives = std::get_if<front::OrPattern>(&pattern.data)) {
         const auto list = ast_.pattern_lists[alternatives->alternatives];
         if (!list.empty()) {
-            register_pattern_drops(list[0], depth + 1);
+            register_pattern_locals(list[0], depth + 1);
         }
     }
 }

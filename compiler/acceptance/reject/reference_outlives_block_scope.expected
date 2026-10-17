@@ -1,0 +1,2 @@
+@stderr error[E-BORROW-CONFLICT]: `inner` goes out of scope while it is still borrowed
+@exit 1

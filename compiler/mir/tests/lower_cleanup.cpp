@@ -279,4 +279,41 @@ TEST(LowerCleanup, OverwritingALinearPlaceRequiresItToBeConsumed) {
     EXPECT_TRUE(Lowered::has(lowered.text("f"), "require_consumed_before_write(_1)"));
 }
 
+TEST(LowerCleanup, BlockLocalsDieAtTheEndOfTheirBlock) {
+    const Lowered lowered(with("fn f() { { let inner = 3; let other = 4; } }"));
+    expect_valid(lowered);
+
+    const std::string text = lowered.text("f");
+    EXPECT_EQ(Lowered::count(text, "storage_dead("), 2U);
+    EXPECT_LT(text.find("storage_dead(_2)"), text.find("storage_dead(_1)"));
+}
+
+TEST(LowerCleanup, FunctionLevelLocalsNeedNoStorageMarker) {
+    const Lowered lowered(with("fn f() { let outer = 3; }"));
+    expect_valid(lowered);
+    EXPECT_EQ(Lowered::count(lowered.text("f"), "storage_dead("), 0U);
+}
+
+TEST(LowerCleanup, BreakAndContinueEndTheStorageOfLoopLocals) {
+    const Lowered lowered(
+        with("fn f() { loop { let inner = 1; if cond() { break; } if cond() { continue; } } }")
+    );
+    expect_valid(lowered);
+    EXPECT_EQ(Lowered::count(lowered.text("f"), "storage_dead("), 3U);
+}
+
+TEST(LowerCleanup, PatternBindingsDieWithTheirArm) {
+    const Lowered lowered(
+        with("fn f(p: Option<i32>) { match p { Some(value) => { log(\"x\"); } None => {} } }")
+    );
+    expect_valid(lowered);
+    EXPECT_EQ(Lowered::count(lowered.text("f"), "storage_dead("), 1U);
+}
+
+TEST(LowerCleanup, ReturnsDoNotMarkStorage) {
+    const Lowered lowered(with("fn f() { { let inner = 1; if cond() { return; } } }"));
+    expect_valid(lowered);
+    EXPECT_EQ(Lowered::count(lowered.text("f"), "storage_dead("), 1U);
+}
+
 }

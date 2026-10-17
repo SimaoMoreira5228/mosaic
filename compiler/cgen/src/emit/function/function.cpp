@@ -359,6 +359,10 @@ void Generator::emit_block(mir::BlockId id) {
 }
 
 void Generator::emit_statement(const mir::Statement& statement) {
+    if (std::holds_alternative<mir::StorageDead>(statement.data)) {
+        return;
+    }
+
     frame_.last = statement.span.empty() ? frame_.last : statement.span;
     frame_.moved.clear();
     write_line(body_, statement.span);

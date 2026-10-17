@@ -27,6 +27,7 @@ fn area(_1: &Shape) -> f32 {
         _2 = copy ((*_1) as 0).0;
         _7 = Mul(const 3.14159_f32, copy _2);
         _0 = Mul(copy _7, copy _2);
+        storage_dead(_2);
         goto -> bb1;
     }
 
@@ -39,6 +40,8 @@ fn area(_1: &Shape) -> f32 {
         _3 = copy ((*_1) as 1).0;
         _4 = copy ((*_1) as 1).1;
         _0 = Mul(copy _3, copy _4);
+        storage_dead(_4);
+        storage_dead(_3);
         goto -> bb1;
     }
 
@@ -117,6 +120,7 @@ fn classify(_1: i32, _2: Shape) -> i32 {
 
     bb10: {
         _4 = const 30_i32;
+        storage_dead(_3);
         goto -> bb1;
     }
 
@@ -141,6 +145,7 @@ fn classify(_1: i32, _2: Shape) -> i32 {
 
     bb15: {
         _8 = const 1_i32;
+        storage_dead(_5);
         goto -> bb12;
     }
 
@@ -171,6 +176,8 @@ fn classify(_1: i32, _2: Shape) -> i32 {
         _6 = copy (_2 as 1).0;
         _7 = copy (_2 as 1).1;
         _8 = const 3_i32;
+        storage_dead(_7);
+        storage_dead(_6);
         goto -> bb12;
     }
 
@@ -232,6 +239,7 @@ fn sum(_1: &slice<i32>) -> i32 {
     }
 
     bb5: {
+        storage_dead(_3);
         goto -> bb3;
     }
 
@@ -261,6 +269,7 @@ fn sum(_1: &slice<i32>) -> i32 {
 
     bb11: {
         _2 = copy _17;
+        storage_dead(_4);
         goto -> bb9;
     }
 }

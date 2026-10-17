@@ -272,6 +272,8 @@ void Validator::check_leaks() {
 }
 
 void Validator::step(const mir::Statement& statement, std::uint32_t id) {
+    exclude_ = none;
+
     if (const auto* assign = std::get_if<mir::Assign>(&statement.data)) {
         const bool whole = assign->dest.projections.empty();
 
@@ -294,6 +296,8 @@ void Validator::step(const mir::Statement& statement, std::uint32_t id) {
         require_consumed(*required);
     } else if (const auto* marked = std::get_if<mir::MarkConsumed>(&statement.data)) {
         mark_consumed(*marked);
+    } else if (const auto* dead = std::get_if<mir::StorageDead>(&statement.data)) {
+        check_conflict(dead->place, Use::ScopeEnd, false);
     }
 }
 

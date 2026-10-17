@@ -1,0 +1,18 @@
+error[E-BORROW-CONFLICT] 18:9 `inner` goes out of scope while it is still borrowed
+  note 19:18 shared borrow created here
+  note 21:12 the borrow is used again here
+error[E-BORROW-CONFLICT] 37:9 `inner` goes out of scope while it is still borrowed
+  note 38:24 shared borrow created here
+  note 40:12 the borrow is used again here
+error[E-BORROW-CONFLICT] 46:9 `inner` goes out of scope while it is still borrowed
+  note 47:18 shared borrow created here
+  note 50:12 the borrow is used again here
+error[E-BORROW-CONFLICT] 57:21 cannot assign to `inner` because it is borrowed
+  note 61:18 shared borrow created here
+  note 59:13 the borrow is used again here
+error[E-BORROW-CONFLICT] 57:9 `inner` goes out of scope while it is still borrowed
+  note 61:18 shared borrow created here
+  note 59:13 the borrow is used again here
+error[E-BORROW-CONFLICT] 70:14 `found` goes out of scope while it is still borrowed
+  note 71:22 shared borrow created here
+  note 75:12 the borrow is used again here

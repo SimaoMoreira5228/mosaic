@@ -34,7 +34,7 @@ bool FunctionLowerer::through_raw_deref(const Place& place) const {
 
 void FunctionLowerer::finish_pattern(front::PatternId id, const Place& place, sema::TypeRef type) {
     settle_pattern(id, place, type);
-    register_pattern_drops(id, 0);
+    register_pattern_locals(id, 0);
 }
 
 void FunctionLowerer::forget_consumed(const Place& place, sema::TypeRef type, base::Span span) {

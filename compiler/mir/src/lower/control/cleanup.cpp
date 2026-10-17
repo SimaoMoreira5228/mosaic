@@ -34,6 +34,22 @@ void FunctionLowerer::register_drop(LocalId local, base::Span span) {
     push_entry(entry);
 }
 
+void FunctionLowerer::register_local(LocalId local, base::Span span, bool owns_value) {
+    if (!live()) {
+        return;
+    }
+
+    CleanupEntry storage;
+    storage.local = local;
+    storage.span = span;
+    storage.storage_only = true;
+    cleanup_.push_back(storage);
+
+    if (owns_value && copy_.needs_release(body_.locals[local.value].type)) {
+        register_drop(local, span);
+    }
+}
+
 void FunctionLowerer::register_defer(const front::DeferStmt& defer, base::Span span) {
     if (!defer.body.valid()) {
         return;
@@ -104,13 +120,25 @@ void FunctionLowerer::emit_overwrite_release(
     builder_.emit(span, DropIfAvailable{.place = place});
 }
 
-void FunctionLowerer::emit_cleanups(std::size_t down_to, ExitKind kind, base::Span exit) {
+void FunctionLowerer::emit_cleanups(
+    std::size_t down_to,
+    ExitKind kind,
+    base::Span exit,
+    Leaves leaves
+) {
     for (std::size_t i = cleanup_.size(); i > down_to; --i) {
         if (!live()) {
             return;
         }
 
         const CleanupEntry entry = cleanup_[i - 1];
+        if (entry.storage_only) {
+            if (leaves == Leaves::Scope) {
+                builder_.emit(entry.span, StorageDead{.place = builder_.place(entry.local)});
+            }
+            continue;
+        }
+
         const bool skipped = entry.kind == ObligationKind::ErrDefer && kind == ExitKind::Normal;
 
         builder_.emit(
@@ -220,7 +248,7 @@ ReturnClass FunctionLowerer::classify_return(front::ExprId value) const {
 }
 
 void FunctionLowerer::emit_return_edge(ExitKind kind, base::Span span) {
-    emit_cleanups(0, kind, span.empty() ? implicit_exit_ : span);
+    emit_cleanups(0, kind, span.empty() ? implicit_exit_ : span, Leaves::Function);
     builder_.terminate(span, Return{});
 }
 

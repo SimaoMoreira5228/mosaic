@@ -209,8 +209,8 @@ bool Validator::conflicts(
         return false;
     }
 
-    const bool writes =
-        use == Use::MutBorrow || use == Use::Write || use == Use::Move || use == Use::Drop;
+    const bool writes = use == Use::MutBorrow || use == Use::Write || use == Use::Move ||
+        use == Use::Drop || use == Use::ScopeEnd;
     if (!exclusive && !writes) {
         return false;
     }
@@ -239,8 +239,9 @@ void Validator::check_conflict(const mir::Place& place, Use use, bool whole) {
         return;
     }
 
-    const bool pins = use == Use::Move || use == Use::Write || use == Use::Drop;
-    std::vector<std::uint64_t> live(words_, 0);
+    const bool pins =
+        use == Use::Move || use == Use::Write || use == Use::Drop || use == Use::ScopeEnd;
+    conflict_loans_.assign(words_, 0);
     for (std::size_t slot = 0; slot < holders_; ++slot) {
         const bool alive = (after_[slot / 64] >> (slot % 64)) & 1U;
         const std::uint32_t local = facts_.holders[slot].value;
@@ -248,12 +249,12 @@ void Validator::check_conflict(const mir::Place& place, Use use, bool whole) {
             continue;
         }
         for (std::size_t w = 0; w < words_; ++w) {
-            live[w] |= loan_state_[slot * words_ + w];
+            conflict_loans_[w] |= loan_state_[slot * words_ + w];
         }
     }
 
     for (std::uint32_t id = 0; id < facts_.loan_statement.size(); ++id) {
-        if (((live[id / 64] >> (id % 64)) & 1U) == 0) {
+        if (((conflict_loans_[id / 64] >> (id % 64)) & 1U) == 0) {
             continue;
         }
 
@@ -262,6 +263,10 @@ void Validator::check_conflict(const mir::Place& place, Use use, bool whole) {
         if (!loan_of(id, borrowed, exclusive)) {
             fail("loan does not point at a borrow");
             return;
+        }
+
+        if (use == Use::ScopeEnd && !owns(*borrowed)) {
+            continue;
         }
 
         if (conflicts(*borrowed, exclusive, place, use, whole)) {

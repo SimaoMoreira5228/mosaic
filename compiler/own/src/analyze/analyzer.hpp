@@ -39,6 +39,7 @@ enum class Access : std::uint8_t {
     Write,
     Move,
     Drop,
+    ScopeEnd,
 };
 
 struct Loan {
@@ -120,6 +121,7 @@ class Analyzer {
     void transfer_rvalue(const mir::Rvalue& value, std::uint32_t statement_id);
     void transfer_event(const mir::ObligationEvent& event);
     void transfer_drop(const mir::DropIfAvailable& drop, std::uint32_t statement_id);
+    void transfer_storage_dead(const mir::StorageDead& dead);
     void reject_linear_move_captures(const mir::Aggregate& closure);
     void transfer_require(const mir::RequireConsumed& require);
     void transfer_mark(const mir::MarkConsumed& mark);

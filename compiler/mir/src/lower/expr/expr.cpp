@@ -266,17 +266,14 @@ void FunctionLowerer::lower_stmt(front::StmtId id) {
     }
 }
 
-void FunctionLowerer::register_uninitialized_drop(const front::LetStmt& let, base::Span span) {
+void FunctionLowerer::register_uninitialized_local(const front::LetStmt& let, base::Span span) {
     const auto* binding = std::get_if<front::BindingPattern>(&ast_.patterns[let.pattern].data);
     const sema::Resolution& resolution = res_.patterns[let.pattern.value];
     if (binding == nullptr || resolution.kind != sema::ResKind::Local) {
         return;
     }
 
-    const LocalId local = local_of(resolution.id);
-    if (live() && copy_.needs_release(body_.locals[local.value].type)) {
-        register_drop(local, span);
-    }
+    register_local(local_of(resolution.id), span, true);
 }
 
 void FunctionLowerer::lower_let(const front::LetStmt& let, base::Span span) {
@@ -285,7 +282,7 @@ void FunctionLowerer::lower_let(const front::LetStmt& let, base::Span span) {
     }
 
     if (!let.init.valid()) {
-        register_uninitialized_drop(let, span);
+        register_uninitialized_local(let, span);
         return;
     }
 
@@ -301,9 +298,7 @@ void FunctionLowerer::lower_let(const front::LetStmt& let, base::Span span) {
         lower_into(builder_.place(local), type, let.init);
         pop_scope(temporaries);
 
-        if (live() && copy_.needs_release(type)) {
-            register_drop(local, span);
-        }
+        register_local(local, span, true);
         return;
     }
 
@@ -313,7 +308,7 @@ void FunctionLowerer::lower_let(const front::LetStmt& let, base::Span span) {
     bind_pattern(let.pattern, place, type);
     settle_pattern(let.pattern, place, type);
     pop_scope(temporaries);
-    register_pattern_drops(let.pattern, 0);
+    register_pattern_locals(let.pattern, 0);
 }
 
 }

@@ -1,4 +1,4 @@
-module known_gap_view_stored_through_mut_parameter;
+module reject_view_stored_through_mut_parameter_block;
 
 struct Source {
     size: usize;

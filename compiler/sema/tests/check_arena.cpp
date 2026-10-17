@@ -58,6 +58,45 @@ TEST(Arena, DropTypesAreRejected) {
     );
 }
 
+TEST(Arena, StructLiteralsRejectDropTypes) {
+    expect_errors(
+        program(
+            "fn run() { let a: Holder<Token, Region> = Holder { "
+            "value: Token { id: 1 }, allocator: Region { used: 0 } }; }"
+        ),
+        {"E-TYPE-ARENA"}
+    );
+}
+
+TEST(Arena, InferredStructLiteralsRejectDropTypes) {
+    expect_errors(
+        program(
+            "fn run() { let a = Holder { "
+            "value: Token { id: 1 }, allocator: Region { used: 0 } }; }"
+        ),
+        {"E-TYPE-ARENA"}
+    );
+}
+
+TEST(Arena, StructLiteralsAcceptCopyValuesAndOrdinaryAllocators) {
+    expect_ok(program(
+        "fn run() { "
+        "let a = Holder { value: Plain { id: 1 }, allocator: Region { used: 0 } }; "
+        "let b = Holder { value: Token { id: 2 }, allocator: Heap { used: 0 } }; }"
+    ));
+}
+
+TEST(Arena, EnumRecordLiteralsRejectDropTypes) {
+    expect_errors(
+        program(
+            "enum Wrapped<T, A: Allocator> { Value { item: T, allocator: A } }\n"
+            "fn run() { let a = Wrapped.Value { "
+            "item: Token { id: 1 }, allocator: Region { used: 0 } }; }"
+        ),
+        {"E-TYPE-ARENA"}
+    );
+}
+
 TEST(Arena, TypesContainingDropTypesAreRejected) {
     expect_errors(
         program(
