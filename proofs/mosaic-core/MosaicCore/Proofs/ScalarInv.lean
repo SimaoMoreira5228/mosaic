@@ -38,6 +38,10 @@ theorem SInv.mono {σ : AState} {live live' : List Var} {c : Config} (h : SInv �
     (hl : ∀ y ∈ live', y ∈ live) : SInv σ live' c :=
   { h with cover := fun y hy => h.cover y (hl y hy) }
 
+theorem SInv.withKs {σ : AState} {live : List Var} {c : Config} (h : SInv σ live c)
+    (ks : List Task) : SInv σ live (c.withKs ks) :=
+  ⟨h.keys, h.nodup, h.addrs, h.vals, h.cover, h.cells, h.fresh⟩
+
 theorem lookup_mem_pairs {α β : Type} [BEq α] [LawfulBEq α] :
     ∀ (l : List (α × β)) (x : α) (b : β), l.lookup x = some b → (x, b) ∈ l
   | [], x, b, h => by simp [List.lookup] at h

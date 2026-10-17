@@ -35,7 +35,8 @@ theorem cover_overlap_loan {c : Config} (hinj : EnvInjective c) {H : List (Mode 
 
 theorem liveRefs_no_conflict {c : Config} {σ : AState} (hinj : EnvInjective c)
     (hEC : EnvCover c σ live)
-    (hres : c.result = none) {H : List (Mode × Ref)} {held : List Loan} (hc : Cover c H held)
+    (hres : (c.result.map Val.refs).getD [] = []) {H : List (Mode × Ref)} {held : List Loan}
+    (hc : Cover c H held)
     {p : Place} {a : Addr} (ha : c.env.lookup p.root = some a) (access : Mode)
     (ex : Option Var) (later : List Var)
     (hlive : ∀ y ∈ c.ks.flatMap Task.vars ++ later, y ∈ live)
@@ -53,8 +54,8 @@ theorem liveRefs_no_conflict {c : Config} {σ : AState} (hinj : EnvInjective c)
   have hstatic : loansConflict σ live held access
       [⟨Root.frame p.root, p.flatPath.map Step.toP⟩] ex = true := by
     rcases List.mem_append.mp hmem with hmem | hmem
-    · simp only [Config.liveRefs, hres, Option.map_none, Option.getD_none, List.append_nil,
-        List.mem_flatMap, List.mem_filter] at hmem
+    · simp only [Config.liveRefs, hres, List.append_nil, List.mem_flatMap,
+        List.mem_filter] at hmem
       obtain ⟨y, ⟨hy, hyex⟩, hyref⟩ := hmem
       cases hl : c.env.lookup y with
       | none => simp [hl] at hyref
@@ -80,7 +81,8 @@ theorem liveRefs_no_conflict {c : Config} {σ : AState} (hinj : EnvInjective c)
 
 theorem accessRef_flat_live {c : Config} {σ : AState} (hinj : EnvInjective c)
     (hEC : EnvCover c σ live)
-    (hres : c.result = none) {H : List (Mode × Ref)} {held : List Loan} (hc : Cover c H held)
+    (hres : (c.result.map Val.refs).getD [] = []) {H : List (Mode × Ref)} {held : List Loan}
+    (hc : Cover c H held)
     {p : Place} (hf : p.flat = true) {a : Addr} (ha : c.env.lookup p.root = some a)
     (access : Mode) (later : List Var)
     (hlive : ∀ y ∈ c.ks.flatMap Task.vars ++ later, y ∈ live)

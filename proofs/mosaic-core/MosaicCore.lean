@@ -20,5 +20,15 @@ import MosaicCore.Proofs.LiveCover
 import MosaicCore.Proofs.ScalarInv
 import MosaicCore.Proofs.ScalarExpr
 import MosaicCore.Proofs.ScalarEnv
+import MosaicCore.Proofs.ScalarStatic
+import MosaicCore.Proofs.ScalarStmt
+import MosaicCore.Proofs.ScalarExit
+import MosaicCore.Proofs.ScalarAssign
+import MosaicCore.Proofs.ScalarCond
+import MosaicCore.Proofs.ScalarLet
+import MosaicCore.Proofs.ScalarRun
+import MosaicCore.Proofs.ScalarLocals
+import MosaicCore.Proofs.ScalarFunc
+import MosaicCore.Proofs.ScalarSafety
 import MosaicCore.StoredGenerator
 import MosaicCore.BorrowExamples
