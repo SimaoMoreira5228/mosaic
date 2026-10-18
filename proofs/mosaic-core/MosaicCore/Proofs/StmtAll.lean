@@ -41,6 +41,10 @@ theorem run_stmt (sigs : List Sig) :
     exact run_match_spec sigs σ σ' live x y z lt rt i lty rty σL σR a b hxi hity hinit
       hcp hy hz hA hB hj
       (run_stmt sigs lt _ live σL hL hb.1) (run_stmt sigs rt _ live σR hR hb.2)
+  | .tryEnum _ _ _, _, _, _, _, hb => by simp [Stmt.fragOK] at hb
+  | .whileLoop _ _, _, _, _, _, hb => by simp [Stmt.fragOK] at hb
+  | .deferIn _ _, _, _, _, _, hb => by simp [Stmt.fragOK] at hb
+  | .errDeferIn _ _, _, _, _, _, hb => by simp [Stmt.fragOK] at hb
   | .repeatN n body, σ, live, σ', h, hb => by
     simp only [Stmt.fragOK] at hb
     exact run_repeat sigs live body (fun σ1 σ2 hc => run_stmt sigs body σ1 _ σ2 hc hb) n σ σ' h

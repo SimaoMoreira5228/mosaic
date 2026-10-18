@@ -8,7 +8,8 @@ theorem exit_scope (sigs : List Sig) (c : Config) (rest : List Task) (x : Var) (
     (hres : (c.result.map Val.refs).getD [] = [])
     (hlin : (info.init = .avail ∨ info.init = .maybe) → info.ty.hasLinear = false) :
     ∃ c', Reaches sigs (c.withKs (Task.exitScope a :: rest)) (c'.withKs rest) ∧ Inv σ0 c' fl ∧
-      c'.env = env0 ∧ c'.result = c.result ∧ ∀ b, 0 < fl b → c'.mem b = c.mem b := by
+      c'.env = env0 ∧ c'.result = c.result ∧ c'.defers = c.defers ∧
+      ∀ b, 0 < fl b → c'.mem b = c.mem b := by
   have hR := hI.noRefs hres
   obtain ⟨envC, hE, hN, hA⟩ := hI
   rw [henv] at hE
@@ -20,7 +21,7 @@ theorem exit_scope (sigs : List Sig) (c : Config) (rest : List Task) (x : Var) (
     simpa using this
   have hna : n a = 0 := by have := hle a; simp at this; omega
   have hstep := step_exitScope (sigs := sigs) c rest a old hmold
-  refine ⟨((c.withMem (c.mem.erase (Cnt.one a + n))).withEnv env0), ?_, ?_, ?_, rfl, ?_⟩
+  refine ⟨((c.withMem (c.mem.erase (Cnt.one a + n))).withEnv env0), ?_, ?_, ?_, rfl, rfl, ?_⟩
   · refine Reaches.step hstep ?_
     have h1 := drop_old sigs hold hR (fun b => by have := hle b; omega)
       (Task.freeCell a :: Task.popEnv :: rest)

@@ -66,7 +66,7 @@ structure VarInfo where
   ty : Ty
   init : Init
   loans : List Loan
-  deriving Repr
+  deriving DecidableEq, Repr
 
 abbrev AState := List (Var × VarInfo)
 

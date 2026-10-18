@@ -52,7 +52,7 @@ theorem run_consume (sigs : List Sig) (σ σ' : AState) (live : List Var) (targe
     have : b ≠ a := fun e => by subst e; omega
     simp [c1, this])
   have hrel := consume_ok sigs i.ty v n c1 rest hown1 hR2 (fun b => by have := hle b; omega)
-  refine ⟨c1.withMem (c1.mem.erase n), ?_, ?_, rfl, rfl, ?_⟩
+  refine ⟨c1.withMem (c1.mem.erase n), ?_, ?_, rfl, rfl, rfl, ?_⟩
   · exact Reaches.step hstep hrel
   · have hm1 : ((c.mem.set a (some .gone)).erase n) a = some .gone := by
       simp [hna]

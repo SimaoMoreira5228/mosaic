@@ -50,11 +50,11 @@ theorem run_cond (sigs : List Sig) (σ σ' : AState) (live : List Var) (test : P
     rfl
   have hI0 : Inv σ c fl := ⟨envC, hE, hN, hA⟩
   by_cases hk : (k != 0) = true
-  · obtain ⟨c', hr', hI', he', hres'', hfr'⟩ := ht a hta c rest fl hI0 hres
-    refine ⟨c', Reaches.step hstep ?_, hI'.of_join_left hj, he', hres'', hfr'⟩
+  · obtain ⟨c', hr', hI', he', hres'', hde', hfr'⟩ := ht a hta c rest fl hI0 hres
+    refine ⟨c', Reaches.step hstep ?_, hI'.of_join_left hj, he', hres'', hde', hfr'⟩
     simpa [hk] using hr'
-  · obtain ⟨c', hr', hI', he', hres'', hfr'⟩ := he b htb c rest fl hI0 hres
-    refine ⟨c', Reaches.step hstep ?_, hI'.of_join_right hj, he', hres'', hfr'⟩
+  · obtain ⟨c', hr', hI', he', hres'', hde', hfr'⟩ := he b htb c rest fl hI0 hres
+    refine ⟨c', Reaches.step hstep ?_, hI'.of_join_right hj, he', hres'', hde', hfr'⟩
     simpa [hk] using hr'
 
 end MosaicCore

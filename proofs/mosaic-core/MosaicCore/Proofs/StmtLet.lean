@@ -96,7 +96,7 @@ theorem run_letIn (sigs : List Sig) (σ σ' : AState) (live : List Var) (x : Var
       omega)
   have hI2 : Inv ((x, entry) :: t.state) c2 fl :=
     ⟨_, hE2, hN1, (hAc.erase (c' := c2) (tot := (Cnt.one p.next + nv + envC') + fl) rfl rfl)⟩
-  obtain ⟨c3, hr3, hI3, he3, hres3, hfr3⟩ :=
+  obtain ⟨c3, hr3, hI3, he3, hres3, hde3, hfr3⟩ :=
     hbody _ σ1 hbc c2 (Task.exitScope p.next :: rest) fl hI2 hres
   have henv3 : c3.env = (x, p.next) :: c.env := he3
   obtain ⟨i1, σ0, rfl⟩ := hI3.cons_shape henv3
@@ -104,10 +104,10 @@ theorem run_letIn (sigs : List Sig) (σ σ' : AState) (live : List Var) (x : Var
   simp only [List.lookup, beq_self_eq_true, Bool.cond_true, Option.some.injEq] at hl
   subst hl
   have hN3 : NodupKeys ((x, i1) :: σ0) := hI3.choose_spec.2.1
-  obtain ⟨c4, hr4, hI4, he4, hres4, hfr4⟩ :=
+  obtain ⟨c4, hr4, hI4, he4, hres4, hde4, hfr4⟩ :=
     exit_scope sigs c3 rest x p.next i1 σ0 c.env fl hI3 henv3 (by rw [hres3]; exact hres) hlin
   rw [filter_head hN3]
-  refine ⟨c4, ?_, hI4, he4, by rw [hres4, hres3]; rfl, ?_⟩
+  refine ⟨c4, ?_, hI4, he4, by rw [hres4, hres3]; rfl, by rw [hde4, hde3]; rfl, ?_⟩
   · refine Reaches.step hstep (Reaches.trans hc1 (Reaches.trans hr3 hr4))
   · intro b hb
     have := hAc.le b

@@ -45,6 +45,45 @@ def stepStmt (sigs : List Sig) (c : Config) (rest : List Task) : Stmt → Option
         env := (b, c.next) :: c.env
         ks := Task.run body :: Task.exitScope c.next :: rest }
     | _ => none
+  | .tryEnum x okVar body => do
+    let c1 : Config := { c with ks := rest }
+    let r ← accessRef c1 [] [] Mode.exclusive (.var x)
+    let v ← c.mem.read r
+    ensure v.whole
+    let m ← c.mem.write r Val.gone
+    match v with
+    | .variant tag payload =>
+      if tag then
+        let pending := c.defers.map fun entry => Task.run entry.2
+        some { c with
+          mem := m
+          defers := []
+          result := some (Val.variant true payload)
+          ks := pending ++ c.env.map fun p => Task.exitScope p.2 }
+      else
+        some { c with
+          mem := m.set c.next (some payload)
+          next := c.next + 1
+          env := (okVar, c.next) :: c.env
+          ks := Task.run body :: Task.exitScope c.next :: rest }
+    | _ => none
+  | .whileLoop test body => do
+    let c1 : Config := { c with ks := rest }
+    let r ← accessRef c1 [] [] Mode.shared test
+    match ← c.mem.read r with
+    | .int n =>
+      if n != 0 then
+        some { c with ks := Task.run body :: Task.run (.whileLoop test body) :: rest }
+      else some { c with ks := rest }
+    | _ => none
+  | .deferIn cleanup body =>
+    some { c with
+      defers := (false, cleanup) :: c.defers
+      ks := Task.run body :: Task.endDefer false :: rest }
+  | .errDeferIn cleanup body =>
+    some { c with
+      defers := (true, cleanup) :: c.defers
+      ks := Task.run body :: Task.endDefer true :: rest }
   | .repeatN 0 _ => some { c with ks := rest }
   | .repeatN (n + 1) body => some { c with ks := .run body :: .run (.repeatN n body) :: rest }
   | .consume target => do
@@ -94,6 +133,13 @@ def step (sigs : List Sig) (c : Config) : Option Config :=
       let v ← c.mem a
       some { c0 with ks := .dropVal v :: .freeCell a :: .popEnv :: rest }
     | .popEnv => some { c0 with env := c0.env.tail }
+    | .endDefer errorOnly =>
+      match c.defers with
+      | [] => some { c0 with ks := rest }
+      | (_, cleanup) :: defers0 =>
+        some { c0 with
+          defers := defers0
+          ks := if errorOnly then rest else Task.run cleanup :: rest }
 
 inductive Outcome where
   | finished (c : Config)

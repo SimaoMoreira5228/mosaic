@@ -30,7 +30,13 @@ import MosaicCore.Proofs.ScalarRun
 import MosaicCore.Proofs.ScalarLocals
 import MosaicCore.Proofs.ScalarFunc
 import MosaicCore.Proofs.ScalarSafety
+import MosaicCore.Proofs.TryFunc
+import MosaicCore.Proofs.WhileRun
+import MosaicCore.Proofs.TryDefer
+import MosaicCore.Proofs.TryTail
+import MosaicCore.Proofs.TryRun
 import MosaicCore.StoredGenerator
 import MosaicCore.BorrowExamples
 import MosaicCore.ScalarExamples
 import MosaicCore.EnumExamples
+import MosaicCore.ExtendedExamples

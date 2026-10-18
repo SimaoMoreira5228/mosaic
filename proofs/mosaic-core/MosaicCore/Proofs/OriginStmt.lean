@@ -84,6 +84,40 @@ theorem checkStmt_bounded {params : List Var} (sigs : List Sig) :
     have hAL := exitVar_bounded (checkStmt_bounded sigs lt _ live σL hσy hL) live [] y hA
     have hBR := exitVar_bounded (checkStmt_bounded sigs rt _ live σR hσz hR) live [] z hB
     exact joinStates_bounded a b σ' hAL hBR hj
+  | .tryEnum x okVar body, σ, live, σ', hσ, h => by
+    obtain ⟨i, okTy, errTy, σb, _, _, _, _, _, _, hb, hex⟩ := tryEnum_inv h
+    have hσx : StateBounded params
+        (σ.update x fun j => { j with init := Init.moved, loans := [] }) :=
+      update_bounded hσ x _ (fun _ _ l hl => by simp at hl)
+    have hσo : StateBounded params
+        ((okVar, ⟨okTy, Init.avail, []⟩) ::
+          σ.update x fun j => { j with init := Init.moved, loans := [] }) := by
+      intro z j hz
+      rcases List.mem_cons.mp hz with hm | hm
+      · simp only [Prod.mk.injEq] at hm
+        obtain ⟨rfl, rfl⟩ := hm
+        intro l hl
+        simp at hl
+      · exact hσx z j hm
+    exact exitVar_bounded (checkStmt_bounded sigs body _ live σb hσo hb) live [] okVar hex
+  | .whileLoop test body, σ, live, σ', hσ, h => by
+    obtain ⟨hσ', _, _, _, _, _, _, _, _⟩ := whileLoop_inv h
+    rw [hσ']
+    exact hσ
+  | .deferIn cleanup body, σ, live, σ', hσ, h => by
+    obtain ⟨σ1, σ2, hb, hbeq, hc, hceq, hσ2⟩ := deferIn_inv h
+    have hb1 : σ1 = σ := of_decide_eq_true hbeq
+    have hσ1 : StateBounded params σ1 := by rw [hb1]; exact hσ
+    have hC := checkStmt_bounded sigs cleanup σ1 live σ2 hσ1 hc
+    rw [hσ2]
+    exact hC
+  | .errDeferIn cleanup body, σ, live, σ', hσ, h => by
+    obtain ⟨σ1, σ2, hb, hbeq, hc, hceq, hσ2⟩ := errDeferIn_inv h
+    have hb1 : σ1 = σ := of_decide_eq_true hbeq
+    have hσ1 : StateBounded params σ1 := by rw [hb1]; exact hσ
+    have hC := checkStmt_bounded sigs cleanup σ1 live σ2 hσ1 hc
+    rw [hσ2]
+    exact hC
   | .repeatN 0 body, σ, live, σ', hσ, h => by
     simp [checkStmt, pure, Except.pure] at h
     subst h

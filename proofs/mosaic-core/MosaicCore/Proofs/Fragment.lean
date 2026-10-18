@@ -51,6 +51,10 @@ def Stmt.fragOK (sigs : List Sig) : Stmt → Bool
   | .assign _ value => value.fragOK sigs
   | .cond _ t e => t.fragOK sigs && e.fragOK sigs
   | .matchEnum _ _ t _ e => t.fragOK sigs && e.fragOK sigs
+  | .tryEnum _ _ _ => false
+  | .whileLoop _ _ => false
+  | .deferIn _ _ => false
+  | .errDeferIn _ _ => false
   | .repeatN _ body => body.fragOK sigs
   | .consume _ => true
   | .ret value => value.fragOK sigs

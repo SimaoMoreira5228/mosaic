@@ -2,6 +2,9 @@ import MosaicCore.Checker
 
 namespace MosaicCore
 
+def allLinearMoved (σ : AState) : Bool :=
+  σ.all fun (_, i) => !i.ty.hasLinear || (i.init != Init.avail && i.init != Init.maybe)
+
 def exitVar (σ : AState) (live : List Var) (ghost : List Loan) (x : Var) :
     Except Err AState := do
   let some info := σ.lookup x | throw Err.unbound
@@ -91,6 +94,42 @@ def checkStmt (sigs : List Sig) (σ : AState) (live : List Var) :
         let b ← exitVar σR live [] z
         joinStates a b
     | _ => throw Err.type
+  | .tryEnum x okVar body => do
+    let some i := σ.lookup x | throw Err.unbound
+    require (i.init == Init.avail) Err.useAfterMove
+    require (!loansConflict σ live [] Mode.exclusive [⟨Root.frame x, []⟩] none)
+      Err.borrowConflict
+    match i.ty with
+    | .enum okTy errTy => do
+        require (!okTy.hasBorrow && !errTy.hasBorrow) Err.type
+        require (okTy.wellFormed && errTy.wellFormed) Err.type
+        require ((okTy.isCopy && errTy.isCopy) = true) Err.type
+        require ((σ.lookup okVar).isNone) Err.shadowing
+        let σx := σ.update x fun j => { j with init := Init.moved, loans := [] }
+        require (allLinearMoved σx) Err.unconsumed
+        let σb ← checkStmt sigs ((okVar, ⟨okTy, Init.avail, []⟩) :: σx) live body
+        exitVar σb live [] okVar
+    | _ => throw Err.type
+  | .whileLoop test body => do
+    let info ← analyze σ test
+    requireAvail σ info.root
+    require (info.ty == Ty.int) Err.type
+    requireFree σ live [] Mode.shared info
+    let σb ← checkStmt sigs σ (body.vars ++ live) body
+    require (decide (σb = σ)) Err.joinMismatch
+    pure σ
+  | .deferIn cleanup body => do
+    let σ1 ← checkStmt sigs σ live body
+    require (decide (σ1 = σ)) Err.joinMismatch
+    let σ2 ← checkStmt sigs σ1 live cleanup
+    require (decide (σ2 = σ1)) Err.joinMismatch
+    pure σ2
+  | .errDeferIn cleanup body => do
+    let σ1 ← checkStmt sigs σ live body
+    require (decide (σ1 = σ)) Err.joinMismatch
+    let σ2 ← checkStmt sigs σ1 live cleanup
+    require (decide (σ2 = σ1)) Err.joinMismatch
+    pure σ2
   | .repeatN 0 _ => pure σ
   | .repeatN (n + 1) body => do
     let σ1 ← checkStmt sigs σ (body.vars ++ live) body

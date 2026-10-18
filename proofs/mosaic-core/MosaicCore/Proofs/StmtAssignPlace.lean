@@ -65,7 +65,7 @@ theorem run_assign_place (sigs : List Sig) (σ σ' : AState) (live : List Var) (
     · exact hEnew
     · exact EnvOK.update_keep info.root (fun j => { j with loans := L j })
         (fun j => ⟨rfl, rfl⟩) hEnew
-  refine ⟨(c0.withMN p.mem p.next).withMem m1, Reaches.step hstep hph, ?_, rfl, rfl, ?_⟩
+  refine ⟨(c0.withMN p.mem p.next).withMem m1, Reaches.step hstep hph, ?_, rfl, rfl, rfl, ?_⟩
   · refine ⟨ctx + nv, hEfin, nodup_of_env hE hEfin hN, ?_⟩
     have hb1 : Acct ((c0.withMN p.mem p.next).withMem (p.mem.erase nc))
         (envC' + fl + nv) := hA'.erase rfl rfl

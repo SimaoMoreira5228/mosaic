@@ -51,7 +51,7 @@ theorem eval_pair (sigs : List Sig) (σ : AState) (left right : Expr) (a b tr : 
   refine ⟨⟨.pair p0.value p1.value, p1.mem, p1.next, p0.consumed ++ p1.consumed⟩, envC1,
     nv0 + nv1, nc0 + nc1, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · have h1 : evalExpr sigs
-        { mem := p0.mem, next := p0.next, env := c.env, ks := c.ks, result := c.result }
+        { mem := p0.mem, next := p0.next, env := c.env, ks := c.ks, result := c.result, defers := c.defers }
         later [] right = some p1 := hev1
     simp [evalExpr, hev0, Owns.refs hown0, h1]
   · rw [hst]; exact hE1
@@ -97,7 +97,7 @@ theorem args_cons (sigs : List Sig) (σ : AState) (e : Expr) (es : List Expr) (t
   refine ⟨p0.value :: vs, m, n, p0.consumed ++ ds, envC1, nv0 + nv1, nc0 + nc1, ?_, hE1, ?_, ?_,
     ?_, ?_⟩
   · have h1 : evalArgs sigs
-        { mem := p0.mem, next := p0.next, env := c.env, ks := c.ks, result := c.result }
+        { mem := p0.mem, next := p0.next, env := c.env, ks := c.ks, result := c.result, defers := c.defers }
         later [] es = some (vs, m, n, ds) := hev1
     simp [evalArgs, hev0, Owns.refs hown0, h1]
   · refine ⟨nv0, nv1, ?_, hown1, rfl⟩

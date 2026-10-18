@@ -31,7 +31,7 @@ theorem run_match_arm (sigs : List Sig)
          env := (bind, c.next) :: c.env }
        c1.withKs (Task.run body :: Task.exitScope c.next :: rest))
       (c4.withKs rest) ∧ Inv σOut c4 fl ∧ c4.env = c.env ∧ c4.result = c.result ∧
-        ∀ b, 0 < fl b → c4.mem b = c.mem b := by
+        c4.defers = c.defers ∧ ∀ b, 0 < fl b → c4.mem b = c.mem b := by
   let m1 : Mem := (c.mem.set a0 (some Val.gone)).set c.next (some pv)
   let c1 : Config := { c with mem := m1, next := c.next + 1, env := (bind, c.next) :: c.env }
   have hlt : a0 < c.next := by
@@ -124,7 +124,7 @@ theorem run_match_arm (sigs : List Sig)
     omega
   have hInv1 : Inv ((bind, ⟨pty, Init.avail, []⟩) :: σx) c1 fl :=
     ⟨envC1, hE1, hN1, hAcct1'⟩
-  obtain ⟨c3, hr3, hI3, he3, hres3, hfr3⟩ :=
+  obtain ⟨c3, hr3, hI3, he3, hres3, hde3, hfr3⟩ :=
     hRun c1 (Task.exitScope c.next :: rest) fl hInv1 (by simpa [c1] using hrenv)
   have henv3 : c3.env = (bind, c.next) :: c.env := by simpa [c1] using he3
   obtain ⟨info0, σ0, hArm⟩ := hI3.cons_shape henv3
@@ -136,12 +136,13 @@ theorem run_match_arm (sigs : List Sig)
   have hN3 : NodupKeys ((bind, info0) :: σ0) := hI3.choose_spec.2.1
   have hσOut : σOut = σ0 := by
     rw [hσout, filter_head hN3]
-  obtain ⟨c4, hr4, hI4, he4, hres4, hfr4⟩ :=
+  obtain ⟨c4, hr4, hI4, he4, hres4, hde4, hfr4⟩ :=
     exit_scope sigs c3 rest bind c.next info0 σ0 c.env fl hI3 henv3
       (by rw [hres3]; simpa [c1] using hrenv) hlin
-  refine ⟨c4, Reaches.trans hr3 hr4, ?_, he4, ?_, ?_⟩
+  refine ⟨c4, Reaches.trans hr3 hr4, ?_, he4, ?_, ?_, ?_⟩
   · simpa [hσOut] using hI4
   · rw [hres4, hres3]
+  · rw [hde4, hde3]
   · intro b hb
     rw [hfr4 b hb, hfr3 b hb]
     have hb1 : b ≠ a0 := fun e => by rw [e] at hb; omega
@@ -194,12 +195,12 @@ theorem run_match_spec (sigs : List Sig)
       simp only [step, stepStmt, Config.withKs]
       rw [hacc]
       simp [Mem.read, Mem.write, hw, Val.getAt, Val.setAt, Val.whole, Owns.whole hpayload, ensure]
-    obtain ⟨c4, hr, hI4, he4, hres4, hfr4⟩ := run_match_arm sigs σ
+    obtain ⟨c4, hr, hI4, he4, hres4, hde4, hfr4⟩ := run_match_arm sigs σ
       (σ.update x (fun j => { j with init := Init.moved, loans := [] }))
       σL a live x y lt false lty pv i a0 n ctx envC c rest fl
       hN hAcct henvC hcl hel hxi rfl hyFresh hw hpayload hLrun hA hres
       (Owns.copy_zero hpayload hcopy'.1)
-    refine ⟨c4, Reaches.step hstep hr, ?_, he4, hres4, hfr4⟩
+    refine ⟨c4, Reaches.step hstep hr, ?_, he4, hres4, hde4, hfr4⟩
     exact Inv.of_join_left hI4 hj
   | enumRight _ _ pv _ hpayload =>
     have hstep : step sigs (c.withKs (Task.run (.matchEnum x y lt z rt) :: rest)) =
@@ -217,12 +218,12 @@ theorem run_match_spec (sigs : List Sig)
       simp only [step, stepStmt, Config.withKs]
       rw [hacc]
       simp [Mem.read, Mem.write, hw, Val.getAt, Val.setAt, Val.whole, Owns.whole hpayload, ensure]
-    obtain ⟨c4, hr, hI4, he4, hres4, hfr4⟩ := run_match_arm sigs σ
+    obtain ⟨c4, hr, hI4, he4, hres4, hde4, hfr4⟩ := run_match_arm sigs σ
       (σ.update x (fun j => { j with init := Init.moved, loans := [] }))
       σR b live x z rt true rty pv i a0 n ctx envC c rest fl
       hN hAcct henvC hcl hel hxi rfl hzFresh hw hpayload hRrun hB hres
       (Owns.copy_zero hpayload hcopy'.2)
-    refine ⟨c4, Reaches.step hstep hr, ?_, he4, hres4, hfr4⟩
+    refine ⟨c4, Reaches.step hstep hr, ?_, he4, hres4, hde4, hfr4⟩
     exact Inv.of_join_right hI4 hj
 
 end MosaicCore

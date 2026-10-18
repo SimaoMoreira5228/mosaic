@@ -24,6 +24,10 @@ theorem Stmt.fragOK_of_noBorrow (sigs : List Sig) :
   | .repeatN _ body, h => by
     simp only [Stmt.noBorrow] at h
     simp [Stmt.fragOK, Stmt.fragOK_of_noBorrow sigs body h]
+  | .tryEnum _ _ _, h => by simp [Stmt.noBorrow] at h
+  | .whileLoop _ _, h => by simp [Stmt.noBorrow] at h
+  | .deferIn _ _, h => by simp [Stmt.noBorrow] at h
+  | .errDeferIn _ _, h => by simp [Stmt.noBorrow] at h
   | .consume _, _ => rfl
   | .ret value, h => by
     simp only [Stmt.noBorrow] at h

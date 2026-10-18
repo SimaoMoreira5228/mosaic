@@ -272,6 +272,10 @@ theorem stmt_keys (sigs : List Sig) :
       have hwz : w ≠ z := fun e => hz' (e ▸ hw)
       simp [hwz]
     rw [join_keys hj, ha]
+  | .tryEnum _ _ _, _, _, _, _, hb => by simp [Stmt.fragOK] at hb
+  | .whileLoop _ _, _, _, _, _, hb => by simp [Stmt.fragOK] at hb
+  | .deferIn _ _, _, _, _, _, hb => by simp [Stmt.fragOK] at hb
+  | .errDeferIn _ _, _, _, _, _, hb => by simp [Stmt.fragOK] at hb
   | .repeatN n body, σ, live, σ', h, hb => by
     simp only [Stmt.fragOK] at hb
     induction n generalizing σ with

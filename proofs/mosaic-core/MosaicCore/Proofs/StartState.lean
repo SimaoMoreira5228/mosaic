@@ -4,7 +4,7 @@ import MosaicCore.Start
 namespace MosaicCore
 
 def Builder.cfg (b : Builder) (env : List (Var × Addr)) : Config :=
-  { mem := b.mem, next := b.next, env := env, ks := [], result := none }
+  { mem := b.mem, next := b.next, env := env, ks := [], result := none, defers := [] }
 
 theorem Builder.fresh_fst (b : Builder) (v : Val) (e : Bool) : (b.fresh v e).1 = b.next := rfl
 

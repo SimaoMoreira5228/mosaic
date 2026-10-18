@@ -192,6 +192,10 @@ inductive Stmt where
   | cond (test : Place) (thenBranch elseBranch : Stmt)
   | matchEnum (scrutinee : Var) (leftVar : Var) (leftBody : Stmt)
       (rightVar : Var) (rightBody : Stmt)
+  | tryEnum (scrutinee : Var) (okVar : Var) (body : Stmt)
+  | whileLoop (test : Place) (body : Stmt)
+  | deferIn (cleanup body : Stmt)
+  | errDeferIn (cleanup body : Stmt)
   | repeatN (count : Nat) (body : Stmt)
   | consume (target : Place)
   | ret (value : Expr)
@@ -249,6 +253,10 @@ def Stmt.vars : Stmt → List Var
   | .cond test t e => test.root :: (t.vars ++ e.vars)
   | .matchEnum x y t z e =>
     x :: ((t.vars.filter (· != y)) ++ (e.vars.filter (· != z)))
+  | .tryEnum x y body => x :: body.vars.filter (· != y)
+  | .whileLoop test body => test.root :: body.vars
+  | .deferIn cleanup body => cleanup.vars ++ body.vars
+  | .errDeferIn cleanup body => cleanup.vars ++ body.vars
   | .repeatN _ body => body.vars
   | .consume target => [target.root]
   | .ret value => value.vars
@@ -260,6 +268,10 @@ def Stmt.weight : Stmt → Nat
   | .assign _ _ => 1
   | .cond _ t e => t.weight + e.weight + 1
   | .matchEnum _ _ t _ e => t.weight + e.weight + 2
+  | .tryEnum _ _ body => body.weight + 2
+  | .whileLoop _ body => body.weight + 2
+  | .deferIn cleanup body => cleanup.weight + body.weight + 1
+  | .errDeferIn cleanup body => cleanup.weight + body.weight + 1
   | .repeatN count body => count * (body.weight + 2) + 1
   | .consume _ => 1
   | .ret _ => 1

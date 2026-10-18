@@ -26,7 +26,7 @@ def RunSpecR (sigs : List Sig) (σ σ' : AState) (s : Stmt) : Prop :=
   ∀ (c : Config) (rest : List Task),
     Inv σ c 0 → c.result = none →
     ∃ c' fl', Reaches sigs (c.withKs (Task.run s :: rest)) (c'.withKs rest) ∧ Inv σ' c' fl' ∧
-      c'.env = c.env ∧ ResOwn c' fl'
+      c'.env = c.env ∧ ResOwn c' fl' ∧ c'.defers = c.defers
 
 theorem run_ret (sigs : List Sig) (σ : AState) (e : Expr) (r : Typed) (hb : e.fragOK sigs = true)
     (h : checkExpr sigs σ [] [] e = .ok r) : RunSpecR sigs σ r.state (.ret e) := by
@@ -54,19 +54,22 @@ theorem run_ret (sigs : List Sig) (σ : AState) (e : Expr) (r : Typed) (hb : e.f
     have := hA'.le b
     simp at this
     omega
-  refine ⟨c2, nv, Reaches.step hstep hc, ?_, rfl, p.value, r.ty, rfl, ?_⟩
+  refine ⟨c2, nv, Reaches.step hstep hc, ?_, rfl, ?_, ?_⟩
   · have hE2 : EnvOK c2.mem r.state c2.env envC' :=
       hE'.frame (fun b hb => by simp [c2, c1, Mem.erase_apply, hz b (by omega)])
     exact ⟨envC', hE2, nodup_of_env hE hE2 hN, (hA'.erase (c' := c2)
       (tot := envC' + nv) rfl rfl).congr (Cnt.ext fun y => by simp)⟩
-  · exact Owns.frame hown (fun b hb => by simp [c2, c1, Mem.erase_apply, hz b (by omega)])
+  · exact ⟨p.value, r.ty, rfl, Owns.frame hown (fun b hb =>
+      by simp [c2, c1, Mem.erase_apply, hz b (by omega)])⟩
+  · show c2.defers = c.defers
+    rfl
 
 theorem run_seqR (sigs : List Sig) (σ σ1 σ2 : AState) (a b : Stmt) (ha : RunSpec sigs σ σ1 a)
     (hb : RunSpecR sigs σ1 σ2 b) : RunSpecR sigs σ σ2 (.seq a b) := by
   intro c rest hI hres
-  obtain ⟨c1, hr1, hI1, he1, hres1, _⟩ := ha c (Task.run b :: rest) 0 hI (by rw [hres]; rfl)
-  obtain ⟨c2, fl, hr2, hI2, he2, hown⟩ := hb c1 rest hI1 (by rw [hres1, hres])
-  refine ⟨c2, fl, ?_, hI2, by rw [he2, he1], hown⟩
+  obtain ⟨c1, hr1, hI1, he1, hres1, hde1, _⟩ := ha c (Task.run b :: rest) 0 hI (by rw [hres]; rfl)
+  obtain ⟨c2, fl, hr2, hI2, he2, hown, hde2⟩ := hb c1 rest hI1 (by rw [hres1, hres])
+  refine ⟨c2, fl, ?_, hI2, by rw [he2, he1], hown, by rw [hde2, hde1]⟩
   refine Reaches.step (c1 := c.withKs (Task.run a :: Task.run b :: rest)) ?_ ?_
   · simp [step, stepStmt, Config.withKs]
   · exact Reaches.trans hr1 hr2
@@ -134,7 +137,7 @@ theorem run_letInR (sigs : List Sig) (σ σ' : AState) (live : List Var) (x : Va
       omega)
   have hI2 : Inv ((x, entry) :: t.state) c2 fl :=
     ⟨_, hE2, hN1, (hAc.erase (c' := c2) (tot := (Cnt.one p.next + nv + envC') + fl) rfl rfl)⟩
-  obtain ⟨c3, fl3, hr3, hI3, he3, hown3⟩ :=
+  obtain ⟨c3, fl3, hr3, hI3, he3, hown3, hde3⟩ :=
     hbody c2 (Task.exitScope p.next :: rest) hI2 hres0
   have henv3 : c3.env = (x, p.next) :: c.env := he3
   have hres3 : (c3.result.map Val.refs).getD [] = [] := by
@@ -146,12 +149,14 @@ theorem run_letInR (sigs : List Sig) (σ σ' : AState) (live : List Var) (x : Va
   simp only [List.lookup, beq_self_eq_true, Bool.cond_true, Option.some.injEq] at hl
   subst hl
   have hN3 : NodupKeys ((x, i1) :: σ0) := hI3.choose_spec.2.1
-  obtain ⟨c4, hr4, hI4, he4, hres4, hfr4⟩ :=
+  obtain ⟨c4, hr4, hI4, he4, hres4, hde4, hfr4⟩ :=
     exit_scope sigs c3 rest x p.next i1 σ0 c.env fl3 hI3 henv3 hres3 hlin
   rw [filter_head hN3]
-  refine ⟨c4, fl3, ?_, hI4, he4, ?_⟩
+  refine ⟨c4, fl3, ?_, hI4, he4, ?_, ?_⟩
   · exact Reaches.step hstep (Reaches.trans hc1 (Reaches.trans hr3 hr4))
   · obtain ⟨v, t', hv, ho⟩ := hown3
     exact ⟨v, t', by rw [hres4]; exact hv, Owns.frame ho (fun b hb => hfr4 b hb)⟩
+  · rw [hde4, hde3]
+    rfl
 
 end MosaicCore

@@ -14,7 +14,7 @@ theorem BorrowFree.argBorrowFree (sigs : List Sig) {f : Func} (h : BorrowFree f)
   exact ⟨hp, fun p hp' => Expr.fragOK_of_noBorrow sigs _ (hl p hp'),
     Stmt.fragOK_of_noBorrow sigs _ hb, Expr.fragOK_of_noBorrow sigs _ hr⟩
 
-theorem empty_acct : Acct ({ mem := fun _ => none, next := 0, env := [], ks := [], result := none } : Config) 0 :=
+theorem empty_acct : Acct ({ mem := fun _ => none, next := 0, env := [], ks := [], result := none, defers := [] } : Config) 0 :=
   ⟨fun a => by simp, fun a => by simp, fun a _ => rfl⟩
 
 theorem func_runs (sigs : List Sig) (f : Func) (hbf : ArgBorrowFree sigs f)
@@ -44,7 +44,7 @@ theorem func_runs (sigs : List Sig) (f : Func) (hbf : ArgBorrowFree sigs f)
   have hbodyR := run_seqR sigs σ1 σ2 r.state f.body (.ret f.result)
     (run_stmt sigs f.body σ1 _ σ2 h2 hbody) (run_ret sigs σ2 f.result r hres h3)
   have hlocs := run_locals sigs _ r.loans f.locals σ0 σ1 h1 hloc _ r.state σ3 hbodyR hex1
-  obtain ⟨ca, fl, hra, hIa, hea, hown⟩ := hlocs (b0.cfg env0)
+  obtain ⟨ca, fl, hra, hIa, hea, hown, _⟩ := hlocs (b0.cfg env0)
     (env0.map fun p => Task.exitScope p.2) hI0 rfl
   have hka : σ3.map Prod.fst = σ0.map Prod.fst := by
     obtain ⟨ea, hEa, _, _⟩ := hIa
@@ -53,7 +53,7 @@ theorem func_runs (sigs : List Sig) (f : Func) (hbf : ArgBorrowFree sigs f)
   have hresa : (ca.result.map Val.refs).getD [] = [] := by
     obtain ⟨v, t, hv, ho⟩ := hown
     rw [hv]; exact Owns.refs ho
-  obtain ⟨cz, hrz, hIz, hez, hresz, hfrz⟩ := exits_run sigs r.loans env0 σ3 σfin ca fl hIa
+  obtain ⟨cz, hrz, hIz, hez, hresz, hdez, hfrz⟩ := exits_run sigs r.loans env0 σ3 σfin ca fl hIa
     (by rw [hea]; rfl) hresa (by rw [hka]; exact hex2)
   refine ⟨cz.withKs [], fl, ?_, rfl, ?_, ?_⟩
   · show Reaches sigs c0 _

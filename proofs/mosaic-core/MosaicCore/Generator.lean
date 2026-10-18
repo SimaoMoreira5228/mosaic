@@ -75,7 +75,7 @@ mutual
 def genExpr (env : TEnv) : Nat → Ty → Gen Expr
   | 0, ty => pure (baseLit ty)
   | d + 1, ty => do
-    let choice ← rand 10
+    let choice ← rand 14
     let places := placesOfTy env ty
     let fallback : Gen Expr := do
       match ty with
@@ -119,7 +119,7 @@ end
 def genStmt (env : TEnv) (fresh : Var) : Nat → Gen Stmt
   | 0 => pure Stmt.skip
   | d + 1 => do
-    let choice ← rand 10
+    let choice ← rand 14
     let places := placesOf env
     match choice with
     | 0 | 1 | 2 =>
@@ -163,6 +163,44 @@ def genStmt (env : TEnv) (fresh : Var) : Nat → Gen Stmt
           let right ← genStmt ((b2, r) :: env) (fresh + 2) d
           pure (Stmt.matchEnum x b1 left b2 right)
         | _, _ => pure Stmt.skip
+    | 8 =>
+      let enums := places.filter fun (_, t) =>
+        match t with
+        | .enum _ _ => true
+        | _ => false
+      match enums with
+      | [] => pure Stmt.skip
+      | _ =>
+        let (p, t) ← pick enums
+        match p, t with
+        | .var x, .enum l _ =>
+          let b := fresh
+          let body ← genStmt ((b, l) :: env) (fresh + 1) d
+          pure (Stmt.tryEnum x b body)
+        | _, _ => pure Stmt.skip
+    | 9 =>
+      let ints := env.filter fun (_, t) => t == Ty.int
+      match ints with
+      | [] => pure Stmt.skip
+      | _ =>
+        let (x, _) ← pick ints
+        pure (Stmt.whileLoop (.var x) (.assign (.var x) (.int 0)))
+    | 10 =>
+      let ints := env.filter fun (_, t) => t == Ty.int
+      match ints with
+      | [] => pure Stmt.skip
+      | _ =>
+        let (x, _) ← pick ints
+        let a ← genStmt env (fresh + 1) d
+        pure (Stmt.deferIn (.assign (.var x) (.int 5)) a)
+    | 11 =>
+      let ints := env.filter fun (_, t) => t == Ty.int
+      match ints with
+      | [] => pure Stmt.skip
+      | _ =>
+        let (x, _) ← pick ints
+        let a ← genStmt env (fresh + 1) d
+        pure (Stmt.errDeferIn (.assign (.var x) (.int 5)) a)
     | _ => do
       let a ← genStmt env fresh d
       let b ← genStmt env fresh d

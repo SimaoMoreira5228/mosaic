@@ -30,7 +30,7 @@ theorem args_consR (sigs : List Sig) (σ : AState) (e : Expr) (es : List Expr) (
   refine ⟨p0.value :: vs, m, n, p0.consumed ++ ds, envC1, nv0 + nv1, nc0 + nc1, ?_, hE1, ?_, ?_,
     ?_, ?_⟩
   · have h1 : evalArgs sigs
-        { mem := p0.mem, next := p0.next, env := c.env, ks := c.ks, result := c.result }
+        { mem := p0.mem, next := p0.next, env := c.env, ks := c.ks, result := c.result, defers := c.defers }
         later [] es = some (vs, m, n, ds) := hev1
     simp [evalArgs, hev0, Owns.refs hown0, h1]
   · refine Or.inl ⟨nv0, nv1, ?_, hown1, rfl⟩

@@ -10,6 +10,7 @@ inductive Task where
   | freeCell (a : Addr)
   | exitScope (a : Addr)
   | popEnv
+  | endDefer (errorOnly : Bool)
 
 def Task.vars : Task → List Var
   | .run s => s.vars
@@ -21,6 +22,7 @@ structure Config where
   env : List (Var × Addr)
   ks : List Task
   result : Option Val
+  defers : List (Bool × Stmt) := []
 
 def Config.liveRefs (c : Config) (exempt : Option Var) (later : List Var) :
     List (Mode × Ref) :=

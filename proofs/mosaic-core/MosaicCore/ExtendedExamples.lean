@@ -1,0 +1,283 @@
+import MosaicCore.BorrowExamples
+import MosaicCore.Proofs.TryFunc
+import MosaicCore.Proofs.WhileRun
+
+namespace MosaicCore.ExtendedExamples
+
+open Examples
+open BorrowExamples
+
+def tryOk : Func :=
+  func [] [(0, .int 5), (1, .int 0), (2, .variant Ty.int Ty.int false (.copy (v 0)))]
+    (.tryEnum 2 3 (.assign (v 1) (.copy (v 3))))
+    (.copy (v 1))
+
+def tryErrDrops : Func :=
+  func [] [(0, .int 5), (1, .alloc (.int 1)),
+    (2, .variant Ty.int Ty.int true (.copy (v 0)))]
+    (.tryEnum 2 3 .skip)
+    (.int 0)
+
+def deferInt : Func :=
+  func [] [(0, .int 5)]
+    (.deferIn (.assign (v 0) (.int 9)) (.assign (v 0) (.int 7)))
+    (.copy (v 0))
+
+def errDeferInt : Func :=
+  func [] [(0, .int 5)]
+    (.errDeferIn (.assign (v 0) (.int 9)) (.assign (v 0) (.int 7)))
+    (.copy (v 0))
+
+def deferTryErrDrops : Func :=
+  func [] [(0, .int 5), (1, .alloc (.int 1)),
+    (2, .variant Ty.int Ty.int true (.copy (v 0))), (3, .int 0)]
+    (.deferIn (.assign (v 0) (.int 9))
+      (.seq (.tryEnum 2 4 .skip)
+        (.assign (v 2) (.variant Ty.int Ty.int false (.copy (v 0))))))
+    (.int 0)
+
+def tryLinear : Func :=
+  func [] [(0, .openResource), (1, .int 0),
+    (2, .variant Ty.int Ty.int true (.int 1))]
+    (.seq (.consume (v 0)) (.tryEnum 2 9 .skip))
+    (.int 0)
+
+def deferWhile : Func :=
+  func [] [(0, .int 1), (1, .int 0)]
+    (.whileLoop (v 0)
+      (.deferIn (.assign (v 1) (.int 7))
+        (.assign (v 0) (.int 0))))
+    (.copy (v 1))
+
+def nestedDeferWhile : Func :=
+  func [] [(0, .int 1), (1, .int 0), (2, .int 0)]
+    (.whileLoop (v 0)
+      (.deferIn (.assign (v 2) (.int 9))
+        (.deferIn (.assign (v 1) (.int 7))
+          (.assign (v 0) (.int 0)))))
+    (.copy (v 2))
+
+def tryWhile : Func :=
+  func [] [(0, .int 1), (1, .int 0),
+    (2, .variant Ty.int Ty.int false (.int 1))]
+    (.whileLoop (v 0)
+      (.seq
+        (.seq (.tryEnum 2 9 .skip)
+          (.assign (v 2) (.variant Ty.int Ty.int false (.int 1))))
+        (.assign (v 0) (.int 0))))
+    (.copy (v 1))
+
+def tryWhileErr : Func :=
+  func [] [(0, .int 1), (1, .int 0),
+    (2, .variant Ty.int Ty.int true (.int 1))]
+    (.whileLoop (v 0)
+      (.seq
+        (.seq (.tryEnum 2 9 .skip)
+          (.assign (v 2) (.variant Ty.int Ty.int true (.int 1))))
+        (.assign (v 0) (.int 0))))
+    (.copy (v 1))
+
+def whileInt : Func :=
+  func [] [(0, .int 1), (1, .int 0)]
+    (.whileLoop (v 0) (.assign (v 0) (.int 0)))
+    (.copy (v 0))
+
+theorem tryOk_checked : checkFunc [] tryOk = .ok () :=
+  checkFunc_of_accepts (by decide +kernel)
+
+theorem tryErrDrops_checked : checkFunc [] tryErrDrops = .ok () :=
+  checkFunc_of_accepts (by decide +kernel)
+
+theorem deferInt_checked : checkFunc [] deferInt = .ok () :=
+  checkFunc_of_accepts (by decide +kernel)
+
+theorem errDeferInt_checked : checkFunc [] errDeferInt = .ok () :=
+  checkFunc_of_accepts (by decide +kernel)
+
+theorem deferTryErrDrops_checked : checkFunc [] deferTryErrDrops = .ok () :=
+  checkFunc_of_accepts (by decide +kernel)
+
+theorem tryLinear_checked : checkFunc [] tryLinear = .ok () :=
+  checkFunc_of_accepts (by decide +kernel)
+
+theorem deferWhile_checked : checkFunc [] deferWhile = .ok () :=
+  checkFunc_of_accepts (by decide +kernel)
+
+theorem nestedDeferWhile_checked : checkFunc [] nestedDeferWhile = .ok () :=
+  checkFunc_of_accepts (by decide +kernel)
+
+theorem tryWhile_checked : checkFunc [] tryWhile = .ok () :=
+  checkFunc_of_accepts (by decide +kernel)
+
+theorem tryWhileErr_checked : checkFunc [] tryWhileErr = .ok () :=
+  checkFunc_of_accepts (by decide +kernel)
+
+theorem whileInt_checked : checkFunc [] whileInt = .ok () :=
+  checkFunc_of_accepts (by decide +kernel)
+
+theorem tryOk_fragment : TryFunc [] tryOk := by
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
+
+theorem tryErrDrops_fragment : TryFunc [] tryErrDrops := by
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
+
+theorem tryOk_safe :
+    ∀ fuel, match run [] fuel tryOk.start.config with
+      | .stuck _ => False
+      | _ => True :=
+  safety_try [] tryOk tryOk_fragment tryOk_checked
+
+theorem tryErrDrops_safe :
+    ∀ fuel, match run [] fuel tryErrDrops.start.config with
+      | .stuck _ => False
+      | _ => True :=
+  safety_try [] tryErrDrops tryErrDrops_fragment tryErrDrops_checked
+
+theorem tryErrDrops_no_leaks (fuel : Nat) (d : Config)
+    (hd : run [] fuel tryErrDrops.start.config = .finished d) :
+    ∃ v t n, d.result = some v ∧ Owns d.mem t v n ∧
+      ∀ a, (d.mem a).isSome = true ↔ n a = 1 :=
+  no_leaks_try [] tryErrDrops tryErrDrops_fragment tryErrDrops_checked fuel d hd
+
+theorem deferInt_fragment : TryFunc [] deferInt := by
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
+
+theorem errDeferInt_fragment : TryFunc [] errDeferInt := by
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
+
+theorem deferTryErrDrops_fragment : TryFunc [] deferTryErrDrops := by
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
+
+theorem deferInt_safe :
+    ∀ fuel, match run [] fuel deferInt.start.config with
+      | .stuck _ => False
+      | _ => True :=
+  safety_try [] deferInt deferInt_fragment deferInt_checked
+
+theorem errDeferInt_safe :
+    ∀ fuel, match run [] fuel errDeferInt.start.config with
+      | .stuck _ => False
+      | _ => True :=
+  safety_try [] errDeferInt errDeferInt_fragment errDeferInt_checked
+
+theorem deferTryErrDrops_safe :
+    ∀ fuel, match run [] fuel deferTryErrDrops.start.config with
+      | .stuck _ => False
+      | _ => True :=
+  safety_try [] deferTryErrDrops deferTryErrDrops_fragment deferTryErrDrops_checked
+
+theorem deferTryErrDrops_no_leaks (fuel : Nat) (d : Config)
+    (hd : run [] fuel deferTryErrDrops.start.config = .finished d) :
+    ∃ v t n, d.result = some v ∧ Owns d.mem t v n ∧
+      ∀ a, (d.mem a).isSome = true ↔ n a = 1 :=
+  no_leaks_try [] deferTryErrDrops deferTryErrDrops_fragment deferTryErrDrops_checked fuel d hd
+
+#guard verdictOk (execute [] tryOk)
+#guard verdictOk (execute [] deferTryErrDrops)
+#guard verdictOk (execute [] tryErrDrops)
+#guard verdictOk (execute [] deferInt)
+#guard verdictOk (execute [] errDeferInt)
+theorem whileInt_fragment : WhileFunc [] whileInt := by
+  refine ⟨by decide +kernel, ?_, ⟨0, .assign (v 0) (.int 0), rfl, by decide +kernel⟩,
+    by decide +kernel⟩
+  intro p hp
+  simp [whileInt, func] at hp
+  rcases hp with rfl | rfl <;> decide +kernel
+
+theorem whileInt_safe :
+    ∀ fuel, match run [] fuel whileInt.start.config with
+      | .stuck _ => False
+      | _ => True :=
+  safety_while [] whileInt whileInt_fragment whileInt_checked
+
+theorem whileInt_no_leaks (fuel : Nat) (d : Config)
+    (hd : run [] fuel whileInt.start.config = .finished d) :
+    ∃ v t n, d.result = some v ∧ Owns d.mem t v n ∧
+      ∀ a, (d.mem a).isSome = true ↔ n a = 1 :=
+  no_leaks_while [] whileInt whileInt_fragment whileInt_checked fuel d hd
+
+theorem tryLinear_fragment : TryFunc [] tryLinear := by
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
+
+theorem tryLinear_safe :
+    ∀ fuel, match run [] fuel tryLinear.start.config with
+      | .stuck _ => False
+      | _ => True :=
+  safety_try [] tryLinear tryLinear_fragment tryLinear_checked
+
+theorem tryLinear_no_leaks (fuel : Nat) (d : Config)
+    (hd : run [] fuel tryLinear.start.config = .finished d) :
+    ∃ v t n, d.result = some v ∧ Owns d.mem t v n ∧
+      ∀ a, (d.mem a).isSome = true ↔ n a = 1 :=
+  no_leaks_try [] tryLinear tryLinear_fragment tryLinear_checked fuel d hd
+
+#guard verdictOk (execute [] tryLinear)
+theorem deferWhile_fragment : WhileFunc [] deferWhile := by
+  refine ⟨by decide +kernel, by decide +kernel,
+    ⟨0, .deferIn (.assign (v 1) (.int 7)) (.assign (v 0) (.int 0)), rfl, by decide +kernel⟩,
+    by decide +kernel⟩
+
+theorem nestedDeferWhile_fragment : WhileFunc [] nestedDeferWhile := by
+  refine ⟨by decide +kernel, by decide +kernel,
+    ⟨0, .deferIn (.assign (v 2) (.int 9))
+      (.deferIn (.assign (v 1) (.int 7)) (.assign (v 0) (.int 0))), rfl,
+      by decide +kernel⟩, by decide +kernel⟩
+
+theorem tryWhile_fragment : WhileFunc [] tryWhile := by
+  refine ⟨by decide +kernel, by decide +kernel,
+    ⟨0, .seq
+      (.seq (.tryEnum 2 9 .skip)
+        (.assign (v 2) (.variant Ty.int Ty.int false (.int 1))))
+      (.assign (v 0) (.int 0)), rfl, by decide +kernel⟩,
+    by decide +kernel⟩
+
+theorem tryWhileErr_fragment : WhileFunc [] tryWhileErr := by
+  refine ⟨by decide +kernel, by decide +kernel,
+    ⟨0, .seq
+      (.seq (.tryEnum 2 9 .skip)
+        (.assign (v 2) (.variant Ty.int Ty.int true (.int 1))))
+      (.assign (v 0) (.int 0)), rfl, by decide +kernel⟩, by decide +kernel⟩
+
+theorem deferWhile_safe :
+    ∀ fuel, match run [] fuel deferWhile.start.config with
+      | .stuck _ => False
+      | _ => True :=
+  safety_while [] deferWhile deferWhile_fragment deferWhile_checked
+
+theorem nestedDeferWhile_safe :
+    ∀ fuel, match run [] fuel nestedDeferWhile.start.config with
+      | .stuck _ => False
+      | _ => True :=
+  safety_while [] nestedDeferWhile nestedDeferWhile_fragment nestedDeferWhile_checked
+
+theorem tryWhile_safe :
+    ∀ fuel, match run [] fuel tryWhile.start.config with
+      | .stuck _ => False
+      | _ => True :=
+  safety_while [] tryWhile tryWhile_fragment tryWhile_checked
+
+theorem tryWhileErr_safe :
+    ∀ fuel, match run [] fuel tryWhileErr.start.config with
+      | .stuck _ => False
+      | _ => True :=
+  safety_while [] tryWhileErr tryWhileErr_fragment tryWhileErr_checked
+
+theorem nestedDeferWhile_no_leaks (fuel : Nat) (d : Config)
+    (hd : run [] fuel nestedDeferWhile.start.config = .finished d) :
+    ∃ v t n, d.result = some v ∧ Owns d.mem t v n ∧
+      ∀ a, (d.mem a).isSome = true ↔ n a = 1 :=
+  no_leaks_while [] nestedDeferWhile nestedDeferWhile_fragment nestedDeferWhile_checked fuel d hd
+
+theorem tryWhileErr_no_leaks (fuel : Nat) (d : Config)
+    (hd : run [] fuel tryWhileErr.start.config = .finished d) :
+    ∃ v t n, d.result = some v ∧ Owns d.mem t v n ∧
+      ∀ a, (d.mem a).isSome = true ↔ n a = 1 :=
+  no_leaks_while [] tryWhileErr tryWhileErr_fragment tryWhileErr_checked fuel d hd
+
+#guard verdictOk (execute [] deferWhile)
+#guard verdictOk (execute [] nestedDeferWhile)
+#guard verdictOk (execute [] tryWhile)
+#guard verdictOk (execute [] tryWhileErr)
+#guard verdictOk (execute [] whileInt)
+
+end MosaicCore.ExtendedExamples

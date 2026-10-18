@@ -48,6 +48,10 @@ theorem run_stmt_s (sigs : List Sig) :
   | .cond (.fst _) _ _, _, _, _, hs, _ => by simp [Stmt.scalar] at hs
   | .cond (.snd _) _ _, _, _, _, hs, _ => by simp [Stmt.scalar] at hs
   | .cond (.deref _) _ _, _, _, _, hs, _ => by simp [Stmt.scalar] at hs
+  | .tryEnum _ _ _, _, _, _, hs, _ => by simp [Stmt.scalar] at hs
+  | .whileLoop _ _, _, _, _, hs, _ => by simp [Stmt.scalar] at hs
+  | .deferIn _ _, _, _, _, hs, _ => by simp [Stmt.scalar] at hs
+  | .errDeferIn _ _, _, _, _, hs, _ => by simp [Stmt.scalar] at hs
   | .consume _, _, _, _, hs, _ => by simp [Stmt.scalar] at hs
   | .ret _, _, _, _, hs, _ => by simp [Stmt.scalar] at hs
 

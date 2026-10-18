@@ -60,7 +60,8 @@ def Func.start (f : Func) : Start :=
         next := b.next
         env := env
         ks := .run f.toStmt :: env.map fun (_, a) => Task.exitScope a
-        result := none }
+        result := none
+        defers := [] }
     external := b.external }
 
 def Config.liveCells (c : Config) : List Addr :=

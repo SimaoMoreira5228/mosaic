@@ -87,7 +87,7 @@ theorem run_assign_var (sigs : List Sig) (σ σ' : AState) (live : List Var) (x 
     rw [AState.update_const t.state x i _ hN' hl]
     exact hcl m2 { i with init := Init.avail, loans := loansFor i.ty t.loans } nv hag
       ⟨p.value, hm2a, hownF⟩
-  refine ⟨(c0.withMN p.mem p.next).withMem m2, Reaches.step hstep hph, ?_, rfl, rfl, ?_⟩
+  refine ⟨(c0.withMN p.mem p.next).withMem m2, Reaches.step hstep hph, ?_, rfl, rfl, rfl, ?_⟩
   · refine ⟨ctx + Cnt.one a + nv, hEnew, nodup_of_env hE hEnew hN, ?_⟩
     have hb1 : Acct ((c0.withMN p.mem p.next).withMem (p.mem.erase nc))
         ((envC' + fl + nv)) := hA'.erase rfl rfl
