@@ -321,10 +321,7 @@ class Collector {
         }
 
         for (const front::TypeId conform : ast.type_lists[decl.conforms]) {
-            const DefId interface = lowerer_.bound_def(def.unit, conform);
-            if (interface.valid()) {
-                typed_.sigs.add_conformance(id, interface);
-            }
+            record_conformance(def, id, conform);
         }
 
         apply_derives(id, def);
@@ -656,13 +653,31 @@ class Collector {
 
         const front::Ast& ast = resolved_.package.ast(def.unit);
         for (const front::TypeId conform : ast.type_lists[decl.conforms]) {
-            const DefId interface = lowerer_.bound_def(def.unit, conform);
-            if (interface.valid()) {
-                typed_.sigs.add_conformance(def.parent, interface);
-            }
+            record_conformance(def, def.parent, conform);
         }
 
         record_from(def, def.parent, decl.conforms, decl.methods);
+    }
+
+    void record_conformance(const Def& site, DefId target, front::TypeId conform) {
+        const DefId interface = lowerer_.bound_def(site.unit, conform);
+        if (!interface.valid()) {
+            return;
+        }
+
+        typed_.sigs.add_conformance(target, interface);
+
+        const front::Ast& ast = resolved_.package.ast(site.unit);
+        const auto* path = std::get_if<front::PathType>(&ast.types[conform].data);
+        if (path == nullptr || path->generics.count == 0) {
+            return;
+        }
+
+        std::vector<TypeRef> args;
+        for (const front::TypeId arg : ast.type_lists[path->generics]) {
+            args.push_back(lowered(site, arg));
+        }
+        typed_.sigs.add_conformance_args(target, interface, std::move(args));
     }
 
     void record_from(

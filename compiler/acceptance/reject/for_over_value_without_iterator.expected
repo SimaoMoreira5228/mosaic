@@ -1,0 +1,2 @@
+@stderr error[E-TYPE-NOT-ITERABLE]
+@exit 1

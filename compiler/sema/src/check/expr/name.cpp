@@ -277,6 +277,43 @@ void BodyChecker::instantiate_extend(
     }
 }
 
+std::vector<TypeRef> BodyChecker::bound_arguments(TypeRef receiver, DefId interface) {
+    std::vector<TypeRef> arguments;
+    if (!receiver.valid()) {
+        return arguments;
+    }
+
+    TypeRef current = infer_.resolve(receiver);
+    while (is_reference(types_.kind(current))) {
+        current = infer_.resolve(TypeRef{types_.node(current).a});
+    }
+
+    const TypeNode param = types_.node(current);
+    if (param.kind != TypeKind::Param || param.b == builtin_unit) {
+        return arguments;
+    }
+
+    const front::Ast& owner = package_.ast(param.b);
+    const front::List<front::GenericParam> one{.start = param.a, .count = 1};
+    const front::GenericParam& generic = owner.generic_params[one][0];
+
+    for (const front::TypeId bound : owner.type_lists[generic.bounds]) {
+        if (ctx_.lowerer.bound_def(param.b, bound) != interface) {
+            continue;
+        }
+
+        const auto* path = std::get_if<front::PathType>(&owner.types[bound].data);
+        if (path == nullptr) {
+            return arguments;
+        }
+        for (const front::TypeId argument : owner.type_lists[path->generics]) {
+            arguments.push_back(ctx_.typed.units[param.b].ast_types[argument.value]);
+        }
+        return arguments;
+    }
+    return arguments;
+}
+
 TypeRef BodyChecker::instantiate(
     const FnSig& sig,
     front::List<front::TypeId> explicit_args,
@@ -332,8 +369,9 @@ TypeRef BodyChecker::instantiate(
             const auto& decl =
                 std::get<front::InterfaceItem>(package_.ast(def.unit).items[def.item].data);
 
+            const std::vector<TypeRef> bound = bound_arguments(receiver, sig.owner);
             for (std::uint32_t i = 0; i < decl.generics.count; ++i) {
-                scratch_.push_back(primitive(TypeKind::Error));
+                scratch_.push_back(i < bound.size() ? bound[i] : primitive(TypeKind::Error));
             }
             subst.add(
                 def.unit,

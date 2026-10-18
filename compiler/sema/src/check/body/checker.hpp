@@ -258,6 +258,8 @@ class BodyChecker {
     [[nodiscard]] TypeRef
     check_view_parts(std::string_view name, base::Span span, std::span<const front::ExprId> args);
     [[nodiscard]] TypeRef
+    check_slice_parts(std::string_view name, base::Span span, std::span<const front::ExprId> args);
+    [[nodiscard]] TypeRef
     check_c_string_raw(std::string_view name, base::Span span, std::span<const front::ExprId> args);
     [[nodiscard]] TypeRef apply_fn(
         TypeRef callee,
@@ -288,6 +290,7 @@ class BodyChecker {
     }
 
     [[nodiscard]] MethodHit find_method(TypeRef receiver, base::Symbol name, base::Span span);
+    [[nodiscard]] std::vector<TypeRef> bound_arguments(TypeRef receiver, DefId interface);
     [[nodiscard]] MethodHit find_bound_method(TypeRef param, base::Symbol name, base::Span span);
     [[nodiscard]] DefId
     find_interface_method(DefId interface, base::Symbol name, std::size_t depth) const;
@@ -319,7 +322,12 @@ class BodyChecker {
 
     [[nodiscard]] TypeRef check_if(const front::IfExpr& expr);
     [[nodiscard]] TypeRef check_while(const front::WhileExpr& expr);
-    [[nodiscard]] TypeRef check_for(const front::ForExpr& expr);
+    [[nodiscard]] TypeRef check_for(front::ExprId id, const front::ForExpr& expr);
+    [[nodiscard]] TypeRef range_element(const front::RangeExpr& range, base::Span span);
+    [[nodiscard]] TypeRef iteration_element(front::ExprId loop, TypeRef iterable, base::Span span);
+    [[nodiscard]] TypeRef viewed_element(front::ExprId loop, TypeRef iterable, base::Span span);
+    [[nodiscard]] TypeRef protocol_element(front::ExprId loop, TypeRef iterable, base::Span span);
+    [[nodiscard]] DefId iterator_interface();
     [[nodiscard]] TypeRef check_loop(const front::LoopExpr& expr);
     [[nodiscard]] TypeRef check_match(front::ExprId id, const front::MatchExpr& expr);
     [[nodiscard]] TypeRef check_return(const front::ReturnExpr& expr, base::Span span);
@@ -400,6 +408,8 @@ class BodyChecker {
     TypeRef self_;
     front::Receiver receiver_ = front::Receiver::None;
     std::size_t unsafe_depth_ = 0;
+    DefId iterator_interface_;
+    bool iterator_searched_ = false;
     bool permissive_ = false;
     std::size_t depth_ = 0;
     std::size_t errors_before_ = 0;

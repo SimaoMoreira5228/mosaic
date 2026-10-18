@@ -32,6 +32,7 @@ inline constexpr std::string_view not_callable = "E-TYPE-NOT-CALLABLE";
 inline constexpr std::string_view infer = "E-TYPE-INFER";
 inline constexpr std::string_view block_param = "E-TYPE-BLOCK-PARAM";
 inline constexpr std::string_view jump = "E-TYPE-JUMP";
+inline constexpr std::string_view not_iterable = "E-TYPE-NOT-ITERABLE";
 inline constexpr std::string_view pattern = "E-TYPE-PATTERN";
 inline constexpr std::string_view array_length = "E-TYPE-ARRAY-LENGTH";
 inline constexpr std::string_view static_call = "E-TYPE-STATIC-CALL";

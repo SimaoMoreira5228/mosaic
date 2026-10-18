@@ -4,14 +4,20 @@
 
 namespace mosaic::mir {
 
-void FunctionLowerer::lower_for(const front::ForExpr& expr, base::Span span) {
+void FunctionLowerer::lower_for(front::ExprId id, const front::ForExpr& expr, base::Span span) {
     if (!expr.iterable.valid()) {
         return;
     }
 
     const auto* range = std::get_if<front::RangeExpr>(&ast_.exprs[expr.iterable].data);
     if (range == nullptr) {
-        lower_sequence_for(expr, span);
+        if (!facts_.methods[id.value].valid()) {
+            lower_sequence_for(expr, span);
+        } else if (sema::is_reference(kind(type_of(expr.iterable)))) {
+            lower_viewed_for(id, expr, span);
+        } else {
+            lower_protocol_for(id, expr, span);
+        }
         return;
     }
 
@@ -102,9 +108,6 @@ void FunctionLowerer::lower_range_for(
 }
 
 void FunctionLowerer::lower_sequence_for(const front::ForExpr& expr, base::Span span) {
-    const sema::TypeRef usize = primitive(sema::TypeKind::Usize);
-    const sema::TypeRef boolean = primitive(sema::TypeKind::Bool);
-
     sema::TypeRef container_type;
     const Place scrutinee = lower_scrutinee(expr.iterable, container_type);
     const Place container = peeled(scrutinee, container_type);
@@ -115,6 +118,18 @@ void FunctionLowerer::lower_sequence_for(const front::ForExpr& expr, base::Span 
         return;
     }
     const sema::TypeRef element = body_.types.element(container_type);
+    lower_indexed_loop(expr, container, element, ItemMode::Value, span);
+}
+
+void FunctionLowerer::lower_indexed_loop(
+    const front::ForExpr& expr,
+    const Place& container,
+    sema::TypeRef element,
+    ItemMode mode,
+    base::Span span
+) {
+    const sema::TypeRef usize = primitive(sema::TypeKind::Usize);
+    const sema::TypeRef boolean = primitive(sema::TypeKind::Bool);
 
     const LocalId length = new_temp(usize);
     builder_.emit(span, Assign{.dest = builder_.place(length), .value = Len{.place = container}});
@@ -165,8 +180,25 @@ void FunctionLowerer::lower_sequence_for(const front::ForExpr& expr, base::Span 
             .type = element,
         }
     );
-    bind_pattern(expr.pattern, item, element);
-    finish_pattern(expr.pattern, item, element);
+    if (mode == ItemMode::Value) {
+        bind_pattern(expr.pattern, item, element);
+        finish_pattern(expr.pattern, item, element);
+    } else {
+        const sema::TypeRef reference = body_.types.ref(element, mode == ItemMode::Mut);
+        const LocalId handle = new_temp(reference);
+        builder_.emit(
+            span,
+            Assign{
+                .dest = builder_.place(handle),
+                .value = Borrow{
+                    .kind = mode == ItemMode::Mut ? BorrowKind::Mut : BorrowKind::Shared,
+                    .place = item,
+                },
+            }
+        );
+        bind_pattern(expr.pattern, builder_.place(handle), reference);
+        finish_pattern(expr.pattern, builder_.place(handle), reference);
+    }
 
     enter_loop(
         LoopFrame{

@@ -1,0 +1,114 @@
+module iteration;
+
+import std.alloc.bump;
+import std.alloc.tracking;
+import std.alloc.vec;
+import std.core.iter;
+import std.core.option;
+import std.core.result;
+import std.core.slices;
+import std.testing;
+
+struct Countdown : iter.Iterator<u64> {
+    left: u64;
+
+    pub fn next(&mut self) -> Option<u64> {
+        if self.left == 0 {
+            return None;
+        }
+        self.left -= 1;
+        return Some(self.left);
+    }
+}
+
+struct OwnedCountdown : iter.Iterator<u64> {
+    left: u64;
+    id: i32;
+
+    pub fn next(&mut self) -> Option<u64> {
+        if self.left == 0 {
+            return None;
+        }
+        self.left -= 1;
+        return Some(self.left);
+    }
+
+    pub fn drop(&mut self) {
+        print(self.id);
+    }
+}
+
+fn return_from_iteration() {
+    let source103 = OwnedCountdown { left: 1, id: 103 };
+    for value in source103 {
+        return;
+    }
+}
+
+fn sum_all<I: iter.Iterator<u64>>(source: I) -> u64 {
+    var total: u64 = 0;
+    for value in source {
+        total += value;
+    }
+    return total;
+}
+
+fn main() {
+    let source101 = OwnedCountdown { left: 1, id: 101 };
+    for value in source101 {
+        print(value);
+    }
+    let source102 = OwnedCountdown { left: 1, id: 102 };
+    for value in source102 {
+        break;
+    }
+    return_from_iteration();
+
+    var storage = [
+        testing.ZERO_KILOBYTE,
+    ];
+    var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 1024));
+    var numbers: vec.Vec<u64, tracking.Shared> = vec.Vec.new_in(tracking.share(&tracker));
+    numbers.try_push(4).unwrap();
+    numbers.try_push(5).unwrap();
+    numbers.try_push(6).unwrap();
+
+    var total: u64 = 0;
+    for number in &numbers {
+        if *number == 5 {
+            continue;
+        }
+        total += *number;
+    }
+    print(total);
+
+    for number in &mut numbers {
+        *number += 1;
+    }
+    for number in &numbers {
+        print(*number);
+    }
+
+    var down: u64 = 0;
+    let countdown = Countdown { left: 4 };
+    for step in countdown {
+        down = down * 10 + step;
+        if step == 1 {
+            break;
+        }
+    }
+    print(down);
+    print(sum_all(Countdown { left: 5 }));
+
+    let words = [1u64, 2, 3];
+    var seen: u64 = 0;
+    for item in words[:].iter() {
+        seen += *item;
+    }
+    print(seen);
+
+    for index in 0..3 {
+        seen += index;
+    }
+    print(seen);
+}

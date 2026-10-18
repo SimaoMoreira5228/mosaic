@@ -37,6 +37,40 @@ TypeRef BodyChecker::check_view_parts(
     return primitive(name == "string_view_from_parts" ? TypeKind::StringView : TypeKind::ByteView);
 }
 
+TypeRef BodyChecker::check_slice_parts(
+    std::string_view name,
+    base::Span span,
+    std::span<const front::ExprId> args
+) {
+    require_unsafe(span, "constructing a slice from raw parts");
+
+    if (args.size() != 2) {
+        error(type_error::arity, span, std::format("`{}` takes two arguments", name));
+        check_args_only(args);
+        return primitive(TypeKind::Error);
+    }
+
+    const bool is_mut = name == "slice_mut_from_parts";
+    const TypeRef pointer = types_.underlying(infer_.resolve(check_expr(args[0])));
+    const TypeNode pointer_node = types_.node(pointer);
+    const bool is_raw = pointer_node.kind == TypeKind::Raw;
+    if (!is_raw) {
+        error(
+            type_error::mismatch,
+            span_of(args[0]),
+            std::format("`{}` needs a `raw<T>` pointer, found `{}`", name, show(pointer))
+        );
+    }
+
+    const TypeRef length = check_expr(args[1]);
+    static_cast<void>(coerce(length, primitive(TypeKind::Usize), span_of(args[1])));
+
+    if (!is_raw) {
+        return primitive(TypeKind::Error);
+    }
+    return types_.slice(infer_.resolve(TypeRef{pointer_node.a}), is_mut);
+}
+
 TypeRef BodyChecker::check_c_string_raw(
     std::string_view name,
     base::Span span,

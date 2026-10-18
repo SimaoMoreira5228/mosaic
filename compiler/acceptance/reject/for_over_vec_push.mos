@@ -1,4 +1,4 @@
-module known_gap_for_over_vec_push;
+module reject_for_over_vec_push;
 
 import std.alloc.tracking;
 import std.alloc.vec;
@@ -11,6 +11,6 @@ fn misuse(allocator: tracking.Shared) {
     var numbers: Numbers = vec.Vec.new_in(allocator);
     numbers.try_push(1).unwrap();
     for number in &numbers {
-        numbers.try_push(number).unwrap();
+        numbers.try_push(*number).unwrap();
     }
 }

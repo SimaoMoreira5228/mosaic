@@ -28,9 +28,19 @@ def staysStuck (f : Func) : Bool :=
   | .stuck => true
   | _ => false
 
-#guard staysStuck selfBorrowThenOverwrite && !check ⟨sigs, [selfBorrowThenOverwrite]⟩
-#guard staysStuck reborrowIntoOwnFieldThenOverwrite
-  && !check ⟨sigs, [reborrowIntoOwnFieldThenOverwrite]⟩
-#guard staysStuck pairCarriesOverlappingLoans && !check ⟨sigs, [pairCarriesOverlappingLoans]⟩
+theorem selfBorrowThenOverwrite_rejected :
+    staysStuck selfBorrowThenOverwrite = true ∧
+      check ⟨sigs, [selfBorrowThenOverwrite]⟩ = false := by
+  decide +kernel
+
+theorem reborrowIntoOwnFieldThenOverwrite_rejected :
+    staysStuck reborrowIntoOwnFieldThenOverwrite = true ∧
+      check ⟨sigs, [reborrowIntoOwnFieldThenOverwrite]⟩ = false := by
+  decide +kernel
+
+theorem pairCarriesOverlappingLoans_rejected :
+    staysStuck pairCarriesOverlappingLoans = true ∧
+      check ⟨sigs, [pairCarriesOverlappingLoans]⟩ = false := by
+  decide +kernel
 
 end MosaicCore.Counterexamples

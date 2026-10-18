@@ -27,7 +27,7 @@ theorem scalar_func_runs (sigs : List Sig) (f : Func) (hs : ScalarFunc f)
       (b0.cfg env0).withKs (Task.run f.toStmt :: exitsOf env0) := by
     simp [Func.start, hstart, Builder.cfg, exitsOf, b00, Config.withKs]
   obtain ⟨cK, hrL, hIK, hresK⟩ := run_locals_s sigs later
-    (Stmt.seq f.body (Stmt.ret f.result)) f.locals σ0 σ1 (b0.cfg env0) h1 hloc hI0 rfl
+    (Stmt.seq f.body (Stmt.ret f.result)) (by simp [Stmt.vars, later]) f.locals σ0 σ1 (b0.cfg env0) h1 hloc hI0 rfl
   obtain ⟨c2, hr2, hI2, he2, hres2⟩ := run_stmt_s sigs f.body σ1 f.result.vars σ2 hbody h2 cK
     (Task.run (Stmt.ret f.result) :: exitsOf cK.env) hIK hresK
     (fun y hy => by
@@ -38,7 +38,11 @@ theorem scalar_func_runs (sigs : List Sig) (f : Func) (hs : ScalarFunc f)
         obtain ⟨p, _, rfl⟩ := List.mem_map.mp ht
         simp [Task.vars] at hyt)
   obtain ⟨k, hr3, hI3⟩ := run_ret_s sigs σ2 f.result r c2 (exitsOf cK.env) hres h3 hext
-    (by simpa [Expr.vars] using hI2) hres2
+    (by simpa [Expr.vars] using hI2) hres2 (by
+      intro y hy
+      obtain ⟨task, ht, hyt⟩ := List.mem_flatMap.mp hy
+      obtain ⟨p, _, rfl⟩ := List.mem_map.mp ht
+      simp [Task.vars] at hyt)
   obtain ⟨cF, hr4, hef, hmem, hresF⟩ := exits_run_s sigs σ2 _ hI3 (by simp [Val.refs])
   refine ⟨cF.withKs [], ?_, rfl, hmem, k, by simpa using hresF⟩
   have hx : exitsOf ({ c2 with result := some (Val.int k) }.env) = exitsOf cK.env := by

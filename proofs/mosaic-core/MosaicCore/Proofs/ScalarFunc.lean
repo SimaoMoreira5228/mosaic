@@ -13,17 +13,19 @@ theorem step_run_ret (sigs : List Sig) (c : Config) (rest : List Task) (e : Expr
 
 theorem run_ret_s (sigs : List Sig) (σ : AState) (e : Expr) (r : Typed) (c : Config)
     (rest : List Task) (hsc : e.scalar = true) (h : checkExpr sigs σ [] [] e = .ok r)
-    (hext : r.loans.all Loan.isExternal = true) (hI : SInv σ e.vars c) (hres : c.result = none) :
+    (hext : r.loans.all Loan.isExternal = true) (hI : SInv σ e.vars c) (hres : c.result = none)
+    (hrest : ∀ y, y ∉ rest.flatMap Task.vars) :
     ∃ k, Reaches sigs (c.withKs (Task.run (.ret e) :: rest))
       ({ c with result := some (Val.int k) }.withKs rest) ∧
       SInv σ [] { c with result := some (Val.int k) } := by
   obtain ⟨_, v, hev, hsv⟩ := scalar_eval sigs (c := c.withKs rest) (held := []) (live := [])
-    (hI.withKs rest) hres [] e r hsc (fun y hy => hy) h
-  rcases hsv with ⟨_, k, rfl⟩ | ⟨_, r', rfl, hc⟩
+    hres [] e r hsc (by simpa using hI.withKs rest)
+    (by intro y hy; exact False.elim (hrest y (by simpa using hy))) h
+  rcases hsv with ⟨_, k, rfl⟩ | ⟨m, r', _, rfl, hc⟩
   · refine ⟨k, Reaches.single (step_run_ret sigs c rest e _ hev), ?_⟩
     exact ⟨hI.keys, hI.nodup, hI.addrs, hI.vals, fun y hy => by simp at hy, hI.cells, hI.fresh⟩
   · exfalso
-    obtain ⟨l, hl, _, z, hz, _⟩ := hc (Mode.shared, r') (by simp)
+    obtain ⟨_, l, hl, _, z, _, hz, _, _, _⟩ := hc (m, r') (by simp)
     have := List.all_eq_true.mp hext l hl
     simp [Loan.isExternal, hz] at this
 

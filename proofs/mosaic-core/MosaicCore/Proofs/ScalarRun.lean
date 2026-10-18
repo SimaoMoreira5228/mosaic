@@ -1,4 +1,5 @@
 import MosaicCore.Proofs.ScalarLet
+import MosaicCore.Proofs.ScalarWrite
 
 namespace MosaicCore
 
@@ -36,7 +37,14 @@ theorem run_stmt_s (sigs : List Sig) :
       (fun σ1 σ2 hc => run_stmt_s sigs body σ1 _ σ2 hs hc) n σ σ' h
   | .assign (.fst _) _, _, _, _, hs, _ => by simp [Stmt.scalar] at hs
   | .assign (.snd _) _, _, _, _, hs, _ => by simp [Stmt.scalar] at hs
-  | .assign (.deref _) _, _, _, _, hs, _ => by simp [Stmt.scalar] at hs
+  | .assign (.deref (.var x)) value, σ, live, σ', hs, h => by
+    have h' : checkAssign sigs σ live (.deref (.var x)) value = .ok σ' := by
+      unfold checkStmt at h
+      exact h
+    exact run_assign_deref_s sigs σ σ' live x value (by simpa [Stmt.scalar] using hs) h'
+  | .assign (.deref (.fst _)) _, _, _, _, hs, _ => by simp [Stmt.scalar] at hs
+  | .assign (.deref (.snd _)) _, _, _, _, hs, _ => by simp [Stmt.scalar] at hs
+  | .assign (.deref (.deref _)) _, _, _, _, hs, _ => by simp [Stmt.scalar] at hs
   | .cond (.fst _) _ _, _, _, _, hs, _ => by simp [Stmt.scalar] at hs
   | .cond (.snd _) _ _, _, _, _, hs, _ => by simp [Stmt.scalar] at hs
   | .cond (.deref _) _ _, _, _, _, hs, _ => by simp [Stmt.scalar] at hs

@@ -100,7 +100,7 @@ struct FunctionLowerer::ExprVisitor {
     }
 
     void operator()(const front::ForExpr& expr) const {
-        self.lower_for(expr, span);
+        self.lower_for(id, expr, span);
         self.assign_unit(dest, dest_type, span);
     }
 

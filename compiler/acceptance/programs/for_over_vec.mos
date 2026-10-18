@@ -1,4 +1,4 @@
-module known_gap_for_over_vec;
+module for_over_vec;
 
 import std.alloc.bump;
 import std.alloc.tracking;
@@ -18,7 +18,7 @@ fn main() {
 
     var total: u64 = 0;
     for number in &numbers {
-        total += number;
+        total += *number;
     }
     print(total);
 }

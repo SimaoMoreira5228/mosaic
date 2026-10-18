@@ -1,0 +1,62 @@
+module loops;
+
+struct Bag {
+    data: raw<u64>;
+    length: usize;
+
+    pub static fn make() -> Bag;
+    pub fn as_slice(&self) -> slice<u64>;
+    pub fn as_slice_mut(&mut self) -> slice_mut<u64>;
+    pub fn grow(&mut self, by: usize);
+    pub fn count(&self) -> usize;
+}
+
+fn shared_iteration_reads(bag: &Bag) -> u64 {
+    var total: u64 = 0;
+    for item in bag {
+        total += *item;
+    }
+    return total + bag.count() as u64;
+}
+
+fn mutable_iteration_writes() {
+    var bag = Bag.make();
+    for item in &mut bag {
+        *item += 1;
+    }
+    bag.grow(1);
+}
+
+fn grows_while_iterating() {
+    var bag = Bag.make();
+    for item in &bag {
+        bag.grow(*item as usize);
+    }
+}
+
+fn item_outlives_the_loop() -> u64 {
+    var bag = Bag.make();
+    var kept: Option<&u64> = None;
+    for item in &bag {
+        kept = Some(item);
+    }
+    bag.grow(1);
+    match kept {
+        Some(found) => {
+            return *found;
+        }
+        None => {
+            return 0;
+        }
+    }
+}
+
+fn reads_while_iterating_mutably() -> usize {
+    var bag = Bag.make();
+    var seen: usize = 0;
+    for item in &mut bag {
+        *item += 1;
+        seen += bag.count();
+    }
+    return seen;
+}

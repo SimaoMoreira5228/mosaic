@@ -42,24 +42,37 @@ theorem run_assign_s (sigs : List Sig) (σ σ' : AState) (live : List Var) (x : 
   have hvars : ∀ y ∈ value.vars, y ∈ (Stmt.assign (.var x) value).vars ++ live := fun y hy => by
     simp [Stmt.vars, Place.root, hy]
   obtain ⟨hst, v, hev, hsv⟩ := scalar_eval sigs (c := c.withKs rest) (held := []) (live := x :: live)
-    (hI.withKs rest) hres [x] value t hsc hvars ht
+    hres [x] value t hsc ((hI.withKs rest).mono (by
+      intro y hy
+      simp only [List.mem_append, List.mem_cons] at hy
+      simp only [Stmt.vars, Place.root, List.mem_append, List.mem_cons]
+      rcases hy with hy | hy | hy
+      · exact Or.inl (Or.inr hy)
+      · exact Or.inl (Or.inl hy)
+      · exact Or.inr hy))
+    (by
+      intro y hy
+      simp only [List.mem_append, List.mem_singleton] at hy
+      rcases hy with hy | rfl
+      · exact List.mem_cons_of_mem _ (hrest y hy)
+      · exact List.mem_cons_self) ht
   rw [hst] at hti hfree
   obtain ⟨a, hea⟩ := hI.addr hti
   obtain ⟨_, hk⟩ := hI.vals x i a hti hea
   have hIl : SInv σ live c := hI.mono fun y hy => List.mem_append.mpr (Or.inr hy)
   have hc : Cover (c.withKs rest) v.refs t.loans := by
-    rcases hsv with ⟨_, k, rfl⟩ | ⟨_, r, rfl, hc⟩
+    rcases hsv with ⟨_, k, rfl⟩ | ⟨m, r, _, rfl, hc⟩
     · exact Cover.nil _ _
-    · simpa [Val.refs] using hc
+    · cases m <;> simpa [Val.refs, Mode.handle] using hc.toCover
   have hacc : accessRef (c.withKs rest) [] v.refs Mode.exclusive (.var x) = some ⟨a, []⟩ := by
     have := accessRef_flat_live (c := c.withKs rest) (σ := σ) (live := live) hIl.injective
-      hIl.cover (by simp [hres]) hc (p := Place.var x) rfl hea Mode.exclusive []
+      hIl.cover.toCover (by simp [hres]) hc (p := Place.var x) rfl hea Mode.exclusive []
       (fun y hy => hrest y (by simpa using hy)) (by simpa [Place.flatPath, Place.root] using hfree)
     simpa [Place.flatPath] using this
   have hold : ∃ old, c.mem a = some old ∧ (∀ l r, old ≠ Val.pair l r) ∧ ∀ b, old ≠ Val.box b := by
-    rcases hk with ⟨_, k, hk⟩ | ⟨_, r, hk⟩
+    rcases hk with ⟨_, k, hk⟩ | ⟨m, r, _, hk⟩
     · exact ⟨_, hk, by simp, by simp⟩
-    · exact ⟨_, hk, by simp, by simp⟩
+    · cases m <;> exact ⟨_, hk, by simp [Mode.handle], by simp [Mode.handle]⟩
   obtain ⟨old, hold, hp1, hp2⟩ := hold
   have hm : c.mem.write ⟨a, []⟩ v = some (c.mem.set a (some v)) := by
     simp [Mem.write, hold, Val.setAt]
@@ -75,12 +88,18 @@ theorem run_assign_s (sigs : List Sig) (σ σ' : AState) (live : List Var) (x : 
     Reaches.step s1 (Reaches.step s2 (Reaches.step s3 (Reaches.refl _))), ?_, rfl, hres⟩
   rw [hst]
   refine hIl.assign (σ := σ) (c' := c.withMem (c.mem.set a (some v))) hti hea (w := v) (loansFor i.ty t.loans) rfl rfl rfl ?_
-  rcases hsv with ⟨ht', k, rfl⟩ | ⟨ht', r, rfl, hc'⟩
+  rcases hsv with ⟨ht', k, rfl⟩ | ⟨m, r, ht', rfl, hc'⟩
   · exact Or.inl ⟨by rw [hity]; exact ht', k, rfl⟩
-  · refine Or.inr ⟨by rw [hity]; exact ht', r, rfl, ?_⟩
+  · refine Or.inr ⟨m, r, by rw [hity]; exact ht', rfl, ?_⟩
     have hl : loansFor i.ty t.loans = t.loans := by
-      rw [hity, ht']; simp [loansFor, Ty.hasBorrow]
+      rw [hity, ht']; cases m <;> simp [loansFor, Ty.hasBorrow, Mode.refTy]
     rw [hl]
-    exact hc'.of_env fun _ _ h => h
+    apply hc'.transport (fun _ _ h => h)
+    intro z j hz hjt
+    rw [update_lookup, hz]
+    by_cases hzx : z = x
+    · subst hzx
+      exact ⟨{ j with init := Init.avail, loans := t.loans }, by simp, hjt⟩
+    · exact ⟨j, by simp [hzx], hjt⟩
 
 end MosaicCore

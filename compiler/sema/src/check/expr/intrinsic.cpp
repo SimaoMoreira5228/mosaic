@@ -61,6 +61,10 @@ TypeRef BodyChecker::check_intrinsic(
         return check_view_parts(name, span, args);
     }
 
+    if (name == "slice_from_parts" || name == "slice_mut_from_parts") {
+        return check_slice_parts(name, span, args);
+    }
+
     if (name == "c_string_view_from_raw" || name == "c_string_view_as_raw") {
         return check_c_string_raw(name, span, args);
     }

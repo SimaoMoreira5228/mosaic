@@ -1,0 +1,22 @@
+module std.core.iter;
+
+import std.core.option;
+
+pub interface Iterator<Item> {
+    fn next(&mut self) -> Option<Item>;
+}
+
+pub struct SliceIter<T> : Iterator<&T> {
+    items: slice<T>;
+    index: usize;
+
+    pub fn next(&mut self) -> Option<&T> {
+        if self.index >= self.items.length {
+            return None;
+        }
+
+        let current = self.index;
+        self.index += 1;
+        return Some(&self.items[current]);
+    }
+}

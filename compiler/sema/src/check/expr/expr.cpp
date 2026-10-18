@@ -132,7 +132,7 @@ struct BodyChecker::ExprVisitor {
     }
 
     TypeRef operator()(const front::ForExpr& expr) const {
-        return checker.check_for(expr);
+        return checker.check_for(id, expr);
     }
 
     TypeRef operator()(const front::ReturnExpr& expr) const {

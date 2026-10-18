@@ -143,6 +143,65 @@ TEST(Control, ForOverUnknownIterablesIsSilent) {
     expect_ok("fn f(v: Vec<i32>) { for x in v { let y = x + 1; } }");
 }
 
+namespace {
+
+const char* iteration_prelude =
+    "interface Iterator<Item> { fn next(&mut self) -> Option<Item>; }\n"
+    "struct Bag<T> { data: raw<T>; length: usize;\n"
+    "    pub fn as_slice(&self) -> slice<T>;\n"
+    "    pub fn as_slice_mut(&mut self) -> slice_mut<T>;\n"
+    "}\n"
+    "struct Countdown : Iterator<u16> { left: u16; pub fn next(&mut self) -> Option<u16>; }\n"
+    "struct Plain { size: usize; }\n";
+
+}
+
+TEST(Control, ForOverReferencesToCollectionsYieldsReferences) {
+    const Checked checked(
+        std::string(iteration_prelude) +
+        "fn f(a: &Bag<u8>, b: &mut Bag<u32>) { for x in a { } for y in b { } }"
+    );
+
+    expect_ok(checked);
+    EXPECT_EQ(checked.binding_type("x"), "&u8");
+    EXPECT_EQ(checked.binding_type("y"), "&mut u32");
+}
+
+TEST(Control, UnrelatedIteratorInterfaceIsNotIterable) {
+    expect_errors(
+        std::string(iteration_prelude) + "fn f(c: Countdown) { for x in c { } }",
+        {"E-TYPE-NOT-ITERABLE"}
+    );
+}
+
+TEST(Control, InvalidCollectionViewMethodsAreRejected) {
+    expect_errors(
+        "struct Bag { fn as_slice(&self) -> u64; }\n"
+        "fn f(b: &Bag) { for x in b { } }",
+        {"E-TYPE-NOT-ITERABLE"}
+    );
+    expect_errors(
+        "struct Bag { fn as_slice(&self, n: u64) -> slice<u64>; }\n"
+        "fn f(b: &Bag) { for x in b { } }",
+        {"E-TYPE-NOT-ITERABLE"}
+    );
+}
+
+TEST(Control, ForOverValuesWithoutAnIteratorIsRejected) {
+    expect_errors(
+        std::string(iteration_prelude) + "fn f(p: Plain) { for x in p { } }",
+        {"E-TYPE-NOT-ITERABLE"}
+    );
+    expect_errors(
+        std::string(iteration_prelude) + "fn f(p: &Plain) { for x in p { } }",
+        {"E-TYPE-NOT-ITERABLE"}
+    );
+    expect_errors(
+        std::string(iteration_prelude) + "fn f<T>(p: T) { for x in p { } }",
+        {"E-TYPE-NOT-ITERABLE"}
+    );
+}
+
 TEST(Control, UsingRangeIndexInIndexAsSlice) {
     expect_ok("fn f(i: usize, a: u8[8]) { for j in i..8 { let x = a[j]; } }");
 }

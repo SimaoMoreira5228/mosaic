@@ -31,6 +31,12 @@ enum class ExitKind : std::uint8_t {
     Error,
 };
 
+enum class ItemMode : std::uint8_t {
+    Value,
+    Shared,
+    Mut,
+};
+
 enum class Leaves : std::uint8_t {
     Scope,
     Function,
@@ -330,10 +336,19 @@ class FunctionLowerer {
         const front::LoopExpr& expr,
         base::Span span
     );
-    void lower_for(const front::ForExpr& expr, base::Span span);
+    void lower_for(front::ExprId id, const front::ForExpr& expr, base::Span span);
     void
     lower_range_for(const front::ForExpr& expr, const front::RangeExpr& range, base::Span span);
     void lower_sequence_for(const front::ForExpr& expr, base::Span span);
+    void lower_indexed_loop(
+        const front::ForExpr& expr,
+        const Place& container,
+        sema::TypeRef element,
+        ItemMode mode,
+        base::Span span
+    );
+    void lower_viewed_for(front::ExprId id, const front::ForExpr& expr, base::Span span);
+    void lower_protocol_for(front::ExprId id, const front::ForExpr& expr, base::Span span);
     void lower_break(const front::BreakExpr& expr, base::Span span);
     void lower_continue(const front::ContinueExpr& expr, base::Span span);
     void lower_return(front::ExprId value, base::Span span);

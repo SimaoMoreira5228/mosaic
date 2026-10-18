@@ -59,10 +59,22 @@ theorem run_cond_s (sigs : List Sig) (σ σ' : AState) (live : List Var) (x : Va
   obtain ⟨ad, hea⟩ := hI.addr hi
   obtain ⟨_, hk⟩ := hI.vals x i ad hi hea
   obtain ⟨n, hn⟩ : ∃ n, c.mem ad = some (Val.int n) := by
-    rcases hk with ⟨_, k, hk⟩ | ⟨hh, _⟩
+    rcases hk with ⟨_, k, hk⟩ | ⟨m, _, hh, _⟩
     · exact ⟨k, hk⟩
-    · rw [hty'] at hh; cases hh
-  have hacc := (hI.withKs rest).access_shared hres hea [] (H := []) (by simp)
+    · rw [hty'] at hh; cases m <;> cases hh
+  have hfree : loansConflict σ live [] Mode.shared [⟨Root.frame x, []⟩] none = false := by
+    unfold checkStmt at h
+    simp only [Except.bind_eq_ok', requireAvail_ok, require_ok, requireFree_ok] at h
+    obtain ⟨info', ha, _, _, _, _, _, hf, _⟩ := h
+    rw [hinfo] at ha
+    cases ha
+    rw [analyze_var_ok hi] at hinfo
+    cases hinfo
+    simpa using hf
+  have hIl : SInv σ live (c.withKs rest) := (hI.withKs rest).mono fun y hy =>
+    List.mem_append.mpr (Or.inr hy)
+  have hacc := access_var hIl.injective hIl.cover (by simp [hres]) (Cover.nil _ [])
+    (H := []) (held := []) hea Mode.shared [] (fun y hy => hrest y (by simpa using hy)) hfree
   have s1 := step_run_cond_var sigs c rest x t e ad n hacc hn
   have hAa := check_avail sigs t σ live a hts hta hI.allAvail
   have hAb := check_avail sigs e σ live b hes htb hI.allAvail

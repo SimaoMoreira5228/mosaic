@@ -88,6 +88,8 @@ constexpr std::array builtins = {
     BuiltinSpec{"sqrt_f64", BuiltinKind::Function},
     BuiltinSpec{"string_view_from_parts", BuiltinKind::Function},
     BuiltinSpec{"byte_view_from_parts", BuiltinKind::Function},
+    BuiltinSpec{"slice_from_parts", BuiltinKind::Function},
+    BuiltinSpec{"slice_mut_from_parts", BuiltinKind::Function},
     BuiltinSpec{"c_string_view_from_raw", BuiltinKind::Function},
     BuiltinSpec{"c_string_view_as_raw", BuiltinKind::Function},
     BuiltinSpec{"ptr_read", BuiltinKind::Function},

@@ -1,6 +1,7 @@
 #include "check/expr/conform.hpp"
 
 #include <format>
+#include <span>
 #include <variant>
 
 #include "types/core/errors.hpp"
@@ -70,7 +71,8 @@ class ConformanceChecker {
                 continue;
             }
 
-            check_interface(impl, site, interface, ast.types[conform].span, 0);
+            const auto args = ctx_.typed.sigs.conformance_args(impl, interface);
+            check_interface(impl, site, interface, args, ast.types[conform].span, 0);
         }
     }
 
@@ -220,6 +222,7 @@ class ConformanceChecker {
         DefId impl,
         const Def& site,
         DefId interface,
+        std::span<const TypeRef> interface_args,
         base::Span span,
         std::size_t depth
     ) {
@@ -232,13 +235,22 @@ class ConformanceChecker {
         const auto& decl = std::get<front::InterfaceItem>(owner.items[def.item].data);
 
         for (const front::ItemId method : owner.item_lists[decl.methods]) {
-            check_method(impl, site, interface, method, span);
+            check_method(impl, site, interface, interface_args, method, span);
         }
 
         for (const front::TypeId bound : owner.type_lists[decl.bounds]) {
             const DefId parent = ctx_.lowerer.bound_def(def.unit, bound);
             if (parent.valid() && package_.defs[parent].kind == DefKind::Interface) {
-                check_interface(impl, site, parent, span, depth + 1);
+                std::vector<TypeRef> parent_args;
+                const auto* path = std::get_if<front::PathType>(&owner.types[bound].data);
+                if (path != nullptr) {
+                    Substitution subst(ctx_.typed.types);
+                    subst.add(def.unit, decl.generics.start, interface_args);
+                    for (const front::TypeId arg : owner.type_lists[path->generics]) {
+                        parent_args.push_back(subst.apply(ctx_.typed.units[def.unit].of(arg)));
+                    }
+                }
+                check_interface(impl, site, parent, parent_args, span, depth + 1);
             }
         }
     }
@@ -247,6 +259,7 @@ class ConformanceChecker {
         DefId impl,
         const Def& site,
         DefId interface,
+        std::span<const TypeRef> interface_args,
         front::ItemId method,
         base::Span span
     ) {
@@ -286,7 +299,7 @@ class ConformanceChecker {
             return;
         }
 
-        if (matches(*wanted, *actual)) {
+        if (matches(*wanted, *actual, interface_args)) {
             return;
         }
 
@@ -303,7 +316,11 @@ class ConformanceChecker {
         );
     }
 
-    [[nodiscard]] bool matches(const FnSig& wanted, const FnSig& actual) const {
+    [[nodiscard]] bool matches(
+        const FnSig& wanted,
+        const FnSig& actual,
+        std::span<const TypeRef> interface_args
+    ) const {
         if (wanted.receiver != actual.receiver || wanted.is_static != actual.is_static) {
             return false;
         }
@@ -321,13 +338,66 @@ class ConformanceChecker {
         const Def& owner = package_.defs[wanted.owner];
         const auto& decl =
             std::get<front::InterfaceItem>(package_.ast(owner.unit).items[owner.item].data);
-        if (wanted.generics.count > 0 || decl.generics.count > 0) {
-            return true;
+        const bool args_known = interface_args.size() == decl.generics.count;
+        if (!args_known) {
+            return false;
         }
 
         TypeTable scratch = TypeTable::overlay(base);
         Substitution subst(scratch);
         subst.bind_self(actual.self_type);
+        std::vector<TypeRef> method_args;
+        method_args.reserve(actual.generics.count);
+        for (std::uint32_t i = 0; i < actual.generics.count; ++i) {
+            method_args.push_back(scratch.param(actual.unit, actual.generics.start + i));
+        }
+        subst.add(wanted.unit, wanted.generics.start, method_args);
+        if (decl.generics.count > 0) {
+            subst.add(owner.unit, decl.generics.start, interface_args);
+        }
+
+        const front::Ast& wanted_ast = package_.ast(wanted.unit);
+        const front::Ast& actual_ast = package_.ast(actual.unit);
+        const auto wanted_generics = wanted_ast.generic_params[wanted.generics];
+        const auto actual_generics = actual_ast.generic_params[actual.generics];
+        for (std::size_t i = 0; i < actual_generics.size(); ++i) {
+            const auto required = actual_ast.type_lists[actual_generics[i].bounds];
+            const auto offered = wanted_ast.type_lists[wanted_generics[i].bounds];
+            for (const front::TypeId actual_bound : required) {
+                bool matched = false;
+                const DefId actual_def = ctx_.lowerer.bound_def(actual.unit, actual_bound);
+                const auto* actual_path =
+                    std::get_if<front::PathType>(&actual_ast.types[actual_bound].data);
+                for (const front::TypeId wanted_bound : offered) {
+                    const DefId wanted_def = ctx_.lowerer.bound_def(wanted.unit, wanted_bound);
+                    const auto* wanted_path =
+                        std::get_if<front::PathType>(&wanted_ast.types[wanted_bound].data);
+                    if (!actual_def.valid() || actual_def != wanted_def || actual_path == nullptr ||
+                        wanted_path == nullptr) {
+                        continue;
+                    }
+                    const auto actual_args = actual_ast.type_lists[actual_path->generics];
+                    const auto wanted_args = wanted_ast.type_lists[wanted_path->generics];
+                    if (actual_args.size() != wanted_args.size()) {
+                        continue;
+                    }
+                    matched = true;
+                    for (std::size_t j = 0; j < actual_args.size(); ++j) {
+                        if (subst.apply(ctx_.typed.units[wanted.unit].of(wanted_args[j])) !=
+                            ctx_.typed.units[actual.unit].of(actual_args[j])) {
+                            matched = false;
+                            break;
+                        }
+                    }
+                    if (matched) {
+                        break;
+                    }
+                }
+                if (!matched) {
+                    return false;
+                }
+            }
+        }
 
         for (std::size_t i = 0; i < expected.size(); ++i) {
             if (subst.apply(expected[i]) != found[i]) {

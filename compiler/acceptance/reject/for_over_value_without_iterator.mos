@@ -1,0 +1,13 @@
+module reject_for_over_value_without_iterator;
+
+struct Pair {
+    left: u64;
+    right: u64;
+}
+
+fn misuse() {
+    let pair = Pair { left: 1, right: 2 };
+    for part in pair {
+        print(part);
+    }
+}

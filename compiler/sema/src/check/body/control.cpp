@@ -52,49 +52,6 @@ TypeRef BodyChecker::check_while(const front::WhileExpr& expr) {
     return primitive(TypeKind::Void);
 }
 
-TypeRef BodyChecker::check_for(const front::ForExpr& expr) {
-    TypeRef element = primitive(TypeKind::Error);
-
-    if (expr.iterable.valid()) {
-        const TypeRef iterable = check_expr(expr.iterable);
-        const auto* range = std::get_if<front::RangeExpr>(&ast().exprs[expr.iterable].data);
-
-        if (range != nullptr) {
-            const front::ExprId bound = range->lower.valid() ? range->lower : range->upper;
-            element = bound.valid() ? out_.exprs[bound.value] : element;
-
-            const TypeNode node = types_.node(infer_.resolve(element));
-            const bool integral = is_integer(node.kind) || node.kind == TypeKind::Error ||
-                (node.kind == TypeKind::Infer && infer_.kind_of(node.a) == VarKind::Int);
-            if (!integral) {
-                error(
-                    type_error::mismatch,
-                    span_of(expr.iterable),
-                    std::format("range bounds must be integers, found `{}`", show(element))
-                );
-            }
-        } else {
-            const TypeRef peeled = peel_references(iterable);
-            const TypeKind peeled_kind = types_.kind(peeled);
-            if (peeled_kind == TypeKind::Array || is_slice(peeled_kind)) {
-                element = types_.element(peeled);
-            }
-        }
-    }
-
-    check_pattern(expr.pattern, element);
-
-    loops_.push_back(
-        LoopFrame{.label = expr.label, .is_loop = false, .has_break = false, .break_type = {}}
-    );
-    if (expr.body.valid()) {
-        static_cast<void>(check_expr(expr.body));
-    }
-    loops_.pop_back();
-
-    return primitive(TypeKind::Void);
-}
-
 TypeRef BodyChecker::check_loop(const front::LoopExpr& expr) {
     loops_.push_back(
         LoopFrame{.label = expr.label, .is_loop = true, .has_break = false, .break_type = {}}

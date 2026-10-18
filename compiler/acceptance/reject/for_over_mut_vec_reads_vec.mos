@@ -1,0 +1,17 @@
+module reject_for_over_mut_vec_reads_vec;
+
+import std.alloc.tracking;
+import std.alloc.vec;
+import std.core.option;
+import std.core.result;
+
+fn misuse(allocator: tracking.Shared) -> usize {
+    var numbers: vec.Vec<u64, tracking.Shared> = vec.Vec.new_in(allocator);
+    numbers.try_push(1).unwrap();
+    var seen: usize = 0;
+    for number in &mut numbers {
+        *number += 1;
+        seen += numbers.len();
+    }
+    return seen;
+}

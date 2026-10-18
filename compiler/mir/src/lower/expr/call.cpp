@@ -681,7 +681,9 @@ void FunctionLowerer::lower_intrinsic(
         return;
     }
 
-    if ((name == "string_view_from_parts" || name == "byte_view_from_parts") && args.size() == 2) {
+    const bool slice_parts = name == "slice_from_parts" || name == "slice_mut_from_parts";
+    if ((slice_parts || name == "string_view_from_parts" || name == "byte_view_from_parts") &&
+        args.size() == 2) {
         const Operand pointer = lower_operand(args[0]);
         const Operand length = lower_operand_as(args[1], primitive(sema::TypeKind::Usize));
         assign(dest, dest_type, ViewParts{.pointer = pointer, .length = length}, type_of(id), span);

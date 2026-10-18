@@ -36,14 +36,20 @@ theorem exit_scope_s (sigs : List Sig) {σ0 : AState} {i : VarInfo} {x : Var} {a
   have hcell : (c.mem a).isSome = true := (h.cells a).mpr (by simp [henv])
   obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp hcell
   have hplain : (∀ l r, v ≠ Val.pair l r) ∧ ∀ b, v ≠ Val.box b := by
-    rcases hk with ⟨_, k, hk⟩ | ⟨_, r, hk⟩ <;> rw [hv] at hk <;> cases hk <;> simp
+    rcases hk with ⟨_, k, hk⟩ | ⟨m, r, _, hk⟩
+    · rw [hv] at hk
+      cases hk
+      simp
+    · rw [hv] at hk
+      cases hk
+      cases m <;> simp [Mode.handle]
   have s1 := step_exitScope (sigs := sigs) c rest a v hv
   have s2 := step_dropVal_plain (sigs := sigs) c (Task.freeCell a :: Task.popEnv :: rest) v
     hplain.1 hplain.2
   have hno : conflicts ((c.withKs (Task.popEnv :: rest)).liveRefs none []) Mode.exclusive
       ⟨a, []⟩ = false := by
     have := liveRefs_no_conflict (c := c.withKs (Task.popEnv :: rest)) (σ := (x, i) :: σ0)
-      (live := L) h.injective h.cover hres (Cover.nil _ []) (p := Place.var x) hea
+      (live := L) h.injective h.cover.toCover hres (Cover.nil _ []) (p := Place.var x) hea
       Mode.exclusive none [] (fun y hy => hrest y (by simpa [Task.vars] using hy)) hfree
     simpa [Place.flatPath] using this
   have s3 : step sigs (c.withKs (Task.freeCell a :: Task.popEnv :: rest)) =

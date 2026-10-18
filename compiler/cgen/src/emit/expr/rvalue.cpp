@@ -67,7 +67,7 @@ void Generator::emit_rvalue(const mir::Rvalue& value, const Val& dest) {
                 const Val length = operand_val(data.length, 2);
                 if (pointer.ok && length.ok) {
                     body_ << "    " << text(dest) << " = (" << ctypes_.name(dest.type)
-                          << "){ (uint8_t*)" << text(pointer) << ", (uint64_t)" << text(length)
+                          << "){ (void*)" << text(pointer) << ", (uint64_t)" << text(length)
                           << " };\n";
                 }
             } else if constexpr (std::is_same_v<T, mir::CStringRaw>) {

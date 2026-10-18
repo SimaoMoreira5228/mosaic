@@ -36,15 +36,8 @@ void Validator::apply(const Touch& touch, std::uint32_t statement_id) {
     const std::uint32_t slot = holder(place.local);
 
     if (slot != none && (touch.operand || touch.borrow)) {
-        const bool reborrow = touch.borrow &&
-            std::ranges::any_of(body_.projections_of(place), [](const mir::Projection& projection) {
-                                  return projection.kind == mir::ProjectionKind::Deref;
-                              });
-
-        if (touch.operand || reborrow) {
-            for (std::size_t w = 0; w < words_; ++w) {
-                incoming_[w] |= loan_state_[slot * words_ + w];
-            }
+        for (std::size_t w = 0; w < words_; ++w) {
+            incoming_[w] |= loan_state_[slot * words_ + w];
         }
     }
 

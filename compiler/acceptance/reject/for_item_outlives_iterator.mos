@@ -1,0 +1,25 @@
+module sample;
+import std.core.iter;
+import std.core.option;
+
+struct It : iter.Iterator<&i32> {
+    x: i32;
+    done: bool;
+
+    fn next(&mut self) -> Option<&i32> {
+        if self.done { return None; }
+        self.done = true;
+        return Some(&self.x);
+    }
+}
+
+fn main() {
+    let base = 1;
+    var result = &base;
+    let iterator = It { x: 9, done: false };
+    for value in iterator {
+        result = value;
+        break;
+    }
+    print(*result);
+}

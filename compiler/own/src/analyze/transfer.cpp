@@ -151,12 +151,7 @@ void Analyzer::borrow_place(const mir::Place& place, bool exclusive, std::uint32
         bit_set(incoming_.data(), loan);
     }
 
-    for (const mir::Projection& projection : body_->projections_of(place)) {
-        if (projection.kind == mir::ProjectionKind::Deref) {
-            gather_loans(place);
-            return;
-        }
-    }
+    gather_loans(place);
 }
 
 void Analyzer::assign_dest(const mir::Place& dest, bool wide) {

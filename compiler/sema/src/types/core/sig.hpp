@@ -6,6 +6,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -90,6 +91,18 @@ class Signatures {
         return conformances_.contains(key(type, interface));
     }
 
+    void add_conformance_args(DefId type, DefId interface, std::vector<TypeRef> args) {
+        conformance_args_.emplace(key(type, interface), std::move(args));
+    }
+
+    [[nodiscard]] std::span<const TypeRef> conformance_args(DefId type, DefId interface) const {
+        const auto found = conformance_args_.find(key(type, interface));
+        if (found == conformance_args_.end()) {
+            return {};
+        }
+        return found->second;
+    }
+
     void add_from(const FromImpl& impl) {
         froms_.push_back(impl);
     }
@@ -110,6 +123,7 @@ class Signatures {
     std::vector<TypeRef> values_;
     std::vector<FromImpl> froms_;
     std::unordered_set<std::uint64_t> conformances_;
+    std::unordered_map<std::uint64_t, std::vector<TypeRef>> conformance_args_;
 };
 
 }

@@ -220,6 +220,47 @@ TEST(Interfaces, ReturnTypeMustMatch) {
     );
 }
 
+TEST(Interfaces, OutputTypeParametersAreBoundByTheConformance) {
+    const std::string source = "interface Source<Item> { fn next(&mut self) -> Option<Item>; }\n";
+    expect_ok(
+        source +
+        "struct Counter : Source<u64> { n: u64; fn next(&mut self) -> Option<u64> { return None; } "
+        "}"
+    );
+    expect_errors(
+        source +
+            "struct Counter : Source<u64> { n: u64; fn next(&mut self) -> Option<bool> { return "
+            "None; } }",
+        {"E-TYPE-INTERFACE-MISMATCH"}
+    );
+}
+
+TEST(Interfaces, GenericImplementorsBindTheOutputThroughTheirOwnParameters) {
+    const std::string source = "interface Source<Item> { fn next(&mut self) -> Option<Item>; }\n";
+    expect_ok(
+        source +
+        "struct Cell<T> : Source<T> { value: Option<T>; fn next(&mut self) -> Option<T> { return "
+        "None; } }"
+    );
+    expect_errors(
+        source +
+            "struct Cell<T> : Source<T> { value: Option<T>; fn next(&mut self) -> Option<u8> { "
+            "return None; } }",
+        {"E-TYPE-INTERFACE-MISMATCH"}
+    );
+}
+
+TEST(Interfaces, BoundedParametersSeeTheOutputTypeOfTheirBound) {
+    const Checked checked(
+        "interface Source<Item> { fn next(&mut self) -> Option<Item>; }\n"
+        "fn first<S: Source<u64>>(s: S) -> Option<u64> { var it = s; let found = it.next(); return "
+        "found; }"
+    );
+
+    expect_ok(checked);
+    EXPECT_EQ(checked.binding_type("found"), "Option<u64>");
+}
+
 TEST(Interfaces, SelfInSignaturesMatchesTheImplementor) {
     expect_ok(
         "interface Cmp { fn same(&self, other: &Self) -> bool; }\n"
@@ -261,6 +302,39 @@ TEST(Interfaces, InheritedInterfaceMethodsAreRequired) {
         "interface Greeter : Named { fn greet(&self); }\n"
         "struct A : Greeter { fn greet(&self) { } }",
         {"E-TYPE-INTERFACE-MISSING"}
+    );
+}
+
+TEST(Interfaces, InheritedGenericArgumentsAreChecked) {
+    const std::string interfaces = "interface Base<T> { fn take(&self, value: T); }\n"
+                                   "interface Derived<U> : Base<U> { }\n";
+    expect_ok(interfaces + "struct Good : Derived<u32> { fn take(&self, value: u32) {} }");
+    expect_errors(
+        interfaces + "struct Bad : Derived<u32> { fn take(&self, value: bool) {} }",
+        {"E-TYPE-INTERFACE-MISMATCH"}
+    );
+}
+
+TEST(Interfaces, GenericMethodSignaturesAreChecked) {
+    const std::string interface = "interface Mapper { fn map<T>(&self, value: T) -> T; }\n";
+    expect_ok(
+        interface + "struct Good : Mapper { fn map<U>(&self, value: U) -> U { return value; } }"
+    );
+    expect_errors(
+        interface + "struct Bad : Mapper { fn map<U>(&self, value: U) -> bool { return true; } }",
+        {"E-TYPE-INTERFACE-MISMATCH"}
+    );
+}
+
+TEST(Interfaces, GenericMethodCannotStrengthenItsBounds) {
+    const std::string interface = "interface Mapper { fn map<T>(&self, value: T); }\n";
+    expect_errors(
+        interface + "struct Bad : Mapper { fn map<U: Copy>(&self, value: U) {} }",
+        {"E-TYPE-INTERFACE-MISMATCH"}
+    );
+    expect_ok(
+        "interface Mapper { fn map<T: Copy>(&self, value: T); }\n"
+        "struct Good : Mapper { fn map<U: Copy>(&self, value: U) {} }"
     );
 }
 

@@ -12,18 +12,25 @@ theorem scalar_state (sigs : List Sig) (σ : AState) (live : List Var) (held : L
     subst h
     rfl
   | .copy (.var y), t, _, h => (copy_var_inv sigs σ live held y t h).choose_spec.2.2.2.2.1
-  | .borrow .shared (.var y), t, _, h =>
-    (borrow_var_inv sigs σ live held y t h).choose_spec.2.2.2.2.1
+  | .borrow m (.var y), t, _, h =>
+    (borrow_var_inv sigs σ live held m y t h).choose_spec.2.2.2.2.1
+  | .copy (.deref (.var y)), t, _, h =>
+    (copy_inv sigs σ live held (.deref (.var y)) t h).choose_spec.2.2.2.2
+  | .borrow m (.deref (.var y)), t, _, h =>
+    (borrow_inv sigs σ live held m (.deref (.var y)) t h).choose_spec.2.2.2.1
   | .unit, _, hs, _ => by simp [Expr.scalar] at hs
   | .openResource, _, hs, _ => by simp [Expr.scalar] at hs
   | .copy (.fst _), _, hs, _ => by simp [Expr.scalar] at hs
   | .copy (.snd _), _, hs, _ => by simp [Expr.scalar] at hs
-  | .copy (.deref _), _, hs, _ => by simp [Expr.scalar] at hs
+  | .copy (.deref (.fst _)), _, hs, _ => by simp [Expr.scalar] at hs
+  | .copy (.deref (.snd _)), _, hs, _ => by simp [Expr.scalar] at hs
+  | .copy (.deref (.deref _)), _, hs, _ => by simp [Expr.scalar] at hs
   | .move _, _, hs, _ => by simp [Expr.scalar] at hs
-  | .borrow .exclusive _, _, hs, _ => by simp [Expr.scalar] at hs
-  | .borrow .shared (.fst _), _, hs, _ => by simp [Expr.scalar] at hs
-  | .borrow .shared (.snd _), _, hs, _ => by simp [Expr.scalar] at hs
-  | .borrow .shared (.deref _), _, hs, _ => by simp [Expr.scalar] at hs
+  | .borrow _ (.fst _), _, hs, _ => by simp [Expr.scalar] at hs
+  | .borrow _ (.snd _), _, hs, _ => by simp [Expr.scalar] at hs
+  | .borrow _ (.deref (.fst _)), _, hs, _ => by simp [Expr.scalar] at hs
+  | .borrow _ (.deref (.snd _)), _, hs, _ => by simp [Expr.scalar] at hs
+  | .borrow _ (.deref (.deref _)), _, hs, _ => by simp [Expr.scalar] at hs
   | .alloc _, _, hs, _ => by simp [Expr.scalar] at hs
   | .pair _ _, _, hs, _ => by simp [Expr.scalar] at hs
   | .call _ _, _, hs, _ => by simp [Expr.scalar] at hs
@@ -173,7 +180,28 @@ theorem check_avail (sigs : List Sig) :
       (fun σ1 l σ2 hc hA1 => check_avail sigs body σ1 l σ2 hs hc hA1) n σ live σ' h hA
   | .assign (.fst _) _, _, _, _, hs, _, _ => by simp [Stmt.scalar] at hs
   | .assign (.snd _) _, _, _, _, hs, _, _ => by simp [Stmt.scalar] at hs
-  | .assign (.deref _) _, _, _, _, hs, _, _ => by simp [Stmt.scalar] at hs
+  | .assign (.deref (.var x)) value, σ, live, σ', hs, h, hA => by
+    have h' : checkAssign sigs σ live (.deref (.var x)) value = .ok σ' := by
+      unfold checkStmt at h
+      exact h
+    obtain ⟨t, info, ht, _, _, _, _, hresult⟩ := assign_place_inv (by intro y; simp) h'
+    have hst := scalar_state sigs σ _ [] value t (by simpa [Stmt.scalar] using hs) ht
+    rw [hst] at hresult
+    rcases hresult with rfl | ⟨loans, rfl⟩
+    · exact hA
+    · intro y j hj
+      rw [update_lookup] at hj
+      obtain ⟨j0, hj0, hjj⟩ := Option.map_eq_some_iff.mp hj
+      by_cases hy : y = info.root
+      · simp only [hy, ite_true] at hjj
+        subst hjj
+        exact hA y j0 hj0
+      · simp only [hy, ite_false] at hjj
+        subst hjj
+        exact hA y j0 hj0
+  | .assign (.deref (.fst _)) _, _, _, _, hs, _, _ => by simp [Stmt.scalar] at hs
+  | .assign (.deref (.snd _)) _, _, _, _, hs, _, _ => by simp [Stmt.scalar] at hs
+  | .assign (.deref (.deref _)) _, _, _, _, hs, _, _ => by simp [Stmt.scalar] at hs
   | .cond (.fst _) _ _, _, _, _, hs, _, _ => by simp [Stmt.scalar] at hs
   | .cond (.snd _) _ _, _, _, _, hs, _, _ => by simp [Stmt.scalar] at hs
   | .cond (.deref _) _ _, _, _, _, hs, _, _ => by simp [Stmt.scalar] at hs
@@ -203,7 +231,14 @@ theorem SInv.refine {σ σ' : AState} {L : List Var} {c : Config} (h : SInv σ L
     rw [hi] at hi2
     cases hi2
     have hc := h.cover y hyL a v hea hv
-    exact hc.mono fun l hl' => by
-      simpa [AState.loansOf, hi, hi'] using hsub l (by simpa [AState.loansOf, hi] using hl')
+    apply (hc.mono (fun l hl' => by
+      simpa [AState.loansOf, hi, hi'] using hsub l (by simpa [AState.loansOf, hi] using hl'))).transport
+      (fun _ _ h => h)
+    intro z j hz hjt
+    obtain ⟨j', hj'⟩ := hlook z j hz
+    obtain ⟨j0, hj0, hty, _, _⟩ := hl z j' hj'
+    rw [hz] at hj0
+    cases hj0
+    exact ⟨j', hj', hty.trans hjt⟩
 
 end MosaicCore

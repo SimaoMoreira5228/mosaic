@@ -88,6 +88,35 @@ TEST(LowerControl, ForOverASliceIndexesWithoutChecks) {
     EXPECT_TRUE(Lowered::has(text, "unchecked"));
 }
 
+TEST(LowerControl, ForOverACollectionReferenceViewsItsElements) {
+    const Lowered lowered(
+        "struct Bag { data: raw<i32>; length: usize;\n"
+        "    pub fn as_slice(&self) -> slice<i32>; }\n"
+        "fn f(bag: &Bag) -> i32 { var s = 0; for x in bag { s += *x; } return s; }"
+    );
+    expect_valid(lowered);
+
+    const std::string text = lowered.text("f");
+    EXPECT_EQ(Lowered::count(text, "call Bag.as_slice("), 1U);
+    EXPECT_TRUE(Lowered::has(text, "len(_"));
+    EXPECT_TRUE(Lowered::has(text, "= &_"));
+}
+
+TEST(LowerControl, ForOverAnIteratorCallsNextUntilNone) {
+    const Lowered lowered(
+        "module std.core.iter;\n"
+        "interface Iterator<Item> { fn next(&mut self) -> Option<Item>; }\n"
+        "struct Countdown : Iterator<i32> { left: i32; pub fn next(&mut self) -> Option<i32>; }\n"
+        "fn f(c: Countdown) -> i32 { var s = 0; for x in c { s += x; } return s; }"
+    );
+    expect_valid(lowered);
+
+    const std::string text = lowered.text("f");
+    EXPECT_EQ(Lowered::count(text, "call Countdown.next("), 1U);
+    EXPECT_TRUE(Lowered::has(text, "discriminant("));
+    EXPECT_TRUE(Lowered::has(text, "&mut _"));
+}
+
 TEST(LowerControl, MatchSwitchesOnTheDiscriminant) {
     const Lowered lowered(
         std::string(shapes) +

@@ -32,3 +32,4 @@ import MosaicCore.Proofs.ScalarFunc
 import MosaicCore.Proofs.ScalarSafety
 import MosaicCore.StoredGenerator
 import MosaicCore.BorrowExamples
+import MosaicCore.ScalarExamples

@@ -87,6 +87,14 @@ extend<T, A: alloc.Allocator> Vec<T, A> {
         return self.length == 0;
     }
 
+    pub fn as_slice(&self) -> slice<T> {
+        return unsafe { slice_from_parts(self.data, self.length) };
+    }
+
+    pub fn as_slice_mut(&mut self) -> slice_mut<T> {
+        return unsafe { slice_mut_from_parts(self.data, self.length) };
+    }
+
     pub fn get(&self, index: usize) -> Option<&T> {
         if index >= self.length {
             return None;

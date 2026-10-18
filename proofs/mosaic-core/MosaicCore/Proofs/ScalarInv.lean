@@ -6,7 +6,9 @@ namespace MosaicCore
 def Expr.scalar : Expr → Bool
   | .int _ => true
   | .copy (.var _) => true
-  | .borrow .shared (.var _) => true
+  | .copy (.deref (.var _)) => true
+  | .borrow _ (.var _) => true
+  | .borrow _ (.deref (.var _)) => true
   | _ => false
 
 def Stmt.scalar : Stmt → Bool
@@ -14,6 +16,7 @@ def Stmt.scalar : Stmt → Bool
   | .seq first second => first.scalar && second.scalar
   | .letIn _ init body => init.scalar && body.scalar
   | .assign (.var _) value => value.scalar
+  | .assign (.deref (.var _)) value => value.scalar
   | .cond (.var _) thenBranch elseBranch => thenBranch.scalar && elseBranch.scalar
   | .repeatN _ body => body.scalar
   | _ => false
@@ -22,6 +25,57 @@ def ScalarFunc (f : Func) : Prop :=
   (∀ p ∈ f.params, p.2 = Ty.int) ∧ (∀ p ∈ f.locals, p.2.scalar = true) ∧
     f.body.scalar = true ∧ f.result.scalar = true
 
+def Mode.refTy : Mode → Ty
+  | .shared => Ty.sharedRef Ty.int
+  | .exclusive => Ty.mutRef Ty.int
+
+def CoverT (c : Config) (σ : AState) (H : List (Mode × Ref)) (loans : List Loan) : Prop :=
+  ∀ h ∈ H, h.2.path = [] ∧ ∃ l ∈ loans, l.mode = h.1 ∧ ∃ z j, l.loc = ⟨Root.frame z, []⟩ ∧
+    c.env.lookup z = some h.2.addr ∧ σ.lookup z = some j ∧ j.ty = Ty.int
+
+def EnvCoverT (c : Config) (σ : AState) (live : List Var) : Prop :=
+  ∀ y ∈ live, ∀ a v, c.env.lookup y = some a → c.mem a = some v →
+    CoverT c σ v.refs (σ.loansOf y)
+
+theorem CoverT.toCover {c : Config} {σ : AState} {H : List (Mode × Ref)} {loans : List Loan}
+    (h : CoverT c σ H loans) : Cover c H loans := by
+  intro hh hhm
+  obtain ⟨hp, l, hl, hm, z, j, hz, hlk, _⟩ := h hh hhm
+  exact ⟨l, hl, hm, z, by rw [hz, hp]; rfl, hlk⟩
+
+theorem CoverT.nil (c : Config) (σ : AState) (loans : List Loan) : CoverT c σ [] loans := by
+  intro h hh
+  simp at hh
+
+theorem CoverT.mono {c : Config} {σ : AState} {H : List (Mode × Ref)} {loans loans' : List Loan}
+    (h : CoverT c σ H loans) (hs : ∀ l ∈ loans, l ∈ loans') : CoverT c σ H loans' := by
+  intro hh hhm
+  obtain ⟨hp, l, hl, hrest⟩ := h hh hhm
+  exact ⟨hp, l, hs l hl, hrest⟩
+
+theorem CoverT.transport {c c' : Config} {σ σ' : AState} {H : List (Mode × Ref)}
+    {loans : List Loan} (h : CoverT c σ H loans)
+    (he : ∀ z b, c.env.lookup z = some b → c'.env.lookup z = some b)
+    (hσ : ∀ z j, σ.lookup z = some j → j.ty = Ty.int → ∃ j', σ'.lookup z = some j' ∧
+      j'.ty = Ty.int) : CoverT c' σ' H loans := by
+  intro hh hhm
+  obtain ⟨hp, l, hl, hm, z, j, hz, hlk, hj, hjt⟩ := h hh hhm
+  obtain ⟨j', hj', hjt'⟩ := hσ z j hj hjt
+  exact ⟨hp, l, hl, hm, z, j', hz, he z _ hlk, hj', hjt'⟩
+
+theorem CoverT.of_lookup {c c' : Config} {σ σ' : AState} {H : List (Mode × Ref)}
+    {loans : List Loan} (h : CoverT c σ H loans)
+    (he : ∀ z b, c.env.lookup z = some b → c'.env.lookup z = some b)
+    (hs : ∀ z j, σ.lookup z = some j → σ'.lookup z = some j) :
+    CoverT c' σ' H loans := by
+  apply h.transport he
+  intro z j hj hjt
+  exact ⟨j, hs z j hj, hjt⟩
+
+theorem EnvCoverT.toCover {c : Config} {σ : AState} {live : List Var}
+    (h : EnvCoverT c σ live) : EnvCover c σ live :=
+  fun y hy a v hl hv => (h y hy a v hl hv).toCover
+
 structure SInv (σ : AState) (live : List Var) (c : Config) : Prop where
   keys : σ.map Prod.fst = c.env.map Prod.fst
   nodup : (σ.map Prod.fst).Nodup
@@ -29,8 +83,8 @@ structure SInv (σ : AState) (live : List Var) (c : Config) : Prop where
   vals : ∀ y i a, σ.lookup y = some i → c.env.lookup y = some a →
     i.init = Init.avail ∧
       ((i.ty = Ty.int ∧ ∃ k, c.mem a = some (Val.int k)) ∨
-        (i.ty = Ty.sharedRef Ty.int ∧ ∃ r, c.mem a = some (Val.sharedRef r)))
-  cover : EnvCover c σ live
+        ∃ (m : Mode) (r : Ref), i.ty = m.refTy ∧ c.mem a = some (m.handle r))
+  cover : EnvCoverT c σ live
   cells : ∀ b, (c.mem b).isSome = true ↔ b ∈ c.env.map Prod.snd
   fresh : ∀ b, c.next ≤ b → c.mem b = none
 
@@ -67,6 +121,26 @@ theorem key_of_lookup {α β : Type} [BEq α] [LawfulBEq α] (l : List (α × β
     (h : l.lookup x = some b) : x ∈ l.map Prod.fst :=
   List.mem_map.mpr ⟨(x, b), lookup_mem_pairs l x b h, rfl⟩
 
+theorem lookup_some_of_key {α β : Type} [BEq α] [LawfulBEq α] :
+    ∀ (l : List (α × β)) (x : α), x ∈ l.map Prod.fst → ∃ b, l.lookup x = some b
+  | [], x, h => by simp at h
+  | (y, c) :: rest, x, h => by
+    by_cases hxy : x = y
+    · subst hxy
+      exact ⟨c, by simp [List.lookup]⟩
+    · have hb : (x == y) = false := beq_false_of_ne hxy
+      have h' : x ∈ rest.map Prod.fst := by simpa [hxy] using h
+      obtain ⟨b, hb'⟩ := lookup_some_of_key rest x h'
+      exact ⟨b, by simp [List.lookup, hb, hb']⟩
+
+theorem SInv.mono_env {σ : AState} {live live' : List Var} {c : Config} (h : SInv σ live c)
+    (hl : ∀ y ∈ live', y ∈ live ∨ y ∉ c.env.map Prod.fst) : SInv σ live' c := by
+  refine ⟨h.keys, h.nodup, h.addrs, h.vals, ?_, h.cells, h.fresh⟩
+  intro y hy a v hlk hv
+  rcases hl y hy with hy' | hy'
+  · exact h.cover y hy' a v hlk hv
+  · exact absurd (key_of_lookup _ _ _ hlk) hy'
+
 theorem pair_eq_of_nodup {α β : Type} :
     ∀ (l : List (α × β)) {x y : α} {a : β}, (l.map Prod.snd).Nodup → (x, a) ∈ l → (y, a) ∈ l →
       x = y
@@ -90,83 +164,16 @@ theorem SInv.injective {σ : AState} {live : List Var} {c : Config} (h : SInv σ
     EnvInjective c :=
   injective_of_nodup h.addrs
 
-theorem refs_shared_of_val {v : Val} (h : (∃ k, v = Val.int k) ∨ ∃ r, v = Val.sharedRef r) :
-    ∀ x ∈ v.refs, x.1 = Mode.shared := by
-  rcases h with ⟨k, rfl⟩ | ⟨r, rfl⟩
-  · simp [Val.refs]
-  · simp [Val.refs]
-
-theorem lookup_some_of_key {α β : Type} [BEq α] [LawfulBEq α] :
-    ∀ (l : List (α × β)) (x : α), x ∈ l.map Prod.fst → ∃ b, l.lookup x = some b
-  | [], x, h => by simp at h
-  | (y, c) :: rest, x, h => by
-    by_cases hxy : x = y
-    · subst hxy
-      exact ⟨c, by simp [List.lookup]⟩
-    · have hb : (x == y) = false := beq_false_of_ne hxy
-      have h' : x ∈ rest.map Prod.fst := by simpa [hxy] using h
-      obtain ⟨b, hb'⟩ := lookup_some_of_key rest x h'
-      exact ⟨b, by simp [List.lookup, hb, hb']⟩
-
-theorem SInv.info {σ : AState} {live : List Var} {c : Config} (h : SInv σ live c) {y : Var}
-    {a : Addr} (hl : c.env.lookup y = some a) : ∃ i, σ.lookup y = some i := by
-  apply lookup_some_of_key
-  rw [h.keys]
-  exact key_of_lookup _ _ _ hl
-
 theorem SInv.addr {σ : AState} {live : List Var} {c : Config} (h : SInv σ live c) {y : Var}
     {i : VarInfo} (hl : σ.lookup y = some i) : ∃ a, c.env.lookup y = some a := by
   apply lookup_some_of_key
   rw [← h.keys]
   exact key_of_lookup _ _ _ hl
 
-theorem SInv.cell_shared {σ : AState} {live : List Var} {c : Config} (h : SInv σ live c) {y : Var}
-    {a : Addr} {v : Val} (hl : c.env.lookup y = some a) (hv : c.mem a = some v) :
-    ∀ x ∈ v.refs, x.1 = Mode.shared := by
-  obtain ⟨i, hi⟩ := h.info hl
-  obtain ⟨_, hk⟩ := h.vals y i a hi hl
-  apply refs_shared_of_val
-  rcases hk with ⟨_, k, hk⟩ | ⟨_, r, hr⟩
-  · rw [hv] at hk
-    exact Or.inl ⟨k, Option.some.inj hk⟩
-  · rw [hv] at hr
-    exact Or.inr ⟨r, Option.some.inj hr⟩
-
-theorem SInv.liveRefs_shared {σ : AState} {live : List Var} {c : Config} (h : SInv σ live c)
-    (hres : c.result = none) (ex : Option Var) (later : List Var) :
-    ∀ x ∈ c.liveRefs ex later, x.1 = Mode.shared := by
-  intro x hx
-  simp only [Config.liveRefs, hres, Option.map_none, Option.getD_none, List.append_nil,
-    List.mem_flatMap, List.mem_filter] at hx
-  obtain ⟨y, _, hy⟩ := hx
-  cases hl : c.env.lookup y with
-  | none => simp [hl] at hy
-  | some a =>
-    cases hv : c.mem a with
-    | none => simp [hl, hv] at hy
-    | some v =>
-      simp only [hl, hv] at hy
-      exact h.cell_shared hl hv x hy
-
-theorem conflicts_shared_false {L : List (Mode × Ref)} (h : ∀ x ∈ L, x.1 = Mode.shared)
-    (t : Ref) : conflicts L Mode.shared t = false := by
-  cases hc : conflicts L Mode.shared t
-  · rfl
-  · exfalso
-    simp only [conflicts, List.any_eq_true, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at hc
-    obtain ⟨x, hx, _, hm⟩ := hc
-    have := h x hx
-    rcases hm with hm | hm <;> simp_all
-
-theorem SInv.access_shared {σ : AState} {live : List Var} {c : Config} (h : SInv σ live c)
-    (hres : c.result = none) {x : Var} {a : Addr} (hl : c.env.lookup x = some a)
-    (later : List Var) {H : List (Mode × Ref)} (hH : ∀ y ∈ H, y.1 = Mode.shared) :
-    accessRef c later H Mode.shared (.var x) = some ⟨a, []⟩ := by
-  have hall : ∀ ex, ∀ y ∈ c.liveRefs ex later ++ H, y.1 = Mode.shared := by
-    intro ex y hy
-    rcases List.mem_append.mp hy with hy | hy
-    · exact h.liveRefs_shared hres ex later y hy
-    · exact hH y hy
-  simp [accessRef, resolve, hl, conflicts_shared_false (hall _), ensure]
+theorem SInv.info {σ : AState} {live : List Var} {c : Config} (h : SInv σ live c) {y : Var}
+    {a : Addr} (hl : c.env.lookup y = some a) : ∃ i, σ.lookup y = some i := by
+  apply lookup_some_of_key
+  rw [h.keys]
+  exact key_of_lookup _ _ _ hl
 
 end MosaicCore

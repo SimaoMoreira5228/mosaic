@@ -1,6 +1,7 @@
 add_library(mosaic_sema
     src/check/body/body.cpp
     src/check/body/control.cpp
+    src/check/body/iterate.cpp
     src/check/body/entry.cpp
     src/check/expr/arena.cpp
     src/check/expr/bounds.cpp

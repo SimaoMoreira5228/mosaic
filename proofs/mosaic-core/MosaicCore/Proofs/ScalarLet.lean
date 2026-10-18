@@ -41,7 +41,27 @@ theorem run_let_s (sigs : List Sig) (σ σ' : AState) (live : List Var) (x : Var
   have hvars : ∀ y ∈ init.vars, y ∈ (Stmt.letIn x init body).vars ++ live := fun y hy => by
     simp [Stmt.vars, hy]
   obtain ⟨hst, v, hev, hsv⟩ := scalar_eval sigs (c := c.withKs (Task.run body :: rest))
-    (held := []) (live := body.vars ++ live) (hI.withKs _) hres [] init t hsc hvars ht
+    (held := []) (live := body.vars ++ live) hres [] init t hsc
+    (by
+      apply SInv.mono ((hI.withKs _).add_fresh hxσ) ?_
+      intro y hy
+      simp only [List.mem_cons]
+      simp only [List.mem_append] at hy
+      rcases hy with hy | hy | hy
+      · exact Or.inr (hvars y hy)
+      · simp only [Stmt.vars, List.mem_append, List.mem_filter, bne_iff_ne, ne_eq]
+        by_cases hyx : y = x
+        · exact Or.inl hyx
+        · exact Or.inr (Or.inl (Or.inr ⟨hy, hyx⟩))
+      · exact Or.inr (List.mem_append.mpr (Or.inr hy)))
+    (by
+      intro y hy
+      change y ∈ (Task.run body :: rest).flatMap Task.vars ++ [] at hy
+      simp only [List.append_nil, List.flatMap_cons, Task.vars, List.mem_append] at hy
+      rcases hy with hy | hy
+      · exact List.mem_append.mpr (Or.inl hy)
+      · exact List.mem_append.mpr (Or.inr (hrest y hy))) ht
+
   rw [hst] at hb
   have s1 := step_run_let sigs c rest x init body v hev
   let c1 : Config := (c.withMN (c.mem.set c.next (some v)) (c.next + 1)).withEnv
@@ -51,17 +71,23 @@ theorem run_let_s (sigs : List Sig) (σ σ' : AState) (live : List Var) (x : Var
       (body.vars ++ live) c1 := by
     refine hI.push (c1 := c1) hxσ (v := v) ⟨t.ty, Init.avail, loansFor t.ty t.loans⟩ rfl rfl rfl
       rfl ?_ ?_
-    · rcases hsv with ⟨ht', k, rfl⟩ | ⟨ht', r, rfl, hc⟩
+    · rcases hsv with ⟨ht', k, rfl⟩ | ⟨m, r, ht', rfl, hc⟩
       · exact Or.inl ⟨ht', k, rfl⟩
-      · refine Or.inr ⟨ht', r, rfl, ?_⟩
-        have hl : loansFor t.ty t.loans = t.loans := by rw [ht']; simp [loansFor, Ty.hasBorrow]
-        show Cover c1 [(Mode.shared, r)] (loansFor t.ty t.loans)
+      · refine Or.inr ⟨m, r, ht', rfl, ?_⟩
+        have hl : loansFor t.ty t.loans = t.loans := by
+          rw [ht']
+          cases m <;> simp [loansFor, Ty.hasBorrow, Mode.refTy]
         rw [hl]
-        refine hc.of_env fun z b hz => ?_
-        have hzx : z ≠ x := fun e => hxe (e ▸ key_of_lookup _ _ _ hz)
-        show List.lookup z ((x, c.next) :: c.env) = some b
-        rw [lookup_cons_ne x z _ _ hzx]
-        exact hz
+        apply hc.of_lookup
+        · intro z b hz
+          have hzx : z ≠ x := fun e => hxe (e ▸ key_of_lookup _ _ _ hz)
+          show List.lookup z ((x, c.next) :: c.env) = some b
+          rw [lookup_cons_ne x z _ _ hzx]
+          exact hz
+        · intro z j hz
+          have hzx : z ≠ x := fun e => hxσ (e ▸ key_of_lookup _ _ _ hz)
+          rw [lookup_cons_ne x z _ _ hzx]
+          exact hz
     · intro y hy
       by_cases hyx : y = x
       · exact Or.inl hyx

@@ -1,0 +1,17 @@
+module reject_for_item_outlives_vec_mutation;
+
+import std.alloc.tracking;
+import std.alloc.vec;
+import std.core.option;
+import std.core.result;
+
+fn misuse(allocator: tracking.Shared) -> u64 {
+    var numbers: vec.Vec<u64, tracking.Shared> = vec.Vec.new_in(allocator);
+    numbers.try_push(1).unwrap();
+    var kept: Option<&u64> = None;
+    for number in &numbers {
+        kept = Some(number);
+    }
+    numbers.try_push(2).unwrap();
+    return *kept.unwrap();
+}

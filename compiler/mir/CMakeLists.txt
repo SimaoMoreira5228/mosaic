@@ -17,6 +17,7 @@ add_library(mosaic_mir
     src/lower/function/function.cpp
     src/lower/function/generics.cpp
     src/lower/control/iterate.cpp
+    src/lower/control/iterate_calls.cpp
     src/lower/control/match.cpp
     src/lower/expr/operand.cpp
     src/lower/expr/operator.cpp
