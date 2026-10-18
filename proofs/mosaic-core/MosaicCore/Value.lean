@@ -18,6 +18,7 @@ inductive Val where
   | box (addr : Addr)
   | res (addr : Addr)
   | pair (left right : Val)
+  | variant (tag : Bool) (payload : Val)
   | sharedRef (target : Ref)
   | mutRef (target : Ref)
   | gone
@@ -45,12 +46,14 @@ def setAt : Val → List Step → Val → Option Val
 def whole : Val → Bool
   | gone => false
   | pair l r => l.whole && r.whole
+  | variant _ payload => payload.whole
   | _ => true
 
 def refs : Val → List (Mode × Ref)
   | sharedRef r => [(Mode.shared, r)]
   | mutRef r => [(Mode.exclusive, r)]
   | pair l r => l.refs ++ r.refs
+  | variant _ payload => payload.refs
   | _ => []
 
 end Val

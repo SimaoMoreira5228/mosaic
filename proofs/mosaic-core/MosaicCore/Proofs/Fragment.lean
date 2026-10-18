@@ -30,6 +30,7 @@ def Expr.fragOK (sigs : List Sig) : Expr → Bool
   | .borrow _ _ => false
   | .alloc inner => inner.fragOK sigs
   | .pair left right => left.fragOK sigs && right.fragOK sigs
+  | .variant _ _ _ payload => payload.fragOK sigs
   | .call callee args =>
     Expr.listNoBorrow args ||
       ((sigs[callee]?.map fun sig => sig.ret != RetKind.view).getD false &&
@@ -49,6 +50,7 @@ def Stmt.fragOK (sigs : List Sig) : Stmt → Bool
   | .letIn _ init body => init.fragOK sigs && body.fragOK sigs
   | .assign _ value => value.fragOK sigs
   | .cond _ t e => t.fragOK sigs && e.fragOK sigs
+  | .matchEnum _ _ t _ e => t.fragOK sigs && e.fragOK sigs
   | .repeatN _ body => body.fragOK sigs
   | .consume _ => true
   | .ret value => value.fragOK sigs
@@ -67,6 +69,7 @@ theorem Expr.fragOK_of_leaf (sigs : List Sig) :
   | .borrow _ _, h => by simp [Expr.leaf] at h
   | .alloc _, h => by simp [Expr.leaf] at h
   | .pair _ _, h => by simp [Expr.leaf] at h
+  | .variant _ _ _ _, h => by simp [Expr.leaf] at h
   | .call _ _, h => by simp [Expr.leaf] at h
 
 mutual
@@ -83,6 +86,9 @@ theorem Expr.fragOK_of_noBorrow (sigs : List Sig) :
   | .pair l r, h => by
     simp only [Expr.noBorrow, Bool.and_eq_true] at h
     simp [Expr.fragOK, Expr.fragOK_of_noBorrow sigs l h.1, Expr.fragOK_of_noBorrow sigs r h.2]
+  | .variant _ _ _ payload, h => by
+    simp only [Expr.noBorrow] at h
+    exact Expr.fragOK_of_noBorrow sigs payload h
   | .call callee args, h => by
     simp [Expr.fragOK, h, Expr.noBorrow] at h ⊢
     exact Or.inl h

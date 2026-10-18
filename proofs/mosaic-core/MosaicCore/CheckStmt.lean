@@ -74,6 +74,23 @@ def checkStmt (sigs : List Sig) (σ : AState) (live : List Var) :
     let a ← checkStmt sigs σ live thenBranch
     let b ← checkStmt sigs σ live elseBranch
     joinStates a b
+  | .matchEnum x y left z right => do
+    let some i := σ.lookup x | throw Err.unbound
+    require (i.init == Init.avail) Err.useAfterMove
+    require (!loansConflict σ live [] Mode.exclusive [⟨Root.frame x, []⟩] none) Err.borrowConflict
+    match i.ty with
+    | .enum lt rt => do
+        require (!lt.hasBorrow && !rt.hasBorrow) Err.type
+        require (lt.wellFormed && rt.wellFormed) Err.type
+        require (lt.isCopy && rt.isCopy) Err.type
+        require ((σ.lookup y).isNone && (σ.lookup z).isNone) Err.shadowing
+        let σx := σ.update x fun j => { j with init := Init.moved, loans := [] }
+        let σL ← checkStmt sigs ((y, ⟨lt, Init.avail, []⟩) :: σx) live left
+        let a ← exitVar σL live [] y
+        let σR ← checkStmt sigs ((z, ⟨rt, Init.avail, []⟩) :: σx) live right
+        let b ← exitVar σR live [] z
+        joinStates a b
+    | _ => throw Err.type
   | .repeatN 0 _ => pure σ
   | .repeatN (n + 1) body => do
     let σ1 ← checkStmt sigs σ (body.vars ++ live) body

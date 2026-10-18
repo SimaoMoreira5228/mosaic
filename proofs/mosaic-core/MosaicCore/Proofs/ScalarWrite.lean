@@ -117,7 +117,7 @@ theorem run_assign_deref_s (sigs : List Sig) (σ σ' : AState) (live : List Var)
     simp only [Config.withKs] at hacc
     simp [hacc, Mem.read, hp, hold, Val.getAt, Config.withKs, Config.withMN, Val.refs]
   have s2 := step_dropVal_plain (sigs := sigs) c (Task.storeVal tr (Val.int k) :: rest)
-    (Val.int old) (by simp) (by simp)
+    (Val.int old) (by simp) (by simp) (by simp)
   have s3 := step_storeVal (sigs := sigs) c rest tr (Val.int k) _ hwrite
   refine ⟨c.withMem (c.mem.set tr.addr (some (Val.int k))),
     Reaches.step s1 (Reaches.step s2 (Reaches.step s3 (Reaches.refl _))), ?_, rfl, hres⟩

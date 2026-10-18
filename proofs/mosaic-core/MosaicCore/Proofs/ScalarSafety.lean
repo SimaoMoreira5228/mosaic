@@ -90,7 +90,6 @@ theorem execute_ok_scalar (sigs : List Sig) (f : Func) (hs : ScalarFunc f)
   | finished d =>
     left
     obtain ⟨hm, k, hk'⟩ := no_leaks_scalar sigs f hs hc fuel d hr'
-    simp [Config.classify, hk', Config.liveCells, hm, Val.refAddrs, Val.refs, ownedCells,
-      Verdict.clean]
+    simp [Config.classify, hk', Config.liveCells, hm, Val.refAddrs, Val.refs, ownedCells]
 
 end MosaicCore

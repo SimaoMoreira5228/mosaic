@@ -60,6 +60,12 @@ theorem ownedCells_cover {m : Mem} {t : Ty} {v : Val} {n : Cnt} (h : Owns m t v 
     · exact Or.inl e
     · right
       exact ih (fun x hx => hk x (by simp; omega)) f (by omega) a (by simpa [e] using ha)
+  | enumLeft l r v n hpayload ih =>
+    intro fuel hf a ha
+    simpa [ownedCells] using ih hk fuel hf a ha
+  | enumRight l r v n hpayload ih =>
+    intro fuel hf a ha
+    simpa [ownedCells] using ih hk fuel hf a ha
   | pair l r v1 v2 n1 n2 total h1 h2 htot ih1 ih2 =>
     intro fuel hf a ha
     subst htot
@@ -85,6 +91,13 @@ theorem buildVal_external (ty : Ty) :
     have := ih hb' b
     simp only [hbv] at this
     simp [buildVal, hbv, Builder.fresh, this]
+  | enum l r ihl ihr =>
+    intro hb b
+    have hb1 : ¬ l.hasBorrow = true := fun h => hb (by simp [Ty.hasBorrow, h])
+    rcases hbv : buildVal false l b with ⟨v, b1⟩
+    have h1 := ihl hb1 b
+    simp only [hbv] at h1
+    simp [buildVal, hbv, h1]
   | pair l r ihl ihr =>
     intro hb b
     have hb1 : ¬ l.hasBorrow = true := fun h => hb (by simp [Ty.hasBorrow, h])

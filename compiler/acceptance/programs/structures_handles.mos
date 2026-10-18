@@ -142,6 +142,7 @@ struct Branch {
     token: Token;
     left: Option<pool.Handle<Branch>>;
     right: Option<pool.Handle<Branch>>;
+    parent: Option<pool.Handle<Branch>>;
 }
 
 struct Tree {
@@ -155,7 +156,7 @@ extend Tree {
     }
 
     pub fn insert(&mut self, key: i32, token: Token) -> bool {
-        let branch = Branch { key: key, token: token, left: None, right: None };
+        let branch = Branch { key: key, token: token, left: None, right: None, parent: None };
         let handle = match self.branches.insert(branch) {
             Ok(value) => value,
             Err(_) => return false,
@@ -182,6 +183,7 @@ extend Tree {
                     } else {
                         slot.right = Some(handle);
                     }
+                    self.branches.get_mut(handle).unwrap().parent = Some(parent);
                     return true;
                 }
             }
@@ -189,16 +191,31 @@ extend Tree {
         return false;
     }
 
-    pub fn contains(&self, key: i32) -> bool {
+    pub fn find(&self, key: i32) -> Option<pool.Handle<Branch>> {
         var cursor = self.root;
         while cursor.is_some() {
             let current = self.branches.get(cursor.unwrap()).unwrap();
             if key == current.key {
-                return true;
+                return cursor;
             }
             cursor = if key < current.key { current.left } else { current.right };
         }
-        return false;
+        return None;
+    }
+
+    pub fn parent_key(&self, key: i32) -> Option<i32> {
+        let handle = match self.find(key) {
+            Some(found) => found,
+            None => return None,
+        };
+        return match self.branches.get(handle).unwrap().parent {
+            Some(parent) => Some(self.branches.get(parent).unwrap().key),
+            None => None,
+        };
+    }
+
+    pub fn contains(&self, key: i32) -> bool {
+        return self.find(key).is_some();
     }
 
     pub fn height(&self) -> usize {
@@ -299,9 +316,15 @@ fn tree_operations() {
     testing.expect_eq(tree.height(), 3);
     testing.expect(tree.contains(4));
     testing.expect(!tree.contains(6));
+    testing.expect(tree.parent_key(5).is_none());
+    testing.expect_eq(tree.parent_key(4).unwrap(), 3);
+    testing.expect_eq(tree.parent_key(1).unwrap(), 3);
+    testing.expect_eq(tree.parent_key(9).unwrap(), 8);
+    testing.expect(tree.parent_key(2).is_none());
 
     print(3000);
     testing.expect(tree.insert(6, Token { id: 60 }));
+    testing.expect_eq(tree.parent_key(6).unwrap(), 7);
     print(3001);
     testing.expect(!tree.insert(2, Token { id: 20 }));
     print(3002);

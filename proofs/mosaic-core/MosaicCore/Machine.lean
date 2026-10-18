@@ -104,6 +104,9 @@ def evalExpr (sigs : List Sig) (c : Config) (later : List Var) (held : List (Mod
     let a ← evalExpr sigs c (later ++ right.vars) held left
     let b ← evalExpr sigs { c with mem := a.mem, next := a.next } later (held ++ a.value.refs) right
     some ⟨Val.pair a.value b.value, b.mem, b.next, a.consumed ++ b.consumed⟩
+  | .variant _ _ tag payload => do
+    let p ← evalExpr sigs c later held payload
+    some ⟨Val.variant tag p.value, p.mem, p.next, p.consumed⟩
   | .call callee args => do
     let sig ← sigs[callee]?
     ensure (args.length == sig.params.length)

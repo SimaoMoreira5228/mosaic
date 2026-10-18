@@ -110,12 +110,12 @@ theorem drop_ok (sigs : List Sig) (t : Ty) :
     intro v n c rest h _ _ _
     cases h
     rw [Mem.erase_zero]
-    exact Reaches.single (step_dropVal_plain c rest Val.unit (by simp) (by simp))
+    exact Reaches.single (step_dropVal_plain c rest Val.unit (by simp) (by simp) (by simp))
   | int =>
     intro v n c rest h _ _ _
     cases h
     rw [Mem.erase_zero]
-    exact Reaches.single (step_dropVal_plain c rest _ (by simp) (by simp))
+    exact Reaches.single (step_dropVal_plain c rest _ (by simp) (by simp) (by simp))
   | lin =>
     intro v n c rest h _ _ hl
     simp [Ty.hasLinear] at hl
@@ -155,6 +155,17 @@ theorem drop_ok (sigs : List Sig) (t : Ty) :
       have hB := ihr v2 n2 (c.withMem (c.mem.erase n1)) rest h2' (hn.erase n1)
         (fun b => by have := hle b; simp at this; omega) hl2
       simpa [Mem.erase_erase, Config.withMem_withKs] using hB
+  | enum l r ihl ihr =>
+    intro v n c rest h hn hle hl
+    cases h with
+    | enumLeft _ _ pv _ hpayload =>
+      have hl' : ¬ l.hasLinear = true := fun hh => hl (by simp [Ty.hasLinear, hh])
+      exact Reaches.step (step_dropVal_variant c rest false pv)
+        (ihl pv n c rest hpayload hn hle hl')
+    | enumRight _ _ pv _ hpayload =>
+      have hl' : ¬ r.hasLinear = true := fun hh => hl (by simp [Ty.hasLinear, hh])
+      exact Reaches.step (step_dropVal_variant c rest true pv)
+        (ihr pv n c rest hpayload hn hle hl')
 
 theorem consume_ok (sigs : List Sig) (t : Ty) :
     ∀ (v : Val) (n : Cnt) (c : Config) (rest : List Task),
@@ -166,12 +177,12 @@ theorem consume_ok (sigs : List Sig) (t : Ty) :
     intro v n c rest h _ _
     cases h
     rw [Mem.erase_zero]
-    exact Reaches.single (step_consumeVal_plain c rest Val.unit (by simp) (by simp) (by simp))
+    exact Reaches.single (step_consumeVal_plain c rest Val.unit (by simp) (by simp) (by simp) (by simp))
   | int =>
     intro v n c rest h _ _
     cases h
     rw [Mem.erase_zero]
-    exact Reaches.single (step_consumeVal_plain c rest _ (by simp) (by simp) (by simp))
+    exact Reaches.single (step_consumeVal_plain c rest _ (by simp) (by simp) (by simp) (by simp))
   | lin =>
     intro v n c rest h hn hle
     cases h with
@@ -211,6 +222,15 @@ theorem consume_ok (sigs : List Sig) (t : Ty) :
       have hB := ihr v2 n2 (c.withMem (c.mem.erase n1)) rest h2' (hn.erase n1)
         (fun b => by have := hle b; simp at this; omega)
       simpa [Mem.erase_erase, Config.withMem_withKs] using hB
+  | enum l r ihl ihr =>
+    intro v n c rest h hn hle
+    cases h with
+    | enumLeft _ _ pv _ hpayload =>
+      exact Reaches.step (step_consumeVal_variant c rest false pv)
+        (ihl pv n c rest hpayload hn hle)
+    | enumRight _ _ pv _ hpayload =>
+      exact Reaches.step (step_consumeVal_variant c rest true pv)
+        (ihr pv n c rest hpayload hn hle)
 
 theorem consume_list_ok (sigs : List Sig) :
     ∀ (vs : List Val) (n : Cnt) (c : Config) (rest : List Task),

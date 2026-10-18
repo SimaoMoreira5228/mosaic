@@ -85,6 +85,7 @@ def Stmt.storesBorrow : Stmt → Bool
   | .letIn _ _ body => body.storesBorrow
   | .assign _ (.borrow _ _) => true
   | .cond _ a b => a.storesBorrow || b.storesBorrow
+  | .matchEnum _ _ a _ b => a.storesBorrow || b.storesBorrow
   | .repeatN _ body => body.storesBorrow
   | _ => false
 

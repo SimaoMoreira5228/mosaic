@@ -10,6 +10,10 @@ inductive Owns (m : Mem) : Ty → Val → Cnt → Prop
       m a = some w → Owns m t w n → total = Cnt.one a + n → Owns m (.box t) (.box a) total
   | pair (l r : Ty) (v1 v2 : Val) (n1 n2 total : Cnt) :
       Owns m l v1 n1 → Owns m r v2 n2 → total = n1 + n2 → Owns m (.pair l r) (.pair v1 v2) total
+  | enumLeft (l r : Ty) (v : Val) (n : Cnt) :
+      Owns m l v n → Owns m (.enum l r) (.variant false v) n
+  | enumRight (l r : Ty) (v : Val) (n : Cnt) :
+      Owns m r v n → Owns m (.enum l r) (.variant true v) n
 
 namespace Owns
 
@@ -20,6 +24,8 @@ theorem whole {m : Mem} {t : Ty} {v : Val} {n : Cnt} (h : Owns m t v n) : v.whol
   | lin => rfl
   | box => rfl
   | pair l r v1 v2 n1 n2 total _ _ _ ih1 ih2 => simp [Val.whole, ih1, ih2]
+  | enumLeft _ _ _ _ _ ih => simp [Val.whole, ih]
+  | enumRight _ _ _ _ _ ih => simp [Val.whole, ih]
 
 theorem refs {m : Mem} {t : Ty} {v : Val} {n : Cnt} (h : Owns m t v n) : v.refs = [] := by
   induction h with
@@ -28,6 +34,8 @@ theorem refs {m : Mem} {t : Ty} {v : Val} {n : Cnt} (h : Owns m t v n) : v.refs 
   | lin => rfl
   | box => rfl
   | pair l r v1 v2 n1 n2 total _ _ _ ih1 ih2 => simp [Val.refs, ih1, ih2]
+  | enumLeft _ _ _ _ _ ih => simp [Val.refs, ih]
+  | enumRight _ _ _ _ _ ih => simp [Val.refs, ih]
 
 theorem live {m : Mem} {t : Ty} {v : Val} {n : Cnt} (h : Owns m t v n) :
     ∀ a, 0 < n a → (m a).isSome := by
@@ -52,6 +60,8 @@ theorem live {m : Mem} {t : Ty} {v : Val} {n : Cnt} (h : Owns m t v n) :
     rcases Nat.eq_zero_or_pos (n1 a) with h0 | h0
     · exact ih2 a (by omega)
     · exact ih1 a h0
+  | enumLeft _ _ _ _ _ ih => exact ih
+  | enumRight _ _ _ _ _ ih => exact ih
 
 theorem frame {m m' : Mem} {t : Ty} {v : Val} {n : Cnt} (h : Owns m t v n)
     (hm : ∀ a, 0 < n a → m' a = m a) : Owns m' t v n := by
@@ -69,6 +79,8 @@ theorem frame {m m' : Mem} {t : Ty} {v : Val} {n : Cnt} (h : Owns m t v n)
     subst htot
     exact Owns.pair l r v1 v2 n1 n2 _ (ih1 (fun a ha => hm a (by simp; omega)))
       (ih2 (fun a ha => hm a (by simp; omega))) rfl
+  | enumLeft l r v n _ ih => exact Owns.enumLeft l r v n (ih hm)
+  | enumRight l r v n _ ih => exact Owns.enumRight l r v n (ih hm)
 
 theorem copy_zero {m : Mem} {t : Ty} {v : Val} {n : Cnt} (h : Owns m t v n)
     (hc : t.isCopy = true) : n = 0 := by
@@ -82,6 +94,12 @@ theorem copy_zero {m : Mem} {t : Ty} {v : Val} {n : Cnt} (h : Owns m t v n)
     simp [Ty.isCopy] at hc
     rw [ih1 hc.1, ih2 hc.2]
     exact Cnt.add_zero 0
+  | enumLeft _ _ _ _ _ ih =>
+    simp [Ty.isCopy] at hc
+    exact ih hc.1
+  | enumRight _ _ _ _ _ ih =>
+    simp [Ty.isCopy] at hc
+    exact ih hc.2
 
 theorem int_value {m : Mem} {v : Val} {n : Cnt} (h : Owns m .int v n) : ∃ k, v = .int k := by
   cases h with

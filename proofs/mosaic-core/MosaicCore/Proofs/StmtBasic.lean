@@ -10,6 +10,7 @@ def Stmt.noBorrow : Stmt → Bool
   | .letIn _ init body => init.noBorrow && body.noBorrow
   | .assign _ value => value.noBorrow
   | .cond _ t e => t.noBorrow && e.noBorrow
+  | .matchEnum _ _ t _ e => t.noBorrow && e.noBorrow
   | .repeatN _ body => body.noBorrow
   | .consume _ => true
   | .ret value => value.noBorrow

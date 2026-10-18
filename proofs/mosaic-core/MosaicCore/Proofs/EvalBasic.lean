@@ -10,6 +10,7 @@ def Expr.noBorrow : Expr → Bool
   | .borrow _ _ => false
   | .alloc inner => inner.noBorrow
   | .pair left right => left.noBorrow && right.noBorrow
+  | .variant _ _ _ payload => payload.noBorrow
   | .call _ args => Expr.listNoBorrow args
   | _ => true
 

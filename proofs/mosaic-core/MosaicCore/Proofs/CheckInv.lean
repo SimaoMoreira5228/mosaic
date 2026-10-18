@@ -113,4 +113,38 @@ theorem args_inv (sigs : List Sig) (σ : AState) (live : List Var) (held : List 
   | _ :: _, [], lists, σ', h => by
     simp [checkArgs, throw, throwThe, MonadExceptOf.throw] at h
 
+theorem variant_inv (sigs : List Sig) (σ : AState) (live : List Var) (held : List Loan)
+    (left right : Ty) (tag : Bool) (payload : Expr) (tr : Typed)
+    (h : checkExpr sigs σ live held (.variant left right tag payload) = .ok tr) :
+    ∃ t, checkExpr sigs σ live held payload = .ok t ∧
+      (!left.hasBorrow && !right.hasBorrow) = true ∧
+      (left.wellFormed && right.wellFormed) = true ∧
+      t.ty = (if tag then right else left) ∧ t.loans = [] ∧
+      tr.ty = Ty.enum left right ∧ tr.state = t.state ∧ tr.loans = [] := by
+  unfold checkExpr at h
+  simp only [bind, Except.bind] at h
+  cases h1 : (!left.hasBorrow && !right.hasBorrow) with
+  | false => simp [h1, require, throw, throwThe, MonadExceptOf.throw] at h
+  | true =>
+    simp only [h1, require, ite_true, pure, Except.pure] at h
+    cases h2 : (left.wellFormed && right.wellFormed) with
+    | false => simp [h2, require, throw, throwThe, MonadExceptOf.throw] at h
+    | true =>
+      simp only [h2, ite_true] at h
+      cases hp : checkExpr sigs σ live held payload with
+      | error e => simp [hp] at h
+      | ok t =>
+        simp only [hp, bind, Except.bind] at h
+        cases h3 : (t.ty == (if tag then right else left)) with
+        | false => simp [h3, require, throw, throwThe, MonadExceptOf.throw] at h
+        | true =>
+          simp only [h3, require, ite_true] at h
+          cases h4 : t.loans.isEmpty with
+          | false => simp [h4, require, throw, throwThe, MonadExceptOf.throw] at h
+          | true =>
+            simp only [h4, require, ite_true, pure, Except.pure] at h
+            have htr : tr = ⟨Ty.enum left right, [], t.state⟩ := (Except.ok.inj h).symm
+            rw [htr]
+            exact ⟨t, rfl, rfl, rfl, by simpa using h3, by simpa using h4, rfl, rfl, rfl⟩
+
 end MosaicCore

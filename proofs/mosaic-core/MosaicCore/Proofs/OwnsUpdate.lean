@@ -36,6 +36,8 @@ theorem Owns.path {m : Mem} :
     | int => simp [Ty.at] at ht
     | lin => simp [Ty.at] at ht
     | box => simp [Ty.at] at ht
+    | enumLeft _ _ _ _ _ => simp [Ty.at] at ht
+    | enumRight _ _ _ _ _ => simp [Ty.at] at ht
   | Step.snd :: path, t, v, n, t', h, ht => by
     cases h with
     | pair l r v1 v2 n1 n2 total h1 h2 htot =>
@@ -54,6 +56,8 @@ theorem Owns.path {m : Mem} :
     | int => simp [Ty.at] at ht
     | lin => simp [Ty.at] at ht
     | box => simp [Ty.at] at ht
+    | enumLeft _ _ _ _ _ => simp [Ty.at] at ht
+    | enumRight _ _ _ _ _ => simp [Ty.at] at ht
 
 theorem Owns.replace {m : Mem} {t : Ty} {v : Val} {n : Cnt} (h : Owns m t v n) (b : Addr)
     (hb : n b = 1) :
@@ -129,5 +133,13 @@ theorem Owns.replace {m : Mem} {t : Ty} {v : Val} {n : Cnt} (h : Owns m t v n) (
             have : a ≠ b := fun e => by subst e; omega
             simp [this])
         · exact Cnt.ext fun x => by simp; omega
+  | enumLeft l r v n hpayload ih =>
+    obtain ⟨tb, w0, nin, ctx, hw0, hown, hn, hctx, hnin, hrep⟩ := ih hb
+    refine ⟨tb, w0, nin, ctx, hw0, hown, hn, hctx, hnin, fun w1 n1' hw hn1' => ?_⟩
+    exact Owns.enumLeft l r v _ (hrep w1 n1' hw hn1')
+  | enumRight l r v n hpayload ih =>
+    obtain ⟨tb, w0, nin, ctx, hw0, hown, hn, hctx, hnin, hrep⟩ := ih hb
+    refine ⟨tb, w0, nin, ctx, hw0, hown, hn, hctx, hnin, fun w1 n1' hw hn1' => ?_⟩
+    exact Owns.enumRight l r v _ (hrep w1 n1' hw hn1')
 
 end MosaicCore

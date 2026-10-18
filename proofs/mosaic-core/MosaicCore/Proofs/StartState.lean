@@ -70,6 +70,18 @@ theorem buildVal_ok (ty : Ty) :
       have : a ≠ b1.next := fun e => by subst e; omega
       simp [this]
       exact hfr a ha
+  | enum l r ihl ihr =>
+    intro hb b env tot hA
+    have hb1 : ¬ l.hasBorrow = true := fun h => hb (by simp [Ty.hasBorrow, h])
+    rcases hbv : buildVal false l b with ⟨v, b1⟩
+    obtain ⟨n, hown, hA1, hfr⟩ := ihl hb1 b env tot hA
+    simp only [hbv] at hown hA1 hfr
+    refine ⟨n, ?_, ?_, ?_⟩
+    · simp only [buildVal, hbv]
+      exact Owns.enumLeft l r v n hown
+    · simpa [buildVal, hbv] using hA1
+    · intro a ha
+      simpa [buildVal, hbv] using hfr a ha
   | pair l r ihl ihr =>
     intro hb b env tot hA
     have hb1 : ¬ l.hasBorrow = true := fun h => hb (by simp [Ty.hasBorrow, h])

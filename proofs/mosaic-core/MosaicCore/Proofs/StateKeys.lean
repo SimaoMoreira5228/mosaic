@@ -23,6 +23,27 @@ theorem join_keys : ∀ {a b σ' : AState}, joinStates a b = .ok σ' → σ'.map
   | [], _ :: _, _, h => by simp [joinStates, throw, throwThe, MonadExceptOf.throw] at h
   | _ :: _, [], _, h => by simp [joinStates, throw, throwThe, MonadExceptOf.throw] at h
 
+theorem filter_keys (σ : AState) (x : Var) :
+    (σ.filter fun (y, _) => y != x).map Prod.fst =
+      (σ.map Prod.fst).filter (· != x) := by
+  induction σ with
+  | nil => rfl
+  | cons e rest ih =>
+    obtain ⟨y, i⟩ := e
+    simp only [List.filter_cons, List.map_cons]
+    by_cases hyx : y = x
+    · subst hyx
+      simp [ih]
+    · simp [hyx, ih]
+
+theorem filter_keys_of_not_mem {σ : AState} {x : Var} (h : x ∉ σ.map Prod.fst) :
+    (σ.filter fun (y, _) => y != x).map Prod.fst = σ.map Prod.fst := by
+  rw [filter_keys]
+  apply List.filter_eq_self.mpr
+  intro y hy
+  have hyx : y ≠ x := fun e => h (e ▸ hy)
+  simp [hyx]
+
 theorem filter_head_keys {σ0 : AState} {x : Var} {i : VarInfo} (h : x ∉ σ0.map Prod.fst) :
     ((x, i) :: σ0).filter (fun (y, _) => y != x) = σ0 := by
   simp only [List.filter_cons]
@@ -108,6 +129,12 @@ theorem expr_keys (sigs : List Sig) :
     simp only [Expr.fragOK, Bool.and_eq_true] at hb
     rw [hst, expr_keys sigs right a.state live _ b hb' hb.2,
       expr_keys sigs left σ _ held a ha hb.1]
+  | .variant left right tag payload, σ, live, held, tr, h, hb => by
+    obtain ⟨t, ht, _, _, _, _, _, hst, _⟩ :=
+      variant_inv sigs σ live held left right tag payload tr h
+    simp only [Expr.fragOK] at hb
+    rw [hst]
+    exact expr_keys sigs payload σ live held t ht hb
   | .call callee args, σ, live, held, tr, h, hb => by
     obtain ⟨sig, lists, σ', hsig, _, _, hc, hst⟩ := call_inv sigs σ live held callee args tr h
     rw [hst]
@@ -210,6 +237,41 @@ theorem stmt_keys (sigs : List Sig) :
     obtain ⟨info, a, b, _, _, _, hta, htb, hj⟩ := cond_inv h
     simp only [Stmt.fragOK, Bool.and_eq_true] at hb
     rw [join_keys hj, stmt_keys sigs t σ live a hta hb.1]
+  | .matchEnum x y lt z rt, σ, live, σ', h, hb => by
+    obtain ⟨i, lty, rty, σL, a, σR, b, _, _, _, _, _, _, hy, hz, _, hL, hA, hR, hB, hj⟩ :=
+      matchEnum_inv h
+    simp only [Stmt.fragOK, Bool.and_eq_true] at hb
+    have hy' : y ∉ σ.map Prod.fst := lookup_none_not_mem (by simpa using hy)
+    have hz' : z ∉ σ.map Prod.fst := lookup_none_not_mem (by simpa using hz)
+    have hLk : σL.map Prod.fst = y :: σ.map Prod.fst := by
+      rw [stmt_keys sigs lt _ live σL hL hb.1]
+      simp [update_keys]
+    have hRk : σR.map Prod.fst = z :: σ.map Prod.fst := by
+      rw [stmt_keys sigs rt _ live σR hR hb.2]
+      simp [update_keys]
+    obtain ⟨_, _, _, rfl⟩ := exitVar_inv hA
+    obtain ⟨_, _, _, rfl⟩ := exitVar_inv hB
+    have ha : (σL.filter fun (w, _) => w != y).map Prod.fst = σ.map Prod.fst := by
+      rw [filter_keys, hLk]
+      simp only [List.filter_cons, List.map_cons]
+      have hyb : (y != y) = false := by simp
+      simp only [hyb, Bool.false_eq_true, ite_false, List.map_cons]
+      congr 1
+      apply List.filter_eq_self.mpr
+      intro w hw
+      have hwy : w ≠ y := fun e => hy' (e ▸ hw)
+      simp [hwy]
+    have hbk : (σR.filter fun (w, _) => w != z).map Prod.fst = σ.map Prod.fst := by
+      rw [filter_keys, hRk]
+      simp only [List.filter_cons, List.map_cons]
+      have hzb : (z != z) = false := by simp
+      simp only [hzb, Bool.false_eq_true, ite_false, List.map_cons]
+      congr 1
+      apply List.filter_eq_self.mpr
+      intro w hw
+      have hwz : w ≠ z := fun e => hz' (e ▸ hw)
+      simp [hwz]
+    rw [join_keys hj, ha]
   | .repeatN n body, σ, live, σ', h, hb => by
     simp only [Stmt.fragOK] at hb
     induction n generalizing σ with

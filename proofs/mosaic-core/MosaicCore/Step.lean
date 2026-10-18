@@ -30,6 +30,21 @@ def stepStmt (sigs : List Sig) (c : Config) (rest : List Task) : Stmt → Option
     match ← c.mem.read r with
     | .int n => some { c1 with ks := .run (if n != 0 then t else e) :: rest }
     | _ => none
+  | .matchEnum x y left z right => do
+    let c1 : Config := { c with ks := rest }
+    let r ← accessRef c1 [] [] Mode.exclusive (.var x)
+    let v ← c.mem.read r
+    ensure v.whole
+    let m ← c.mem.write r Val.gone
+    match v with
+    | .variant tag payload =>
+      let (b, body) := if tag then (z, right) else (y, left)
+      some { c with
+        mem := m.set c.next (some payload)
+        next := c.next + 1
+        env := (b, c.next) :: c.env
+        ks := Task.run body :: Task.exitScope c.next :: rest }
+    | _ => none
   | .repeatN 0 _ => some { c with ks := rest }
   | .repeatN (n + 1) body => some { c with ks := .run body :: .run (.repeatN n body) :: rest }
   | .consume target => do
@@ -57,6 +72,7 @@ def step (sigs : List Sig) (c : Config) : Option Config :=
     | .dropVal v =>
       match v with
       | .pair l r => some { c0 with ks := .dropVal l :: .dropVal r :: rest }
+      | .variant _ payload => some { c0 with ks := .dropVal payload :: rest }
       | .box b => do
         let w ← c.mem b
         some { c0 with ks := .dropVal w :: .freeCell b :: rest }
@@ -64,6 +80,7 @@ def step (sigs : List Sig) (c : Config) : Option Config :=
     | .consumeVal v =>
       match v with
       | .pair l r => some { c0 with ks := .consumeVal l :: .consumeVal r :: rest }
+      | .variant _ payload => some { c0 with ks := .consumeVal payload :: rest }
       | .box b => do
         let w ← c.mem b
         some { c0 with ks := .consumeVal w :: .freeCell b :: rest }

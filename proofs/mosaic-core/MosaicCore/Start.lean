@@ -27,6 +27,9 @@ def buildVal (inBorrow : Bool) : Ty → Builder → Val × Builder
     let (lv, b1) := buildVal inBorrow l b
     let (rv, b2) := buildVal inBorrow r b1
     (Val.pair lv rv, b2)
+  | .enum l _, b =>
+    let (lv, b1) := buildVal inBorrow l b
+    (Val.variant false lv, b1)
   | .sharedRef inner, b =>
     let (v, b1) := buildVal true inner b
     let (a, b2) := b1.fresh v true

@@ -69,11 +69,13 @@ theorem run_assign_s (sigs : List Sig) (σ σ' : AState) (live : List Var) (x : 
       hIl.cover.toCover (by simp [hres]) hc (p := Place.var x) rfl hea Mode.exclusive []
       (fun y hy => hrest y (by simpa using hy)) (by simpa [Place.flatPath, Place.root] using hfree)
     simpa [Place.flatPath] using this
-  have hold : ∃ old, c.mem a = some old ∧ (∀ l r, old ≠ Val.pair l r) ∧ ∀ b, old ≠ Val.box b := by
+  have hold : ∃ old, c.mem a = some old ∧ (∀ l r, old ≠ Val.pair l r) ∧
+      (∀ b, old ≠ Val.box b) ∧ ∀ t p, old ≠ Val.variant t p := by
     rcases hk with ⟨_, k, hk⟩ | ⟨m, r, _, hk⟩
-    · exact ⟨_, hk, by simp, by simp⟩
-    · cases m <;> exact ⟨_, hk, by simp [Mode.handle], by simp [Mode.handle]⟩
-  obtain ⟨old, hold, hp1, hp2⟩ := hold
+    · exact ⟨_, hk, by simp, by simp, by simp⟩
+    · cases m <;> exact ⟨_, hk, by simp [Mode.handle], by simp [Mode.handle],
+        by simp [Mode.handle]⟩
+  obtain ⟨old, hold, hp1, hp2, hp3⟩ := hold
   have hm : c.mem.write ⟨a, []⟩ v = some (c.mem.set a (some v)) := by
     simp [Mem.write, hold, Val.setAt]
   have s1 : step sigs (c.withKs (Task.run (.assign (.var x) value) :: rest)) =
@@ -82,7 +84,7 @@ theorem run_assign_s (sigs : List Sig) (σ σ' : AState) (live : List Var) (x : 
     simp only [Config.withKs] at hacc'
     rw [step_run_assign_var, hev]
     simp [hacc', Mem.read, hold, Val.getAt, Config.withKs, Config.withMN]
-  have s2 := step_dropVal_plain (sigs := sigs) c (Task.storeVal ⟨a, []⟩ v :: rest) old hp1 hp2
+  have s2 := step_dropVal_plain (sigs := sigs) c (Task.storeVal ⟨a, []⟩ v :: rest) old hp1 hp2 hp3
   have s3 := step_storeVal (sigs := sigs) c rest ⟨a, []⟩ v _ hm
   refine ⟨c.withMem (c.mem.set a (some v)),
     Reaches.step s1 (Reaches.step s2 (Reaches.step s3 (Reaches.refl _))), ?_, rfl, hres⟩

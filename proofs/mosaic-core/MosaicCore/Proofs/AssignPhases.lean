@@ -16,7 +16,7 @@ theorem drop_old (sigs : List Sig) {c : Config} {t : Ty} {old : Val} {n : Cnt}
     Reaches sigs (c.withKs (Task.dropVal old :: K)) ((c.withMem (c.mem.erase n)).withKs K) := by
   rcases h with ⟨rfl, rfl⟩ | ⟨h, hl⟩
   · rw [Mem.erase_zero]
-    simpa using Reaches.single (step_dropVal_plain (sigs := sigs) c K .gone (by simp) (by simp))
+    simpa using Reaches.single (step_dropVal_plain (sigs := sigs) c K .gone (by simp) (by simp) (by simp))
   · exact drop_ok sigs t old n c K h hR hle (by simpa using hl)
 
 theorem assign_phases (sigs : List Sig) (c1 : Config) (cons : List Val) (nc : Cnt) (old : Val)

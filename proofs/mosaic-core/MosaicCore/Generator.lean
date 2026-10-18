@@ -25,7 +25,9 @@ def tyPool : List Ty :=
    Ty.mutRef (Ty.box Ty.int), Ty.pair (Ty.mutRef (Ty.box Ty.int)) (Ty.sharedRef Ty.int),
    Ty.pair (Ty.sharedRef Ty.int) (Ty.sharedRef Ty.int),
    Ty.pair (Ty.mutRef Ty.int) Ty.int, Ty.pair (Ty.mutRef Ty.int) (Ty.sharedRef Ty.int),
-   Ty.sharedRef (Ty.pair Ty.int Ty.int), Ty.mutRef (Ty.box Ty.int)]
+   Ty.sharedRef (Ty.pair Ty.int Ty.int), Ty.mutRef (Ty.box Ty.int),
+   Ty.enum Ty.int Ty.int, Ty.enum Ty.int Ty.unit, Ty.enum (Ty.box Ty.int) Ty.int,
+   Ty.enum Ty.unit (Ty.box Ty.int)]
 
 instance : Inhabited Ty := ⟨Ty.unit⟩
 
@@ -87,6 +89,12 @@ def genExpr (env : TEnv) : Nat → Ty → Gen Expr
         match placesOfTy env inner with
         | [] => pure Expr.unit
         | ps => do pure (Expr.borrow Mode.exclusive (← pick ps))
+      | .enum l r => do
+        let c ← rand 2
+        let tag : Bool := c != 0
+        let pty := if tag then r else l
+        let p ← genExpr env d pty
+        pure (Expr.variant l r tag p)
       | t => pure (baseLit t)
     if choice < 4 && !places.isEmpty then
       let p ← pick places
@@ -111,7 +119,7 @@ end
 def genStmt (env : TEnv) (fresh : Var) : Nat → Gen Stmt
   | 0 => pure Stmt.skip
   | d + 1 => do
-    let choice ← rand 9
+    let choice ← rand 10
     let places := placesOf env
     match choice with
     | 0 | 1 | 2 =>
@@ -138,6 +146,23 @@ def genStmt (env : TEnv) (fresh : Var) : Nat → Gen Stmt
       let t ← pick tyPool
       let e ← genExpr env 2 t
       pure (Stmt.letIn fresh e (← genStmt ((fresh, t) :: env) (fresh + 1) d))
+    | 7 =>
+      let enums := places.filter fun (_, t) =>
+        match t with
+        | .enum _ _ => true
+        | _ => false
+      match enums with
+      | [] => pure Stmt.skip
+      | _ =>
+        let (p, t) ← pick enums
+        match p, t with
+        | .var x, .enum l r =>
+          let b1 := fresh
+          let b2 := fresh + 1
+          let left ← genStmt ((b1, l) :: env) (fresh + 2) d
+          let right ← genStmt ((b2, r) :: env) (fresh + 2) d
+          pure (Stmt.matchEnum x b1 left b2 right)
+        | _, _ => pure Stmt.skip
     | _ => do
       let a ← genStmt env fresh d
       let b ← genStmt env fresh d

@@ -41,6 +41,12 @@ theorem eval_okF (sigs : List Sig) :
     exact eval_pair sigs σ left right a b tr
       (eval_okF sigs left σ _ held a ha hb.1) (eval_okF sigs right a.state live _ b hb' hb.2)
       hty hst
+  | .variant left right tag payload, σ, live, held, tr, h, hb => by
+    obtain ⟨t, ht, _, _, hty, _, htr, hst, _⟩ :=
+      variant_inv sigs σ live held left right tag payload tr h
+    simp only [Expr.fragOK] at hb
+    exact eval_variant sigs σ live held left right tag payload t tr
+      (eval_okF sigs payload σ live held t ht hb) hty htr hst
   | .call callee args, σ, live, held, tr, h, hb => by
     obtain ⟨sig, lists, σ', hsig, hres, hlen, hc, hst⟩ := call_inv sigs σ live held callee args tr h
     by_cases hnb : Expr.listNoBorrow args = true

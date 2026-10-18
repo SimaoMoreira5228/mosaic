@@ -16,6 +16,7 @@ def Val.refAddrs (v : Val) : List Addr :=
 
 def ownedCells (m : Mem) : Nat → Val → List Addr
   | fuel, .pair l r => ownedCells m fuel l ++ ownedCells m fuel r
+  | fuel, .variant _ payload => ownedCells m fuel payload
   | 0, .box _ => []
   | fuel + 1, .box a => a :: ((m a).map (ownedCells m fuel)).getD []
   | _, .res a => [a]

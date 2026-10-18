@@ -1,4 +1,5 @@
 import MosaicCore.Proofs.Origin
+import MosaicCore.Proofs.StmtInv
 
 namespace MosaicCore
 
@@ -56,6 +57,33 @@ theorem checkStmt_bounded {params : List Var} (sigs : List Sig) :
       all_goals
         exact joinStates_bounded _ _ _ (checkStmt_bounded sigs t σ live _ hσ ‹_›)
           (checkStmt_bounded sigs e σ live _ hσ ‹_›) h
+  | .matchEnum x y lt z rt, σ, live, σ', hσ, h => by
+    obtain ⟨i, lty, rty, σL, a, σR, b, _, _, _, _, _, _, _, _, _, hL, hA, hR, hB, hj⟩ :=
+      matchEnum_inv h
+    have hσx : StateBounded params
+        (σ.update x fun j => { j with init := Init.moved, loans := [] }) :=
+      update_bounded hσ x _ (fun _ _ l hl => by simp at hl)
+    have hσy : StateBounded params ((y, ⟨lty, Init.avail, []⟩) ::
+        σ.update x fun j => { j with init := Init.moved, loans := [] }) := by
+      intro z j hz
+      rcases List.mem_cons.mp hz with hm | hm
+      · simp only [Prod.mk.injEq] at hm
+        obtain ⟨rfl, rfl⟩ := hm
+        intro l hl
+        simp at hl
+      · exact hσx z j hm
+    have hσz : StateBounded params ((z, ⟨rty, Init.avail, []⟩) ::
+        σ.update x fun j => { j with init := Init.moved, loans := [] }) := by
+      intro w j hw
+      rcases List.mem_cons.mp hw with hm | hm
+      · simp only [Prod.mk.injEq] at hm
+        obtain ⟨rfl, rfl⟩ := hm
+        intro l hl
+        simp at hl
+      · exact hσx w j hm
+    have hAL := exitVar_bounded (checkStmt_bounded sigs lt _ live σL hσy hL) live [] y hA
+    have hBR := exitVar_bounded (checkStmt_bounded sigs rt _ live σR hσz hR) live [] z hB
+    exact joinStates_bounded a b σ' hAL hBR hj
   | .repeatN 0 body, σ, live, σ', hσ, h => by
     simp [checkStmt, pure, Except.pure] at h
     subst h

@@ -68,6 +68,14 @@ def checkExpr (sigs : List Sig) (σ : AState) (live : List Var) (held : List Loa
     let b ← checkExpr sigs a.state live (unionLoans held a.loans) right
     require (!loansClash (unionLoans held a.loans) b.loans) Err.borrowConflict
     pure ⟨Ty.pair a.ty b.ty, unionLoans a.loans b.loans, b.state⟩
+  | .variant left right tag payload => do
+    require (!left.hasBorrow && !right.hasBorrow) Err.type
+    require (left.wellFormed && right.wellFormed) Err.type
+    let want : Ty := if tag then right else left
+    let t ← checkExpr sigs σ live held payload
+    require (t.ty == want) Err.type
+    require (t.loans.isEmpty) Err.type
+    pure ⟨Ty.enum left right, [], t.state⟩
   | .call callee args => do
     let some sig := sigs[callee]? | throw Err.badSignature
     require (sig.params.all Ty.wellFormed) Err.badSignature

@@ -30,6 +30,12 @@ theorem eval_ok (sigs : List Sig) :
     simp only [Expr.noBorrow, Bool.and_eq_true] at hb
     exact eval_pair sigs σ left right a b tr
       (eval_ok sigs left σ _ held a ha hb.1) (eval_ok sigs right a.state live _ b hb' hb.2) hty hst
+  | .variant left right tag payload, σ, live, held, tr, h, hb => by
+    obtain ⟨t, ht, _, _, hty, _, htr, hst, _⟩ :=
+      variant_inv sigs σ live held left right tag payload tr h
+    simp only [Expr.noBorrow] at hb
+    exact eval_variant sigs σ live held left right tag payload t tr
+      (eval_ok sigs payload σ live held t ht hb) hty htr hst
   | .call callee args, σ, live, held, tr, h, hb => by
     obtain ⟨sig, lists, σ', hsig, hres, hlen, hc, hst⟩ := call_inv sigs σ live held callee args tr h
     simp only [Expr.noBorrow] at hb

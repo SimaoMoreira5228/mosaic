@@ -237,6 +237,22 @@ theorem checkExpr_bounded {params : List Var} (sigs : List Sig) :
         · have h' := Except.ok.inj h
           subst h'
           exact ⟨hB.1, unionLoans_bounded hA.2 hB.2⟩
+  | .variant left right tag payload, σ, live, held, t, hσ, hh, h => by
+    cases hp : checkExpr sigs σ live held payload with
+    | error e =>
+      unfold checkExpr at h
+      simp only [hp, bind, Except.bind, require] at h
+      repeat' split at h
+      all_goals simp_all [throw, throwThe, MonadExceptOf.throw]
+    | ok r =>
+      have hP := checkExpr_bounded sigs payload σ live held r hσ hh hp
+      simp only [checkExpr, hp, bind, Except.bind, require, pure, Except.pure] at h
+      repeat' split at h
+      all_goals first
+        | (exfalso; simp_all [throw, throwThe, MonadExceptOf.throw]; done)
+        | (have h' := Except.ok.inj h
+           subst h'
+           exact ⟨hP.1, by intro l hl; simp at hl⟩)
   | .call callee args, σ, live, held, t, hσ, hh, h => by
     simp only [checkExpr, bind, Except.bind, require, pure, Except.pure] at h
     split at h

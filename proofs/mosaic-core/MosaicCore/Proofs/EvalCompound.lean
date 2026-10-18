@@ -176,4 +176,28 @@ theorem eval_call (sigs : List Sig) (σ : AState) (callee : Nat) (args : List Ex
       exact Cnt.ext fun y => by simp <;> omega
     · exact hfr
 
+theorem eval_variant (sigs : List Sig) (σ : AState) (live : List Var) (held : List Loan)
+    (left right : Ty) (tag : Bool) (payload : Expr) (t tr : Typed)
+    (hspec : EvalSpec sigs σ payload t) (hty : t.ty = (if tag then right else left))
+    (htr : tr.ty = Ty.enum left right) (hst : tr.state = t.state) :
+    EvalSpec sigs σ (.variant left right tag payload) tr := by
+  intro c later envC fl hE hN hA hR
+  obtain ⟨p, envC0, nv0, nc0, hev, hE0, hown0, hcons0, hA0, hfr0⟩ :=
+    hspec c later envC fl hE hN hA hR
+  refine ⟨⟨.variant tag p.value, p.mem, p.next, p.consumed⟩, envC0, nv0, nc0, ?_, ?_, ?_,
+    hcons0, hA0, hfr0⟩
+  · simp [evalExpr, hev]
+  · rw [hst]
+    exact hE0
+  · rw [htr]
+    cases tag with
+    | false =>
+      have ht : t.ty = left := by simpa using hty
+      rw [ht] at hown0
+      exact Owns.enumLeft left right p.value nv0 hown0
+    | true =>
+      have ht : t.ty = right := by simpa using hty
+      rw [ht] at hown0
+      exact Owns.enumRight left right p.value nv0 hown0
+
 end MosaicCore
