@@ -2,6 +2,7 @@ import MosaicCore.BorrowExamples
 import MosaicCore.Proofs.TryFunc
 import MosaicCore.Proofs.WhileRun
 import MosaicCore.Proofs.NestedWhile
+import MosaicCore.Proofs.ScalarDefer
 
 namespace MosaicCore.ExtendedExamples
 
@@ -69,6 +70,18 @@ def matchLinearConsume : Func :=
   func [] [(0, .openResource),
     (1, .variant Ty.lin Ty.int false (.move (v 0))), (2, .int 0)]
     (.matchEnum 1 3 (.consume (v 3)) 4 .skip)
+    (.copy (v 2))
+
+def scalarDeferOk : Func :=
+  func [] [(0, .int 5), (1, .borrow .shared (v 0)), (2, .int 0)]
+    (.deferIn (.assign (v 2) (.int 9)) (.assign (v 0) (.int 7)))
+    (.copy (v 2))
+
+def scalarErrDeferShape : Func :=
+  func [] [(0, .int 5), (1, .borrow .exclusive (v 0)), (2, .int 0)]
+    (.seq
+      (.errDeferIn (.assign (v 2) (.int 8)) (.assign (v 0) (.int 6)))
+      (.deferIn (.assign (v 2) (.int 9)) (.assign (v 0) (.int 7))))
     (.copy (v 2))
 
 def deferWhile : Func :=
@@ -139,6 +152,12 @@ theorem tryErrDropsLinearEnum_checked : checkFunc [] tryErrDropsLinearEnum = .ok
   checkFunc_of_accepts (by decide +kernel)
 
 theorem matchLinearConsume_checked : checkFunc [] matchLinearConsume = .ok () :=
+  checkFunc_of_accepts (by decide +kernel)
+
+theorem scalarDeferOk_checked : checkFunc [] scalarDeferOk = .ok () :=
+  checkFunc_of_accepts (by decide +kernel)
+
+theorem scalarErrDeferShape_checked : checkFunc [] scalarErrDeferShape = .ok () :=
   checkFunc_of_accepts (by decide +kernel)
 
 theorem deferWhile_checked : checkFunc [] deferWhile = .ok () :=
@@ -325,6 +344,47 @@ theorem matchLinearConsume_no_leaks (fuel : Nat) (d : Config)
 
 #guard verdictOk (execute [] tryErrDropsLinearEnum)
 #guard verdictOk (execute [] matchLinearConsume)
+theorem scalarDeferOk_fragment : ScalarDeferFunc scalarDeferOk := by
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
+
+theorem scalarErrDeferShape_fragment : ScalarDeferFunc scalarErrDeferShape := by
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
+
+theorem scalarDeferOk_safe :
+    ∀ fuel, match run [] fuel scalarDeferOk.start.config with
+      | .stuck _ => False
+      | _ => True :=
+  safety_scalar_defer [] scalarDeferOk scalarDeferOk_fragment scalarDeferOk_checked
+
+theorem scalarDeferOk_no_leaks (fuel : Nat) (d : Config)
+    (hd : run [] fuel scalarDeferOk.start.config = .finished d) :
+    (∀ b, d.mem b = none) ∧ ∃ k, d.result = some (Val.int k) :=
+  no_leaks_scalar_defer [] scalarDeferOk scalarDeferOk_fragment scalarDeferOk_checked fuel d hd
+
+theorem scalarDeferOk_execute (fuel : Nat) :
+    execute [] scalarDeferOk fuel = .clean ∨ execute [] scalarDeferOk fuel = .outOfFuel :=
+  execute_ok_scalar_defer [] scalarDeferOk scalarDeferOk_fragment scalarDeferOk_checked fuel
+
+theorem scalarErrDeferShape_safe :
+    ∀ fuel, match run [] fuel scalarErrDeferShape.start.config with
+      | .stuck _ => False
+      | _ => True :=
+  safety_scalar_defer [] scalarErrDeferShape scalarErrDeferShape_fragment
+    scalarErrDeferShape_checked
+
+theorem scalarErrDeferShape_no_leaks (fuel : Nat) (d : Config)
+    (hd : run [] fuel scalarErrDeferShape.start.config = .finished d) :
+    (∀ b, d.mem b = none) ∧ ∃ k, d.result = some (Val.int k) :=
+  no_leaks_scalar_defer [] scalarErrDeferShape scalarErrDeferShape_fragment
+    scalarErrDeferShape_checked fuel d hd
+
+theorem scalarErrDeferShape_execute (fuel : Nat) :
+    execute [] scalarErrDeferShape fuel = .clean ∨ execute [] scalarErrDeferShape fuel = .outOfFuel :=
+  execute_ok_scalar_defer [] scalarErrDeferShape scalarErrDeferShape_fragment
+    scalarErrDeferShape_checked fuel
+
+#guard verdictOk (execute [] scalarDeferOk)
+#guard verdictOk (execute [] scalarErrDeferShape)
 theorem deferWhile_fragment : WhileFunc [] deferWhile := by
   refine ⟨by decide +kernel, by decide +kernel,
     ⟨0, .deferIn (.assign (v 1) (.int 7)) (.assign (v 0) (.int 0)), rfl, by decide +kernel⟩,

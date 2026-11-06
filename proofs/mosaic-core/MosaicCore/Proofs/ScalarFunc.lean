@@ -32,14 +32,14 @@ theorem run_ret_s (sigs : List Sig) (σ : AState) (e : Expr) (r : Typed) (c : Co
 theorem exits_run_s (sigs : List Sig) :
     ∀ (σ : AState) (c : Config), SInv σ [] c → (c.result.map Val.refs).getD [] = [] →
       ∃ cF : Config, Reaches sigs (c.withKs (exitsOf c.env)) (cF.withKs []) ∧ cF.env = [] ∧
-        (∀ b, cF.mem b = none) ∧ cF.result = c.result
+        (∀ b, cF.mem b = none) ∧ cF.result = c.result ∧ cF.defers = c.defers
   | [], c, hI, hres => by
     have hk := hI.keys
     have henv : c.env = [] := by
       cases hc : c.env with
       | nil => rfl
       | cons e rest => rw [hc] at hk; simp at hk
-    refine ⟨c, ?_, henv, fun b => ?_, rfl⟩
+    refine ⟨c, ?_, henv, fun b => ?_, rfl, rfl⟩
     · rw [henv]
       exact Reaches.refl _
     · have := hI.cells b
@@ -54,15 +54,15 @@ theorem exits_run_s (sigs : List Sig) :
       rw [hc] at hk
       simp only [List.map_cons, List.cons.injEq] at hk
       obtain ⟨rfl, _⟩ := hk
-      obtain ⟨c', hr, hI', he, hres'⟩ := exit_scope_s sigs c (exitsOf env0) hI hc hres
+      obtain ⟨c', hr, hI', he, hres', hde'⟩ := exit_scope_s sigs c (exitsOf env0) hI hc hres
         (fun y hy => by
           obtain ⟨t, ht, hyt⟩ := List.mem_flatMap.mp hy
           obtain ⟨p, _, rfl⟩ := List.mem_map.mp ht
           simp [Task.vars] at hyt)
         (by simp [loansConflict])
-      obtain ⟨cF, hr2, he2, hm2, hres2⟩ := exits_run_s sigs σ0 c' hI'
+      obtain ⟨cF, hr2, he2, hm2, hres2, hde2⟩ := exits_run_s sigs σ0 c' hI'
         (by rw [hres']; exact hres)
-      refine ⟨cF, ?_, he2, hm2, by rw [hres2, hres']⟩
+      refine ⟨cF, ?_, he2, hm2, by rw [hres2, hres'], by rw [hde2, hde']⟩
       rw [he] at hr2
       exact Reaches.trans hr hr2
 

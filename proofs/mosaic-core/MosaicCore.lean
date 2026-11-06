@@ -30,6 +30,8 @@ import MosaicCore.Proofs.ScalarRun
 import MosaicCore.Proofs.ScalarLocals
 import MosaicCore.Proofs.ScalarFunc
 import MosaicCore.Proofs.ScalarSafety
+import MosaicCore.Proofs.ScalarWhile
+import MosaicCore.Proofs.ScalarDefer
 import MosaicCore.Proofs.TryFunc
 import MosaicCore.Proofs.WhileRun
 import MosaicCore.Proofs.NestedWhile
@@ -41,5 +43,6 @@ import MosaicCore.Proofs.TryRun
 import MosaicCore.StoredGenerator
 import MosaicCore.BorrowExamples
 import MosaicCore.ScalarExamples
+import MosaicCore.ScalarWhileExamples
 import MosaicCore.EnumExamples
 import MosaicCore.ExtendedExamples

@@ -120,7 +120,7 @@ theorem run_assign_deref_s (sigs : List Sig) (σ σ' : AState) (live : List Var)
     (Val.int old) (by simp) (by simp) (by simp) (by simp)
   have s3 := step_storeVal (sigs := sigs) c rest tr (Val.int k) _ hwrite
   refine ⟨c.withMem (c.mem.set tr.addr (some (Val.int k))),
-    Reaches.step s1 (Reaches.step s2 (Reaches.step s3 (Reaches.refl _))), ?_, rfl, hres⟩
+    Reaches.step s1 (Reaches.step s2 (Reaches.step s3 (Reaches.refl _))), ?_, rfl, hres, rfl⟩
   exact hIl.writeInt hj hz hjt k
 
 end MosaicCore

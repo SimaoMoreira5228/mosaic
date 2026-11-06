@@ -97,7 +97,7 @@ theorem run_let_s (sigs : List Sig) (σ σ' : AState) (live : List Var) (x : Var
           simp only [Stmt.vars, List.mem_append, List.mem_filter, bne_iff_ne, ne_eq]
           exact Or.inr ⟨hy, hyx⟩
         · exact List.mem_append.mpr (Or.inr hy)
-  obtain ⟨c3, hr3, hI3, he3, hres3⟩ := hbody _ σ1 hb c1 (Task.exitScope c.next :: rest) hpush hres
+  obtain ⟨c3, hr3, hI3, he3, hres3, hde3⟩ := hbody _ σ1 hb c1 (Task.exitScope c.next :: rest) hpush hres
     (fun y hy => by simpa [Task.vars] using hrest y (by simpa [Task.vars] using hy))
   have henv3 : c3.env = (x, c.next) :: c.env := he3
   have hk3 := hI3.keys
@@ -108,10 +108,11 @@ theorem run_let_s (sigs : List Sig) (σ σ' : AState) (live : List Var) (x : Var
     obtain ⟨y1, i1⟩ := e
     simp only [List.map_cons, List.cons.injEq] at hk3
     obtain ⟨rfl, _⟩ := hk3
-    obtain ⟨c4, hr4, hI4, he4, hres4⟩ := exit_scope_s sigs c3 rest hI3 henv3 (by simp [hres3])
+    obtain ⟨c4, hr4, hI4, he4, hres4, hde4⟩ := exit_scope_s sigs c3 rest hI3 henv3 (by simp [hres3])
       (fun y hy => hrest y hy) (exitVar_free hexit)
     obtain ⟨_, _, _, rfl⟩ := exitVar_inv hexit
     rw [filter_head hI3.nodup]
-    exact ⟨c4, Reaches.step s1 (Reaches.trans hr3 hr4), hI4, he4, by rw [hres4, hres3]⟩
+    exact ⟨c4, Reaches.step s1 (Reaches.trans hr3 hr4), hI4, he4,
+      by rw [hres4, hres3], by rw [hde4, hde3]; rfl⟩
 
 end MosaicCore

@@ -29,7 +29,7 @@ theorem exit_scope_s (sigs : List Sig) {σ0 : AState} {i : VarInfo} {x : Var} {a
     (hrest : ∀ y ∈ rest.flatMap Task.vars, y ∈ L)
     (hfree : loansConflict ((x, i) :: σ0) L [] Mode.exclusive [⟨Root.frame x, []⟩] none = false) :
     ∃ c', Reaches sigs (c.withKs (Task.exitScope a :: rest)) (c'.withKs rest) ∧ SInv σ0 L c' ∧
-      c'.env = env0 ∧ c'.result = c.result := by
+      c'.env = env0 ∧ c'.result = c.result ∧ c'.defers = c.defers := by
   have hea : c.env.lookup x = some a := by simp [henv, List.lookup]
   have hia : ((x, i) :: σ0).lookup x = some i := by simp [List.lookup]
   obtain ⟨_, hk⟩ := h.vals x i a hia hea
@@ -78,7 +78,7 @@ theorem exit_scope_s (sigs : List Sig) {σ0 : AState} {i : VarInfo} {x : Var} {a
     rest
   let c' : Config := (c.withMem (c.mem.set a none)).withEnv env0
   refine ⟨c', Reaches.step s1 (Reaches.step s2 (Reaches.step s3 (Reaches.step ?_ (Reaches.refl _)))),
-    ?_, rfl, rfl⟩
+    ?_, rfl, rfl, rfl⟩
   · simpa [Config.withKs, Config.withMem, Config.withEnv, henv, c'] using s4
   · exact h.pop henv rfl rfl rfl (exit_guard h.nodup hfree)
 

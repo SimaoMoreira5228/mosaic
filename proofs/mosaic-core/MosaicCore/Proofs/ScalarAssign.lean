@@ -88,7 +88,7 @@ theorem run_assign_s (sigs : List Sig) (σ σ' : AState) (live : List Var) (x : 
   have s2 := step_dropVal_plain (sigs := sigs) c (Task.storeVal ⟨a, []⟩ v :: rest) old hp1 hp2 hp3 hp4
   have s3 := step_storeVal (sigs := sigs) c rest ⟨a, []⟩ v _ hm
   refine ⟨c.withMem (c.mem.set a (some v)),
-    Reaches.step s1 (Reaches.step s2 (Reaches.step s3 (Reaches.refl _))), ?_, rfl, hres⟩
+    Reaches.step s1 (Reaches.step s2 (Reaches.step s3 (Reaches.refl _))), ?_, rfl, hres, rfl⟩
   rw [hst]
   refine hIl.assign (σ := σ) (c' := c.withMem (c.mem.set a (some v))) hti hea (w := v) (loansFor i.ty t.loans) rfl rfl rfl ?_
   rcases hsv with ⟨ht', k, rfl⟩ | ⟨m, r, ht', rfl, hc'⟩

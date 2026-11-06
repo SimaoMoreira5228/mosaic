@@ -80,20 +80,20 @@ theorem run_cond_s (sigs : List Sig) (σ σ' : AState) (live : List Var) (x : Va
   have hAb := check_avail sigs e σ live b hes htb hI.allAvail
   by_cases hnz : (n != 0) = true
   · rw [if_pos hnz] at s1
-    obtain ⟨c', hr, hI', he, hres'⟩ := hthen a hta c rest
+    obtain ⟨c', hr, hI', he, hres', hde'⟩ := hthen a hta c rest
       (hI.mono fun y hy => by
         simp only [Stmt.vars, Place.root, List.mem_append, List.mem_cons] at hy ⊢
         rcases hy with hy | hy
         · exact Or.inl (Or.inr (Or.inl hy))
         · exact Or.inr hy) hres hrest
-    exact ⟨c', Reaches.step s1 hr, hI'.join_left hAb hj, he, hres'⟩
+    exact ⟨c', Reaches.step s1 hr, hI'.join_left hAb hj, he, hres', hde'⟩
   · rw [if_neg hnz] at s1
-    obtain ⟨c', hr, hI', he, hres'⟩ := helse b htb c rest
+    obtain ⟨c', hr, hI', he, hres', hde'⟩ := helse b htb c rest
       (hI.mono fun y hy => by
         simp only [Stmt.vars, Place.root, List.mem_append, List.mem_cons] at hy ⊢
         rcases hy with hy | hy
         · exact Or.inl (Or.inr (Or.inr hy))
         · exact Or.inr hy) hres hrest
-    exact ⟨c', Reaches.step s1 hr, hI'.join_right hAa hj, he, hres'⟩
+    exact ⟨c', Reaches.step s1 hr, hI'.join_right hAa hj, he, hres', hde'⟩
 
 end MosaicCore
