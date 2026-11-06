@@ -2,11 +2,10 @@ import MosaicCore.Proofs.StmtAssignPlace
 
 namespace MosaicCore
 
-theorem exit_scope (sigs : List Sig) (c : Config) (rest : List Task) (x : Var) (a : Addr)
+theorem exit_scope_any (sigs : List Sig) (c : Config) (rest : List Task) (x : Var) (a : Addr)
     (info : VarInfo) (σ0 : AState) (env0 : List (Var × Addr)) (fl : Cnt)
     (hI : Inv ((x, info) :: σ0) c fl) (henv : c.env = (x, a) :: env0)
-    (hres : (c.result.map Val.refs).getD [] = [])
-    (hlin : (info.init = .avail ∨ info.init = .maybe) → info.ty.hasLinear = false) :
+    (hres : (c.result.map Val.refs).getD [] = []) :
     ∃ c', Reaches sigs (c.withKs (Task.exitScope a :: rest)) (c'.withKs rest) ∧ Inv σ0 c' fl ∧
       c'.env = env0 ∧ c'.result = c.result ∧ c'.defers = c.defers ∧
       ∀ b, 0 < fl b → c'.mem b = c.mem b := by
@@ -14,7 +13,7 @@ theorem exit_scope (sigs : List Sig) (c : Config) (rest : List Task) (x : Var) (
   obtain ⟨envC, hE, hN, hA⟩ := hI
   rw [henv] at hE
   obtain ⟨n, restE, hv, hrest, he⟩ := hE.cons_inv
-  obtain ⟨old, hmold, hold⟩ := varOK_old hv hlin
+  obtain ⟨old, hmold, hold⟩ := varOK_old hv
   have hle : ∀ y, (Cnt.one a y) + n y + restE y + fl y ≤ 1 := fun y => by
     have := hA.le y
     rw [he] at this
@@ -55,5 +54,16 @@ theorem exit_scope (sigs : List Sig) (c : Config) (rest : List Task) (x : Var) (
       · subst e; simp at this ⊢; omega
       · simp [e] at this ⊢; omega
     simp [Config.withEnv, Config.withMem, Mem.erase_apply, h1]
+
+
+theorem exit_scope (sigs : List Sig) (c : Config) (rest : List Task) (x : Var) (a : Addr)
+    (info : VarInfo) (σ0 : AState) (env0 : List (Var × Addr)) (fl : Cnt)
+    (hI : Inv ((x, info) :: σ0) c fl) (henv : c.env = (x, a) :: env0)
+    (hres : (c.result.map Val.refs).getD [] = [])
+    (hlin : (info.init = .avail ∨ info.init = .maybe) → info.ty.hasLinear = false) :
+    ∃ c', Reaches sigs (c.withKs (Task.exitScope a :: rest)) (c'.withKs rest) ∧ Inv σ0 c' fl ∧
+      c'.env = env0 ∧ c'.result = c.result ∧ c'.defers = c.defers ∧
+      ∀ b, 0 < fl b → c'.mem b = c.mem b :=
+  exit_scope_any sigs c rest x a info σ0 env0 fl hI henv hres
 
 end MosaicCore

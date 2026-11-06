@@ -51,9 +51,17 @@ theorem exit_scope_s (sigs : List Sig) {σ0 : AState} {i : VarInfo} {x : Var} {a
     · rw [hv] at hk
       cases hk
       cases m <;> simp [Mode.handle]
+  have hresv : ∀ a, v ≠ Val.res a := by
+    rcases hk with ⟨_, k, hk⟩ | ⟨m, r, _, hk⟩
+    · rw [hv] at hk
+      cases hk
+      simp
+    · rw [hv] at hk
+      cases hk
+      cases m <;> simp [Mode.handle]
   have s1 := step_exitScope (sigs := sigs) c rest a v hv
   have s2 := step_dropVal_plain (sigs := sigs) c (Task.freeCell a :: Task.popEnv :: rest) v
-    hplain.1 hplain.2 hvar
+    hplain.1 hplain.2 hvar hresv
   have hno : conflicts ((c.withKs (Task.popEnv :: rest)).liveRefs none []) Mode.exclusive
       ⟨a, []⟩ = false := by
     have := liveRefs_no_conflict (c := c.withKs (Task.popEnv :: rest)) (σ := (x, i) :: σ0)

@@ -59,7 +59,7 @@ theorem run_assign_place (sigs : List Sig) (σ σ' : AState) (live : List Var) (
   obtain ⟨m1, hwr, hEnew⟩ := hhole m3 hag p.value nv hownF (fun y hy => by
     have := hle y; omega)
   have hph := assign_phases sigs c1 p.consumed nc old info.ty nold r p.value m1 rest hcons hR1
-    (fun b => by have := hle b; simp; omega) (Or.inr ⟨hownold, hlin⟩) hwr
+    (fun b => by have := hle b; simp; omega) (Or.inr hownold) hwr
   have hEfin : EnvOK m1 σ' c.env (ctx + nv) := by
     rcases hσ' with rfl | ⟨L, rfl⟩
     · exact hEnew

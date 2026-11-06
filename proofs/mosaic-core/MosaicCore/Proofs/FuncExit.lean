@@ -54,4 +54,36 @@ theorem exits_run (sigs : List Sig) (g : List Loan) :
     refine ⟨c2, ?_, hI2, he2, by rw [hres2, hres1], by rw [hde2, hde1], fun b hb => by rw [hfr2 b hb, hfr1 b hb]⟩
     simpa [List.map_cons] using Reaches.trans hr1 hr2
 
+theorem exits_run_all (sigs : List Sig) :
+    ∀ (env : List (Var × Addr)) (σ : AState) (c : Config) (fl : Cnt),
+      Inv σ c fl → c.env = env → σ.map Prod.fst = env.map Prod.fst →
+      (c.result.map Val.refs).getD [] = [] →
+      ∃ c', Reaches sigs (c.withKs (env.map fun p => Task.exitScope p.2)) (c'.withKs []) ∧
+        Inv [] c' fl ∧ c'.env = [] ∧ c'.result = c.result ∧ c'.defers = c.defers ∧
+        ∀ b, 0 < fl b → c'.mem b = c.mem b
+  | [], σ, c, fl, hI, henv, hkeys, hres => by
+    have hσ : σ = [] := by
+      cases σ with
+      | nil => rfl
+      | cons e rest => simp at hkeys
+    subst hσ
+    refine ⟨c, Reaches.refl _, hI, henv, rfl, rfl, fun _ _ => rfl⟩
+  | (x, a) :: env0, σ, c, fl, hI, henv, hkeys, hres => by
+    cases σ with
+    | nil => simp at hkeys
+    | cons e σ0 =>
+      obtain ⟨y, info⟩ := e
+      simp only [List.map_cons, List.cons.injEq] at hkeys
+      obtain ⟨hyx, hkeys0⟩ := hkeys
+      subst hyx
+      obtain ⟨c1, hr1, hI1, he1, hres1, hde1, hfr1⟩ :=
+        exit_scope_any sigs c (env0.map fun p => Task.exitScope p.2) y a info σ0 env0 fl
+          hI henv hres
+      have hres1nil : (c1.result.map Val.refs).getD [] = [] := by rw [hres1]; exact hres
+      obtain ⟨c2, hr2, hI2, he2, hres2, hde2, hfr2⟩ :=
+        exits_run_all sigs env0 σ0 c1 fl hI1 he1 hkeys0 hres1nil
+      refine ⟨c2, ?_, hI2, he2, by rw [hres2, hres1], by rw [hde2, hde1], fun b hb => ?_⟩
+      · simpa [List.map_cons] using Reaches.trans hr1 hr2
+      · rw [hfr2 b hb, hfr1 b hb]
+
 end MosaicCore

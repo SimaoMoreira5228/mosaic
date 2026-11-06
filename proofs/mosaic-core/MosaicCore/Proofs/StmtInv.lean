@@ -39,7 +39,6 @@ theorem matchEnum_inv {sigs : List Sig} {σ σ' : AState} {live : List Var}
     ∃ (i : VarInfo) (lty rty : Ty) (σL a σR b : AState),
       σ.lookup x = some i ∧ i.ty = Ty.enum lty rty ∧ i.init = Init.avail ∧
       (!lty.hasBorrow && !rty.hasBorrow) = true ∧ (lty.wellFormed && rty.wellFormed) = true ∧
-      (lty.isCopy && rty.isCopy) = true ∧
       (σ.lookup y).isNone = true ∧ (σ.lookup z).isNone = true ∧
       loansConflict σ live [] Mode.exclusive [⟨Root.frame x, []⟩] none = false ∧
       checkStmt sigs ((y, ⟨lty, Init.avail, []⟩) ::
@@ -74,41 +73,37 @@ theorem matchEnum_inv {sigs : List Sig} {σ σ' : AState} {live : List Var}
             | false => simp [h4] at h
             | true =>
               simp only [h4, ite_true] at h
-              cases h5 : (lty.isCopy && rty.isCopy) with
-              | false => simp [h5] at h
+              cases h6 : ((σ.lookup y).isNone && (σ.lookup z).isNone) with
+              | false => simp [h6] at h
               | true =>
-                simp only [h5, ite_true] at h
-                cases h6 : ((σ.lookup y).isNone && (σ.lookup z).isNone) with
-                | false => simp [h6] at h
-                | true =>
-                  simp only [h6, ite_true] at h
-                  cases hL : checkStmt sigs ((y, ⟨lty, Init.avail, []⟩) ::
-                      σ.update x (fun j => { j with init := Init.moved, loans := [] }))
-                      live lt with
-                  | error e => simp [hL] at h
-                  | ok σL =>
-                    simp only [hL] at h
-                    cases hA : exitVar σL live [] y with
-                    | error e => simp [hA] at h
-                    | ok a =>
-                      simp only [hA] at h
-                      cases hR : checkStmt sigs ((z, ⟨rty, Init.avail, []⟩) ::
-                          σ.update x (fun j => { j with init := Init.moved, loans := [] }))
-                          live rt with
-                      | error e => simp [hR] at h
-                      | ok σR =>
-                        simp only [hR] at h
-                        cases hB : exitVar σR live [] z with
-                        | error e => simp [hB] at h
-                        | ok b =>
-                          simp only [hB] at h
-                          have hj : joinStates a b = .ok σ' := by
-                            simpa using h
-                          have h6' := h6
-                          simp only [Bool.and_eq_true] at h6'
-                          exact ⟨i, lty, rty, σL, a, σR, b, rfl, hty, by simpa using h1,
-                            h3, h4, h5, by simpa using h6'.1, by simpa using h6'.2,
-                            by simpa using h2, hL, hA, hR, hB, hj⟩
+                simp only [h6, ite_true] at h
+                cases hL : checkStmt sigs ((y, ⟨lty, Init.avail, []⟩) ::
+                    σ.update x (fun j => { j with init := Init.moved, loans := [] }))
+                    live lt with
+                | error e => simp [hL] at h
+                | ok σL =>
+                  simp only [hL] at h
+                  cases hA : exitVar σL live [] y with
+                  | error e => simp [hA] at h
+                  | ok a =>
+                    simp only [hA] at h
+                    cases hR : checkStmt sigs ((z, ⟨rty, Init.avail, []⟩) ::
+                        σ.update x (fun j => { j with init := Init.moved, loans := [] }))
+                        live rt with
+                    | error e => simp [hR] at h
+                    | ok σR =>
+                      simp only [hR] at h
+                      cases hB : exitVar σR live [] z with
+                      | error e => simp [hB] at h
+                      | ok b =>
+                        simp only [hB] at h
+                        have hj : joinStates a b = .ok σ' := by
+                          simpa using h
+                        have h6' := h6
+                        simp only [Bool.and_eq_true] at h6'
+                        exact ⟨i, lty, rty, σL, a, σR, b, rfl, hty, by simpa using h1,
+                          h3, h4, by simpa using h6'.1, by simpa using h6'.2,
+                          by simpa using h2, hL, hA, hR, hB, hj⟩
     | unit =>
       simp only [hty] at h
       simp only [require, throw, throwThe, MonadExceptOf.throw] at h
@@ -243,7 +238,6 @@ theorem tryEnum_inv {sigs : List Sig} {σ σ' : AState} {live : List Var}
       σ.lookup x = some i ∧ i.ty = Ty.enum okTy errTy ∧ i.init = Init.avail ∧
       (okTy.isCopy && errTy.isCopy) = true ∧
       (σ.lookup okVar).isNone = true ∧
-      allLinearMoved (σ.update x (fun j => { j with init := Init.moved, loans := [] })) = true ∧
       checkStmt sigs ((okVar, ⟨okTy, Init.avail, []⟩) ::
         σ.update x (fun j => { j with init := Init.moved, loans := [] })) live body = .ok σb ∧
       exitVar σb live [] okVar = .ok σ' := by
@@ -280,24 +274,19 @@ theorem tryEnum_inv {sigs : List Sig} {σ σ' : AState} {live : List Var}
                 | false => simp_all [h6, require, throw, throwThe, MonadExceptOf.throw]
                 | true =>
                   simp only [h6, ite_true, bind, Except.bind, pure, Except.pure] at h
-                  cases h7 : allLinearMoved (σ.update x fun j =>
-                      { j with init := Init.moved, loans := [] }) with
-                  | false => simp_all [h7, require, throw, throwThe, MonadExceptOf.throw]
-                  | true =>
-                    simp only [h7, ite_true, bind, Except.bind, pure, Except.pure] at h
-                    cases hb : checkStmt sigs ((okVar, ⟨okTy, Init.avail, []⟩) ::
-                        σ.update x (fun j => { j with init := Init.moved, loans := [] }))
-                        live body with
-                    | error e => simp_all [hb, throw, throwThe, MonadExceptOf.throw]
-                    | ok σb =>
-                      simp only [hb, bind, Except.bind] at h
-                      cases hex : exitVar σb live [] okVar with
-                      | error e => simp_all [hex, throw, throwThe, MonadExceptOf.throw]
-                      | ok σo =>
-                        simp only [hex, bind, Except.bind] at h
-                        have hσ' : σo = σ' := by simpa using h
-                        exact ⟨i, okTy, errTy, σb, rfl, hty, by simpa using h1, h5,
-                          by simpa using h6, rfl, hb, by rw [← hσ']; exact hex⟩
+                  cases hb : checkStmt sigs ((okVar, ⟨okTy, Init.avail, []⟩) ::
+                      σ.update x (fun j => { j with init := Init.moved, loans := [] }))
+                      live body with
+                  | error e => simp_all [hb, throw, throwThe, MonadExceptOf.throw]
+                  | ok σb =>
+                    simp only [hb, bind, Except.bind] at h
+                    cases hex : exitVar σb live [] okVar with
+                    | error e => simp_all [hex, throw, throwThe, MonadExceptOf.throw]
+                    | ok σo =>
+                      simp only [hex, bind, Except.bind] at h
+                      have hσ' : σo = σ' := by simpa using h
+                      exact ⟨i, okTy, errTy, σb, rfl, hty, by simpa using h1, h5,
+                        by simpa using h6, hb, by rw [← hσ']; exact hex⟩
         | unit => simp_all [hty, throw, throwThe, MonadExceptOf.throw]
         | int => simp_all [hty, throw, throwThe, MonadExceptOf.throw]
         | lin => simp_all [hty, throw, throwThe, MonadExceptOf.throw]

@@ -80,10 +80,10 @@ theorem run_try (sigs : List Sig) :
       RunSpecT sigs σ σ' s
   | .tryEnum x okVar body, σ, live, σ', h, hb => by
     simp only [Stmt.tryOK] at hb
-    obtain ⟨i, okTy, errTy, σb, hxi, hity, hinit, hcopy, hokNone, hAll, hcb, hex⟩ :=
+    obtain ⟨i, okTy, errTy, σb, hxi, hity, hinit, hcopy, hokNone, hcb, hex⟩ :=
       tryEnum_inv h
     exact run_try_enum sigs σ σ' live x okVar body i okTy errTy σb hxi hity hinit
-      hcopy hokNone hAll hcb hex (run_try sigs body _ live σb hcb hb)
+      hcopy hokNone hcb hex (run_try sigs body _ live σb hcb hb)
   | .deferIn cleanup body, σ, live, σ', h, hb => by
     have hb' : cleanup.cleanupOK = true ∧ body.tryOK sigs = true := by
       simpa [Stmt.tryOK, Bool.and_eq_true] using hb

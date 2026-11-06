@@ -96,7 +96,7 @@ theorem stmt_keys_try (sigs : List Sig) :
       σ'.map Prod.fst = σ.map Prod.fst
   | .tryEnum x okVar body, σ, live, σ', h, hb => by
     simp only [Stmt.tryOK] at hb
-    obtain ⟨i, okTy, errTy, σb, hxi, hity, hinit, hcopy, hokNone, hAll, hcb, hex⟩ :=
+    obtain ⟨i, okTy, errTy, σb, hxi, hity, hinit, hcopy, hokNone, hcb, hex⟩ :=
       tryEnum_inv h
     have hk := stmt_keys_try sigs body _ live σb hcb hb
     have hokFresh : okVar ∉ σ.map Prod.fst := lookup_none_not_mem (by simpa using hokNone)
@@ -186,7 +186,6 @@ theorem run_try_enum (sigs : List Sig)
     (hxi : σ.lookup x = some i) (hity : i.ty = Ty.enum okTy errTy)
     (hinit : i.init = Init.avail) (hcopy : (okTy.isCopy && errTy.isCopy) = true)
     (hokNone : (σ.lookup okVar).isNone = true)
-    (hAll : allLinearMoved (σ.update x fun j => { j with init := Init.moved, loans := [] }) = true)
     (hb : checkStmt sigs ((okVar, ⟨okTy, Init.avail, []⟩) ::
       σ.update x (fun j => { j with init := Init.moved, loans := [] })) live body = .ok σb)
     (hex : exitVar σb live [] okVar = .ok σ')
@@ -434,14 +433,14 @@ theorem run_try_enum (sigs : List Sig)
       run_defers sigs c.defers
         (σ.update x fun j => { j with init := Init.moved, loans := [] }) cE
         (c.env.map fun p => Task.exitScope p.2) hdefX hInvE hresE
-    obtain ⟨hNS', hAS'⟩ := cleanFold_inv c.defers
-      (σ.update x fun j => { j with init := Init.moved, loans := [] }) hdefX hNx hAll
-    have hNS : NodupKeys S' := by rw [hfold]; exact hNS'
-    have hAS : allLinearMoved S' = true := by rw [hfold]; exact hAS'
-    have hexitAll := exitAll_linearMoved S' hNS hAS
+    have hkeysD : S'.map Prod.fst = c.env.map Prod.fst := by
+      obtain ⟨eD, hED, _, _⟩ := hID
+      rw [hED.keys]
+      have heDenv : cD.env = c.env := by simpa [cE] using heD
+      rw [heDenv]
     have hresDnil : (cD.result.map Val.refs).getD [] = [] := by rw [hresD]; exact hresE
     obtain ⟨cz, hrz, hIz, hez, hresz, hdez, hfrz⟩ :=
-      exits_run sigs [] c.env S' [] cD 0 hID (by simpa [cE] using heD) hresDnil hexitAll
+      exits_run_all sigs c.env S' cD 0 hID (by simpa [cE] using heD) hkeysD hresDnil
     have hcDdef : cD.defers = [] := by
       rw [hdeD]
     refine Or.inr ⟨cz.withKs [], Reaches.step hstep (Reaches.trans hrD (by simpa using hrz)),

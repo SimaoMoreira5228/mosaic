@@ -3,21 +3,22 @@ import MosaicCore.Proofs.StmtOwn
 namespace MosaicCore
 
 def OldOK (m : Mem) (t : Ty) (old : Val) (n : Cnt) : Prop :=
-  (old = .gone ∧ n = 0) ∨ (Owns m t old n ∧ t.hasLinear = false)
+  (old = .gone ∧ n = 0) ∨ Owns m t old n
 
 theorem OldOK.frame {m m' : Mem} {t : Ty} {old : Val} {n : Cnt} (h : OldOK m t old n)
     (hm : ∀ b, 0 < n b → m' b = m b) : OldOK m' t old n := by
-  rcases h with h | ⟨h, hl⟩
+  rcases h with h | h
   · exact Or.inl h
-  · exact Or.inr ⟨Owns.frame h hm, hl⟩
+  · exact Or.inr (Owns.frame h hm)
 
 theorem drop_old (sigs : List Sig) {c : Config} {t : Ty} {old : Val} {n : Cnt}
     (h : OldOK c.mem t old n) (hR : NoRefs c) (hle : ∀ b, n b ≤ 1) (K : List Task) :
     Reaches sigs (c.withKs (Task.dropVal old :: K)) ((c.withMem (c.mem.erase n)).withKs K) := by
-  rcases h with ⟨rfl, rfl⟩ | ⟨h, hl⟩
+  rcases h with ⟨rfl, rfl⟩ | h
   · rw [Mem.erase_zero]
-    simpa using Reaches.single (step_dropVal_plain (sigs := sigs) c K .gone (by simp) (by simp) (by simp))
-  · exact drop_ok sigs t old n c K h hR hle (by simpa using hl)
+    simpa using Reaches.single (step_dropVal_plain (sigs := sigs) c K .gone
+      (by simp) (by simp) (by simp) (by simp))
+  · exact drop_ok sigs t old n c K h hR hle
 
 theorem assign_phases (sigs : List Sig) (c1 : Config) (cons : List Val) (nc : Cnt) (old : Val)
     (t : Ty) (nold : Cnt) (r : Ref) (w : Val) (m2 : Mem) (rest : List Task)

@@ -22,8 +22,7 @@ theorem run_match_arm (sigs : List Sig)
     (hpayload : Owns c.mem pty pv n)
     (hRun : RunSpec sigs ((bind, ⟨pty, Init.avail, []⟩) :: σx) σArm body)
     (hExit : exitVar σArm live [] bind = .ok σOut)
-    (hrenv : (c.result.map Val.refs).getD [] = [])
-    (hn : n = 0) :
+    (hrenv : (c.result.map Val.refs).getD [] = []) :
     ∃ c4, Reaches sigs
       (let c1 : Config := { c with
          mem := (c.mem.set a0 (some Val.gone)).set c.next (some pv)
@@ -43,28 +42,19 @@ theorem run_match_arm (sigs : List Sig)
       rw [hw] at hnmem
       simp at hnmem
   have hne_lt : a0 ≠ c.next := Nat.ne_of_lt hlt
-  have hctx_a0 : ctx a0 = 0 := by
-    have h1 := hAcct.le a0
-    rw [henvC] at h1
-    simp [Cnt.add_apply, Cnt.one_apply, hn] at h1
-    omega
-  have hfl_a0 : fl a0 = 0 := by
-    have h1 := hAcct.le a0
-    rw [henvC] at h1
-    simp [Cnt.add_apply, Cnt.one_apply, hn] at h1
-    omega
-  have hctx_next : ctx c.next = 0 := by
-    have h1 := hAcct.free_next
-    rw [henvC] at h1
-    have hne : c.next ≠ a0 := fun e => hne_lt e.symm
-    simp [Cnt.add_apply, Cnt.one_apply, hn, hne] at h1
-    omega
-  have hfl_next : fl c.next = 0 := by
-    have h1 := hAcct.free_next
-    rw [henvC] at h1
-    have hne : c.next ≠ a0 := fun e => hne_lt e.symm
-    simp [Cnt.add_apply, Cnt.one_apply, hn, hne] at h1
-    omega
+  have hle_a0 := hAcct.le a0
+  rw [henvC] at hle_a0
+  simp [Cnt.add_apply, Cnt.one_apply] at hle_a0
+  have hna0 : n a0 = 0 := by omega
+  have hctx_a0 : ctx a0 = 0 := by omega
+  have hfl_a0 : fl a0 = 0 := by omega
+  have hne_next_a0 : c.next ≠ a0 := fun e => hne_lt e.symm
+  have hfree := hAcct.free_next
+  rw [henvC] at hfree
+  simp [Cnt.add_apply, Cnt.one_apply, hne_next_a0] at hfree
+  have hn_next : n c.next = 0 := by omega
+  have hctx_next : ctx c.next = 0 := by omega
+  have hfl_next : fl c.next = 0 := by omega
   have hctxEq : ∀ b, 0 < ctx b → m1 b = c.mem b := by
     intro b hb
     have hb1 : b ≠ a0 := fun e => by rw [e, hctx_a0] at hb; omega
@@ -80,18 +70,17 @@ theorem run_match_arm (sigs : List Sig)
   have hExm : EnvOK m1 σx c.env (ctx + Cnt.one a0 + 0) := by
     rw [hσx']
     exact hcl m1 { i with init := Init.moved, loans := [] } 0 hctxEq hvXM
-  have hm1next : m1 c.next = some pv := by
-    simp [m1]
-  have hpayload0 : Owns c.mem pty pv 0 := by
-    rw [← hn]
-    exact hpayload
-  have hownP0 : Owns m1 pty pv 0 :=
-    Owns.frame hpayload0 (fun b hb => by simp at hb)
-  have hvB : VarOK m1 ⟨pty, Init.avail, []⟩ c.next 0 :=
-    ⟨pv, hm1next, hownP0⟩
-  let envC1 : Cnt := Cnt.one c.next + 0 + (ctx + Cnt.one a0 + 0)
+  have hm1next : m1 c.next = some pv := by simp [m1]
+  have hownP : Owns m1 pty pv n :=
+    Owns.frame hpayload (fun b hb => by
+      have hb1 : b ≠ a0 := fun e => by rw [e, hna0] at hb; omega
+      have hb2 : b ≠ c.next := fun e => by rw [e, hn_next] at hb; omega
+      simp [m1, hb1, hb2])
+  have hvB : VarOK m1 ⟨pty, Init.avail, []⟩ c.next n :=
+    ⟨pv, hm1next, hownP⟩
+  let envC1 : Cnt := Cnt.one c.next + n + (ctx + Cnt.one a0 + 0)
   have hE1 : EnvOK m1 ((bind, ⟨pty, Init.avail, []⟩) :: σx) ((bind, c.next) :: c.env) envC1 :=
-    EnvOK.cons bind ⟨pty, Init.avail, []⟩ c.next 0 (ctx + Cnt.one a0 + 0) envC1 σx c.env
+    EnvOK.cons bind ⟨pty, Init.avail, []⟩ c.next n (ctx + Cnt.one a0 + 0) envC1 σx c.env
       hvB hExm rfl
   have hkeysx : σx.map Prod.fst = σ.map Prod.fst := by
     rw [hσx]
@@ -120,7 +109,7 @@ theorem run_match_arm (sigs : List Sig)
     apply Acct.congr hAcct1
     apply Cnt.ext
     intro b
-    simp [envC1, Cnt.add_apply, Cnt.one_apply, henvC, hn]
+    simp [envC1, Cnt.add_apply, Cnt.one_apply, henvC]
     omega
   have hInv1 : Inv ((bind, ⟨pty, Init.avail, []⟩) :: σx) c1 fl :=
     ⟨envC1, hE1, hN1, hAcct1'⟩
@@ -156,7 +145,6 @@ theorem run_match_spec (sigs : List Sig)
     (hxi : σ.lookup x = some i)
     (hity : i.ty = Ty.enum lty rty)
     (hinit : i.init = Init.avail)
-    (hcopy : (lty.isCopy && rty.isCopy) = true)
     (hy : (σ.lookup y).isNone = true)
     (hz : (σ.lookup z).isNone = true)
     (hA : exitVar σL live [] y = .ok a)
@@ -173,8 +161,6 @@ theorem run_match_spec (sigs : List Sig)
   obtain ⟨a0, n, ctx, hel, hvX, henvC, hcl⟩ := hE.split hN hxi
   obtain ⟨w, hw, hown⟩ := hvX.avail hinit
   rw [hity] at hown
-  have hcopy' := hcopy
-  simp only [Bool.and_eq_true] at hcopy'
   have hyFresh : y ∉ σ.map Prod.fst := lookup_none_not_mem (by simpa using hy)
   have hzFresh : z ∉ σ.map Prod.fst := lookup_none_not_mem (by simpa using hz)
   have hR0 : NoRefs (c.withKs rest) := (Inv.noRefs hI0 hres).withKs rest
@@ -199,7 +185,6 @@ theorem run_match_spec (sigs : List Sig)
       (σ.update x (fun j => { j with init := Init.moved, loans := [] }))
       σL a live x y lt false lty pv i a0 n ctx envC c rest fl
       hN hAcct henvC hcl hel hxi rfl hyFresh hw hpayload hLrun hA hres
-      (Owns.copy_zero hpayload hcopy'.1)
     refine ⟨c4, Reaches.step hstep hr, ?_, he4, hres4, hde4, hfr4⟩
     exact Inv.of_join_left hI4 hj
   | enumRight _ _ pv _ hpayload =>
@@ -222,7 +207,6 @@ theorem run_match_spec (sigs : List Sig)
       (σ.update x (fun j => { j with init := Init.moved, loans := [] }))
       σR b live x z rt true rty pv i a0 n ctx envC c rest fl
       hN hAcct henvC hcl hel hxi rfl hzFresh hw hpayload hRrun hB hres
-      (Owns.copy_zero hpayload hcopy'.2)
     refine ⟨c4, Reaches.step hstep hr, ?_, he4, hres4, hde4, hfr4⟩
     exact Inv.of_join_right hI4 hj
 

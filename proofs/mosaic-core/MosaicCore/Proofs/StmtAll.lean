@@ -36,10 +36,10 @@ theorem run_stmt (sigs : List Sig) :
       (fun a hc => run_stmt sigs t σ live a hc hb.1) (fun b hc => run_stmt sigs e σ live b hc hb.2)
   | .matchEnum x y lt z rt, σ, live, σ', h, hb => by
     simp only [Stmt.fragOK, Bool.and_eq_true] at hb
-    obtain ⟨i, lty, rty, σL, a, σR, b, hxi, hity, hinit, _, _, hcp, hy, hz, _, hL, hA, hR, hB, hj⟩ :=
+    obtain ⟨i, lty, rty, σL, a, σR, b, hxi, hity, hinit, _, _, hy, hz, _, hL, hA, hR, hB, hj⟩ :=
       matchEnum_inv h
     exact run_match_spec sigs σ σ' live x y z lt rt i lty rty σL σR a b hxi hity hinit
-      hcp hy hz hA hB hj
+      hy hz hA hB hj
       (run_stmt sigs lt _ live σL hL hb.1) (run_stmt sigs rt _ live σR hR hb.2)
   | .tryEnum _ _ _, _, _, _, _, hb => by simp [Stmt.fragOK] at hb
   | .whileLoop _ _, _, _, _, _, hb => by simp [Stmt.fragOK] at hb

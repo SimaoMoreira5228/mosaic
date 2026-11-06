@@ -294,7 +294,7 @@ theorem checkStmt_types (sigs : List Sig) :
     obtain ⟨jb, hjb, htyb⟩ := joinStates_types a b σ' hj x ja hja
     exact ⟨jb, hjb, htyb.trans htya⟩
   | .matchEnum x0 y lt z rt, σ, live, σ', h => by
-    obtain ⟨i0, lty, rty, σL, a, σR, b, hxi, hity, hinit, _, _, _, hy, hz, _,
+    obtain ⟨i0, lty, rty, σL, a, σR, b, hxi, hity, hinit, _, _, hy, hz, _,
       hL, hA, hR, hB, hj⟩ := matchEnum_inv h
     intro x i hx
     have hσx : (σ.update x0 fun j => { j with init := Init.moved, loans := [] }).lookup x =
@@ -336,7 +336,7 @@ theorem checkStmt_types (sigs : List Sig) :
     obtain ⟨jB, hjB, htyB⟩ := joinStates_types a b σ' hj x jA hjA
     exact ⟨jB, hjB, htyB.trans (htyA.trans (htyL.trans hty1))⟩
   | .tryEnum x0 okVar body, σ, live, σ', h => by
-    obtain ⟨i0, okTy, errTy, σb, hxi, hity, hinit, _, hok, _, hb, hex⟩ := tryEnum_inv h
+    obtain ⟨i0, okTy, errTy, σb, hxi, hity, hinit, _, hok, hb, hex⟩ := tryEnum_inv h
     intro x i hx
     have hxneq : x ≠ okVar := by
       intro e

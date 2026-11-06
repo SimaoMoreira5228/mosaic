@@ -32,6 +32,9 @@ import MosaicCore.Proofs.ScalarFunc
 import MosaicCore.Proofs.ScalarSafety
 import MosaicCore.Proofs.TryFunc
 import MosaicCore.Proofs.WhileRun
+import MosaicCore.Proofs.NestedWhile
+import MosaicCore.Proofs.GenEnum
+import MosaicCore.GenEnumExamples
 import MosaicCore.Proofs.TryDefer
 import MosaicCore.Proofs.TryTail
 import MosaicCore.Proofs.TryRun

@@ -2,20 +2,19 @@ import MosaicCore.Proofs.AssignPhases
 
 namespace MosaicCore
 
-theorem varOK_old {m : Mem} {i : VarInfo} {a : Addr} {n : Cnt} (h : VarOK m i a n)
-    (hlin : (i.init = .avail ∨ i.init = .maybe) → i.ty.hasLinear = false) :
+theorem varOK_old {m : Mem} {i : VarInfo} {a : Addr} {n : Cnt} (h : VarOK m i a n) :
     ∃ old, m a = some old ∧ OldOK m i.ty old n := by
   obtain ⟨old, hm, hk⟩ := h
   refine ⟨old, hm, ?_⟩
   cases hi : i.init with
   | uninit => simp only [hi] at hk; exact Or.inl hk
-  | avail => simp only [hi] at hk; exact Or.inr ⟨hk, hlin (Or.inl hi)⟩
+  | avail => simp only [hi] at hk; exact Or.inr hk
   | moved => simp only [hi] at hk; exact Or.inl hk
   | maybe =>
     simp only [hi] at hk
     rcases hk with hk | hk
     · exact Or.inl hk
-    · exact Or.inr ⟨hk, hlin (Or.inr hi)⟩
+    · exact Or.inr hk
 
 theorem run_assign_var (sigs : List Sig) (σ σ' : AState) (live : List Var) (x : Var)
     (value : Expr) (hb : value.fragOK sigs = true)
@@ -30,7 +29,7 @@ theorem run_assign_var (sigs : List Sig) (σ σ' : AState) (live : List Var) (x 
       (hR.withKs rest)
   have hN' := nodup_of_env hE hE' hN
   obtain ⟨a, nold, ctx, hel, hv, he, hcl⟩ := hE'.split hN' hl
-  obtain ⟨old, hmold, hold⟩ := varOK_old hv hlin
+  obtain ⟨old, hmold, hold⟩ := varOK_old hv
   let c0 := c.withKs rest
   let c1 := (c0.withMN p.mem p.next).withKs rest
   have hle : ∀ y, ctx y + (Cnt.one a y) + nold y + fl y + nv y + nc y ≤ 1 := fun y => by

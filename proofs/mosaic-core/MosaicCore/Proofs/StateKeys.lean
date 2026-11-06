@@ -238,7 +238,7 @@ theorem stmt_keys (sigs : List Sig) :
     simp only [Stmt.fragOK, Bool.and_eq_true] at hb
     rw [join_keys hj, stmt_keys sigs t σ live a hta hb.1]
   | .matchEnum x y lt z rt, σ, live, σ', h, hb => by
-    obtain ⟨i, lty, rty, σL, a, σR, b, _, _, _, _, _, _, hy, hz, _, hL, hA, hR, hB, hj⟩ :=
+    obtain ⟨i, lty, rty, σL, a, σR, b, _, _, _, _, _, hy, hz, _, hL, hA, hR, hB, hj⟩ :=
       matchEnum_inv h
     simp only [Stmt.fragOK, Bool.and_eq_true] at hb
     have hy' : y ∉ σ.map Prod.fst := lookup_none_not_mem (by simpa using hy)

@@ -115,6 +115,7 @@ def step (sigs : List Sig) (c : Config) : Option Config :=
       | .box b => do
         let w ← c.mem b
         some { c0 with ks := .dropVal w :: .freeCell b :: rest }
+      | .res a => some { c0 with ks := .freeCell a :: rest }
       | _ => some c0
     | .consumeVal v =>
       match v with

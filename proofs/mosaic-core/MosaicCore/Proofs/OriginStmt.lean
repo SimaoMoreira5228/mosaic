@@ -58,7 +58,7 @@ theorem checkStmt_bounded {params : List Var} (sigs : List Sig) :
         exact joinStates_bounded _ _ _ (checkStmt_bounded sigs t σ live _ hσ ‹_›)
           (checkStmt_bounded sigs e σ live _ hσ ‹_›) h
   | .matchEnum x y lt z rt, σ, live, σ', hσ, h => by
-    obtain ⟨i, lty, rty, σL, a, σR, b, _, _, _, _, _, _, _, _, _, hL, hA, hR, hB, hj⟩ :=
+    obtain ⟨i, lty, rty, σL, a, σR, b, _, _, _, _, _, _, _, _, hL, hA, hR, hB, hj⟩ :=
       matchEnum_inv h
     have hσx : StateBounded params
         (σ.update x fun j => { j with init := Init.moved, loans := [] }) :=
@@ -85,7 +85,7 @@ theorem checkStmt_bounded {params : List Var} (sigs : List Sig) :
     have hBR := exitVar_bounded (checkStmt_bounded sigs rt _ live σR hσz hR) live [] z hB
     exact joinStates_bounded a b σ' hAL hBR hj
   | .tryEnum x okVar body, σ, live, σ', hσ, h => by
-    obtain ⟨i, okTy, errTy, σb, _, _, _, _, _, _, hb, hex⟩ := tryEnum_inv h
+    obtain ⟨i, okTy, errTy, σb, _, _, _, _, _, hb, hex⟩ := tryEnum_inv h
     have hσx : StateBounded params
         (σ.update x fun j => { j with init := Init.moved, loans := [] }) :=
       update_bounded hσ x _ (fun _ _ l hl => by simp at hl)

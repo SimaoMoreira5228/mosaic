@@ -85,7 +85,6 @@ def checkStmt (sigs : List Sig) (σ : AState) (live : List Var) :
     | .enum lt rt => do
         require (!lt.hasBorrow && !rt.hasBorrow) Err.type
         require (lt.wellFormed && rt.wellFormed) Err.type
-        require (lt.isCopy && rt.isCopy) Err.type
         require ((σ.lookup y).isNone && (σ.lookup z).isNone) Err.shadowing
         let σx := σ.update x fun j => { j with init := Init.moved, loans := [] }
         let σL ← checkStmt sigs ((y, ⟨lt, Init.avail, []⟩) :: σx) live left
@@ -106,7 +105,6 @@ def checkStmt (sigs : List Sig) (σ : AState) (live : List Var) :
         require ((okTy.isCopy && errTy.isCopy) = true) Err.type
         require ((σ.lookup okVar).isNone) Err.shadowing
         let σx := σ.update x fun j => { j with init := Init.moved, loans := [] }
-        require (allLinearMoved σx) Err.unconsumed
         let σb ← checkStmt sigs ((okVar, ⟨okTy, Init.avail, []⟩) :: σx) live body
         exitVar σb live [] okVar
     | _ => throw Err.type

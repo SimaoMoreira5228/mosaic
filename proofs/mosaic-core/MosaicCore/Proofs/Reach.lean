@@ -110,6 +110,11 @@ theorem step_dropVal_box {sigs : List Sig} (c : Config) (rest : List Task) (a : 
       some (c.withKs (Task.dropVal w :: Task.freeCell a :: rest)) := by
   simp [step, Config.withKs, h]
 
+theorem step_dropVal_res {sigs : List Sig} (c : Config) (rest : List Task) (a : Addr) :
+    step sigs (c.withKs (Task.dropVal (.res a) :: rest)) =
+      some (c.withKs (Task.freeCell a :: rest)) := by
+  simp [step, Config.withKs]
+
 theorem step_dropVal_variant {sigs : List Sig} (c : Config) (rest : List Task) (tag : Bool)
     (payload : Val) :
     step sigs (c.withKs (Task.dropVal (.variant tag payload) :: rest)) =
@@ -118,9 +123,9 @@ theorem step_dropVal_variant {sigs : List Sig} (c : Config) (rest : List Task) (
 
 theorem step_dropVal_plain {sigs : List Sig} (c : Config) (rest : List Task) (v : Val)
     (h : ∀ l r, v ≠ .pair l r) (hb : ∀ a, v ≠ .box a)
-    (hv : ∀ t p, v ≠ .variant t p) :
+    (hv : ∀ t p, v ≠ .variant t p) (hr : ∀ a, v ≠ .res a) :
     step sigs (c.withKs (Task.dropVal v :: rest)) = some (c.withKs rest) := by
-  cases v <;> simp [step, Config.withKs] at h hb hv ⊢
+  cases v <;> simp [step, Config.withKs] at h hb hv hr ⊢
 
 theorem step_consumeVal_pair {sigs : List Sig} (c : Config) (rest : List Task) (l r : Val) :
     step sigs (c.withKs (Task.consumeVal (.pair l r) :: rest)) =

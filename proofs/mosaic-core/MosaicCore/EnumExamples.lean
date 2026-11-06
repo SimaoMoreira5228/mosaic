@@ -44,8 +44,11 @@ theorem matchRight_checked : checkFunc [] matchRight = .ok () :=
 theorem ownedEnum_checked : checkFunc [] ownedEnum = .ok () :=
   checkFunc_of_accepts (by decide +kernel)
 
-theorem ownedMatch_rejected : check ⟨[], [ownedMatch]⟩ = false := by
-  decide +kernel
+theorem ownedMatch_fragment : BorrowFree ownedMatch := by
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
+
+theorem ownedMatch_checked : checkFunc [] ownedMatch = .ok () :=
+  checkFunc_of_accepts (by decide +kernel)
 
 theorem matchOption_safe :
     ∀ fuel, match run [] fuel matchOption.start.config with
@@ -60,5 +63,23 @@ theorem matchOption_clean (fuel : Nat) : execute [] matchOption fuel = .clean �
 theorem ownedEnum_clean (fuel : Nat) : execute [] ownedEnum fuel = .clean ∨
     execute [] ownedEnum fuel = .outOfFuel :=
   execute_ok [] ownedEnum ownedEnum_fragment ownedEnum_checked fuel
+
+theorem ownedMatch_safe :
+    ∀ fuel, match run [] fuel ownedMatch.start.config with
+      | .stuck _ => False
+      | _ => True :=
+  safety [] ownedMatch ownedMatch_fragment ownedMatch_checked
+
+theorem ownedMatch_clean (fuel : Nat) : execute [] ownedMatch fuel = .clean ∨
+    execute [] ownedMatch fuel = .outOfFuel :=
+  execute_ok [] ownedMatch ownedMatch_fragment ownedMatch_checked fuel
+
+theorem ownedMatch_no_leaks (fuel : Nat) (d : Config)
+    (hd : run [] fuel ownedMatch.start.config = .finished d) :
+    ∃ v t n, d.result = some v ∧ Owns d.mem t v n ∧
+      ∀ a, (d.mem a).isSome = true ↔ n a = 1 :=
+  no_leaks [] ownedMatch ownedMatch_fragment ownedMatch_checked fuel d hd
+
+#guard verdictOk (execute [] ownedMatch)
 
 end MosaicCore.EnumExamples
