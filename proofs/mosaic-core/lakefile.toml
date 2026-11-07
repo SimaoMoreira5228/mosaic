@@ -7,3 +7,7 @@ name = "MosaicCore"
 [[lean_exe]]
 name = "fuzz"
 root = "Fuzz"
+
+[[lean_exe]]
+name = "fuzznonscalar"
+root = "FuzzNonScalar"

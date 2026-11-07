@@ -17,6 +17,7 @@ inline constexpr std::uint64_t default_stack_limit = std::uint64_t{64} << 20U;
 
 struct Options {
     bool trace = false;
+    bool paranoid = false;
     std::uint64_t step_limit = 0;
     std::uint64_t stack_limit = default_stack_limit;
 };
@@ -36,6 +37,7 @@ struct Outcome {
     Halt halt = Halt::Exited;
     int exit_code = 0;
     std::uint64_t steps = 0;
+    std::uint64_t user_drops = 0;
 };
 
 [[nodiscard]] Outcome run_main(

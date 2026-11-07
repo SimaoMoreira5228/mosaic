@@ -377,6 +377,7 @@ int main(int argc, char** argv) {
         bool trace = false;
         bool watch = false;
         bool debug = false;
+        bool paranoid = false;
         int watch_interval_ms = 200;
         std::string target;
         std::string sysroot;
@@ -385,6 +386,8 @@ int main(int argc, char** argv) {
             const std::string_view argument = argv[i];
             if (argument == "--trace") {
                 trace = true;
+            } else if (argument == "--paranoid") {
+                paranoid = true;
             } else if (argument == "--debug") {
                 debug = true;
             } else if (argument == "--via-c") {
@@ -462,7 +465,7 @@ int main(int argc, char** argv) {
             arguments.sysroot = sysroot;
             return mosaic::driver::build_command(arguments);
         }
-        return run_command(paths, trace, target, sysroot);
+        return run_command(paths, trace, paranoid, target, sysroot);
     }
     if (command == "fmt") {
         return fmt_command(std::vector<std::string>(argv + 2, argv + argc));

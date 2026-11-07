@@ -294,7 +294,7 @@ ProjectCheck analyze_project(
     return ProjectCheck{.status = ProjectStatus::Checked, .error = {}};
 }
 
-int run_program(Compilation& compilation, bool trace) {
+int run_program(Compilation& compilation, bool trace, bool paranoid) {
     if (compilation.diagnostics.has_errors()) {
         print_diagnostics(compilation);
         return exit_failure;
@@ -325,9 +325,15 @@ int run_program(Compilation& compilation, bool trace) {
         return exit_failure;
     }
 
-    const mosaic::interp::Options options{.trace = trace};
+    const mosaic::interp::Options options{.trace = trace, .paranoid = paranoid};
     const mosaic::interp::Streams streams{.out = std::cout, .err = std::cerr};
-    return mosaic::interp::run_main(mir, env, compilation.sources, options, streams).exit_code;
+    const mosaic::interp::Outcome outcome =
+        mosaic::interp::run_main(mir, env, compilation.sources, options, streams);
+
+    if (paranoid) {
+        std::cerr << "paranoid: user_drops=" << outcome.user_drops << '\n';
+    }
+    return outcome.exit_code;
 }
 
 void check_ownership(Compilation& compilation) {

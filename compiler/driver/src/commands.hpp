@@ -54,6 +54,7 @@ int check_watch_command(
 int run_command(
     const std::vector<std::string>& paths,
     bool trace,
+    bool paranoid,
     std::string_view target,
     std::string_view sysroot
 );

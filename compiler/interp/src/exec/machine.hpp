@@ -67,6 +67,7 @@ struct PendingDrop {
     std::uint64_t address = 0;
     RType type;
     bool expand = false;
+    bool poison_after = false;
 };
 
 struct CallTarget {
@@ -101,6 +102,7 @@ class Machine {
     void exec_terminator(const mir::Terminator& terminator);
 
     void exec_assign(const mir::Assign& assign);
+    void poison_local(const mir::Place& place);
     void exec_drop(const mir::DropIfAvailable& drop);
     [[nodiscard]] bool begin_drop(const mir::DropIfAvailable& drop);
     void run_pending_drops(std::size_t depth);
@@ -245,6 +247,7 @@ class Machine {
     Status status_ = Status::Running;
     int exit_code_ = 0;
     std::uint64_t steps_ = 0;
+    std::uint64_t user_drops_ = 0;
     base::Span last_span_;
     std::uint32_t last_body_ = 0;
     std::string reason_;

@@ -14,6 +14,13 @@ std::uint64_t Memory::allocate(std::uint64_t size, std::uint64_t align) {
     const std::uint64_t end = start + size;
     if (end > bytes_.size()) {
         bytes_.resize(std::max<std::uint64_t>(end, bytes_.size() * 2));
+        if (paranoid_) {
+            dead_.resize(bytes_.size(), 0);
+        }
+    }
+
+    if (paranoid_) {
+        clear_dead(start, size);
     }
 
     std::fill(
@@ -78,6 +85,10 @@ void Memory::copy(std::uint64_t dest, std::uint64_t source, std::uint64_t size) 
         faulted_ = true;
         return;
     }
+
+    if (paranoid_) [[unlikely]] {
+        std::memmove(dead_.data() + dest, dead_.data() + source, size);
+    }
     std::memmove(bytes_.data() + dest, bytes_.data() + source, size);
 }
 
@@ -89,6 +100,9 @@ void Memory::zero(std::uint64_t address, std::uint64_t size) {
     if (!contains(address, size)) {
         faulted_ = true;
         return;
+    }
+    if (paranoid_) [[unlikely]] {
+        clear_dead(address, size);
     }
     std::memset(bytes_.data() + address, 0, size);
 }
@@ -102,7 +116,32 @@ std::span<const std::byte> Memory::view(std::uint64_t address, std::uint64_t siz
         faulted_ = true;
         return {};
     }
+    if (paranoid_ && is_dead(address, size)) [[unlikely]] {
+        dead_read_ = true;
+        return {};
+    }
     return std::span<const std::byte>(bytes_).subspan(address, size);
+}
+
+void Memory::poison(std::uint64_t address, std::uint64_t size) {
+    if (size == 0 || !contains(address, size)) {
+        return;
+    }
+
+    std::memset(dead_.data() + address, 1, size);
+}
+
+void Memory::clear_dead(std::uint64_t address, std::uint64_t size) {
+    std::memset(dead_.data() + address, 0, size);
+}
+
+bool Memory::is_dead(std::uint64_t address, std::uint64_t size) const {
+    for (std::uint64_t i = 0; i < size; ++i) {
+        if (dead_[address + i] != 0) {
+            return true;
+        }
+    }
+    return false;
 }
 
 }

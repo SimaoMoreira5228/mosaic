@@ -152,7 +152,8 @@ int usage() {
            "[--sysroot <dir>] [file.mos...]\n"
         << "       mosaic test [--interp] [--trace] [--list] [--jobs <n>] [--filter <text>] "
            "[--target <triple>] [--sysroot <dir>] [file.mos|directory...]\n"
-        << "       mosaic run [--watch] [--watch-interval-ms <n>] [--trace] [--debug] [--via-c] "
+        << "       mosaic run [--watch] [--watch-interval-ms <n>] [--trace] [--paranoid] [--debug] "
+           "[--via-c] "
            "[--cc <compiler>] [--cflag <flag>] "
            "[--target <triple>] [--sysroot <dir>] [file.mos|directory...]\n"
         << "       mosaic emit-c [--library] [--target <triple>] [--sysroot <dir>] "
@@ -322,6 +323,7 @@ CheckReport check_report(
 int run_command(
     const std::vector<std::string>& paths,
     bool trace,
+    bool paranoid,
     std::string_view target,
     std::string_view sysroot
 ) {
@@ -332,7 +334,7 @@ int run_command(
         return exit_failure;
     }
 
-    return mosaic::driver::run_program(compilation, trace);
+    return mosaic::driver::run_program(compilation, trace, paranoid);
 }
 
 int demangle_command(std::string_view symbol) {

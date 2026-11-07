@@ -54,3 +54,8 @@ import MosaicCore.Proofs.ScalarTryStmt
 import MosaicCore.Proofs.ScalarTryLocals
 import MosaicCore.Proofs.ScalarTryFunc
 import MosaicCore.ScalarTryExamples
+import MosaicCore.Proofs.HeapOwn
+import MosaicCore.Proofs.HeapInv
+import MosaicCore.Proofs.HeapPush
+import MosaicCore.Proofs.HeapPop
+import MosaicCore.Proofs.HeapWrite

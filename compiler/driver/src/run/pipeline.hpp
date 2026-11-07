@@ -44,7 +44,7 @@ bool analyze(Compilation& compilation, const std::vector<std::string>& paths);
 
 bool analyze_text(Compilation& compilation, std::string path, std::string text);
 
-int run_program(Compilation& compilation, bool trace);
+int run_program(Compilation& compilation, bool trace, bool paranoid = false);
 
 struct SourceOverride {
     std::string path;

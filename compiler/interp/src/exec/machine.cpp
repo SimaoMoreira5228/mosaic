@@ -12,9 +12,9 @@ Machine::Machine(
     const Options& options,
     const Streams& streams
 ) :
-    memory_(options.stack_limit), program_(mir, env, sources, memory_), layouts_(types_, env.typed),
-    drops_(types_, layouts_, env), plans_(program_, types_, layouts_), options_(options),
-    streams_(streams) {
+    memory_(options.stack_limit, options.paranoid), program_(mir, env, sources, memory_),
+    layouts_(types_, env.typed), drops_(types_, layouts_, env), plans_(program_, types_, layouts_),
+    options_(options), streams_(streams) {
     const_values_.assign(program_.body_count(), 0);
     const_done_.assign(program_.body_count(), 0);
 
@@ -40,7 +40,12 @@ Outcome Machine::run() {
     const std::optional<std::uint32_t> main = program_.find_main();
     if (!main) {
         fault("E-INTERP-NO-MAIN", "the package has no `main` function to run");
-        return Outcome{.halt = Halt::Faulted, .exit_code = exit_code_, .steps = steps_};
+        return Outcome{
+            .halt = Halt::Faulted,
+            .exit_code = exit_code_,
+            .steps = steps_,
+            .user_drops = user_drops_
+        };
     }
 
     return run_entry(*main);
@@ -49,7 +54,12 @@ Outcome Machine::run() {
 Outcome Machine::run_entry(std::uint32_t body) {
     if (program_.body(body).arg_count != 0) {
         fault("E-INTERP-MAIN-SIGNATURE", "an entry point must not take parameters");
-        return Outcome{.halt = Halt::Faulted, .exit_code = exit_code_, .steps = steps_};
+        return Outcome{
+            .halt = Halt::Faulted,
+            .exit_code = exit_code_,
+            .steps = steps_,
+            .user_drops = user_drops_
+        };
     }
 
     if (push_frame(body, {}, 0, mir::BlockId::none)) {
@@ -66,7 +76,12 @@ Outcome Machine::run_entry(std::uint32_t body) {
     } else if (status_ == Status::Faulted) {
         halt = Halt::Faulted;
     }
-    return Outcome{.halt = halt, .exit_code = exit_code_, .steps = steps_};
+    return Outcome{
+        .halt = halt,
+        .exit_code = exit_code_,
+        .steps = steps_,
+        .user_drops = user_drops_
+    };
 }
 
 void Machine::sync() {
@@ -96,13 +111,32 @@ void Machine::step() {
         exec_terminator(block.terminator);
     }
 
+    if (memory_.dead_read()) {
+        fault(
+            "E-PARANOID-DEAD-READ",
+            "the program read memory that was freed, dropped or out of scope"
+        );
+    }
+
     if (memory_.faulted()) {
         fault("E-INTERP-MEMORY", "the program touched memory outside its allocations");
     }
 }
 
+void Machine::poison_local(const mir::Place& place) {
+    const Loc value = place_loc(place);
+    if (!value.ok) {
+        return;
+    }
+
+    memory_.poison(value.address, layouts_.size_of(value.type));
+}
+
 void Machine::exec_statement(const mir::Statement& statement) {
-    if (std::holds_alternative<mir::StorageDead>(statement.data)) {
+    if (const auto* dead = std::get_if<mir::StorageDead>(&statement.data)) {
+        if (options_.paranoid) {
+            poison_local(dead->place);
+        }
         return;
     }
 

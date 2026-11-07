@@ -390,6 +390,11 @@ void Machine::run_pending_drops(std::size_t depth) {
         const PendingDrop item = pending_drops_.back();
         pending_drops_.pop_back();
 
+        if (item.poison_after) {
+            memory_.poison(item.address, layouts_.size_of(item.type));
+            continue;
+        }
+
         if (item.expand) {
             expand_drop(item);
             continue;
@@ -397,6 +402,17 @@ void Machine::run_pending_drops(std::size_t depth) {
 
         if (!drops_.needs_drop(item.type)) {
             continue;
+        }
+
+        if (options_.paranoid && !item.expand) {
+            pending_drops_.push_back(
+                PendingDrop{
+                    .depth = item.depth,
+                    .address = item.address,
+                    .type = item.type,
+                    .poison_after = true,
+                }
+            );
         }
 
         const sema::DefId method = drops_.user_drop(item.type);
@@ -464,6 +480,14 @@ void Machine::call_user_drop(const PendingDrop& item, sema::DefId method) {
     const std::uint32_t body = program_.body_of(method);
     if (body == no_body) {
         return;
+    }
+
+    if (options_.paranoid) {
+        ++user_drops_;
+        if (memory_.is_dead(item.address, layouts_.size_of(item.type))) {
+            fault("E-PARANOID-DOUBLE-DROP", "a value was dropped after it was already dropped");
+            return;
+        }
     }
 
     call_subst_ = drops_.drop_substitution(item.type, method);

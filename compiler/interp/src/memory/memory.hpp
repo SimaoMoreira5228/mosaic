@@ -16,8 +16,20 @@ inline constexpr std::uint64_t frame_align = 16;
 
 class Memory {
   public:
-    explicit Memory(std::uint64_t limit) : limit_(limit), bytes_(arena_start), top_(arena_start) {
+    explicit Memory(std::uint64_t limit, bool paranoid = false) :
+        limit_(limit), bytes_(arena_start), top_(arena_start), paranoid_(paranoid) {
+        if (paranoid_) {
+            dead_.assign(arena_start, 0);
+        }
     }
+
+    [[nodiscard]] bool dead_read() const {
+        return dead_read_;
+    }
+
+    void poison(std::uint64_t address, std::uint64_t size);
+
+    [[nodiscard]] bool is_dead(std::uint64_t address, std::uint64_t size) const;
 
     [[nodiscard]] static constexpr std::uint64_t scratch(std::size_t slot) {
         return scratch_base + (slot * scratch_stride);
@@ -38,6 +50,9 @@ class Memory {
     [[nodiscard]] std::uint64_t allocate(std::uint64_t size, std::uint64_t align);
 
     void release(std::uint64_t mark) {
+        if (paranoid_ && mark < top_) [[unlikely]] {
+            poison(mark, top_ - mark);
+        }
         top_ = mark;
     }
 
@@ -58,6 +73,11 @@ class Memory {
             return value;
         }
 
+        if (paranoid_ && is_dead(address, sizeof(T))) [[unlikely]] {
+            dead_read_ = true;
+            return value;
+        }
+
         std::memcpy(&value, bytes_.data() + address, sizeof(T));
         return value;
     }
@@ -66,6 +86,10 @@ class Memory {
         if (!contains(address, sizeof(T))) {
             faulted_ = true;
             return;
+        }
+
+        if (paranoid_) [[unlikely]] {
+            clear_dead(address, sizeof(T));
         }
         std::memcpy(bytes_.data() + address, &value, sizeof(T));
     }
@@ -81,11 +105,16 @@ class Memory {
     [[nodiscard]] std::span<const std::byte> view(std::uint64_t address, std::uint64_t size);
 
   private:
+    void clear_dead(std::uint64_t address, std::uint64_t size);
+
     std::uint64_t limit_;
     std::vector<std::byte> bytes_;
     std::uint64_t top_;
     bool faulted_ = false;
     bool exhausted_ = false;
+    bool paranoid_ = false;
+    bool dead_read_ = false;
+    std::vector<std::uint8_t> dead_;
 };
 
 }
