@@ -46,3 +46,11 @@ import MosaicCore.ScalarExamples
 import MosaicCore.ScalarWhileExamples
 import MosaicCore.EnumExamples
 import MosaicCore.ExtendedExamples
+import MosaicCore.Proofs.ScalarTryInv
+import MosaicCore.Proofs.ScalarTryExpr
+import MosaicCore.Proofs.ScalarTryExit
+import MosaicCore.Proofs.ScalarTryRun
+import MosaicCore.Proofs.ScalarTryStmt
+import MosaicCore.Proofs.ScalarTryLocals
+import MosaicCore.Proofs.ScalarTryFunc
+import MosaicCore.ScalarTryExamples
