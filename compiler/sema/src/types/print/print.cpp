@@ -90,7 +90,15 @@ void TypePrinter::write(std::string& out, TypeRef type, std::size_t depth) {
         out += '[' + std::to_string(types_.array_length(type)) + ']';
         break;
     case TypeKind::Adt: {
-        out += interner_.resolve(package_.defs[DefId{node.a}].name);
+        const std::string_view name = interner_.resolve(package_.defs[DefId{node.a}].name);
+        if (name.starts_with('(')) {
+            out += '(';
+            write_list(out, types_.args_of(node), depth);
+            out += ')';
+            break;
+        }
+
+        out += name;
         if (node.c == 0) {
             break;
         }

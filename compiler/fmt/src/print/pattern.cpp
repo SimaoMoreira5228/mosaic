@@ -35,6 +35,9 @@ DocId Printer::print_pattern(front::PatternId id) {
             } else if constexpr (std::is_same_v<Node, front::VariantPattern>) {
                 return print_variant_pattern(node);
             } else if constexpr (std::is_same_v<Node, front::StructPattern>) {
+                if (starts_with_paren(ast_.patterns[id].span)) {
+                    return print_tuple_pattern(node);
+                }
                 return print_struct_pattern(node);
             } else if constexpr (std::is_same_v<Node, front::OrPattern>) {
                 const auto alternatives = ast_.pattern_lists[node.alternatives];
@@ -73,6 +76,22 @@ DocId Printer::print_variant_pattern(const front::VariantPattern& node) {
         }
     ));
     return arena_.concat_from(mark);
+}
+
+DocId Printer::print_tuple_pattern(const front::StructPattern& node) {
+    const auto fields = ast_.field_patterns[node.fields];
+
+    return print_list(
+        ListSpec{
+            .open = TokenKind::LeftParen,
+            .close = TokenKind::RightParen,
+            .shape = ListShape::Tight,
+            .count = fields.size(),
+        },
+        [&](std::size_t index) {
+            return print_pattern(fields[index].pattern);
+        }
+    );
 }
 
 DocId Printer::print_struct_pattern(const front::StructPattern& node) {

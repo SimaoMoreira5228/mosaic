@@ -72,8 +72,7 @@ bool BodyChecker::is_copy_type(TypeRef type, std::size_t depth) {
 
     const DefId def = table.adt_def(type);
     const std::span<const TypeRef> args = table.args(type);
-    const bool builtin_wrapper =
-        def == ctx_.typed.prelude.option || def == ctx_.typed.prelude.result;
+    const bool builtin_wrapper = ctx_.typed.prelude.is_structural_wrapper(def);
     if (builtin_wrapper) {
         for (const TypeRef arg : args) {
             if (!is_copy_type(arg, depth + 1)) {
@@ -132,6 +131,10 @@ void BodyChecker::add_arena_pairs(
     std::size_t first_arg,
     base::Span span
 ) {
+    if (unit == builtin_unit) {
+        return;
+    }
+
     const auto params = package_.ast(unit).generic_params[generics];
 
     for (std::size_t allocator = 0; allocator < params.size(); ++allocator) {

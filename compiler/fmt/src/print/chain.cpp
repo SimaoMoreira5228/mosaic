@@ -57,6 +57,10 @@ bool Printer::is_spine_expr(const front::Expr& expr) const {
         return range->lower.valid();
     }
 
+    if (is_tuple_literal(expr)) {
+        return false;
+    }
+
     return std::holds_alternative<front::BinaryExpr>(expr.data) ||
         std::holds_alternative<front::CastExpr>(expr.data) ||
         std::holds_alternative<front::CallExpr>(expr.data) ||
@@ -215,10 +219,12 @@ DocId Printer::postfix_link(const front::Expr& expr, std::uint8_t& flags) {
     flags = 0;
     const std::size_t mark = arena_.mark();
 
-    if (std::holds_alternative<front::FieldExpr>(expr.data)) {
+    if (const auto* field = std::get_if<front::FieldExpr>(&expr.data)) {
         flags = link_breakable;
+
         arena_.push(cursor_.take(TokenKind::Dot));
-        arena_.push(cursor_.take(TokenKind::Identifier));
+        const bool numeric = text_[field->name_offset] >= '0' && text_[field->name_offset] <= '9';
+        arena_.push(numeric ? cursor_.take_any() : cursor_.take(TokenKind::Identifier));
     } else if (const auto* method = std::get_if<front::MethodCallExpr>(&expr.data)) {
         flags = link_breakable | link_method;
         arena_.push(cursor_.take(TokenKind::Dot));

@@ -343,10 +343,19 @@ module.exports = grammar({
     ),
 
     _atom_type: $ => choice(
+      $.tuple_type,
       $.raw_type,
       $.function_type,
       $.bound_function_type,
       $.path_type,
+    ),
+
+    tuple_type: $ => seq(
+      '(',
+      $._type,
+      repeat1(seq(',', $._type)),
+      optional(','),
+      ')',
     ),
 
     reference_type: $ => seq(
@@ -401,6 +410,7 @@ module.exports = grammar({
       $.wildcard_pattern,
       $.literal_pattern,
       $.reference_pattern,
+      $.tuple_pattern,
       $.variant_pattern,
       $.struct_pattern,
       $.path_pattern,
@@ -429,6 +439,14 @@ module.exports = grammar({
     path_pattern: $ => seq(
       $.identifier,
       repeat1(seq('.', $.identifier)),
+    ),
+
+    tuple_pattern: $ => seq(
+      '(',
+      $._pattern,
+      repeat1(seq(',', $._pattern)),
+      optional(','),
+      ')',
     ),
 
     variant_pattern: $ => seq(
@@ -493,6 +511,7 @@ module.exports = grammar({
       $.self_expression,
       $._literal,
       $.parenthesized_expression,
+      $.tuple_expression,
       $.array_expression,
       $.return_expression,
       $.break_expression,
@@ -548,6 +567,7 @@ module.exports = grammar({
       $.self_expression,
       $._literal,
       $.parenthesized_expression,
+      $.tuple_expression,
       $.array_expression,
       $._block_expression,
       $.return_expression,
@@ -639,8 +659,10 @@ module.exports = grammar({
     field_expression: $ => prec(PREC.POSTFIX, seq(
       field('value', $._expression),
       '.',
-      field('name', $.identifier),
+      field('name', choice($.identifier, $.tuple_index)),
     )),
+
+    tuple_index: _ => /[0-9]+/,
 
     struct_expression: $ => prec(PREC.POSTFIX, seq(
       field('name', $.module_path),
@@ -660,6 +682,14 @@ module.exports = grammar({
     parenthesized_expression: $ => seq(
       '(',
       $._expression,
+      ')',
+    ),
+
+    tuple_expression: $ => seq(
+      '(',
+      $._expression,
+      repeat1(seq(',', $._expression)),
+      optional(','),
       ')',
     ),
 

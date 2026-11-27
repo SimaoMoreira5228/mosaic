@@ -3,6 +3,8 @@
 #include <initializer_list>
 #include <string_view>
 
+#include "ast/tuple.hpp"
+
 namespace mosaic::sema {
 
 namespace {
@@ -51,6 +53,27 @@ void add_builtin_enum(
                 .first = first,
                 .count = has_payload ? 1U : 0U,
             }
+        );
+    }
+}
+
+}
+
+namespace {
+
+void add_builtin_tuple(Typed& typed, const base::Interner& interner, DefId def) {
+    AdtInfo* info = typed.adts.find(def);
+    if (info == nullptr) {
+        return;
+    }
+
+    info->first = static_cast<std::uint32_t>(typed.adts.payloads.size());
+    info->count = info->param_count;
+
+    for (std::uint32_t index = 0; index < info->param_count; ++index) {
+        const base::Symbol name = interner.find(front::tuple_field_name(index)).value_or({});
+        typed.adts.payloads.push_back(
+            Payload{.name = name, .type = typed.types.param(builtin_unit, index), .span = {}}
         );
     }
 }
@@ -109,6 +132,12 @@ void collect_builtin_adts(Typed& typed, const Package& package, const base::Inte
         typed.prelude.result,
         {{"Ok", first}, {"Err", second}}
     );
+
+    for (const DefId tuple : typed.prelude.tuples) {
+        if (tuple.valid()) {
+            add_builtin_tuple(typed, interner, tuple);
+        }
+    }
 }
 
 }

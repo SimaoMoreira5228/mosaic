@@ -1,0 +1,11 @@
+module dead;
+
+fn dangling() -> raw<i32> {
+    var x: i32 = 5;
+    return &raw mut x;
+}
+
+fn main() {
+    let p = dangling();
+    print(unsafe { *p });
+}

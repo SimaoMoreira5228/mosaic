@@ -34,7 +34,7 @@ class BorrowClassifier {
             return true;
         case TypeKind::Adt: {
             const DefId def = types_.adt_def(type);
-            const bool wrapper = def == typed_.prelude.option || def == typed_.prelude.result;
+            const bool wrapper = typed_.prelude.is_structural_wrapper(def);
             return wrapper && std::ranges::any_of(types_.args(type), [&](TypeRef arg) {
                        return is_view(arg, depth + 1);
                    });

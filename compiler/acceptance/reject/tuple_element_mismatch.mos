@@ -1,0 +1,10 @@
+module reject_tuple_element_mismatch;
+
+fn make() -> (i32, bool) {
+    return (1, 2);
+}
+
+fn main() {
+    let pair = make();
+    print(pair.0);
+}

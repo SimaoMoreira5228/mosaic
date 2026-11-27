@@ -212,8 +212,9 @@ void BodyChecker::check_struct_pattern(
     const bool is_def = resolution.kind == ResKind::Item || resolution.kind == ResKind::Builtin;
     VariantRef variant = is_def ? variant_of(DefId{resolution.id}) : VariantRef{};
     DefId adt_def = variant.adt;
-    const bool is_struct =
-        !variant.valid() && is_def && package_.defs[DefId{resolution.id}].kind == DefKind::Struct;
+    const bool is_struct = !variant.valid() && is_def &&
+        (package_.defs[DefId{resolution.id}].kind == DefKind::Struct ||
+         ctx_.typed.prelude.is_tuple(DefId{resolution.id}));
     if (is_struct || resolution.kind == ResKind::SelfType) {
         adt_def = DefId{resolution.id};
     }

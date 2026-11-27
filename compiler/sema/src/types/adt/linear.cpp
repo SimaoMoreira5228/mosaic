@@ -79,7 +79,7 @@ class Classifier {
     [[nodiscard]] bool adt_is_linear(TypeRef type, const Scope* scope, std::size_t depth) const {
         const DefId def = types_.adt_def(type);
 
-        if (def == typed_.prelude.option || def == typed_.prelude.result) {
+        if (typed_.prelude.is_structural_wrapper(def)) {
             return std::ranges::any_of(types_.args(type), [&](TypeRef arg) {
                 return type_is_linear(arg, scope, depth + 1);
             });

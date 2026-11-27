@@ -37,8 +37,9 @@ TypeRef BodyChecker::check_struct_literal(front::ExprId id, const front::StructL
     if (path.kind == ResKind::Item || path.kind == ResKind::Builtin) {
         const DefId def{path.id};
         variant = variant_of(def);
-        adt = variant.valid() ? variant.adt
-                              : (package_.defs[def].kind == DefKind::Struct ? def : DefId{});
+        const bool plain_struct =
+            package_.defs[def].kind == DefKind::Struct || ctx_.typed.prelude.is_tuple(def);
+        adt = variant.valid() ? variant.adt : (plain_struct ? def : DefId{});
     } else if (path.kind == ResKind::SelfType) {
         const AdtInfo* candidate = ctx_.typed.adts.find(DefId{path.id});
         adt = candidate != nullptr && !candidate->is_enum ? DefId{path.id} : DefId{};

@@ -129,6 +129,26 @@ TEST(ParserExprs, ParenthesesRestoreStructLiterals) {
     EXPECT_EQ(expr_dump("if g(Foo { a: 1 }) { 1 }"), "(if (call g (lit Foo (a 1))) (block 1))");
 }
 
+TEST(ParserExprs, TupleLiteralsDesugarToBuiltinStructLiterals) {
+    EXPECT_EQ(expr_dump("(1, 2)"), "(lit (,) (0 1) (1 2))");
+    EXPECT_EQ(expr_dump("(a, b, c,)"), "(lit (,,) (0 a) (1 b) (2 c))");
+    EXPECT_EQ(expr_dump("((1, 2), 3)"), "(lit (,) (0 (lit (,) (0 1) (1 2))) (1 3))");
+    EXPECT_EQ(expr_dump("(1 + 2)"), "(+ 1 2)");
+}
+
+TEST(ParserExprs, TupleFieldsAreIndexedByPosition) {
+    EXPECT_EQ(expr_dump("t.0"), "(. t 0)");
+    EXPECT_EQ(expr_dump("t.0.1"), "(. (. t 0) 1)");
+    EXPECT_EQ(expr_dump("t.1.name"), "(. (. t 1) name)");
+    EXPECT_EQ(expr_dump("t.0.len()"), "(mcall (. t 0) len)");
+    EXPECT_EQ(expr_dump("(a, b).1"), "(. (lit (,) (0 a) (1 b)) 1)");
+}
+
+TEST(ParserExprs, TupleNeedsAtLeastTwoElements) {
+    EXPECT_FALSE(parse_source("fn t() { let x = (1,); }").ok());
+    EXPECT_FALSE(parse_source("fn t() { let x = (1, 2, 3, 4, 5, 6, 7, 8, 9); }").ok());
+}
+
 TEST(ParserExprs, StructLiteralsAreAllowedInsideBlocksOfHeadedConstructs) {
     EXPECT_EQ(
         expr_dump("if c { Foo { a: 1 } } else { Foo { a: 2 } }"),

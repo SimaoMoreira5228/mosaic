@@ -1,5 +1,9 @@
 #include "parser/parser.hpp"
 
+#include <span>
+
+#include "ast/tuple.hpp"
+
 namespace mosaic::front {
 
 TypeId Parser::parse_type() {
@@ -52,6 +56,10 @@ TypeId Parser::parse_type_atom() {
         return parse_fn_pointer_type();
     }
 
+    if (at(TokenKind::LeftParen)) {
+        return parse_tuple_type();
+    }
+
     if (at(TokenKind::Identifier)) {
         return parse_path_type();
     }
@@ -83,6 +91,36 @@ TypeId Parser::parse_fn_pointer_type() {
     }
 
     return add_type(start, FnPtrType{.params = list, .ret = ret, .is_bound = is_bound});
+}
+
+TypeId Parser::parse_tuple_type() {
+    const std::uint32_t start = start_offset();
+    advance();
+
+    Scratch<TypeId> elements(buffers_.types);
+    while (!at(TokenKind::RightParen) && !at(TokenKind::EndOfFile)) {
+        elements.push(parse_type());
+
+        if (!eat(TokenKind::Comma)) {
+            break;
+        }
+    }
+    expect(TokenKind::RightParen);
+
+    const List<TypeId> list = elements.finish(ast_.type_lists);
+    const std::size_t arity = list.count;
+    if (arity < min_tuple_arity || arity > max_tuple_arity) {
+        error(
+            parse_error::type,
+            span_from(start),
+            "a tuple type needs between 2 and 8 element types"
+        );
+        return error_type(start);
+    }
+
+    const base::Symbol name = tuple_symbol(arity);
+    const List<base::Symbol> segments = ast_.symbol_lists.add(std::span(&name, 1));
+    return add_type(start, PathType{.segments = segments, .generics = list});
 }
 
 bool Parser::reject_lifetime() {

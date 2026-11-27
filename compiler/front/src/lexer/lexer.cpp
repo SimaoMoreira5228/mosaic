@@ -202,6 +202,14 @@ Token Lexer::identifier(std::size_t start) {
 Token Lexer::number(std::size_t start) {
     TokenKind kind = TokenKind::Integer;
 
+    const bool member_index = start >= 2 && text_[start - 1] == '.' && text_[start - 2] != '.';
+    if (member_index) {
+        while (is_digit(peek())) {
+            ++pos_;
+        }
+        return make(kind, start);
+    }
+
     const char radix = peek(1);
     const bool prefixed = peek() == '0' && (radix == 'x' || radix == 'b' || radix == 'o');
     if (prefixed) {

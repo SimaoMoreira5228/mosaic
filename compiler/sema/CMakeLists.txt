@@ -82,6 +82,7 @@ if(MOSAIC_BUILD_TESTS)
         tests/check_linear.cpp
         tests/check_items.cpp
         tests/check_match.cpp
+        tests/check_tuples.cpp
         tests/check_ops.cpp
         tests/check_programs.cpp
         tests/check_repr.cpp

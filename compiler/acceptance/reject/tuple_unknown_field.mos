@@ -1,0 +1,6 @@
+module reject_tuple_unknown_field;
+
+fn main() {
+    let pair = (1, 2);
+    print(pair.5);
+}

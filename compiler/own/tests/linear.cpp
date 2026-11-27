@@ -223,4 +223,24 @@ TEST(LinearValidator, RejectsAClaimThatSkipsTheLoopReassignment) {
     EXPECT_FALSE(validate(*result.body, program.env(), facts).empty());
 }
 
+TEST(LinearTuples, TuplesWithLinearElementsAreLinear) {
+    const Program program{
+        "fn leaked() { let pair = (Ticket.issue(), 1); }"
+        "fn spent() { let (ticket, count) = (Ticket.issue(), 1); spend(ticket); }"
+        "fn returned() -> (Ticket, i32) { return (Ticket.issue(), 1); }"
+        "fn handed_back(flag: bool) -> Result<void, (Ticket, Failure)> {"
+        " let ticket = Ticket.issue();"
+        " if flag { return Err((ticket, Failure.Failed)); }"
+        " spend(ticket); return Ok(); }"
+        "fn copied(pair: (i32, i32)) -> i32 { let again = pair; return pair.0 + again.1; }"
+    };
+    ASSERT_TRUE(program.ready);
+
+    EXPECT_TRUE(has_code(program.codes("leaked"), "E-OWN-UNCONSUMED"));
+    EXPECT_TRUE(program.codes("spent").empty());
+    EXPECT_TRUE(program.codes("returned").empty());
+    EXPECT_TRUE(program.codes("handed_back").empty());
+    EXPECT_TRUE(program.codes("copied").empty());
+}
+
 }

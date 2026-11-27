@@ -208,6 +208,10 @@ ExprId Parser::parse_postfix(ExprId base, std::uint32_t start) {
             base = parse_index_or_slice(base, start);
             break;
         case TokenKind::Dot:
+            if (kind_at(1) == TokenKind::Integer) {
+                base = parse_tuple_field(base, start);
+                break;
+            }
             if (kind_at(1) != TokenKind::Identifier) {
                 advance();
                 error_expected(parse_error::expected, "field or method name");
@@ -414,10 +418,15 @@ ExprId Parser::parse_primary() {
 }
 
 ExprId Parser::parse_parenthesized() {
+    const std::uint32_t start = start_offset();
     advance();
     const StructLiteralScope scope(*this, true);
 
     const ExprId inner = parse_expr();
+    if (at(TokenKind::Comma)) {
+        return parse_tuple_rest(inner, start);
+    }
+
     expect(TokenKind::RightParen);
     return inner;
 }

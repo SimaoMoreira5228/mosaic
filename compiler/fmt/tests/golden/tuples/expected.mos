@@ -1,0 +1,12 @@
+module tuples;
+
+fn swap(pair: (i32, (i64, bool))) -> ((i64, bool), i32) {
+    let (a, (b, c)) = pair;
+    let n = ((1, 2), (3, 4));
+    print(n.0.1 + n.1.0);
+    return ((b, c), a);
+}
+
+fn close(db: Database) -> Result<void, (Database, DbError)> {
+    return Err((db, DbError.Busy));
+}

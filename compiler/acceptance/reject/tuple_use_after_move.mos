@@ -1,0 +1,19 @@
+module reject_tuple_use_after_move;
+
+struct Noisy {
+    id: i32;
+
+    pub fn drop(&mut self) {
+        print(self.id);
+    }
+}
+
+fn take(pair: (Noisy, i32)) {
+    print(1);
+}
+
+fn main() {
+    let pair = (Noisy { id: 1 }, 2);
+    take(pair);
+    take(pair);
+}

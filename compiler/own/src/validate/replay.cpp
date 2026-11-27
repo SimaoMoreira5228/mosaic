@@ -202,7 +202,7 @@ bool Validator::owns_glue(sema::TypeRef type, int depth) const {
     }
 
     const sema::DefId def = types.adt_def(type);
-    if (def == typed_.prelude.option || def == typed_.prelude.result) {
+    if (typed_.prelude.is_structural_wrapper(def)) {
         return std::ranges::any_of(types.args(type), [&](sema::TypeRef arg) {
             return owns_glue(arg, depth + 1);
         });

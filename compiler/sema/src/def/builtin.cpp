@@ -3,6 +3,8 @@
 #include <array>
 #include <string_view>
 
+#include "ast/tuple.hpp"
+
 namespace mosaic::sema {
 
 namespace {
@@ -56,6 +58,13 @@ constexpr std::array builtins = {
     BuiltinSpec{"Global", BuiltinKind::Type},
     BuiltinSpec{"SlotPool", BuiltinKind::Type},
     BuiltinSpec{"Handle", BuiltinKind::Type},
+    BuiltinSpec{"(,)", BuiltinKind::Type},
+    BuiltinSpec{"(,,)", BuiltinKind::Type},
+    BuiltinSpec{"(,,,)", BuiltinKind::Type},
+    BuiltinSpec{"(,,,,)", BuiltinKind::Type},
+    BuiltinSpec{"(,,,,,)", BuiltinKind::Type},
+    BuiltinSpec{"(,,,,,,)", BuiltinKind::Type},
+    BuiltinSpec{"(,,,,,,,)", BuiltinKind::Type},
     BuiltinSpec{"Copy", BuiltinKind::Interface},
     BuiltinSpec{"Eq", BuiltinKind::Interface},
     BuiltinSpec{"Ordered", BuiltinKind::Interface},
@@ -125,6 +134,10 @@ void BuiltinTable::declare(DefTable& defs, base::Interner& interner, MemberTable
             }
         );
         map_.emplace(name, id);
+    }
+
+    for (std::size_t index = 0; index < front::max_tuple_arity; ++index) {
+        static_cast<void>(interner.intern(front::tuple_field_name(index)));
     }
 
     struct OperatorMethod {

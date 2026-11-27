@@ -1,5 +1,9 @@
 #include "parser/parser.hpp"
 
+#include <span>
+
+#include "ast/tuple.hpp"
+
 namespace mosaic::front {
 
 PatternId Parser::parse_pattern() {
@@ -39,6 +43,8 @@ PatternId Parser::parse_pattern_atom() {
         return parse_binding_pattern();
     case TokenKind::Amp:
         return parse_reference_pattern();
+    case TokenKind::LeftParen:
+        return parse_tuple_pattern();
     case TokenKind::Minus:
     case TokenKind::Integer:
     case TokenKind::Float:
@@ -130,6 +136,39 @@ PatternId Parser::parse_path_pattern() {
     }
 
     return add_pattern(start, PathPattern{.segments = segments});
+}
+
+PatternId Parser::parse_tuple_pattern() {
+    const std::uint32_t start = start_offset();
+    const List<PatternId> elements = parse_pattern_elements();
+    const std::size_t arity = elements.count;
+    if (arity < min_tuple_arity || arity > max_tuple_arity) {
+        error(
+            parse_error::pattern,
+            span_from(start),
+            "a tuple pattern needs between 2 and 8 elements"
+        );
+        return error_pattern(start);
+    }
+
+    const base::Symbol name = tuple_symbol(arity);
+    const List<base::Symbol> segments = ast_.symbol_lists.add(std::span(&name, 1));
+
+    Scratch<FieldPattern> fields(buffers_.field_patterns);
+    for (std::size_t index = 0; index < arity; ++index) {
+        const PatternId element = ast_.pattern_lists[elements][index];
+        fields.push(
+            FieldPattern{
+                .span = ast_.patterns[element].span,
+                .name = interner_.intern(tuple_field_name(index)),
+                .pattern = element,
+                .name_span = ast_.patterns[element].span,
+            }
+        );
+    }
+
+    const List<FieldPattern> list = fields.finish(ast_.field_patterns);
+    return add_pattern(start, StructPattern{.segments = segments, .fields = list});
 }
 
 List<PatternId> Parser::parse_pattern_elements() {

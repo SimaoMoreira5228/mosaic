@@ -1,0 +1,19 @@
+module sensitivity_clean;
+
+struct Token {
+    id: i32;
+
+    pub fn drop(&mut self) {
+        print(-self.id);
+    }
+}
+
+fn make(id: i32) -> Token {
+    print(id);
+    return Token { id: id };
+}
+
+fn main() {
+    let first = make(1);
+    let second = make(2);
+}

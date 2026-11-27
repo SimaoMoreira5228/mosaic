@@ -6,6 +6,7 @@ option(MOSAIC_WERROR "Treat warnings as errors" OFF)
 option(MOSAIC_LINK_COMPILE_COMMANDS "Link compile_commands.json into the source root" ON)
 option(MOSAIC_BUILD_TESTS "Build the test suites" ON)
 option(MOSAIC_BUILD_BENCH "Build the compile-speed benchmark" ON)
+option(MOSAIC_BUILD_FUZZ "Build the differential fuzzer" ON)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -62,4 +63,8 @@ endif()
 
 if(MOSAIC_BUILD_BENCH)
     add_subdirectory(tools/bench)
+endif()
+
+if(MOSAIC_BUILD_FUZZ)
+    add_subdirectory(tools/fuzz)
 endif()

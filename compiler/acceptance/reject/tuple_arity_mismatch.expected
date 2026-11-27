@@ -1,0 +1,2 @@
+@stderr error[E-TYPE-MISMATCH]
+@exit 1

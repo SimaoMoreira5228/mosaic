@@ -1,0 +1,24 @@
+module known_gap_field_read_then_conditional_move;
+
+struct Token {
+    id: i32;
+
+    pub fn drop(&mut self) {
+        print(self.id);
+    }
+}
+
+struct Pair {
+    first: Token;
+    second: Token;
+}
+
+fn consume(pair: Pair) {}
+
+fn main() {
+    var pair = Pair { first: Token { id: 1 }, second: Token { id: 2 } };
+    if 0 < 1 {
+        print(pair.first.id);
+        consume(pair);
+    }
+}

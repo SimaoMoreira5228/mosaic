@@ -158,6 +158,7 @@ class Parser {
     TypeId parse_type_atom();
     TypeId parse_path_type();
     TypeId parse_fn_pointer_type();
+    TypeId parse_tuple_type();
     bool reject_lifetime();
     List<TypeId> parse_generic_args();
     List<TypeId> parse_bounds();
@@ -168,6 +169,7 @@ class Parser {
     PatternId parse_binding_pattern();
     PatternId parse_reference_pattern();
     PatternId parse_literal_pattern();
+    PatternId parse_tuple_pattern();
     List<FieldPattern> parse_field_patterns(bool& has_rest);
     List<PatternId> parse_pattern_elements();
 
@@ -180,6 +182,9 @@ class Parser {
     ExprId parse_call(ExprId callee, std::uint32_t start);
     ExprId parse_member(ExprId receiver, std::uint32_t start);
     ExprId parse_parenthesized();
+    ExprId parse_tuple_rest(ExprId first, std::uint32_t start);
+    ExprId parse_tuple_field(ExprId receiver, std::uint32_t start);
+    [[nodiscard]] base::Symbol tuple_symbol(std::size_t arity);
     ExprId parse_index_or_slice(ExprId base, std::uint32_t start);
     ExprId parse_struct_literal(ExprId path, std::uint32_t start);
     ExprId parse_array();

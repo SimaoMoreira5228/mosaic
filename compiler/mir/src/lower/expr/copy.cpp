@@ -111,7 +111,7 @@ bool CopyOracle::adt_needs_drop(sema::TypeRef type, std::size_t depth) {
     const sema::Typed& typed = context_.typed;
     const sema::DefId def = types_.adt_def(type);
 
-    if (def == typed.prelude.option || def == typed.prelude.result) {
+    if (typed.prelude.is_structural_wrapper(def)) {
         for (const sema::TypeRef arg : types_.args(type)) {
             if (needs_drop_nested(arg, depth)) {
                 return true;
@@ -204,7 +204,7 @@ bool CopyOracle::adt_is_copy(sema::TypeRef type, std::size_t depth) {
     const sema::Typed& typed = context_.typed;
     const sema::DefId def = types_.adt_def(type);
 
-    if (def == typed.prelude.option || def == typed.prelude.result) {
+    if (typed.prelude.is_structural_wrapper(def)) {
         for (const sema::TypeRef arg : types_.args(type)) {
             if (!compute(arg, depth + 1)) {
                 return false;

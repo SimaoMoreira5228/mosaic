@@ -138,6 +138,21 @@ class Collector {
                 }
             );
         }
+        for (const DefId tuple : prelude.tuples) {
+            if (!tuple.valid()) {
+                continue;
+            }
+
+            typed_.adts.add(
+                AdtInfo{
+                    .def = tuple,
+                    .is_enum = false,
+                    .unit = builtin_unit,
+                    .param_count = static_cast<std::uint32_t>(prelude.tuple_arity(tuple)),
+                    .repr_c = false,
+                }
+            );
+        }
     }
 
     void collect_deprecations() {

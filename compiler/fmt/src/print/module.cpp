@@ -31,8 +31,8 @@ Printer::Printer(
     std::vector<front::Token> tokens,
     DocArena& arena
 ) :
-    ast_(ast), arena_(arena), cursor_(text, std::move(tokens), arena), space_(arena.literal(" ")),
-    comma_(arena.literal(",")) {
+    ast_(ast), arena_(arena), text_(text), cursor_(text, std::move(tokens), arena),
+    space_(arena.literal(" ")), comma_(arena.literal(",")) {
 }
 
 bool Printer::failed() const {

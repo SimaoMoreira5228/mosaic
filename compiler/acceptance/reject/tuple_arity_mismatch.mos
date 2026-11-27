@@ -1,0 +1,6 @@
+module reject_tuple_arity_mismatch;
+
+fn main() {
+    let (a, b, c) = (1, 2);
+    print(a);
+}

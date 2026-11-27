@@ -29,7 +29,7 @@ bool Analyzer::certainly_drops(sema::TypeRef type, std::size_t depth) const {
     }
 
     const sema::DefId def = types.adt_def(type);
-    if (def == env_.typed.prelude.option || def == env_.typed.prelude.result) {
+    if (env_.typed.prelude.is_structural_wrapper(def)) {
         for (const sema::TypeRef arg : types.args(type)) {
             if (certainly_drops(arg, depth + 1)) {
                 return true;

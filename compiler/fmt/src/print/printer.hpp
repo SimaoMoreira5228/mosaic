@@ -143,6 +143,11 @@ class Printer {
     DocId print_type(front::TypeId id);
     DocId print_type_list(front::List<front::TypeId> types);
     DocId print_paren_types(front::List<front::TypeId> types);
+    DocId print_tuple_type(const front::PathType& node);
+    DocId print_tuple_literal(const front::StructLiteralExpr& node);
+    DocId print_tuple_pattern(const front::StructPattern& node);
+    [[nodiscard]] bool starts_with_paren(base::Span span) const;
+    [[nodiscard]] bool is_tuple_literal(const front::Expr& expr) const;
     DocId print_array_type(front::TypeId id);
     DocId print_fn_pointer(const front::FnPtrType& node);
 
@@ -157,6 +162,7 @@ class Printer {
 
     const front::Ast& ast_;
     DocArena& arena_;
+    std::string_view text_;
     Cursor cursor_;
     std::vector<front::ExprId> spine_;
     std::vector<front::TypeId> type_spine_;

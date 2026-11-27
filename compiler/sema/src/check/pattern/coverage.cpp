@@ -68,8 +68,9 @@ Coverage::Head Coverage::head_of(front::PatternId pattern) const {
             return variant_head;
         }
 
-        const bool is_struct =
-            is_def && package_.defs[DefId{resolution.id}].kind == DefKind::Struct;
+        const bool is_struct = is_def &&
+            (package_.defs[DefId{resolution.id}].kind == DefKind::Struct ||
+             typed_.prelude.is_tuple(DefId{resolution.id}));
         const DefId def =
             resolution.kind == ResKind::SelfType || is_struct ? DefId{resolution.id} : DefId{};
         return def.valid() ? Head::of(HeadKind::Struct, 0, 0, def) : Head{};

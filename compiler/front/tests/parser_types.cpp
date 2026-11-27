@@ -15,6 +15,13 @@ TEST(ParserTypes, PathsAndGenerics) {
     EXPECT_EQ(type_dump("slice<u8>"), "slice<u8>");
 }
 
+TEST(ParserTypes, TupleTypesDesugarToBuiltinGenerics) {
+    EXPECT_EQ(type_dump("(i32, bool)"), "(,)<i32,bool>");
+    EXPECT_EQ(type_dump("(i32, (u8, u8), &T)"), "(,,)<i32,(,)<u8,u8>,(& T)>");
+    EXPECT_EQ(type_dump("Result<void, (Database, DbError)>"), "Result<void,(,)<Database,DbError>>");
+    EXPECT_FALSE(parse_source("fn t(x: (i32,)) {}").ok());
+}
+
 TEST(ParserTypes, ReferenceTypes) {
     EXPECT_EQ(type_dump("&T"), "(& T)");
     EXPECT_EQ(type_dump("&mut T"), "(&mut T)");
@@ -83,6 +90,13 @@ TEST(ParserPatterns, StructVariantPatterns) {
     EXPECT_EQ(pattern_dump("Shape.Rect { w, h }"), "(struct Shape.Rect w h)");
     EXPECT_EQ(pattern_dump("Shape.Rect { w: width, h }"), "(struct Shape.Rect (w width) h)");
     EXPECT_EQ(pattern_dump("Shape.Rect { w, .. }"), "(struct Shape.Rect w ..)");
+}
+
+TEST(ParserPatterns, TuplePatternsDesugarToBuiltinStructPatterns) {
+    EXPECT_EQ(pattern_dump("(a, b)"), "(struct (,) (0 a) (1 b))");
+    EXPECT_EQ(pattern_dump("(a, (b, _))"), "(struct (,) (0 a) (1 (struct (,) (0 b) (1 _))))");
+    EXPECT_EQ(pattern_dump("(Some(x), 1)"), "(struct (,) (0 (Some x)) (1 1))");
+    EXPECT_EQ(pattern_dump("(a,)"), "ERROR E-PARSE-PATTERN");
 }
 
 TEST(ParserPatterns, OrPatterns) {

@@ -1,0 +1,20 @@
+module sensitivity_double_drop;
+
+struct Token {
+    id: i32;
+
+    pub fn drop(&mut self) {
+        print(-self.id);
+    }
+}
+
+fn make(id: i32) -> Token {
+    print(id);
+    return Token { id: id };
+}
+
+fn main() {
+    var original = make(1);
+    let source = &raw mut original;
+    let copy = unsafe { *source };
+}

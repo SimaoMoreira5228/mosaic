@@ -111,7 +111,7 @@ bool Validator::adt_is_linear(
     const sema::DefId def = types.adt_def(type);
     const std::span<const sema::TypeRef> args = types.args(type);
 
-    if (def == typed_.prelude.option || def == typed_.prelude.result) {
+    if (typed_.prelude.is_structural_wrapper(def)) {
         return std::ranges::any_of(args, [&](sema::TypeRef arg) {
             return linear_in(arg, frames, depth + 1);
         });

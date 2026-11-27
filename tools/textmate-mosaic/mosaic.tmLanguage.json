@@ -6,6 +6,7 @@
     { "include": "#comments" },
     { "include": "#strings" },
     { "include": "#attributes" },
+    { "include": "#tuple-fields" },
     { "include": "#numbers" },
     { "include": "#function-declarations" },
     { "include": "#keywords" },
@@ -72,6 +73,14 @@
         {
           "name": "meta.attribute.mosaic",
           "match": "@[A-Za-z_][A-Za-z0-9_]*"
+        }
+      ]
+    },
+    "tuple-fields": {
+      "patterns": [
+        {
+          "name": "variable.other.member.mosaic",
+          "match": "(?<=[A-Za-z_)\\]])\\.[0-9]+(?:\\.[0-9]+)*"
         }
       ]
     },

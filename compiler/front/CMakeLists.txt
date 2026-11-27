@@ -8,6 +8,7 @@ add_library(mosaic_front
     src/literal/text.cpp
     src/parser/expr/expr.cpp
     src/parser/expr/literal.cpp
+    src/parser/expr/tuple.cpp
     src/parser/item/function.cpp
     src/parser/item/item.cpp
     src/parser/item/module.cpp

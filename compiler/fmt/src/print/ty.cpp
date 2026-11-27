@@ -17,6 +17,9 @@ DocId Printer::print_type(front::TypeId id) {
         [&](const auto& node) -> DocId {
             using Node = std::decay_t<decltype(node)>;
             if constexpr (std::is_same_v<Node, front::PathType>) {
+                if (starts_with_paren(ast_.types[id].span)) {
+                    return print_tuple_type(node);
+                }
                 const std::size_t mark = arena_.mark();
                 arena_.push(print_path(node.segments));
                 if (cursor_.at(TokenKind::Less)) {
@@ -47,6 +50,14 @@ DocId Printer::print_type(front::TypeId id) {
         },
         data
     );
+}
+
+DocId Printer::print_tuple_type(const front::PathType& node) {
+    return print_paren_types(node.generics);
+}
+
+bool Printer::starts_with_paren(base::Span span) const {
+    return span.start < text_.size() && text_[span.start] == '(';
 }
 
 DocId Printer::print_array_type(front::TypeId id) {

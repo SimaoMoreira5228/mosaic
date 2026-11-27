@@ -92,6 +92,12 @@ void Prelude::build(const Package& package, const base::Interner& interner) {
             }
         }
 
+        for (std::size_t arity = front::min_tuple_arity; arity <= front::max_tuple_arity; ++arity) {
+            if (name == front::tuple_type_name(arity)) {
+                tuples[arity - front::min_tuple_arity] = def;
+            }
+        }
+
         if (name == "Option") {
             option = def;
         } else if (name == "Result") {

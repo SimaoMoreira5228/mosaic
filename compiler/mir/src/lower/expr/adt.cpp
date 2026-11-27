@@ -20,7 +20,8 @@ StructTarget struct_target(
         target.variant = sema::variant_of(package, typed.adts, sema::DefId{resolution.id});
         target.adt = target.variant.adt;
         if (!target.variant.valid() &&
-            package.defs[sema::DefId{resolution.id}].kind == sema::DefKind::Struct) {
+            (package.defs[sema::DefId{resolution.id}].kind == sema::DefKind::Struct ||
+             typed.prelude.is_tuple(sema::DefId{resolution.id}))) {
             target.adt = sema::DefId{resolution.id};
         }
     } else if (resolution.kind == sema::ResKind::SelfType) {

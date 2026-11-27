@@ -5,6 +5,7 @@
 #include <span>
 #include <vector>
 
+#include "ast/tuple.hpp"
 #include "ids.hpp"
 #include "interner.hpp"
 #include "package/package.hpp"
@@ -49,6 +50,28 @@ class Prelude {
         return interface_defs_[static_cast<std::size_t>(kind)];
     }
 
+    [[nodiscard]] std::size_t tuple_arity(DefId def) const {
+        for (std::size_t index = 0; index < tuples.size(); ++index) {
+            if (tuples[index] == def) {
+                return index + front::min_tuple_arity;
+            }
+        }
+        return 0;
+    }
+
+    [[nodiscard]] bool is_tuple(DefId def) const {
+        return tuple_arity(def) != 0;
+    }
+
+    [[nodiscard]] DefId tuple_def(std::size_t arity) const {
+        return tuples[arity - front::min_tuple_arity];
+    }
+
+    [[nodiscard]] bool is_structural_wrapper(DefId def) const {
+        return def == option || def == result || is_tuple(def);
+    }
+
+    std::array<DefId, front::max_tuple_arity - front::min_tuple_arity + 1> tuples;
     DefId option;
     DefId result;
     DefId slice;

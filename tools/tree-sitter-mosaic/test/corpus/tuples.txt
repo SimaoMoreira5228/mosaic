@@ -1,0 +1,64 @@
+================================================================================
+Tuple types, literals, patterns and fields
+================================================================================
+
+module t;
+
+fn swap(pair: (i32, (i64, bool))) -> (i64, i32) {
+    let (a, (b, c)) = pair;
+    print(pair.1.0);
+    return (b, a);
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (module_declaration
+    (module_path
+      (identifier)))
+  (function_item
+    name: (identifier)
+    parameters: (parameters
+      (parameter
+        name: (identifier)
+        type: (tuple_type
+          (path_type
+            (module_path
+              (identifier)))
+          (tuple_type
+            (path_type
+              (module_path
+                (identifier)))
+            (path_type
+              (module_path
+                (identifier)))))))
+    return_type: (tuple_type
+      (path_type
+        (module_path
+          (identifier)))
+      (path_type
+        (module_path
+          (identifier))))
+    body: (block
+      (let_declaration
+        pattern: (tuple_pattern
+          (binding_pattern
+            name: (identifier))
+          (tuple_pattern
+            (binding_pattern
+              name: (identifier))
+            (binding_pattern
+              name: (identifier))))
+        value: (identifier))
+      (call_expression
+        function: (identifier)
+        arguments: (arguments
+          (field_expression
+            value: (field_expression
+              value: (identifier)
+              name: (tuple_index))
+            name: (tuple_index))))
+      (return_expression
+        (tuple_expression
+          (identifier)
+          (identifier))))))

@@ -81,6 +81,8 @@ DocId Printer::print_leaf(front::ExprId id) {
                 return arena_.concat_from(mark);
             } else if constexpr (std::is_same_v<Node, front::ArrayExpr>) {
                 return print_array(node);
+            } else if constexpr (std::is_same_v<Node, front::StructLiteralExpr>) {
+                return print_tuple_literal(node);
             } else if constexpr (std::is_same_v<Node, front::BlockExpr>) {
                 return print_block(id, BlockStyle::Preserved);
             } else if constexpr (std::is_same_v<Node, front::ClosureExpr>) {
@@ -167,6 +169,27 @@ DocId Printer::print_array(const front::ArrayExpr& node) {
             return print_expr(elements[index]);
         }
     );
+}
+
+DocId Printer::print_tuple_literal(const front::StructLiteralExpr& node) {
+    const auto fields = ast_.field_inits[node.fields];
+
+    return print_list(
+        ListSpec{
+            .open = TokenKind::LeftParen,
+            .close = TokenKind::RightParen,
+            .shape = ListShape::Tight,
+            .count = fields.size(),
+        },
+        [&](std::size_t index) {
+            return print_expr(fields[index].value);
+        }
+    );
+}
+
+bool Printer::is_tuple_literal(const front::Expr& expr) const {
+    return std::holds_alternative<front::StructLiteralExpr>(expr.data) &&
+        starts_with_paren(expr.span);
 }
 
 DocId Printer::print_call_args(front::List<front::ExprId> args) {

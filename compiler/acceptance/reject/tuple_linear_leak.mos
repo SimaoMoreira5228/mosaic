@@ -1,0 +1,11 @@
+module reject_tuple_linear_leak;
+
+@linear
+struct Ticket {
+    id: i32;
+}
+
+fn main() {
+    let pair = (Ticket { id: 1 }, 2);
+    print(pair.1);
+}
