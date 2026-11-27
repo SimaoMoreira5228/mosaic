@@ -1,0 +1,409 @@
+module acceptance_http_parser;
+
+import std.alloc.bump;
+import std.alloc.tracking;
+import std.alloc.vec;
+import std.core.alloc;
+import std.core.option;
+import std.core.result;
+import std.core.str;
+import std.io;
+import std.testing;
+
+const CARRIAGE_RETURN_LINE_FEED: string_view = "\r\n";
+
+const SPACE: u8 = 32;
+
+const COLON: u8 = 58;
+
+const MAX_HEADERS: usize = 8;
+
+@derive(Copy, Eq)
+enum HttpError {
+    Incomplete,
+    BadRequestLine,
+    BadVersion,
+    BadHeader,
+    TooManyHeaders,
+    BadContentLength,
+    OutOfMemory,
+}
+
+@derive(Copy, Eq)
+enum Method {
+    Get,
+    Head,
+    Post,
+    Put,
+    Delete,
+    Other,
+}
+
+@derive(Copy)
+struct Header {
+    name: string_view;
+    value: string_view;
+}
+
+struct Request<A: alloc.Allocator + Copy> {
+    method: Method;
+    target: string_view;
+    minor_version: u8;
+    headers: vec.Vec<Header, A>;
+    body: string_view;
+    consumed: usize;
+}
+
+@derive(Copy)
+struct Line {
+    content: string_view;
+    rest: string_view;
+}
+
+@derive(Copy)
+struct Target {
+    path: string_view;
+    query: string_view;
+}
+
+fn take_line(text: string_view) -> Result<Line, HttpError> {
+    let end = match text.find(CARRIAGE_RETURN_LINE_FEED) {
+        Some(position) => position,
+        None => return Err(HttpError.Incomplete),
+    };
+    return Ok(Line { content: text[0:end], rest: text[end + 2:text.len()] });
+}
+
+fn lower(byte: u8) -> u8 {
+    if byte >= 65 && byte <= 90 {
+        return byte + 32;
+    }
+    return byte;
+}
+
+fn same_name(left: string_view, right: string_view) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+    var index: usize = 0;
+    while index < left.len() {
+        if lower(left[index]) != lower(right[index]) {
+            return false;
+        }
+        index += 1;
+    }
+    return true;
+}
+
+fn classify(method: string_view) -> Method {
+    if method == "GET" {
+        return Method.Get;
+    }
+    if method == "HEAD" {
+        return Method.Head;
+    }
+    if method == "POST" {
+        return Method.Post;
+    }
+    if method == "PUT" {
+        return Method.Put;
+    }
+    if method == "DELETE" {
+        return Method.Delete;
+    }
+    return Method.Other;
+}
+
+fn split_word(text: string_view) -> Option<Line> {
+    let end = match text.find(" ") {
+        Some(position) => position,
+        None => return None,
+    };
+    return Some(Line { content: text[0:end], rest: text[end + 1:text.len()] });
+}
+
+fn parse_version(text: string_view) -> Result<u8, HttpError> {
+    if text == "HTTP/1.1" {
+        return Ok(1);
+    }
+    if text == "HTTP/1.0" {
+        return Ok(0);
+    }
+    return Err(HttpError.BadVersion);
+}
+
+fn parse_header(line: string_view) -> Result<Header, HttpError> {
+    let colon = match line.find(":") {
+        Some(position) => position,
+        None => return Err(HttpError.BadHeader),
+    };
+    if colon == 0 {
+        return Err(HttpError.BadHeader);
+    }
+    let value = line[colon + 1:line.len()].trim();
+    return Ok(Header { name: line[0:colon], value: value });
+}
+
+extend<A: alloc.Allocator + Copy> Request<A> {
+    fn header(&self, name: string_view) -> Option<string_view> {
+        var index: usize = 0;
+        while index < self.headers.len() {
+            let candidate = self.headers.get(index).unwrap();
+            if same_name(candidate.name, name) {
+                return Some(candidate.value);
+            }
+            index += 1;
+        }
+        return None;
+    }
+
+    fn split_target(&self) -> Target {
+        return match self.target.find("?") {
+            Some(position) => Target {
+                path: self.target[0:position],
+                query: self.target[position + 1:self.target.len()],
+            },
+            None => Target { path: self.target, query: "" },
+        };
+    }
+
+    fn keeps_connection_alive(&self) -> bool {
+        return match self.header("connection") {
+            Some(value) => !same_name(value, "close"),
+            None => self.minor_version == 1,
+        };
+    }
+}
+
+fn content_length<A: alloc.Allocator + Copy>(
+    headers: &vec.Vec<Header, A>,
+) -> Result<usize, HttpError> {
+    var index: usize = 0;
+    while index < headers.len() {
+        let header = headers.get(index).unwrap();
+        if same_name(header.name, "content-length") {
+            return match header.value.parse_u64() {
+                Some(length) => Ok(length as usize),
+                None => Err(HttpError.BadContentLength),
+            };
+        }
+        index += 1;
+    }
+    return Ok(0);
+}
+
+fn parse_request<A: alloc.Allocator + Copy>(
+    input: string_view,
+    allocator: A,
+) -> Result<Request<A>, HttpError> {
+    let first = try take_line(input);
+    let method_word = match split_word(first.content) {
+        Some(word) => word,
+        None => return Err(HttpError.BadRequestLine),
+    };
+    let target_word = match split_word(method_word.rest) {
+        Some(word) => word,
+        None => return Err(HttpError.BadRequestLine),
+    };
+    if method_word.content.is_empty() || target_word.content.is_empty() {
+        return Err(HttpError.BadRequestLine);
+    }
+    let minor_version = try parse_version(target_word.rest);
+
+    var headers: vec.Vec<Header, A> = vec.Vec.new_in(allocator);
+    var rest = first.rest;
+    while true {
+        let line = try take_line(rest);
+        rest = line.rest;
+        if line.content.is_empty() {
+            break;
+        }
+        if headers.len() == MAX_HEADERS {
+            return Err(HttpError.TooManyHeaders);
+        }
+        let header = try parse_header(line.content);
+        if headers.try_push(header).is_err() {
+            return Err(HttpError.OutOfMemory);
+        }
+    }
+
+    let length = try content_length(&headers);
+    if rest.len() < length {
+        return Err(HttpError.Incomplete);
+    }
+    return Ok(
+        Request {
+            method: classify(method_word.content),
+            target: target_word.content,
+            minor_version: minor_version,
+            headers: headers,
+            body: rest[0:length],
+            consumed: input.len() - rest.len() + length,
+        },
+    );
+}
+
+fn reason(status: u16) -> string_view {
+    if status == 200 {
+        return "OK";
+    }
+    if status == 404 {
+        return "Not Found";
+    }
+    if status == 400 {
+        return "Bad Request";
+    }
+    return "Unknown";
+}
+
+fn write_response<W: io.Writer>(
+    writer: &mut W,
+    status: u16,
+    extra: slice<Header>,
+    body: string_view,
+) -> Result<usize, io.IoError> {
+    var total: usize = 0;
+    total += try io.write_str(writer, "HTTP/1.1 ");
+    total += try io.write_u64(writer, status as u64);
+    total += try io.write_str(writer, " ");
+    total += try io.write_str(writer, reason(status));
+    total += try io.write_str(writer, CARRIAGE_RETURN_LINE_FEED);
+
+    var index: usize = 0;
+    while index < extra.len() {
+        total += try io.write_str(writer, extra[index].name);
+        total += try io.write_str(writer, ": ");
+        total += try io.write_str(writer, extra[index].value);
+        total += try io.write_str(writer, CARRIAGE_RETURN_LINE_FEED);
+        index += 1;
+    }
+
+    total += try io.write_str(writer, "Content-Length: ");
+    total += try io.write_u64(writer, body.len() as u64);
+    total += try io.write_str(writer, "\r\n\r\n");
+    total += try io.write_str(writer, body);
+    return Ok(total);
+}
+
+fn describe_method(method: Method) {
+    match method {
+        Method.Get => print("GET"),
+        Method.Head => print("HEAD"),
+        Method.Post => print("POST"),
+        Method.Put => print("PUT"),
+        Method.Delete => print("DELETE"),
+        Method.Other => print("OTHER"),
+    }
+}
+
+fn parse_simple_get() {
+    var storage = [testing.ZERO_KILOBYTE, testing.ZERO_KILOBYTE];
+    var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 2048));
+    {
+        let text = "GET /index.html?lang=en&page=2 HTTP/1.1\r\nHost: example.org\r\nUser-Agent:  probe/1.0 \r\nConnection: close\r\n\r\n";
+        let request = parse_request(text, tracking.share(&tracker)).unwrap();
+        describe_method(request.method);
+        let target = request.split_target();
+        print(target.path);
+        print(target.query);
+        print(request.headers.len());
+        print(request.header("HOST").unwrap());
+        print(request.header("user-agent").unwrap());
+        testing.expect(request.header("accept").is_none());
+        testing.expect(!request.keeps_connection_alive());
+        testing.expect_eq(request.consumed, text.len());
+        testing.expect(request.body.is_empty());
+    }
+    testing.expect_eq(tracker.live_blocks(), 0);
+}
+
+fn parse_post_with_body() {
+    var storage = [testing.ZERO_KILOBYTE, testing.ZERO_KILOBYTE];
+    var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 2048));
+    {
+        let text = "POST /submit HTTP/1.1\r\nContent-Length: 5\r\nHost: a\r\n\r\nhelloGET / HTTP/1.0\r\n\r\n";
+        let allocator = tracking.share(&tracker);
+        let request = parse_request(text, allocator).unwrap();
+        describe_method(request.method);
+        print(request.body);
+        testing.expect(request.keeps_connection_alive());
+
+        let next = parse_request(text[request.consumed:text.len()], allocator).unwrap();
+        describe_method(next.method);
+        testing.expect(!next.keeps_connection_alive());
+        testing.expect_eq(next.minor_version, 0);
+    }
+    testing.expect_eq(tracker.live_blocks(), 0);
+}
+
+fn parse_failures() {
+    var storage = [testing.ZERO_KILOBYTE, testing.ZERO_KILOBYTE];
+    var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 2048));
+    {
+        let allocator = tracking.share(&tracker);
+        testing.expect_eq(
+            parse_request("GET / HTTP/1.1\r\nHost: a\r\n", allocator).unwrap_err(),
+            HttpError.Incomplete,
+        );
+        testing.expect_eq(
+            parse_request("GET /\r\n\r\n", allocator).unwrap_err(),
+            HttpError.BadRequestLine,
+        );
+        testing.expect_eq(
+            parse_request("GET / HTTP/2\r\n\r\n", allocator).unwrap_err(),
+            HttpError.BadVersion,
+        );
+        testing.expect_eq(
+            parse_request("GET / HTTP/1.1\r\nbroken\r\n\r\n", allocator).unwrap_err(),
+            HttpError.BadHeader,
+        );
+        testing.expect_eq(
+            parse_request("GET / HTTP/1.1\r\nContent-Length: x\r\n\r\n", allocator).unwrap_err(),
+            HttpError.BadContentLength,
+        );
+        testing.expect_eq(
+            parse_request(
+                "PUT / HTTP/1.1\r\nContent-Length: 9\r\n\r\nshort",
+                allocator,
+            ).unwrap_err(),
+            HttpError.Incomplete,
+        );
+    }
+    testing.expect_eq(tracker.live_blocks(), 0);
+}
+
+fn answer_request() {
+    var storage = [testing.ZERO_KILOBYTE, testing.ZERO_KILOBYTE];
+    var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 2048));
+    var output = testing.ZERO_BYTES;
+    {
+        let request = parse_request(
+            "GET /missing HTTP/1.1\r\nHost: a\r\n\r\n",
+            tracking.share(&tracker),
+        ).unwrap();
+        let extra = [Header { name: "Server", value: "mosaic" }];
+        let status = if request.target == "/" { 200 } else { 404 };
+        {
+            let sink = &mut output;
+            var writer = io.BufferWriter.new(sink[:]);
+            let rejected = write_response(&mut writer, status, extra[:], "gone");
+            testing.expect_eq(rejected.unwrap_err(), io.IoError.NoSpace);
+        }
+        {
+            let sink = &mut output;
+            var writer = io.BufferWriter.new(sink[:]);
+            let written = write_response(&mut writer, 200, extra[:], "ok").unwrap();
+            testing.expect_eq(written, writer.written());
+            print(writer.written());
+        }
+    }
+    testing.expect_eq(tracker.live_blocks(), 0);
+}
+
+fn main() {
+    parse_simple_get();
+    parse_post_with_body();
+    parse_failures();
+    answer_request();
+    print("done");
+}

@@ -36,6 +36,7 @@ extend Stdout {
     }
 }
 
+@derive(Copy, Eq)
 pub enum IoError {
     NoSpace,
     InvalidInput,

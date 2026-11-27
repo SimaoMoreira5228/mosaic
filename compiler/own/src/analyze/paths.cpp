@@ -178,12 +178,67 @@ bool Analyzer::holds_refs(sema::TypeRef type, std::size_t depth) const {
     case sema::TypeKind::Array:
         return holds_refs(types.element(type), depth + 1);
     case sema::TypeKind::Adt:
-        for (const sema::TypeRef arg : types.args(type)) {
-            if (holds_refs(arg, depth + 1)) {
-                return true;
+        if (uses_parameters(type, depth)) {
+            for (const sema::TypeRef arg : types.args(type)) {
+                if (holds_refs(arg, depth + 1)) {
+                    return true;
+                }
             }
         }
         return declares_refs(type, depth);
+    default:
+        return false;
+    }
+}
+
+bool Analyzer::uses_parameters(sema::TypeRef type, std::size_t depth) const {
+    const sema::AdtInfo* info = env_.typed.adts.find(body_->types.adt_def(type));
+    if (info == nullptr) {
+        return true;
+    }
+
+    if (!info->is_enum) {
+        return std::ranges::any_of(env_.typed.adts.fields(*info), [&](const sema::Payload& field) {
+            return mentions_parameter(field.type, depth + 1);
+        });
+    }
+
+    for (const sema::VariantInfo& variant : env_.typed.adts.variants_of(*info)) {
+        for (const sema::Payload& payload : env_.typed.adts.payload(variant)) {
+            if (mentions_parameter(payload.type, depth + 1)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool Analyzer::mentions_parameter(sema::TypeRef type, std::size_t depth) const {
+    if (depth >= max_type_depth) {
+        return true;
+    }
+
+    const sema::TypeTable& types = body_->types;
+    switch (types.kind(type)) {
+    case sema::TypeKind::Param:
+    case sema::TypeKind::SelfParam:
+    case sema::TypeKind::Fn:
+    case sema::TypeKind::Closure:
+    case sema::TypeKind::Infer:
+        return true;
+    case sema::TypeKind::Ref:
+    case sema::TypeKind::RefMut:
+    case sema::TypeKind::Raw:
+    case sema::TypeKind::Slice:
+    case sema::TypeKind::SliceMut:
+    case sema::TypeKind::Array:
+        return mentions_parameter(types.element(type), depth + 1);
+    case sema::TypeKind::Distinct:
+        return mentions_parameter(types.underlying(type), depth + 1);
+    case sema::TypeKind::Adt:
+        return std::ranges::any_of(types.args(type), [&](sema::TypeRef arg) {
+            return mentions_parameter(arg, depth + 1);
+        });
     default:
         return false;
     }

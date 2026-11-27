@@ -1,0 +1,242 @@
+module acceptance_lru_cache;
+
+import std.alloc.bump;
+import std.alloc.map;
+import std.alloc.pool;
+import std.alloc.string;
+import std.alloc.tracking;
+import std.core.option;
+import std.core.result;
+import std.testing;
+
+type Text = string.String<tracking.Shared>;
+
+type Index = map.Map<u64, pool.Handle<Entry>, tracking.Shared>;
+
+struct Entry {
+    key: u64;
+    value: Text;
+    newer: Option<pool.Handle<Entry>>;
+    older: Option<pool.Handle<Entry>>;
+}
+
+struct Cache {
+    entries: pool.SlotPool<Entry>;
+    index: Index;
+    newest: Option<pool.Handle<Entry>>;
+    oldest: Option<pool.Handle<Entry>>;
+    hits: u32;
+    misses: u32;
+    evictions: u32;
+}
+
+@derive(Copy, Eq)
+enum CacheError {
+    OutOfMemory,
+    Full,
+}
+
+extend Cache {
+    pub static fn over(entries: pool.SlotPool<Entry>, allocator: tracking.Shared) -> Cache {
+        return Cache {
+            entries: entries,
+            index: map.Map.new_in(allocator),
+            newest: None,
+            oldest: None,
+            hits: 0,
+            misses: 0,
+            evictions: 0,
+        };
+    }
+
+    pub fn len(&self) -> usize {
+        return self.entries.len();
+    }
+
+    pub fn contains(&self, key: u64) -> bool {
+        return self.index.contains_key(&key);
+    }
+
+    fn unlink(&mut self, handle: pool.Handle<Entry>) {
+        let entry = self.entries.get(handle).unwrap();
+        let newer = entry.newer;
+        let older = entry.older;
+        match newer {
+            Some(above) => self.entries.get_mut(above).unwrap().older = older,
+            None => self.newest = older,
+        }
+        match older {
+            Some(below) => self.entries.get_mut(below).unwrap().newer = newer,
+            None => self.oldest = newer,
+        }
+    }
+
+    fn link_newest(&mut self, handle: pool.Handle<Entry>) {
+        let previous_newest = self.newest;
+        let entry = self.entries.get_mut(handle).unwrap();
+        entry.newer = None;
+        entry.older = previous_newest;
+        match previous_newest {
+            Some(top) => self.entries.get_mut(top).unwrap().newer = Some(handle),
+            None => self.oldest = Some(handle),
+        }
+        self.newest = Some(handle);
+    }
+
+    fn evict_oldest(&mut self) -> bool {
+        let victim = match self.oldest {
+            Some(handle) => handle,
+            None => return false,
+        };
+        self.unlink(victim);
+        let entry = self.entries.remove(victim).unwrap();
+        self.index.remove(&entry.key);
+        self.evictions += 1;
+        return true;
+    }
+
+    pub fn get(&mut self, key: u64) -> Option<&Text> {
+        let handle = match self.index.get(&key) {
+            Some(found) => *found,
+            None => {
+                self.misses += 1;
+                return None;
+            }
+        };
+        self.hits += 1;
+        self.unlink(handle);
+        self.link_newest(handle);
+        return match self.entries.get(handle) {
+            Some(entry) => Some(&entry.value),
+            None => None,
+        };
+    }
+
+    pub fn put(&mut self, key: u64, value: Text) -> Result<void, CacheError> {
+        let existing = match self.index.get(&key) {
+            Some(found) => Some(*found),
+            None => None,
+        };
+        match existing {
+            Some(handle) => {
+                self.entries.get_mut(handle).unwrap().value = value;
+                self.unlink(handle);
+                self.link_newest(handle);
+                return Ok();
+            }
+            None => {}
+        }
+
+        if self.entries.len() == self.entries.capacity() {
+            self.evict_oldest();
+        }
+
+        let entry = Entry { key: key, value: value, newer: None, older: None };
+        let handle = match self.entries.insert(entry) {
+            Ok(inserted) => inserted,
+            Err(_) => return Err(CacheError.Full),
+        };
+        if self.index.try_insert(key, handle).is_err() {
+            self.entries.remove(handle);
+            return Err(CacheError.OutOfMemory);
+        }
+        self.link_newest(handle);
+        return Ok();
+    }
+
+    pub fn print_newest_first(&self) {
+        var cursor = self.newest;
+        while cursor.is_some() {
+            let entry = self.entries.get(cursor.unwrap()).unwrap();
+            print(entry.key);
+            cursor = entry.older;
+        }
+    }
+}
+
+fn text(allocator: tracking.Shared, value: string_view) -> Text {
+    return string.String.from_str_in(value, allocator).unwrap();
+}
+
+fn eviction_order() {
+    var storage = [
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+    ];
+    var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 4096));
+    var slots: Option<Entry>[3] = [None, None, None];
+    var generations: u32[3] = [0, 0, 0];
+    {
+        let allocator = tracking.share(&tracker);
+        let slot_storage = &mut slots;
+        let generation_storage = &mut generations;
+        var cache = Cache.over(pool.new(slot_storage[:], generation_storage[:]), allocator);
+
+        cache.put(1, text(allocator, "one")).unwrap();
+        cache.put(2, text(allocator, "two")).unwrap();
+        cache.put(3, text(allocator, "three")).unwrap();
+        cache.print_newest_first();
+
+        print(cache.get(1).unwrap().as_str());
+        cache.print_newest_first();
+
+        cache.put(4, text(allocator, "four")).unwrap();
+        testing.expect(!cache.contains(2));
+        testing.expect(cache.contains(1));
+        testing.expect_eq(cache.len(), 3);
+        cache.print_newest_first();
+
+        testing.expect(cache.get(2).is_none());
+        cache.put(1, text(allocator, "uno")).unwrap();
+        print(cache.get(1).unwrap().as_str());
+        testing.expect_eq(cache.hits, 2);
+        testing.expect_eq(cache.misses, 1);
+        testing.expect_eq(cache.evictions, 1);
+    }
+    testing.expect_eq(tracker.live_blocks(), 0);
+}
+
+fn heavy_churn() {
+    var storage = [
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+    ];
+    var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 8192));
+    var slots: Option<Entry>[4] = [None, None, None, None];
+    var generations: u32[4] = [0, 0, 0, 0];
+    {
+        let allocator = tracking.share(&tracker);
+        let slot_storage = &mut slots;
+        let generation_storage = &mut generations;
+        var cache = Cache.over(pool.new(slot_storage[:], generation_storage[:]), allocator);
+
+        var key: u64 = 0;
+        while key < 40 {
+            cache.put(key % 7, text(allocator, "value")).unwrap();
+            if key % 3 == 0 {
+                cache.get(key % 5);
+            }
+            key += 1;
+        }
+        testing.expect_eq(cache.len(), 4);
+        print(cache.hits);
+        print(cache.misses);
+        print(cache.evictions);
+        cache.print_newest_first();
+    }
+    testing.expect_eq(tracker.live_blocks(), 0);
+}
+
+fn main() {
+    eviction_order();
+    heavy_churn();
+    print("done");
+}

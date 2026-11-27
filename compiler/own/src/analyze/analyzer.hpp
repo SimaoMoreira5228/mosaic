@@ -94,6 +94,8 @@ class Analyzer {
     [[nodiscard]] Resolved resolve(const mir::Place& place) const;
     [[nodiscard]] bool holds_refs(sema::TypeRef type, std::size_t depth) const;
     [[nodiscard]] bool declares_refs(sema::TypeRef type, std::size_t depth) const;
+    [[nodiscard]] bool uses_parameters(sema::TypeRef type, std::size_t depth) const;
+    [[nodiscard]] bool mentions_parameter(sema::TypeRef type, std::size_t depth) const;
     [[nodiscard]] bool has_drop(sema::TypeRef type) const;
     [[nodiscard]] bool is_holder(mir::LocalId local) const {
         return facts_.holder_of[local.value] != none;

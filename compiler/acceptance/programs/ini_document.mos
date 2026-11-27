@@ -1,0 +1,304 @@
+module acceptance_ini_document;
+
+import std.alloc.bump;
+import std.alloc.map;
+import std.alloc.string;
+import std.alloc.tracking;
+import std.alloc.vec;
+import std.core.option;
+import std.core.result;
+import std.core.str;
+import std.testing;
+
+type Text = string.String<tracking.Shared>;
+
+type Entries = map.Map<Text, Value, tracking.Shared>;
+
+type Sections = vec.Vec<Section, tracking.Shared>;
+
+@derive(Copy, Eq)
+enum IniError {
+    UnclosedSection(usize),
+    EmptySectionName(usize),
+    MissingEquals(usize),
+    EmptyKey(usize),
+    EntryOutsideSection(usize),
+    DuplicateKey(usize),
+    OutOfMemory,
+}
+
+enum Value {
+    Text(Text),
+    Number(i64),
+    Flag(bool),
+}
+
+struct Section {
+    name: Text;
+    entries: Entries;
+}
+
+struct Probe {
+    section: Text;
+    key: Text;
+}
+
+struct Document {
+    allocator: tracking.Shared;
+    sections: Sections;
+}
+
+fn text(allocator: tracking.Shared, value: string_view) -> Result<Text, IniError> {
+    return match string.String.from_str_in(value, allocator) {
+        Ok(owned) => Ok(owned),
+        Err(_) => Err(IniError.OutOfMemory),
+    };
+}
+
+fn unquote(raw: string_view) -> Option<string_view> {
+    if raw.len() >= 2 && raw[0] == 34 && raw[raw.len() - 1] == 34 {
+        return Some(raw[1:raw.len() - 1]);
+    }
+    return None;
+}
+
+fn classify(allocator: tracking.Shared, raw: string_view) -> Result<Value, IniError> {
+    match unquote(raw) {
+        Some(inner) => return Ok(Value.Text(try text(allocator, inner))),
+        None => {}
+    }
+    if raw == "true" {
+        return Ok(Value.Flag(true));
+    }
+    if raw == "false" {
+        return Ok(Value.Flag(false));
+    }
+    return match raw.parse_i64() {
+        Some(number) => Ok(Value.Number(number)),
+        None => Ok(Value.Text(try text(allocator, raw))),
+    };
+}
+
+extend Document {
+    pub static fn new(allocator: tracking.Shared) -> Document {
+        return Document { allocator: allocator, sections: vec.Vec.new_in(allocator) };
+    }
+
+    fn open_section(&mut self, name: string_view) -> Result<void, IniError> {
+        let section = Section {
+            name: try text(self.allocator, name),
+            entries: map.Map.new_in(self.allocator),
+        };
+        if self.sections.try_push(section).is_err() {
+            return Err(IniError.OutOfMemory);
+        }
+        return Ok();
+    }
+
+    fn set(&mut self, key: string_view, raw: string_view, line: usize) -> Result<void, IniError> {
+        if self.sections.is_empty() {
+            return Err(IniError.EntryOutsideSection(line));
+        }
+        let value = try classify(self.allocator, raw);
+        let owned_key = try text(self.allocator, key);
+        let current = self.sections.get_mut(self.sections.len() - 1).unwrap();
+        return match current.entries.try_insert(owned_key, value) {
+            Ok(None) => Ok(),
+            Ok(Some(_)) => Err(IniError.DuplicateKey(line)),
+            Err(_) => Err(IniError.OutOfMemory),
+        };
+    }
+
+    pub fn section_count(&self) -> usize {
+        return self.sections.len();
+    }
+
+    fn find_section(&self, name: string_view) -> Option<&Section> {
+        var index: usize = 0;
+        while index < self.sections.len() {
+            let candidate = self.sections.get(index).unwrap();
+            if candidate.name.as_str() == name {
+                return Some(candidate);
+            }
+            index += 1;
+        }
+        return None;
+    }
+
+    pub fn key_for(&self, section: string_view, key: string_view) -> Result<Probe, IniError> {
+        return Ok(
+            Probe {
+                section: try text(self.allocator, section),
+                key: try text(self.allocator, key),
+            },
+        );
+    }
+
+    pub fn lookup(&self, probe: &Probe) -> Option<&Value> {
+        let found = match self.find_section(probe.section.as_str()) {
+            Some(candidate) => candidate,
+            None => return None,
+        };
+        return found.entries.get(&probe.key);
+    }
+
+    pub fn text_of(&self, probe: &Probe) -> Option<string_view> {
+        let value = match self.lookup(probe) {
+            Some(found) => found,
+            None => return None,
+        };
+        return match value {
+            Value.Text(&owned) => Some(owned.as_str()),
+            _ => None,
+        };
+    }
+
+    pub fn number_of(&self, section: string_view, key: string_view) -> Option<i64> {
+        let probe = match self.key_for(section, key) {
+            Ok(found) => found,
+            Err(_) => return None,
+        };
+        let value = match self.lookup(&probe) {
+            Some(found) => found,
+            None => return None,
+        };
+        return match value {
+            Value.Number(number) => Some(number),
+            _ => None,
+        };
+    }
+
+    pub fn flag_of(&self, section: string_view, key: string_view) -> Option<bool> {
+        let probe = match self.key_for(section, key) {
+            Ok(found) => found,
+            Err(_) => return None,
+        };
+        let value = match self.lookup(&probe) {
+            Some(found) => found,
+            None => return None,
+        };
+        return match value {
+            Value.Flag(flag) => Some(flag),
+            _ => None,
+        };
+    }
+}
+
+fn parse_line(document: &mut Document, line: string_view, number: usize) -> Result<void, IniError> {
+    let trimmed = line.trim();
+    if trimmed.is_empty() || trimmed[0] == 59 || trimmed[0] == 35 {
+        return Ok();
+    }
+
+    if trimmed[0] == 91 {
+        if trimmed[trimmed.len() - 1] != 93 {
+            return Err(IniError.UnclosedSection(number));
+        }
+        let name = trimmed[1:trimmed.len() - 1].trim();
+        if name.is_empty() {
+            return Err(IniError.EmptySectionName(number));
+        }
+        return document.open_section(name);
+    }
+
+    let equals = match trimmed.find("=") {
+        Some(position) => position,
+        None => return Err(IniError.MissingEquals(number)),
+    };
+    let key = trimmed[0:equals].trim();
+    if key.is_empty() {
+        return Err(IniError.EmptyKey(number));
+    }
+    return document.set(key, trimmed[equals + 1:trimmed.len()].trim(), number);
+}
+
+fn parse(input: string_view, allocator: tracking.Shared) -> Result<Document, IniError> {
+    var document = Document.new(allocator);
+    var rest = input;
+    var number: usize = 1;
+    while !rest.is_empty() {
+        var end = rest.len();
+        var next = rest.len();
+        match rest.find("\n") {
+            Some(position) => {
+                end = position;
+                next = position + 1;
+            }
+            None => {}
+        }
+        try parse_line(&mut document, rest[0:end], number);
+        rest = rest[next:rest.len()];
+        number += 1;
+    }
+    return Ok(document);
+}
+
+const CONFIG: string_view = "; server settings\n[server]\nhost = \"example.org\"\nport = 8080\ndebug = true\n\n[limits]\n  max_clients = 64\n  timeout = -5\n  label = fast path\n";
+
+fn read_config() {
+    var storage = [
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+    ];
+    var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 6144));
+    {
+        let document = parse(CONFIG, tracking.share(&tracker)).unwrap();
+        testing.expect_eq(document.section_count(), 2);
+        let host = document.key_for("server", "host").unwrap();
+        print(document.text_of(&host).unwrap());
+        print(document.number_of("server", "port").unwrap());
+        print(document.flag_of("server", "debug").unwrap());
+        print(document.number_of("limits", "max_clients").unwrap());
+        print(document.number_of("limits", "timeout").unwrap());
+        let label = document.key_for("limits", "label").unwrap();
+        print(document.text_of(&label).unwrap());
+        let port = document.key_for("server", "port").unwrap();
+        testing.expect(document.text_of(&port).is_none());
+        testing.expect(document.number_of("server", "missing").is_none());
+        let absent = document.key_for("absent", "host").unwrap();
+        testing.expect(document.text_of(&absent).is_none());
+    }
+    testing.expect_eq(tracker.live_blocks(), 0);
+}
+
+fn first_error(input: string_view) -> IniError {
+    var storage = [
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+    ];
+    var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 3072));
+    let error = parse(input, tracking.share(&tracker)).unwrap_err();
+    testing.expect_eq(tracker.live_blocks(), 0);
+    return error;
+}
+
+fn reject_malformed() {
+    testing.expect_eq(first_error("[open\n"), IniError.UnclosedSection(1));
+    testing.expect_eq(first_error("[]\n"), IniError.EmptySectionName(1));
+    testing.expect_eq(first_error("[a]\nnothing\n"), IniError.MissingEquals(2));
+    testing.expect_eq(first_error("[a]\n = 3\n"), IniError.EmptyKey(2));
+    testing.expect_eq(first_error("key = 1\n"), IniError.EntryOutsideSection(1));
+    testing.expect_eq(first_error("[a]\nk = 1\nk = 2\n"), IniError.DuplicateKey(3));
+}
+
+fn exhausted_memory() {
+    var storage = [testing.ZERO_KILOBYTE];
+    var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 256));
+    {
+        let result = parse(CONFIG, tracking.share(&tracker));
+        testing.expect_eq(result.unwrap_err(), IniError.OutOfMemory);
+    }
+    testing.expect_eq(tracker.live_blocks(), 0);
+}
+
+fn main() {
+    read_config();
+    reject_malformed();
+    exhausted_memory();
+    print("done");
+}
