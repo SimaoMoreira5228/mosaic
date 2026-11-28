@@ -1,0 +1,17 @@
+module reject_line_reader_dropped_open;
+
+import std.core.result;
+
+@linear
+struct LineReader {
+    stream: raw<u8>;
+}
+
+fn over(memory: slice_mut<u8>) -> Result<LineReader, i32>;
+
+fn misuse(memory: slice_mut<u8>) -> usize {
+    match over(memory) {
+        Ok(reader) => return 1,
+        Err(_) => return 0,
+    }
+}

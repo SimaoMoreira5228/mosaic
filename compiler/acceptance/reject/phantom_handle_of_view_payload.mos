@@ -1,0 +1,13 @@
+module reject_phantom_handle_of_view_payload;
+
+struct Slot<T> {
+    value: T;
+}
+
+fn misuse() -> u64 {
+    var counter: u64 = 1;
+    let held = Slot { value: &counter };
+    let kept = held;
+    counter = 2;
+    return *kept.value;
+}

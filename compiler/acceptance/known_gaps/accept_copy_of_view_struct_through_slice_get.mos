@@ -1,0 +1,21 @@
+module known_gap_copy_of_view_struct_through_slice_get;
+
+import std.core.option;
+import std.core.slices;
+
+@derive(Copy)
+struct Token {
+    text: string_view;
+}
+
+fn token_at(tokens: slice<Token>, position: usize) -> Option<Token> {
+    return match tokens.get(position) {
+        Some(token) => Some(*token),
+        None => None,
+    };
+}
+
+fn main() {
+    let tokens = [Token { text: "a" }, Token { text: "b" }];
+    print(token_at(tokens[:], 1).unwrap().text);
+}

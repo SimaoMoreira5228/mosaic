@@ -1,0 +1,26 @@
+module known_gap_view_from_method_with_extra_borrow;
+
+import std.core.option;
+
+struct Bag {
+    items: u64[4];
+}
+
+extend Bag {
+    fn pick(&self, key: &u64) -> Option<&u64> {
+        if *key < 4 {
+            return Some(&self.items[*key as usize]);
+        }
+        return None;
+    }
+
+    fn find(&self, key: u64) -> Option<&u64> {
+        let probe = key;
+        return self.pick(&probe);
+    }
+}
+
+fn main() {
+    let bag = Bag { items: [10, 20, 30, 40] };
+    print(*bag.find(2).unwrap());
+}

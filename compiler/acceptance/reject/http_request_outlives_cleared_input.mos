@@ -1,0 +1,18 @@
+module reject_http_request_outlives_cleared_input;
+
+import std.alloc.string;
+import std.alloc.tracking;
+import std.core.option;
+import std.core.result;
+
+struct Request {
+    target: string_view;
+}
+
+fn parse_request(input: string_view) -> Result<Request, i32>;
+
+fn misuse(buffer: &mut string.String<tracking.Shared>) -> usize {
+    let request = parse_request(buffer.as_str()).unwrap();
+    buffer.clear();
+    return request.target.len();
+}

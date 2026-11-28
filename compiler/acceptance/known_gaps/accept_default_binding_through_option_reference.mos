@@ -1,0 +1,26 @@
+module known_gap_default_binding_through_option_reference;
+
+import std.core.option;
+
+struct Name {
+    size: usize;
+
+    pub fn drop(&mut self) {}
+}
+
+enum Value {
+    Text(Name),
+    Number(i64),
+}
+
+fn length_of(value: Option<&Value>) -> usize {
+    return match value {
+        Some(Value.Text(name)) => name.size,
+        _ => 0,
+    };
+}
+
+fn main() {
+    let value = Value.Text(Name { size: 4 });
+    print(length_of(Some(&value)));
+}

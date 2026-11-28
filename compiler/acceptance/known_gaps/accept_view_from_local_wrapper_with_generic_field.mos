@@ -1,0 +1,23 @@
+module known_gap_view_from_local_wrapper_with_generic_field;
+
+import std.core.option;
+
+struct Scanner<A> {
+    source: string_view;
+    spare: A;
+}
+
+extend<A> Scanner<A> {
+    fn word(&self) -> Option<string_view> {
+        return Some(self.source);
+    }
+}
+
+fn first_word<A>(source: string_view, spare: A) -> Option<string_view> {
+    let scanner = Scanner { source: source, spare: spare };
+    return scanner.word();
+}
+
+fn main() {
+    print(first_word("hello", 0).unwrap());
+}

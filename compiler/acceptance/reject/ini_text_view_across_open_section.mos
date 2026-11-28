@@ -1,0 +1,18 @@
+module reject_ini_text_view_across_open_section;
+
+import std.core.option;
+import std.core.result;
+
+struct Document {
+    storage: raw<u8>;
+
+    pub fn text_of(&self, probe: &i32) -> Option<string_view>;
+    pub fn open_section(&mut self, name: string_view) -> Result<void, i32>;
+}
+
+fn misuse(document: &mut Document) -> usize {
+    let probe = 1;
+    let host = document.text_of(&probe).unwrap();
+    document.open_section("extra").unwrap();
+    return host.len();
+}

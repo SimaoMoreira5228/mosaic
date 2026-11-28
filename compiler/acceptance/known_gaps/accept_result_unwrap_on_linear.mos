@@ -1,0 +1,21 @@
+module known_gap_result_unwrap_on_linear;
+
+import std.core.result;
+
+@linear
+struct Handle {
+    id: i32;
+}
+
+fn open() -> Result<Handle, i32> {
+    return Ok(Handle { id: 3 });
+}
+
+fn close(handle: Handle) {
+    let Handle { id } = handle;
+    print(id);
+}
+
+fn main() {
+    close(open().unwrap());
+}

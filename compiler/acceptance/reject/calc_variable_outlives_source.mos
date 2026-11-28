@@ -1,0 +1,22 @@
+module reject_calc_variable_outlives_source;
+
+import std.alloc.string;
+import std.alloc.tracking;
+import std.core.option;
+import std.core.result;
+
+enum Expr {
+    Number(i64),
+    Variable(string_view),
+}
+
+fn parse(source: string_view) -> Result<Expr, i32>;
+
+fn misuse(source: &mut string.String<tracking.Shared>) -> i64 {
+    let expr = parse(source.as_str()).unwrap();
+    source.clear();
+    return match expr {
+        Expr.Number(value) => value,
+        Expr.Variable(name) => name.len() as i64,
+    };
+}

@@ -1,0 +1,20 @@
+module reject_line_reader_view_across_next_line;
+
+import std.core.option;
+import std.core.result;
+
+@linear
+struct LineReader {
+    stream: raw<u8>;
+
+    pub fn next_line(&mut self) -> Result<Option<string_view>, i32>;
+    pub fn close(self) -> Result<void, i32>;
+}
+
+fn misuse(reader: LineReader) -> usize {
+    var open = reader;
+    let first = open.next_line().unwrap().unwrap();
+    let second = open.next_line().unwrap().unwrap();
+    open.close().unwrap();
+    return first.len() + second.len();
+}

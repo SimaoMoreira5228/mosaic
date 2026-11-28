@@ -1,0 +1,174 @@
+module acceptance_line_reader;
+
+import c "include/posix_lines.h" as stdio;
+
+import std.core.bytes;
+import std.core.option;
+import std.core.result;
+import std.core.str;
+import std.testing;
+
+@derive(Copy, Eq)
+enum LineError {
+    OpenFailed,
+    ReadFailed,
+    CloseFailed,
+}
+
+@linear
+struct LineReader {
+    stream: raw<stdio._IO_FILE>;
+    line: raw<c_char>;
+    capacity: c_ulong;
+    memory: slice_mut<u8>;
+}
+
+@linear
+struct CloseFailure {
+    reader: LineReader;
+    error: LineError;
+}
+
+fn open_memory_stream(memory: slice_mut<u8>) -> raw<stdio._IO_FILE> {
+    if memory.len() == 0 {
+        return null;
+    }
+    return unsafe {
+        stdio.fmemopen(&raw mut memory[0] as raw<void>, memory.len() as c_ulong, c"r")
+    };
+}
+
+fn read_line(reader: &mut LineReader) -> c_long {
+    return unsafe { stdio.getline(&raw mut reader.line, &raw mut reader.capacity, reader.stream) };
+}
+
+fn stream_failed(stream: raw<stdio._IO_FILE>) -> bool {
+    return unsafe { stdio.ferror(stream) } != 0;
+}
+
+fn release(stream: raw<stdio._IO_FILE>, line: raw<c_char>) -> c_int {
+    unsafe {
+        stdio.free(line as raw<void>);
+        return stdio.fclose(stream);
+    }
+}
+
+extend LineReader {
+    pub static fn over(memory: slice_mut<u8>) -> Result<LineReader, LineError> {
+        let stream = open_memory_stream(memory);
+        if stream == null {
+            return Err(LineError.OpenFailed);
+        }
+        return Ok(LineReader { stream: stream, line: null, capacity: 0, memory: memory });
+    }
+
+    pub fn next_line(&mut self) -> Result<Option<string_view>, LineError> {
+        let length = read_line(self);
+        if length < 0 {
+            if stream_failed(self.stream) {
+                return Err(LineError.ReadFailed);
+            }
+            return Ok(None);
+        }
+
+        var count = length as usize;
+        let bytes = unsafe { byte_view.from_parts(self.line as raw<u8>, count) };
+        if count > 0 && bytes[count - 1] == 10 {
+            count -= 1;
+        }
+        if count > 0 && bytes[count - 1] == 13 {
+            count -= 1;
+        }
+        let text = unsafe { string_view.from_parts(self.line as raw<u8>, count) };
+        return Ok(Some(text));
+    }
+
+    pub fn close(self) -> Result<void, CloseFailure> {
+        let LineReader { stream, line, capacity, memory } = self;
+        if release(stream, line) != 0 {
+            return Err(
+                CloseFailure {
+                    reader: LineReader { stream: null, line: null, capacity: 0, memory: memory },
+                    error: LineError.CloseFailed,
+                },
+            );
+        }
+        return Ok();
+    }
+
+    pub fn abandon(self) {
+        let LineReader { stream, line, capacity, memory } = self;
+        release(stream, line);
+    }
+}
+
+fn discard(reader: LineReader) {
+    match reader.close() {
+        Ok(_) => {}
+        Err(failure) => {
+            let CloseFailure { reader: stuck, error } = failure;
+            stuck.abandon();
+        }
+    }
+}
+
+fn fill(buffer: slice_mut<u8>, text: string_view) -> usize {
+    var index: usize = 0;
+    while index < text.len() {
+        buffer[index] = text[index];
+        index += 1;
+    }
+    return text.len();
+}
+
+fn count_words(line: string_view) -> usize {
+    var words: usize = 0;
+    var inside = false;
+    var index: usize = 0;
+    while index < line.len() {
+        if line[index] == 32 {
+            inside = false;
+        } else if !inside {
+            inside = true;
+            words += 1;
+        }
+        index += 1;
+    }
+    return words;
+}
+
+fn read_all(memory: slice_mut<u8>) -> Result<usize, LineError> {
+    var reader = try LineReader.over(memory);
+    var total: usize = 0;
+    while true {
+        match reader.next_line() {
+            Ok(Some(line)) => {
+                print(line);
+                total += count_words(line);
+            }
+            Ok(None) => break,
+            Err(error) => {
+                discard(reader);
+                return Err(error);
+            }
+        }
+    }
+    match reader.close() {
+        Ok(_) => return Ok(total),
+        Err(failure) => {
+            let CloseFailure { reader: stuck, error } = failure;
+            stuck.abandon();
+            return Err(error);
+        }
+    }
+}
+
+fn main() {
+    var buffer = testing.ZERO_BYTES;
+    let memory = &mut buffer;
+    var start: usize = 0;
+    var stop: usize = 0;
+    let size = fill(memory[:], "alpha beta\r\n\ngamma\ndelta epsilon zeta");
+    print(read_all(memory[start:size]).unwrap());
+    testing.expect_eq(read_all(memory[start:stop]).unwrap_err(), LineError.OpenFailed);
+}

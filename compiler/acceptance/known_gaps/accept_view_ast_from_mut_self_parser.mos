@@ -1,0 +1,38 @@
+module known_gap_view_ast_from_mut_self_parser;
+
+import std.core.option;
+
+enum Expr {
+    Number(i64),
+    Name(string_view),
+}
+
+struct Parser {
+    source: string_view;
+    position: usize;
+    scratch: u8[4];
+}
+
+extend Parser {
+    fn next(&mut self) -> Expr {
+        self.position += 1;
+        if self.position == 1 {
+            return Expr.Number(1);
+        }
+        return Expr.Name(self.source);
+    }
+}
+
+fn main() {
+    var parser = Parser { source: "x", position: 0, scratch: [0, 0, 0, 0] };
+    let first = parser.next();
+    let second = parser.next();
+    match first {
+        Expr.Number(value) => print(value),
+        Expr.Name(name) => print(name),
+    }
+    match second {
+        Expr.Number(value) => print(value),
+        Expr.Name(name) => print(name),
+    }
+}

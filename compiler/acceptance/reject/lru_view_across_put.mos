@@ -1,0 +1,19 @@
+module reject_lru_view_across_put;
+
+import std.alloc.string;
+import std.alloc.tracking;
+import std.core.option;
+import std.core.result;
+
+struct Cache {
+    size: usize;
+
+    pub fn get(&mut self, key: u64) -> Option<&string.String<tracking.Shared>>;
+    pub fn put(&mut self, key: u64, value: string.String<tracking.Shared>) -> Result<void, i32>;
+}
+
+fn misuse(cache: &mut Cache, value: string.String<tracking.Shared>) -> usize {
+    let cached = cache.get(1).unwrap();
+    cache.put(2, value).unwrap();
+    return cached.len();
+}

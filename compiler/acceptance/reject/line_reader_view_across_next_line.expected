@@ -1,0 +1,2 @@
+@stderr error[E-BORROW-CONFLICT]
+@exit 1

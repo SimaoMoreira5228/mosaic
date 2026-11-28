@@ -1,0 +1,17 @@
+module reject_line_reader_buffer_written_while_open;
+
+@linear
+struct LineReader {
+    memory: slice_mut<u8>;
+    stream: raw<u8>;
+}
+
+fn over(memory: slice_mut<u8>) -> LineReader;
+
+fn close(reader: LineReader);
+
+fn misuse(buffer: &mut u8[8]) {
+    let reader = over(buffer[:]);
+    buffer[0] = 1;
+    close(reader);
+}

@@ -1,0 +1,597 @@
+module acceptance_expression_evaluator;
+
+import std.alloc.bump;
+import std.alloc.tracking;
+import std.alloc.vec;
+import std.core.alloc;
+import std.core.option;
+import std.core.result;
+import std.core.slices;
+import std.core.str;
+import std.testing;
+
+@derive(Copy, Eq)
+enum CalcError {
+    UnexpectedCharacter(usize),
+    UnexpectedToken(usize),
+    UnexpectedEnd,
+    UnknownVariable,
+    DivisionByZero,
+    OutOfMemory,
+}
+
+@derive(Copy, Eq)
+enum TokenKind {
+    Number,
+    Name,
+    Plus,
+    Minus,
+    Star,
+    Slash,
+    Percent,
+    OpenParen,
+    CloseParen,
+}
+
+@derive(Copy)
+struct Token {
+    kind: TokenKind;
+    text: string_view;
+    position: usize;
+}
+
+@derive(Copy, Eq)
+enum Operator {
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    Remainder,
+}
+
+@derive(Copy)
+struct Binding {
+    name: string_view;
+    value: i64;
+}
+
+fn is_digit(byte: u8) -> bool {
+    return byte >= 48 && byte <= 57;
+}
+
+fn is_letter(byte: u8) -> bool {
+    return (byte >= 97 && byte <= 122) || (byte >= 65 && byte <= 90) || byte == 95;
+}
+
+fn symbol_kind(byte: u8) -> Option<TokenKind> {
+    return match byte {
+        43 => Some(TokenKind.Plus),
+        45 => Some(TokenKind.Minus),
+        42 => Some(TokenKind.Star),
+        47 => Some(TokenKind.Slash),
+        37 => Some(TokenKind.Percent),
+        40 => Some(TokenKind.OpenParen),
+        41 => Some(TokenKind.CloseParen),
+        _ => None,
+    };
+}
+
+fn scan_while_name(source: string_view, start: usize) -> usize {
+    var end = start;
+    while end < source.len() && (is_letter(source[end]) || is_digit(source[end])) {
+        end += 1;
+    }
+    return end;
+}
+
+fn scan_while_digit(source: string_view, start: usize) -> usize {
+    var end = start;
+    while end < source.len() && is_digit(source[end]) {
+        end += 1;
+    }
+    return end;
+}
+
+fn tokenize<A: alloc.Allocator + Copy>(
+    source: string_view,
+    allocator: A,
+) -> Result<vec.Vec<Token, A>, CalcError> {
+    var tokens: vec.Vec<Token, A> = vec.Vec.new_in(allocator);
+    var position: usize = 0;
+    while position < source.len() {
+        let byte = source[position];
+        if byte == 32 {
+            position += 1;
+            continue;
+        }
+
+        var kind = TokenKind.Number;
+        var end = position + 1;
+        if is_digit(byte) {
+            end = scan_while_digit(source, position);
+        } else if is_letter(byte) {
+            kind = TokenKind.Name;
+            end = scan_while_name(source, position);
+        } else {
+            kind = match symbol_kind(byte) {
+                Some(found) => found,
+                None => return Err(CalcError.UnexpectedCharacter(position)),
+            };
+        }
+
+        let token = Token { kind: kind, text: source[position:end], position: position };
+        if tokens.try_push(token).is_err() {
+            return Err(CalcError.OutOfMemory);
+        }
+        position = end;
+    }
+    return Ok(tokens);
+}
+
+fn apply(op: Operator, left: i64, right: i64) -> Result<i64, CalcError> {
+    return match op {
+        Operator.Add => Ok(left + right),
+        Operator.Subtract => Ok(left - right),
+        Operator.Multiply => Ok(left * right),
+        Operator.Divide => if right == 0 { Err(CalcError.DivisionByZero) } else { Ok(left / right) }
+        Operator.Remainder => if right == 0 { Err(CalcError.DivisionByZero) } else {
+            Ok(left % right)
+        }
+    };
+}
+
+fn lookup(env: slice<Binding>, name: string_view) -> Result<i64, CalcError> {
+    var index: usize = 0;
+    while index < env.len() {
+        if env[index].name == name {
+            return Ok(env[index].value);
+        }
+        index += 1;
+    }
+    return Err(CalcError.UnknownVariable);
+}
+
+fn binary_operator(kind: TokenKind) -> Option<Operator> {
+    return match kind {
+        TokenKind.Plus => Some(Operator.Add),
+        TokenKind.Minus => Some(Operator.Subtract),
+        TokenKind.Star => Some(Operator.Multiply),
+        TokenKind.Slash => Some(Operator.Divide),
+        TokenKind.Percent => Some(Operator.Remainder),
+        _ => None,
+    };
+}
+
+fn is_additive(op: Operator) -> bool {
+    return op == Operator.Add || op == Operator.Subtract;
+}
+
+enum Expr<A: alloc.Allocator + Copy> {
+    Number(i64),
+    Variable(string_view),
+    Negate(vec.Vec<Expr<A>, A>),
+    Binary(Operator, vec.Vec<Expr<A>, A>),
+}
+
+struct Parsed<A: alloc.Allocator + Copy> {
+    expr: Expr<A>;
+    next: usize;
+}
+
+fn operands<A: alloc.Allocator + Copy>(
+    allocator: A,
+    first: Expr<A>,
+    second: Option<Expr<A>>,
+) -> Result<vec.Vec<Expr<A>, A>, CalcError> {
+    var children: vec.Vec<Expr<A>, A> = vec.Vec.new_in(allocator);
+    if children.try_push(first).is_err() {
+        return Err(CalcError.OutOfMemory);
+    }
+    match second {
+        Some(next) => {
+            if children.try_push(next).is_err() {
+                return Err(CalcError.OutOfMemory);
+            }
+        }
+        None => {}
+    }
+    return Ok(children);
+}
+
+fn token_at(tokens: slice<Token>, position: usize) -> Option<Token> {
+    if position >= tokens.len() {
+        return None;
+    }
+    return Some(tokens[position]);
+}
+
+fn parse_operand<A: alloc.Allocator + Copy>(
+    tokens: slice<Token>,
+    allocator: A,
+    start: usize,
+    additive: bool,
+) -> Result<Parsed<A>, CalcError> {
+    if additive {
+        return parse_binary(tokens, allocator, start, false);
+    }
+    return parse_unary(tokens, allocator, start);
+}
+
+fn parse_binary<A: alloc.Allocator + Copy>(
+    tokens: slice<Token>,
+    allocator: A,
+    start: usize,
+    additive: bool,
+) -> Result<Parsed<A>, CalcError> {
+    let Parsed { expr: first, next: first_next } = try parse_operand(
+        tokens,
+        allocator,
+        start,
+        additive,
+    );
+    var left = first;
+    var position = first_next;
+    while true {
+        let token = match token_at(tokens, position) {
+            Some(found) => found,
+            None => break,
+        };
+        let op = match binary_operator(token.kind) {
+            Some(found) => found,
+            None => break,
+        };
+        if is_additive(op) != additive {
+            break;
+        }
+        let Parsed { expr: right, next } = try parse_operand(
+            tokens,
+            allocator,
+            position + 1,
+            additive,
+        );
+        let children = try operands(allocator, left, Some(right));
+        left = Expr.Binary(op, children);
+        position = next;
+    }
+    return Ok(Parsed { expr: left, next: position });
+}
+
+fn parse_unary<A: alloc.Allocator + Copy>(
+    tokens: slice<Token>,
+    allocator: A,
+    start: usize,
+) -> Result<Parsed<A>, CalcError> {
+    let token = match token_at(tokens, start) {
+        Some(found) => found,
+        None => return Err(CalcError.UnexpectedEnd),
+    };
+    if token.kind == TokenKind.Minus {
+        let Parsed { expr: inner, next } = try parse_unary(tokens, allocator, start + 1);
+        let children = try operands(allocator, inner, None);
+        return Ok(Parsed { expr: Expr.Negate(children), next: next });
+    }
+    return parse_primary(tokens, allocator, token, start + 1);
+}
+
+fn parse_primary<A: alloc.Allocator + Copy>(
+    tokens: slice<Token>,
+    allocator: A,
+    token: Token,
+    next: usize,
+) -> Result<Parsed<A>, CalcError> {
+    if token.kind == TokenKind.Number {
+        return match token.text.parse_i64() {
+            Some(value) => Ok(Parsed { expr: Expr.Number(value), next: next }),
+            None => Err(CalcError.UnexpectedToken(token.position)),
+        };
+    }
+    if token.kind == TokenKind.Name {
+        return Ok(Parsed { expr: Expr.Variable(token.text), next: next });
+    }
+    if token.kind != TokenKind.OpenParen {
+        return Err(CalcError.UnexpectedToken(token.position));
+    }
+
+    let Parsed { expr: inner, next: after } = try parse_binary(tokens, allocator, next, true);
+    let closing = match token_at(tokens, after) {
+        Some(found) => found,
+        None => return Err(CalcError.UnexpectedEnd),
+    };
+    if closing.kind != TokenKind.CloseParen {
+        return Err(CalcError.UnexpectedToken(closing.position));
+    }
+    return Ok(Parsed { expr: inner, next: after + 1 });
+}
+
+fn parse_tree<A: alloc.Allocator + Copy>(
+    tokens: slice<Token>,
+    allocator: A,
+) -> Result<Expr<A>, CalcError> {
+    let Parsed { expr, next } = try parse_binary(tokens, allocator, 0, true);
+    if next < tokens.len() {
+        return Err(CalcError.UnexpectedToken(tokens[next].position));
+    }
+    return Ok(expr);
+}
+
+fn evaluate_tree<A: alloc.Allocator + Copy>(
+    expr: &Expr<A>,
+    env: slice<Binding>,
+) -> Result<i64, CalcError> {
+    return match expr {
+        Expr.Number(value) => Ok(value),
+        Expr.Variable(name) => lookup(env, name),
+        Expr.Negate(&children) => Ok(-(try evaluate_tree(children.get(0).unwrap(), env))),
+        Expr.Binary(op, &children) => {
+            let left = try evaluate_tree(children.get(0).unwrap(), env);
+            let right = try evaluate_tree(children.get(1).unwrap(), env);
+            apply(op, left, right)
+        }
+    };
+}
+
+fn depth_of<A: alloc.Allocator + Copy>(expr: &Expr<A>) -> usize {
+    return match expr {
+        Expr.Number(_) => 1,
+        Expr.Variable(_) => 1,
+        Expr.Negate(&children) => 1 + depth_of(children.get(0).unwrap()),
+        Expr.Binary(_, &children) => {
+            let left = depth_of(children.get(0).unwrap());
+            let right = depth_of(children.get(1).unwrap());
+            1 + if left > right { left } else { right }
+        }
+    };
+}
+
+fn evaluate_source(source: string_view, env: slice<Binding>, allocator: tracking.Shared) -> Result<
+    i64,
+    CalcError,
+> {
+    let tokens = try tokenize(source, allocator);
+    let tree = try parse_tree(tokens.as_slice(), allocator);
+    return evaluate_tree(&tree, env);
+}
+
+@derive(Copy)
+enum Shape {
+    Number,
+    Variable,
+    Negate,
+    Binary,
+}
+
+@derive(Copy)
+struct Node {
+    shape: Shape;
+    op: Operator;
+    value: i64;
+    name: string_view;
+    left: usize;
+    right: usize;
+}
+
+struct Flat {
+    nodes: vec.Vec<Node, bump.Bump>;
+}
+
+extend Flat {
+    fn add(&mut self, node: Node) -> Result<usize, CalcError> {
+        let index = self.nodes.len();
+        if self.nodes.try_push(node).is_err() {
+            return Err(CalcError.OutOfMemory);
+        }
+        return Ok(index);
+    }
+
+    fn leaf(&mut self, shape: Shape, value: i64, name: string_view) -> Result<usize, CalcError> {
+        return self.add(
+            Node { shape: shape, op: Operator.Add, value: value, name: name, left: 0, right: 0 },
+        );
+    }
+
+    fn evaluate(&self, index: usize, env: slice<Binding>) -> Result<i64, CalcError> {
+        let node = *self.nodes.get(index).unwrap();
+        return match node.shape {
+            Shape.Number => Ok(node.value),
+            Shape.Variable => lookup(env, node.name),
+            Shape.Negate => Ok(-(try self.evaluate(node.left, env))),
+            Shape.Binary => {
+                let left = try self.evaluate(node.left, env);
+                let right = try self.evaluate(node.right, env);
+                apply(node.op, left, right)
+            }
+        };
+    }
+}
+
+struct FlatParser {
+    tokens: slice<Token>;
+    position: usize;
+    flat: Flat;
+}
+
+extend FlatParser {
+    fn peek_kind(&self) -> Option<TokenKind> {
+        return match self.tokens.get(self.position) {
+            Some(token) => Some(token.kind),
+            None => None,
+        };
+    }
+
+    fn parse_binary(&mut self, additive: bool) -> Result<usize, CalcError> {
+        var left = if additive { try self.parse_binary(false) } else { try self.parse_unary() };
+        while true {
+            let kind = match self.peek_kind() {
+                Some(found) => found,
+                None => break,
+            };
+            let op = match binary_operator(kind) {
+                Some(found) => found,
+                None => break,
+            };
+            if is_additive(op) != additive {
+                break;
+            }
+            self.position += 1;
+            let right = if additive { try self.parse_binary(false) } else {
+                try self.parse_unary()
+            };
+            left = try self.flat.add(
+                Node { shape: Shape.Binary, op: op, value: 0, name: "", left: left, right: right },
+            );
+        }
+        return Ok(left);
+    }
+
+    fn parse_unary(&mut self) -> Result<usize, CalcError> {
+        let token = match self.tokens.get(self.position) {
+            Some(found) => *found,
+            None => return Err(CalcError.UnexpectedEnd),
+        };
+        self.position += 1;
+        if token.kind == TokenKind.Minus {
+            let inner = try self.parse_unary();
+            return self.flat.add(
+                Node {
+                    shape: Shape.Negate,
+                    op: Operator.Add,
+                    value: 0,
+                    name: "",
+                    left: inner,
+                    right: 0,
+                },
+            );
+        }
+        if token.kind == TokenKind.Number {
+            return match token.text.parse_i64() {
+                Some(value) => self.flat.leaf(Shape.Number, value, ""),
+                None => Err(CalcError.UnexpectedToken(token.position)),
+            };
+        }
+        if token.kind == TokenKind.Name {
+            return self.flat.leaf(Shape.Variable, 0, token.text);
+        }
+        if token.kind != TokenKind.OpenParen {
+            return Err(CalcError.UnexpectedToken(token.position));
+        }
+
+        let inner = try self.parse_binary(true);
+        let closing = match self.tokens.get(self.position) {
+            Some(found) => *found,
+            None => return Err(CalcError.UnexpectedEnd),
+        };
+        if closing.kind != TokenKind.CloseParen {
+            return Err(CalcError.UnexpectedToken(closing.position));
+        }
+        self.position += 1;
+        return Ok(inner);
+    }
+}
+
+fn evaluate_in_arena(source: string_view, env: slice<Binding>, arena: bump.Bump) -> Result<
+    i64,
+    CalcError,
+> {
+    var scratch = [testing.ZERO_KILOBYTE];
+    var token_tracker = tracking.Tracking.wrap(bump.new(&raw mut scratch[0][0] as raw<u8>, 1024));
+    let tokens = try tokenize(source, tracking.share(&token_tracker));
+    var parser = FlatParser {
+        tokens: tokens.as_slice(),
+        position: 0,
+        flat: Flat { nodes: vec.Vec.new_in(arena) },
+    };
+    let root = try parser.parse_binary(true);
+    if parser.position != tokens.len() {
+        return Err(CalcError.UnexpectedToken(parser.tokens[parser.position].position));
+    }
+    return parser.flat.evaluate(root, env);
+}
+
+fn evaluate_text(source: string_view, env: slice<Binding>) -> Result<i64, CalcError> {
+    var storage = [testing.ZERO_KILOBYTE, testing.ZERO_KILOBYTE];
+    var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 2048));
+    let result = evaluate_source(source, env, tracking.share(&tracker));
+    testing.expect_eq(tracker.live_blocks(), 0);
+    return result;
+}
+
+fn owned_tree_cases() {
+    let env = [Binding { name: "x", value: 6 }, Binding { name: "width", value: 7 }];
+    print(evaluate_text("1 + 2 * 3", env[:]).unwrap());
+    print(evaluate_text("(1 + 2) * 3", env[:]).unwrap());
+    print(evaluate_text("-x * width - -(4 % 3)", env[:]).unwrap());
+    print(evaluate_text("100 / 7 / 2", env[:]).unwrap());
+    print(evaluate_text("10 - 4 - 3", env[:]).unwrap());
+
+    testing.expect_eq(evaluate_text("1 / (x - 6)", env[:]).unwrap_err(), CalcError.DivisionByZero);
+    testing.expect_eq(evaluate_text("y + 1", env[:]).unwrap_err(), CalcError.UnknownVariable);
+    testing.expect_eq(
+        evaluate_text("1 + $", env[:]).unwrap_err(),
+        CalcError.UnexpectedCharacter(4),
+    );
+    testing.expect_eq(evaluate_text("(1 + 2", env[:]).unwrap_err(), CalcError.UnexpectedEnd);
+    testing.expect_eq(evaluate_text("1 2", env[:]).unwrap_err(), CalcError.UnexpectedToken(2));
+    testing.expect_eq(evaluate_text("1 +", env[:]).unwrap_err(), CalcError.UnexpectedEnd);
+}
+
+fn tree_depth() {
+    var storage = [testing.ZERO_KILOBYTE, testing.ZERO_KILOBYTE];
+    var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 2048));
+    {
+        let allocator = tracking.share(&tracker);
+        let tokens = tokenize("((1 + 2) * -3) - x", allocator).unwrap();
+        let tree = parse_tree(tokens.as_slice(), allocator).unwrap();
+        print(depth_of(&tree));
+    }
+    testing.expect_eq(tracker.live_blocks(), 0);
+}
+
+fn owned_tree_out_of_memory() {
+    var storage = [testing.ZERO_KILOBYTE];
+    var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 160));
+    {
+        let env = [Binding { name: "x", value: 1 }];
+        let result = evaluate_source(
+            "1 + 2 + 3 + 4 + 5 + 6 + 7 + 8",
+            env[:],
+            tracking.share(&tracker),
+        );
+        testing.expect_eq(result.unwrap_err(), CalcError.OutOfMemory);
+    }
+    testing.expect_eq(tracker.live_blocks(), 0);
+}
+
+fn arena_cases() {
+    var memory = [testing.ZERO_KILOBYTE, testing.ZERO_KILOBYTE];
+    let env = [Binding { name: "x", value: 6 }, Binding { name: "width", value: 7 }];
+    print(
+        evaluate_in_arena(
+            "1 + 2 * 3",
+            env[:],
+            bump.new(&raw mut memory[0][0] as raw<u8>, 2048),
+        ).unwrap(),
+    );
+    print(
+        evaluate_in_arena(
+            "-x * width - -(4 % 3)",
+            env[:],
+            bump.new(&raw mut memory[0][0] as raw<u8>, 2048),
+        ).unwrap(),
+    );
+    print(
+        evaluate_in_arena(
+            "(1 + 2",
+            env[:],
+            bump.new(&raw mut memory[0][0] as raw<u8>, 2048),
+        ).unwrap_err()
+            == CalcError.UnexpectedEnd,
+    );
+}
+
+fn main() {
+    owned_tree_cases();
+    tree_depth();
+    owned_tree_out_of_memory();
+    arena_cases();
+    print("done");
+}
