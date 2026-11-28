@@ -62,8 +62,8 @@ endif()
 
 file(READ "${WORK_DIR}/whole.c" c_text)
 foreach(needle
-    "__attribute__((noinline)) int32_t _M"
-    "__attribute__((used)) int32_t _M"
+    "__attribute__((noinline)) static int32_t _M"
+    "__attribute__((used)) static int32_t _M"
     "__attribute__((noinline)) int32_t c_cold(int32_t a1)"
 )
     string(FIND "${c_text}" "${needle}" found)

@@ -8,26 +8,26 @@ namespace mosaic::cgen {
 namespace {
 
 constexpr std::string_view macros = R"MOSAIC(
-double mo_trunc(double value) {
+MO_RT double mo_trunc(double value) {
     if (value >= 4503599627370496.0 || value <= -4503599627370496.0) {
         return value;
     }
     return (double)(int64_t)value;
 }
 
-int64_t mo_amount(uint64_t value) {
+MO_RT int64_t mo_amount(uint64_t value) {
     return value > (uint64_t)INT64_MAX ? -1 : (int64_t)value;
 }
 
 #define MO_SIGNED_COMMON(S, T, UT, MINV, MAXV, LIM) \
-T mo_wrap_##S(uint64_t u) { \
+MO_RT T mo_wrap_##S(uint64_t u) { \
     UT v = (UT)u; \
     if (v <= (UT)(MAXV)) { \
         return (T)v; \
     } \
     return (T)(-(T)(UT)(~v) - 1); \
 } \
-int mo_div_##S(T a, T b, T* r) { \
+MO_RT int mo_div_##S(T a, T b, T* r) { \
     if (b == 0) { \
         mo_reason = "attempt to divide by zero"; \
         return 0; \
@@ -43,7 +43,7 @@ int mo_div_##S(T a, T b, T* r) { \
     *r = (T)(a / b); \
     return 1; \
 } \
-int mo_rem_##S(T a, T b, T* r) { \
+MO_RT int mo_rem_##S(T a, T b, T* r) { \
     if (b == 0) { \
         mo_reason = "attempt to calculate the remainder with a divisor of zero"; \
         return 0; \
@@ -59,7 +59,7 @@ int mo_rem_##S(T a, T b, T* r) { \
     *r = (T)(a % b); \
     return 1; \
 } \
-int mo_neg_##S(T a, T* r) { \
+MO_RT int mo_neg_##S(T a, T* r) { \
     if (a == (MINV)) { \
         mo_reason = "attempt to negate with overflow"; \
         return 0; \
@@ -67,7 +67,7 @@ int mo_neg_##S(T a, T* r) { \
     *r = (T)(-a); \
     return 1; \
 } \
-int mo_shl_##S(T a, int64_t n, T* r) { \
+MO_RT int mo_shl_##S(T a, int64_t n, T* r) { \
     if (n < 0 || n >= (int64_t)(sizeof(T) * 8)) { \
         mo_reason = "attempt to shift left with overflow"; \
         return 0; \
@@ -75,7 +75,7 @@ int mo_shl_##S(T a, int64_t n, T* r) { \
     *r = mo_wrap_##S(((uint64_t)(int64_t)a) << n); \
     return 1; \
 } \
-int mo_shr_##S(T a, int64_t n, T* r) { \
+MO_RT int mo_shr_##S(T a, int64_t n, T* r) { \
     if (n < 0 || n >= (int64_t)(sizeof(T) * 8)) { \
         mo_reason = "attempt to shift right with overflow"; \
         return 0; \
@@ -83,7 +83,7 @@ int mo_shr_##S(T a, int64_t n, T* r) { \
     *r = (T)(a >= 0 ? (a >> n) : ~((~a) >> n)); \
     return 1; \
 } \
-int mo_f2i_##S(double v, T* r) { \
+MO_RT int mo_f2i_##S(double v, T* r) { \
     double t; \
     if (isnan(v)) { \
         mo_reason = "float value does not fit in the target integer type"; \
@@ -99,7 +99,7 @@ int mo_f2i_##S(double v, T* r) { \
 }
 
 #define MO_SIGNED_NARROW(S, T, MINV, MAXV) \
-int mo_add_##S(T a, T b, T* r) { \
+MO_RT int mo_add_##S(T a, T b, T* r) { \
     int64_t v = (int64_t)a + (int64_t)b; \
     if (v < (MINV) || v > (MAXV)) { \
         mo_reason = "attempt to add with overflow"; \
@@ -108,7 +108,7 @@ int mo_add_##S(T a, T b, T* r) { \
     *r = (T)v; \
     return 1; \
 } \
-int mo_sub_##S(T a, T b, T* r) { \
+MO_RT int mo_sub_##S(T a, T b, T* r) { \
     int64_t v = (int64_t)a - (int64_t)b; \
     if (v < (MINV) || v > (MAXV)) { \
         mo_reason = "attempt to subtract with overflow"; \
@@ -117,7 +117,7 @@ int mo_sub_##S(T a, T b, T* r) { \
     *r = (T)v; \
     return 1; \
 } \
-int mo_mul_##S(T a, T b, T* r) { \
+MO_RT int mo_mul_##S(T a, T b, T* r) { \
     int64_t v = (int64_t)a * (int64_t)b; \
     if (v < (MINV) || v > (MAXV)) { \
         mo_reason = "attempt to multiply with overflow"; \
@@ -128,10 +128,10 @@ int mo_mul_##S(T a, T b, T* r) { \
 }
 
 #define MO_UNSIGNED_COMMON(S, T, LIM) \
-T mo_wrap_##S(uint64_t u) { \
+MO_RT T mo_wrap_##S(uint64_t u) { \
     return (T)u; \
 } \
-int mo_div_##S(T a, T b, T* r) { \
+MO_RT int mo_div_##S(T a, T b, T* r) { \
     if (b == 0) { \
         mo_reason = "attempt to divide by zero"; \
         return 0; \
@@ -139,7 +139,7 @@ int mo_div_##S(T a, T b, T* r) { \
     *r = (T)(a / b); \
     return 1; \
 } \
-int mo_rem_##S(T a, T b, T* r) { \
+MO_RT int mo_rem_##S(T a, T b, T* r) { \
     if (b == 0) { \
         mo_reason = "attempt to calculate the remainder with a divisor of zero"; \
         return 0; \
@@ -147,7 +147,7 @@ int mo_rem_##S(T a, T b, T* r) { \
     *r = (T)(a % b); \
     return 1; \
 } \
-int mo_neg_##S(T a, T* r) { \
+MO_RT int mo_neg_##S(T a, T* r) { \
     if (a != 0) { \
         mo_reason = "attempt to negate with overflow"; \
         return 0; \
@@ -155,7 +155,7 @@ int mo_neg_##S(T a, T* r) { \
     *r = 0; \
     return 1; \
 } \
-int mo_shl_##S(T a, int64_t n, T* r) { \
+MO_RT int mo_shl_##S(T a, int64_t n, T* r) { \
     if (n < 0 || n >= (int64_t)(sizeof(T) * 8)) { \
         mo_reason = "attempt to shift left with overflow"; \
         return 0; \
@@ -163,7 +163,7 @@ int mo_shl_##S(T a, int64_t n, T* r) { \
     *r = (T)(((uint64_t)a) << n); \
     return 1; \
 } \
-int mo_shr_##S(T a, int64_t n, T* r) { \
+MO_RT int mo_shr_##S(T a, int64_t n, T* r) { \
     if (n < 0 || n >= (int64_t)(sizeof(T) * 8)) { \
         mo_reason = "attempt to shift right with overflow"; \
         return 0; \
@@ -171,7 +171,7 @@ int mo_shr_##S(T a, int64_t n, T* r) { \
     *r = (T)(((uint64_t)a) >> n); \
     return 1; \
 } \
-int mo_f2i_##S(double v, T* r) { \
+MO_RT int mo_f2i_##S(double v, T* r) { \
     double t; \
     if (isnan(v)) { \
         mo_reason = "float value does not fit in the target integer type"; \
@@ -187,7 +187,7 @@ int mo_f2i_##S(double v, T* r) { \
 }
 
 #define MO_UNSIGNED_NARROW(S, T, MAXV) \
-int mo_add_##S(T a, T b, T* r) { \
+MO_RT int mo_add_##S(T a, T b, T* r) { \
     uint64_t v = (uint64_t)a + (uint64_t)b; \
     if (v > (MAXV)) { \
         mo_reason = "attempt to add with overflow"; \
@@ -196,7 +196,7 @@ int mo_add_##S(T a, T b, T* r) { \
     *r = (T)v; \
     return 1; \
 } \
-int mo_sub_##S(T a, T b, T* r) { \
+MO_RT int mo_sub_##S(T a, T b, T* r) { \
     if (b > a) { \
         mo_reason = "attempt to subtract with overflow"; \
         return 0; \
@@ -204,7 +204,7 @@ int mo_sub_##S(T a, T b, T* r) { \
     *r = (T)(a - b); \
     return 1; \
 } \
-int mo_mul_##S(T a, T b, T* r) { \
+MO_RT int mo_mul_##S(T a, T b, T* r) { \
     uint64_t v = (uint64_t)a * (uint64_t)b; \
     if (v > (MAXV)) { \
         mo_reason = "attempt to multiply with overflow"; \
@@ -217,7 +217,7 @@ int mo_mul_##S(T a, T b, T* r) { \
 )MOSAIC";
 
 constexpr std::string_view signed_wide = R"MOSAIC(
-int mo_add_i64(int64_t a, int64_t b, int64_t* r) {
+MO_RT int mo_add_i64(int64_t a, int64_t b, int64_t* r) {
     if ((b > 0 && a > INT64_MAX - b) || (b < 0 && a < INT64_MIN - b)) {
         mo_reason = "attempt to add with overflow";
         return 0;
@@ -226,7 +226,7 @@ int mo_add_i64(int64_t a, int64_t b, int64_t* r) {
     return 1;
 }
 
-int mo_sub_i64(int64_t a, int64_t b, int64_t* r) {
+MO_RT int mo_sub_i64(int64_t a, int64_t b, int64_t* r) {
     if ((b < 0 && a > INT64_MAX + b) || (b > 0 && a < INT64_MIN + b)) {
         mo_reason = "attempt to subtract with overflow";
         return 0;
@@ -235,7 +235,7 @@ int mo_sub_i64(int64_t a, int64_t b, int64_t* r) {
     return 1;
 }
 
-int mo_mul_i64(int64_t a, int64_t b, int64_t* r) {
+MO_RT int mo_mul_i64(int64_t a, int64_t b, int64_t* r) {
     int bad = 0;
     if (a > 0) {
         bad = b > 0 ? a > INT64_MAX / b : b < INT64_MIN / a;
@@ -255,7 +255,7 @@ int mo_mul_i64(int64_t a, int64_t b, int64_t* r) {
 )MOSAIC";
 
 constexpr std::string_view unsigned_wide = R"MOSAIC(
-int mo_add_u64(uint64_t a, uint64_t b, uint64_t* r) {
+MO_RT int mo_add_u64(uint64_t a, uint64_t b, uint64_t* r) {
     uint64_t v = a + b;
     if (v < a) {
         mo_reason = "attempt to add with overflow";
@@ -265,7 +265,7 @@ int mo_add_u64(uint64_t a, uint64_t b, uint64_t* r) {
     return 1;
 }
 
-int mo_sub_u64(uint64_t a, uint64_t b, uint64_t* r) {
+MO_RT int mo_sub_u64(uint64_t a, uint64_t b, uint64_t* r) {
     if (b > a) {
         mo_reason = "attempt to subtract with overflow";
         return 0;
@@ -274,7 +274,7 @@ int mo_sub_u64(uint64_t a, uint64_t b, uint64_t* r) {
     return 1;
 }
 
-int mo_mul_u64(uint64_t a, uint64_t b, uint64_t* r) {
+MO_RT int mo_mul_u64(uint64_t a, uint64_t b, uint64_t* r) {
     if (a != 0 && b > UINT64_MAX / a) {
         mo_reason = "attempt to multiply with overflow";
         return 0;
@@ -326,8 +326,8 @@ void runtime_numeric_decls(Buffer& out, std::uint32_t mask) {
         return;
     }
 
-    out << "double mo_trunc(double value);\n";
-    out << "int64_t mo_amount(uint64_t value);\n";
+    out << "MO_RT double mo_trunc(double value);\n";
+    out << "MO_RT int64_t mo_amount(uint64_t value);\n";
 
     for (std::uint32_t bit = 0; bit < numeric_types.size(); ++bit) {
         if ((mask & (1U << bit)) == 0) {
@@ -337,16 +337,23 @@ void runtime_numeric_decls(Buffer& out, std::uint32_t mask) {
         const NumericType& type = numeric_types[bit];
         const std::string_view t = type.ctype;
 
-        out << "int mo_add_" << type.suffix << '(' << t << " a, " << t << " b, " << t << "* r);\n";
-        out << "int mo_sub_" << type.suffix << '(' << t << " a, " << t << " b, " << t << "* r);\n";
-        out << "int mo_mul_" << type.suffix << '(' << t << " a, " << t << " b, " << t << "* r);\n";
-        out << t << " mo_wrap_" << type.suffix << "(uint64_t u);\n";
-        out << "int mo_div_" << type.suffix << '(' << t << " a, " << t << " b, " << t << "* r);\n";
-        out << "int mo_rem_" << type.suffix << '(' << t << " a, " << t << " b, " << t << "* r);\n";
-        out << "int mo_neg_" << type.suffix << '(' << t << " a, " << t << "* r);\n";
-        out << "int mo_shl_" << type.suffix << '(' << t << " a, int64_t n, " << t << "* r);\n";
-        out << "int mo_shr_" << type.suffix << '(' << t << " a, int64_t n, " << t << "* r);\n";
-        out << "int mo_f2i_" << type.suffix << "(double v, " << t << "* r);\n";
+        out << "MO_RT int mo_add_" << type.suffix << '(' << t << " a, " << t << " b, " << t
+            << "* r);\n";
+        out << "MO_RT int mo_sub_" << type.suffix << '(' << t << " a, " << t << " b, " << t
+            << "* r);\n";
+        out << "MO_RT int mo_mul_" << type.suffix << '(' << t << " a, " << t << " b, " << t
+            << "* r);\n";
+        out << "MO_RT " << t << " mo_wrap_" << type.suffix << "(uint64_t u);\n";
+        out << "MO_RT int mo_div_" << type.suffix << '(' << t << " a, " << t << " b, " << t
+            << "* r);\n";
+        out << "MO_RT int mo_rem_" << type.suffix << '(' << t << " a, " << t << " b, " << t
+            << "* r);\n";
+        out << "MO_RT int mo_neg_" << type.suffix << '(' << t << " a, " << t << "* r);\n";
+        out << "MO_RT int mo_shl_" << type.suffix << '(' << t << " a, int64_t n, " << t
+            << "* r);\n";
+        out << "MO_RT int mo_shr_" << type.suffix << '(' << t << " a, int64_t n, " << t
+            << "* r);\n";
+        out << "MO_RT int mo_f2i_" << type.suffix << "(double v, " << t << "* r);\n";
     }
     out << '\n';
 }

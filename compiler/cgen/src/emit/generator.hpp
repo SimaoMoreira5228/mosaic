@@ -122,6 +122,7 @@ class Generator {
     void analyze(const mir::Body& body);
     [[nodiscard]] RType mir_type(const mir::Operand& operand);
     [[nodiscard]] bool is_user_adt(RType type) const;
+    [[nodiscard]] bool traps_inline(const mir::Checked& checked);
     void touch_place(const mir::Place& place, bool read);
     void touch_operand(const mir::Operand& operand);
     void touch_statement(const mir::Statement& statement);
@@ -208,6 +209,7 @@ class Generator {
     const base::SourceMap& sources_;
     Options options_;
     bool tests_ = false;
+    bool internal_linkage_ = false;
 
     interp::TypeStore types_;
     interp::Layouts layouts_;

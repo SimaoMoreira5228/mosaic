@@ -1,0 +1,79 @@
+module json_scan;
+
+import c "stdlib.h" as cstd;
+import std.core.alloc;
+import std.core.option;
+import std.core.result;
+import std.alloc.string;
+
+pub struct Heap {}
+
+extend Heap : alloc.Allocator {
+    pub fn alloc(&mut self, layout: alloc.Layout) -> Result<raw<u8>, alloc.AllocError> {
+        let pointer = unsafe { cstd.malloc(layout.size() as c_ulong) };
+        if pointer == null {
+            return Err(alloc.AllocError.OutOfMemory);
+        }
+        return Ok(pointer as raw<u8>);
+    }
+
+    pub fn realloc(&mut self, pointer: raw<u8>, old: alloc.Layout, new_size: usize) -> Result<
+        raw<u8>,
+        alloc.AllocError,
+    > {
+        let grown = unsafe { cstd.realloc(pointer as raw<void>, new_size as c_ulong) };
+        if grown == null {
+            return Err(alloc.AllocError.OutOfMemory);
+        }
+        return Ok(grown as raw<u8>);
+    }
+
+    pub fn free(&mut self, pointer: raw<u8>, layout: alloc.Layout) {
+        unsafe { cstd.free(pointer as raw<void>); }
+    }
+}
+
+fn scan(text: string_view) -> u64 {
+    let bytes = text.as_bytes();
+    var depth: u64 = 0;
+    var strings: u64 = 0;
+    var digits: u64 = 0;
+    var inside = false;
+    var index: usize = 0;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if inside {
+            if byte == 34 {
+                inside = false;
+            }
+        } else if byte == 34 {
+            inside = true;
+            strings += 1;
+        } else if byte == 123 || byte == 91 {
+            depth += 1;
+        } else if byte == 125 || byte == 93 {
+            depth -= 1;
+        } else if byte >= 48 && byte <= 57 {
+            digits += 1;
+        }
+        index += 1;
+    }
+    return strings * 1000 + digits + depth;
+}
+
+fn main() {
+    var text = string.String.from_str_in("[", Heap {}).unwrap();
+    var count: u64 = 0;
+    while count < 100000 {
+        text.try_push_str("{\"id\":12345,\"name\":\"mosaic\",\"tags\":[1,2,3]},").unwrap();
+        count += 1;
+    }
+    text.try_push_str("0]").unwrap();
+    var checksum: u64 = 0;
+    var round: u64 = 0;
+    while round < 50 {
+        checksum += scan(text.as_str());
+        round += 1;
+    }
+    print(checksum);
+}

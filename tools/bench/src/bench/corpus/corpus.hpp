@@ -15,6 +15,8 @@ struct CorpusConfig {
     std::size_t module_lines = 400;
     std::size_t example_repeats = 40;
     std::vector<std::filesystem::path> example_directories;
+    std::vector<std::filesystem::path> program_directories;
+    bool include_std = false;
 };
 
 struct Corpus {
@@ -22,6 +24,7 @@ struct Corpus {
     std::size_t lines = 0;
     std::size_t bytes = 0;
     std::size_t examples = 0;
+    std::size_t packaged = 0;
 };
 
 [[nodiscard]] Corpus build_corpus(const CorpusConfig& config);

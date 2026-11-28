@@ -136,6 +136,15 @@ RType Generator::mir_type(const mir::Operand& operand) {
     return type;
 }
 
+bool Generator::traps_inline(const mir::Checked& checked) {
+    if (!checked.trap.valid() || is_user_adt(mir_type(checked.lhs))) {
+        return false;
+    }
+
+    const mir::Terminator& target = frame_.body->block(checked.trap).terminator;
+    return std::holds_alternative<mir::Trap>(target.data) && target.span.empty();
+}
+
 bool Generator::is_user_adt(RType type) const {
     if (types_.kind(type) != sema::TypeKind::Adt) {
         return false;
@@ -177,8 +186,8 @@ void Generator::analyze(const mir::Body& body) {
         touch_terminator(block.terminator);
 
         const auto* checked = std::get_if<mir::Checked>(&block.terminator.data);
-        const bool user_checked =
-            checked != nullptr && checked->trap.valid() && is_user_adt(mir_type(checked->lhs));
+        const bool user_checked = checked != nullptr && checked->trap.valid() &&
+            (is_user_adt(mir_type(checked->lhs)) || traps_inline(*checked));
 
         mir::for_each_successor(body, block.terminator, [&](mir::BlockId next) {
             if (user_checked && next == checked->trap) {
@@ -382,8 +391,15 @@ void Generator::emit_terminator(const mir::Terminator& terminator) {
     frame_.moved.clear();
     write_line(body_, terminator.span);
 
+    const auto* checked = std::get_if<mir::Checked>(&terminator.data);
+    const bool inline_trap = checked != nullptr && traps_inline(*checked);
+
     bool blind_successor = false;
     mir::for_each_successor(*frame_.body, terminator, [&](mir::BlockId next) {
+        if (inline_trap && next == checked->trap) {
+            return;
+        }
+
         const mir::Terminator& target = frame_.body->block(next).terminator;
         const bool stops = std::holds_alternative<mir::Trap>(target.data) ||
             std::holds_alternative<mir::Unreachable>(target.data);

@@ -9,6 +9,12 @@ namespace mosaic::fuzz {
 
 namespace {
 
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+constexpr bool sanitizer_reserves_address_space = true;
+#else
+constexpr bool sanitizer_reserves_address_space = false;
+#endif
+
 constexpr std::uint64_t interpreter_memory_limit = 4000000000ULL;
 constexpr int trap_exit_code = 134;
 constexpr int fault_exit_code = 70;
@@ -216,7 +222,9 @@ Evaluation evaluate_program(
     }
 
     ProcessSpec run_spec({config.mosaic, "run", "--paranoid", program_path});
-    run_spec.address_space_limit = interpreter_memory_limit;
+    if (!sanitizer_reserves_address_space) {
+        run_spec.address_space_limit = interpreter_memory_limit;
+    }
     const ProcessResult run = run_process(run_spec);
     evaluation = judge_interpreter(run);
     if (evaluation.finding != Finding::None || !config.run_c) {

@@ -210,6 +210,8 @@ bool Generator::prepare() {
 }
 
 std::expected<void, Error> Generator::run(std::string& out) {
+    internal_linkage_ = !options_.library;
+
     if (!prepare()) {
         return std::unexpected(error_);
     }
@@ -391,6 +393,9 @@ void Generator::write_signature(Buffer& out, std::uint32_t id, bool named) {
 
     const sema::TypeKind result_kind = types_.kind(result);
     const bool unit = result_kind == sema::TypeKind::Void || result_kind == sema::TypeKind::Never;
+    if (internal_linkage_) {
+        out << "static ";
+    }
     out << (unit ? std::string_view("void") : ctypes_.name(result)) << ' ' << instance_name(id)
         << '(';
     for (std::uint32_t i = 1; i <= body.arg_count; ++i) {
@@ -583,6 +588,13 @@ void Generator::append_definitions(std::string& out) {
 
 void Generator::assemble(std::string& out) {
     out.clear();
+    if (internal_linkage_) {
+        out += "#if defined(__GNUC__) || defined(__clang__)\n"
+               "#define MO_RT static inline __attribute__((unused))\n"
+               "#else\n"
+               "#define MO_RT static inline\n"
+               "#endif\n";
+    }
     assemble_header(out);
     out += '\n';
     append_definitions(out);

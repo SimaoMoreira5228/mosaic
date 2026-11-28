@@ -317,4 +317,14 @@ TEST(Verify, LoweredProgramsAlwaysVerify) {
     expect_valid(lowered);
 }
 
+TEST(Verify, InterfaceMethodCallsOnGenericReceiversVerify) {
+    const Lowered lowered(
+        "module std.core.iter;\n"
+        "interface Iterator<Item> { fn next(&mut self) -> Option<Item>; }\n"
+        "fn total<I: Iterator<i32>>(source: I) -> i32 { var sum = 0; for x in source { sum += x; } "
+        "return sum; }"
+    );
+    expect_valid(lowered);
+}
+
 }

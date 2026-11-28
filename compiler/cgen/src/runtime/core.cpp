@@ -12,6 +12,10 @@ std::string_view runtime_prelude() {
 #include <stdlib.h>
 #include <string.h>
 
+#ifndef MO_RT
+#define MO_RT
+#endif
+
 typedef uint8_t mo_unit;
 
 typedef struct mo_str {
@@ -113,32 +117,32 @@ _Noreturn void mo_fault(const char* code, const char* message, uint32_t loc) {
     exit(70);
 }
 
-void mo_chk_ix(uint64_t index, uint64_t length, uint32_t loc) {
+MO_RT void mo_chk_ix(uint64_t index, uint64_t length, uint32_t loc) {
     if (index >= length) {
         mo_trap("bounds_check", "index out of bounds", loc);
     }
 }
 
-void mo_chk_nn(const void* pointer, uint32_t loc) {
+MO_RT void mo_chk_nn(const void* pointer, uint32_t loc) {
     if (pointer == NULL) {
         mo_trap("null_deref", "dereference of a null pointer", loc);
     }
 }
 
-void mo_chk_slice(uint64_t low, uint64_t high, uint64_t length, uint32_t loc) {
+MO_RT void mo_chk_slice(uint64_t low, uint64_t high, uint64_t length, uint32_t loc) {
     if (low > high || high > length) {
         mo_trap("slice_range", "slice range out of bounds", loc);
     }
 }
 
-void mo_chk_str(const uint8_t* bytes, uint64_t low, uint64_t high, uint64_t length, uint32_t loc) {
+MO_RT void mo_chk_str(const uint8_t* bytes, uint64_t low, uint64_t high, uint64_t length, uint32_t loc) {
     mo_chk_slice(low, high, length, loc);
     if ((low < length && (bytes[low] & 0xC0) == 0x80) || (high < length && (bytes[high] & 0xC0) == 0x80)) {
         mo_trap("slice_range", "slice range out of bounds", loc);
     }
 }
 
-uint32_t mo_char(uint64_t value, uint32_t loc) {
+MO_RT uint32_t mo_char(uint64_t value, uint32_t loc) {
     if (value > 0x10FFFF || (value >= 0xD800 && value <= 0xDFFF)) {
         mo_reason = "integer is not a valid Unicode scalar value";
         mo_trap("cast_range", "cast out of range for the target type", loc);
@@ -146,11 +150,11 @@ uint32_t mo_char(uint64_t value, uint32_t loc) {
     return (uint32_t)value;
 }
 
-int mo_str_eq(mo_str a, mo_str b) {
+MO_RT int mo_str_eq(mo_str a, mo_str b) {
     return a.len == b.len && (a.len == 0 || memcmp(a.ptr, b.ptr, (size_t)a.len) == 0);
 }
 
-int mo_str_cmp(mo_str a, mo_str b) {
+MO_RT int mo_str_cmp(mo_str a, mo_str b) {
     uint64_t common = a.len < b.len ? a.len : b.len;
     int order = common == 0 ? 0 : memcmp(a.ptr, b.ptr, (size_t)common);
     if (order != 0) {
@@ -178,13 +182,13 @@ void mo_early_enter(uint8_t* flag, void* slot, uint8_t** previous_flag, void** p
 void mo_early_leave(uint8_t** previous_flag, void** previous_slot);
 _Noreturn void mo_trap(const char* name, const char* message, uint32_t loc);
 _Noreturn void mo_fault(const char* code, const char* message, uint32_t loc);
-void mo_chk_ix(uint64_t index, uint64_t length, uint32_t loc);
-void mo_chk_nn(const void* pointer, uint32_t loc);
-void mo_chk_slice(uint64_t low, uint64_t high, uint64_t length, uint32_t loc);
-void mo_chk_str(const uint8_t* bytes, uint64_t low, uint64_t high, uint64_t length, uint32_t loc);
-uint32_t mo_char(uint64_t value, uint32_t loc);
-int mo_str_eq(mo_str a, mo_str b);
-int mo_str_cmp(mo_str a, mo_str b);
+MO_RT void mo_chk_ix(uint64_t index, uint64_t length, uint32_t loc);
+MO_RT void mo_chk_nn(const void* pointer, uint32_t loc);
+MO_RT void mo_chk_slice(uint64_t low, uint64_t high, uint64_t length, uint32_t loc);
+MO_RT void mo_chk_str(const uint8_t* bytes, uint64_t low, uint64_t high, uint64_t length, uint32_t loc);
+MO_RT uint32_t mo_char(uint64_t value, uint32_t loc);
+MO_RT int mo_str_eq(mo_str a, mo_str b);
+MO_RT int mo_str_cmp(mo_str a, mo_str b);
 
 )MOSAIC";
 }

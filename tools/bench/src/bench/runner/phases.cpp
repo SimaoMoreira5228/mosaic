@@ -222,7 +222,6 @@ class MirPhase final : public Phase {
 
     void run() override {
         diagnostics_ = base::Diagnostics();
-        verify_errors_ = 0;
         mir_ = mir::lower_package(
             staged_.resolved,
             staged_.typed,
@@ -230,13 +229,6 @@ class MirPhase final : public Phase {
             diagnostics_,
             staged_.sources
         );
-
-        const mir::Env env{
-            .package = staged_.resolved.package,
-            .typed = staged_.typed,
-            .interner = staged_.interner,
-        };
-        verify_errors_ = mir::verify(mir_, env).size();
     }
 
     void release() override {
@@ -246,50 +238,6 @@ class MirPhase final : public Phase {
     [[nodiscard]] std::uint64_t digest() const override {
         Digest digest;
         digest.mix(mir_.bodies.size());
-        digest.mix(verify_errors_);
-        digest.mix_diagnostics(diagnostics_);
-        return digest.value();
-    }
-
-    [[nodiscard]] std::size_t errors() const override {
-        return diagnostics_.error_count() + verify_errors_;
-    }
-
-  private:
-    Staged& staged_;
-    base::Diagnostics diagnostics_;
-    mir::Mir mir_;
-    std::size_t verify_errors_ = 0;
-};
-
-class OwnPhase final : public Phase {
-  public:
-    explicit OwnPhase(Staged& staged) : staged_(staged) {
-    }
-
-    [[nodiscard]] std::string_view name() const override {
-        return "own";
-    }
-
-    void run() override {
-        diagnostics_ = base::Diagnostics();
-
-        const mir::Env env{
-            .package = staged_.resolved.package,
-            .typed = staged_.typed,
-            .interner = staged_.interner,
-        };
-        outcome_ = own::check(staged_.mir, env, diagnostics_, own::Options{});
-    }
-
-    void release() override {
-        outcome_ = own::Outcome{};
-    }
-
-    [[nodiscard]] std::uint64_t digest() const override {
-        Digest digest;
-        digest.mix(outcome_.bodies);
-        digest.mix(outcome_.rejected);
         digest.mix_diagnostics(diagnostics_);
         return digest.value();
     }
@@ -300,6 +248,86 @@ class OwnPhase final : public Phase {
 
   private:
     Staged& staged_;
+    base::Diagnostics diagnostics_;
+    mir::Mir mir_;
+};
+
+class VerifyPhase final : public Phase {
+  public:
+    explicit VerifyPhase(Staged& staged) : staged_(staged) {
+    }
+
+    [[nodiscard]] std::string_view name() const override {
+        return "verify";
+    }
+
+    void run() override {
+        const mir::Env env{
+            .package = staged_.resolved.package,
+            .typed = staged_.typed,
+            .interner = staged_.interner,
+        };
+        errors_ = mir::verify(staged_.mir, env).size();
+    }
+
+    void release() override {
+    }
+
+    [[nodiscard]] std::uint64_t digest() const override {
+        Digest digest;
+        digest.mix(errors_);
+        return digest.value();
+    }
+
+    [[nodiscard]] std::size_t errors() const override {
+        return errors_;
+    }
+
+  private:
+    Staged& staged_;
+    std::size_t errors_ = 0;
+};
+
+class OwnPhase final : public Phase {
+  public:
+    OwnPhase(Staged& staged, bool validate) : staged_(staged), validate_(validate) {
+    }
+
+    [[nodiscard]] std::string_view name() const override {
+        return validate_ ? "own+validate" : "own";
+    }
+
+    void run() override {
+        diagnostics_ = base::Diagnostics();
+
+        const mir::Env env{
+            .package = staged_.resolved.package,
+            .typed = staged_.typed,
+            .interner = staged_.interner,
+        };
+        outcome_ = own::check(staged_.mir, env, diagnostics_, own::Options{.validate = validate_});
+    }
+
+    void release() override {
+        outcome_ = own::Outcome{};
+    }
+
+    [[nodiscard]] std::uint64_t digest() const override {
+        Digest digest;
+        digest.mix(outcome_.bodies);
+        digest.mix(outcome_.rejected);
+        digest.mix(outcome_.invalid);
+        digest.mix_diagnostics(diagnostics_);
+        return digest.value();
+    }
+
+    [[nodiscard]] std::size_t errors() const override {
+        return diagnostics_.error_count();
+    }
+
+  private:
+    Staged& staged_;
+    bool validate_;
     base::Diagnostics diagnostics_;
     own::Outcome outcome_;
 };
@@ -418,7 +446,9 @@ std::vector<std::unique_ptr<Phase>> make_phases(Staged& staged) {
     phases.push_back(std::make_unique<ResolvePhase>(staged));
     phases.push_back(std::make_unique<CheckPhase>(staged));
     phases.push_back(std::make_unique<MirPhase>(staged));
-    phases.push_back(std::make_unique<OwnPhase>(staged));
+    phases.push_back(std::make_unique<VerifyPhase>(staged));
+    phases.push_back(std::make_unique<OwnPhase>(staged, false));
+    phases.push_back(std::make_unique<OwnPhase>(staged, true));
     phases.push_back(std::make_unique<CgenPhase>(staged));
     phases.push_back(std::make_unique<FormatPhase>(staged));
     return phases;

@@ -15,6 +15,7 @@
 #include "bench/report/table.hpp"
 #include "bench/runner/runner.hpp"
 #include "bench/runner/staged.hpp"
+#include "bench/runner/stats.hpp"
 
 namespace {
 
@@ -57,6 +58,17 @@ bool read_file(const std::string& path, std::string& contents) {
 mosaic::bench::CorpusConfig corpus_config(const mosaic::bench::Options& options) {
     mosaic::bench::CorpusConfig config;
     config.seed = options.seed;
+    if (options.package) {
+        config.synthetic_lines = 0;
+        config.example_repeats = 0;
+        config.include_std = true;
+        config.program_directories.assign(
+            options.program_directories.begin(),
+            options.program_directories.end()
+        );
+        return config;
+    }
+
     config.synthetic_lines = options.synthetic_lines;
     config.example_repeats = options.example_repeats;
     config.example_directories = {
@@ -120,6 +132,7 @@ int run(const mosaic::bench::Options& options) {
     }
 
     std::cout << mosaic::bench::render_table(*report);
+    std::cout << mosaic::bench::render_mir_stats(mosaic::bench::collect_mir_stats((*staged)->mir));
 
     const std::string json = mosaic::bench::render_json(*report);
     if (!write_optional(options.json_path, json) || !write_optional(options.update_path, json)) {

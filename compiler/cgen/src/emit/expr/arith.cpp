@@ -309,7 +309,7 @@ void Generator::emit_checked(const mir::Checked& checked) {
         handled = emit_float_binary(checked.op, lhs, rhs, dest);
     } else {
         Buffer failure;
-        if (checked.trap.valid()) {
+        if (checked.trap.valid() && !traps_inline(checked)) {
             failure << "goto bb" << checked.trap.value << ';';
         } else {
             failure << "mo_trap(\"overflow\", \"arithmetic overflow\", " << location(frame_.last)

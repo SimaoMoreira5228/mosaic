@@ -40,7 +40,9 @@ void Generator::write_user_drop(RType type, Buffer& out) {
 }
 
 void Generator::write_drop_glue(RType type, const std::string& name) {
-    const std::string head = "void " + name + "(" + std::string(ctypes_.name(type)) + "* p)";
+    const std::string linkage = internal_linkage_ ? "static " : "";
+    const std::string head =
+        linkage + "void " + name + "(" + std::string(ctypes_.name(type)) + "* p)";
     protos_ << head << ";\n";
 
     Buffer out;

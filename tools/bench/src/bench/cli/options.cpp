@@ -48,12 +48,19 @@ std::expected<Options, std::string> parse_options(std::span<const std::string_vi
             continue;
         }
 
+        if (flag == "--package") {
+            options.package = true;
+            continue;
+        }
+
         if (i + 1 >= arguments.size()) {
             return std::unexpected("missing value for " + std::string(flag));
         }
 
         const std::string_view value = arguments[++i];
-        if (flag == "--json") {
+        if (flag == "--programs") {
+            options.program_directories.emplace_back(value);
+        } else if (flag == "--json") {
             options.json_path = std::string(value);
         } else if (flag == "--check") {
             options.check_path = std::string(value);
@@ -112,6 +119,8 @@ std::string_view usage_text() {
            "  --warmup N         unmeasured warmup runs per phase, default 1\n"
            "  --lines N          synthetic corpus size in lines, default 100000\n"
            "  --repeat N         copies of the example programs, default 40\n"
+           "  --package          measure std alone instead of the synthetic corpus\n"
+           "  --programs DIR     with --package, add the programs in DIR (repeatable)\n"
            "  --seed N           corpus seed\n";
 }
 

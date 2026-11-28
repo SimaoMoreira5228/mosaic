@@ -1,0 +1,64 @@
+module slot_pool;
+
+import c "stdlib.h" as cstd;
+import std.core.alloc;
+import std.core.option;
+import std.core.result;
+import std.alloc.pool;
+import std.alloc.vec;
+
+pub struct Heap {}
+
+extend Heap : alloc.Allocator {
+    pub fn alloc(&mut self, layout: alloc.Layout) -> Result<raw<u8>, alloc.AllocError> {
+        let pointer = unsafe { cstd.malloc(layout.size() as c_ulong) };
+        if pointer == null {
+            return Err(alloc.AllocError.OutOfMemory);
+        }
+        return Ok(pointer as raw<u8>);
+    }
+
+    pub fn realloc(&mut self, pointer: raw<u8>, old: alloc.Layout, new_size: usize) -> Result<
+        raw<u8>,
+        alloc.AllocError,
+    > {
+        let grown = unsafe { cstd.realloc(pointer as raw<void>, new_size as c_ulong) };
+        if grown == null {
+            return Err(alloc.AllocError.OutOfMemory);
+        }
+        return Ok(grown as raw<u8>);
+    }
+
+    pub fn free(&mut self, pointer: raw<u8>, layout: alloc.Layout) {
+        unsafe { cstd.free(pointer as raw<void>); }
+    }
+}
+
+fn main() {
+    var slots: vec.Vec<Option<u64>, Heap> = vec.Vec.new_in(Heap {});
+    var generations: vec.Vec<u32, Heap> = vec.Vec.new_in(Heap {});
+    var fill: usize = 0;
+    while fill < 4096 {
+        slots.try_push(None).unwrap();
+        generations.try_push(0).unwrap();
+        fill += 1;
+    }
+    var live = pool.new(slots.as_slice_mut(), generations.as_slice_mut());
+    var handles: vec.Vec<pool.Handle<u64>, Heap> = vec.Vec.new_in(Heap {});
+    var index: u64 = 0;
+    while index < 4096 {
+        handles.try_push(live.insert(index).unwrap()).unwrap();
+        index += 1;
+    }
+    var checksum: u64 = 0;
+    var round: u64 = 0;
+    while round < 20000 {
+        var position: usize = 0;
+        while position < handles.len() {
+            checksum += *live.get(*handles.get(position).unwrap()).unwrap();
+            position += 1;
+        }
+        round += 1;
+    }
+    print(checksum);
+}

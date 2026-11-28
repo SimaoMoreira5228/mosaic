@@ -1,0 +1,80 @@
+module tree_walk;
+
+import c "stdlib.h" as cstd;
+import std.core.alloc;
+import std.core.option;
+import std.core.result;
+import std.alloc.vec;
+
+pub struct Heap {}
+
+extend Heap : alloc.Allocator {
+    pub fn alloc(&mut self, layout: alloc.Layout) -> Result<raw<u8>, alloc.AllocError> {
+        let pointer = unsafe { cstd.malloc(layout.size() as c_ulong) };
+        if pointer == null {
+            return Err(alloc.AllocError.OutOfMemory);
+        }
+        return Ok(pointer as raw<u8>);
+    }
+
+    pub fn realloc(&mut self, pointer: raw<u8>, old: alloc.Layout, new_size: usize) -> Result<
+        raw<u8>,
+        alloc.AllocError,
+    > {
+        let grown = unsafe { cstd.realloc(pointer as raw<void>, new_size as c_ulong) };
+        if grown == null {
+            return Err(alloc.AllocError.OutOfMemory);
+        }
+        return Ok(grown as raw<u8>);
+    }
+
+    pub fn free(&mut self, pointer: raw<u8>, layout: alloc.Layout) {
+        unsafe { cstd.free(pointer as raw<void>); }
+    }
+}
+
+struct Node {
+    value: u64;
+    left: usize;
+    right: usize;
+}
+
+fn sum(nodes: &vec.Vec<Node, Heap>, index: usize) -> u64 {
+    let node = nodes.get(index).unwrap();
+    var total = node.value;
+    if node.left != 0 {
+        total += sum(nodes, node.left);
+    }
+    if node.right != 0 {
+        total += sum(nodes, node.right);
+    }
+    return total;
+}
+
+fn main() {
+    var nodes: vec.Vec<Node, Heap> = vec.Vec.new_in(Heap {});
+    nodes.try_push(Node { value: 0, left: 0, right: 0 }).unwrap();
+    var index: usize = 1;
+    while index < 1048576 {
+        let left = index * 2;
+        let right = index * 2 + 1;
+        nodes
+            .try_push(
+                Node {
+                    value: index as u64,
+                    left: if left < 1048576 { left } else { 0 },
+                    right: if right < 1048576 { right } else { 0 },
+                },
+            )
+            .unwrap();
+        index += 1;
+    }
+    var checksum: u64 = 0;
+    var round: u64 = 0;
+    while round < 50 {
+        nodes.get_mut(1).unwrap().value = round;
+        checksum += sum(&nodes, 1);
+        round += 1;
+    }
+    print(checksum);
+}

@@ -70,7 +70,8 @@ void Analyzer::report_unconsumed(
         error(
             everywhere ? code::unconsumed : code::consume_join,
             span_,
-            name + " is linear and may still be available when it is overwritten; consume it before " +
+            name +
+                " is linear and may still be available when it is overwritten; consume it before " +
                 "assigning a new value"
         );
         return;
@@ -80,8 +81,9 @@ void Analyzer::report_unconsumed(
         error(
             code::unconsumed,
             span_,
-            name + " is linear and is never consumed on this path; pass it to a function, destructure "
-            "it or return it"
+            name +
+                " is linear and is never consumed on this path; pass it to a function, destructure "
+                "it or return it"
         );
     } else {
         error(

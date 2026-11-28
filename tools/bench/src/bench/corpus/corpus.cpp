@@ -1,12 +1,14 @@
 #include "bench/corpus/corpus.hpp"
 
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "bench/corpus/examples.hpp"
 #include "bench/corpus/prng.hpp"
 #include "bench/corpus/synthetic.hpp"
+#include "stdlib.hpp"
 
 namespace mosaic::bench {
 
@@ -31,11 +33,35 @@ std::vector<SourceText> clean_examples(const CorpusConfig& config) {
     return kept;
 }
 
+void add_std(Corpus& corpus) {
+    for (const stdlib::Module& module : stdlib::modules()) {
+        if (module.text.find("import c ") != std::string_view::npos) {
+            continue;
+        }
+
+        add_file(corpus, std::string(module.path), std::string(module.text));
+    }
+}
+
+void add_programs(Corpus& corpus, const std::vector<std::filesystem::path>& directories) {
+    for (const std::filesystem::path& directory : directories) {
+        for (SourceText& source : load_examples(directory)) {
+            add_file(corpus, "programs/" + source.path, std::move(source.text));
+        }
+    }
+}
+
 }
 
 Corpus build_corpus(const CorpusConfig& config) {
     Corpus corpus;
     Prng prng(config.seed);
+
+    if (config.include_std) {
+        add_std(corpus);
+    }
+    add_programs(corpus, config.program_directories);
+    corpus.packaged = corpus.files.size();
 
     std::size_t index = 0;
     while (corpus.lines < config.synthetic_lines) {

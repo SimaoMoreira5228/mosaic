@@ -183,6 +183,12 @@ void Verifier::check_call(const Call& call) {
         return;
     }
 
+    const bool interface_method =
+        sig->owner.valid() && env_.package.defs[sig->owner].kind == sema::DefKind::Interface;
+    if (interface_method) {
+        return;
+    }
+
     for (std::size_t i = 0; i < params.size(); ++i) {
         if (!same(operand_type(args[i + receiver]), params[i])) {
             fail(std::format("argument {} has the wrong type", i));

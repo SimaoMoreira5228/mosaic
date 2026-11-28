@@ -35,6 +35,41 @@ TEST(Emit, ProducesEntryPoint) {
     EXPECT_NE(emitted.out.find("mo_print_i64"), std::string::npos);
 }
 
+TEST(Emit, ExecutablesKeepFunctionsInternal) {
+    const Emitted emitted(
+        "fn helper(x: i32) -> i32 { return x + 1; }\n"
+        "fn main() { print(helper(2)); }\n"
+    );
+
+    ASSERT_TRUE(emitted.result.has_value());
+    EXPECT_NE(emitted.out.find("static int32_t _M1_4_main6_helper_"), std::string::npos);
+    EXPECT_NE(emitted.out.find("#define MO_RT static inline"), std::string::npos);
+}
+
+Options library_options() {
+    Options options;
+    options.library = true;
+    return options;
+}
+
+TEST(Emit, LibrariesKeepFunctionsExternal) {
+    const Emitted emitted("fn helper(x: i32) -> i32 { return x + 1; }\n", library_options());
+
+    ASSERT_TRUE(emitted.result.has_value());
+    EXPECT_EQ(emitted.out.find("static int32_t _M1_4_main6_helper_"), std::string::npos);
+    EXPECT_EQ(emitted.out.find("#define MO_RT static inline"), std::string::npos);
+}
+
+TEST(Emit, CheckedArithmeticTrapsWithoutGlobalLocationStores) {
+    const Emitted emitted(
+        "fn add(a: u64, b: u64) -> u64 { return a + b; }\n"
+        "fn main() { print(add(1, 2)); }\n"
+    );
+
+    ASSERT_TRUE(emitted.result.has_value());
+    EXPECT_EQ(emitted.out.find("\n    mo_last_loc ="), std::string::npos);
+}
+
 TEST(Emit, FunctionAttributesReachDefinitions) {
     const Emitted emitted(
         "@noinline fn cold() -> i32 { return 1; }\n"
@@ -44,11 +79,11 @@ TEST(Emit, FunctionAttributesReachDefinitions) {
 
     ASSERT_TRUE(emitted.result.has_value());
     EXPECT_NE(
-        emitted.out.find("__attribute__((noinline)) int32_t _M1_4_main4_cold_"),
+        emitted.out.find("__attribute__((noinline)) static int32_t _M1_4_main4_cold_"),
         std::string::npos
     );
     EXPECT_NE(
-        emitted.out.find("__attribute__((used)) int32_t _M1_4_main4_kept_"),
+        emitted.out.find("__attribute__((used)) static int32_t _M1_4_main4_kept_"),
         std::string::npos
     );
 }

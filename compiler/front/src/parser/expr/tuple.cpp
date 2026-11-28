@@ -29,7 +29,7 @@ ExprId Parser::parse_tuple_rest(ExprId first, std::uint32_t start) {
     }
 
     const base::Symbol name = tuple_symbol(arity);
-    const ExprId path = add_expr(start, NameExpr{.name = name});
+    const ExprId path = add_expr(start, NameExpr{.name = name, .generics = {}});
 
     Scratch<FieldInit> fields(buffers_.field_inits);
     for (std::size_t index = 0; index < arity; ++index) {

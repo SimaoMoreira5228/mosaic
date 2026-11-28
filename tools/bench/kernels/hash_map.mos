@@ -1,0 +1,56 @@
+module hash_map;
+
+import c "stdlib.h" as cstd;
+import std.core.alloc;
+import std.core.option;
+import std.core.result;
+import std.alloc.map;
+
+pub struct Heap {}
+
+extend Heap : alloc.Allocator {
+    pub fn alloc(&mut self, layout: alloc.Layout) -> Result<raw<u8>, alloc.AllocError> {
+        let pointer = unsafe { cstd.malloc(layout.size() as c_ulong) };
+        if pointer == null {
+            return Err(alloc.AllocError.OutOfMemory);
+        }
+        return Ok(pointer as raw<u8>);
+    }
+
+    pub fn realloc(&mut self, pointer: raw<u8>, old: alloc.Layout, new_size: usize) -> Result<
+        raw<u8>,
+        alloc.AllocError,
+    > {
+        let grown = unsafe { cstd.realloc(pointer as raw<void>, new_size as c_ulong) };
+        if grown == null {
+            return Err(alloc.AllocError.OutOfMemory);
+        }
+        return Ok(grown as raw<u8>);
+    }
+
+    pub fn free(&mut self, pointer: raw<u8>, layout: alloc.Layout) {
+        unsafe { cstd.free(pointer as raw<void>); }
+    }
+}
+
+type Table = map.Map<u64, u64, Heap>;
+
+fn main() {
+    var checksum: u64 = 0;
+    var round: u64 = 0;
+    while round < 5 {
+        var table: Table = map.Map.new_in(Heap {});
+        var key: u64 = 0;
+        while key < 200000 {
+            table.try_insert(key * 2654435761 + round, key).unwrap();
+            key += 1;
+        }
+        key = 0;
+        while key < 200000 {
+            checksum += *table.get(&(key * 2654435761 + round)).unwrap();
+            key += 1;
+        }
+        round += 1;
+    }
+    print(checksum);
+}

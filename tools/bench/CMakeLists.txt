@@ -11,9 +11,10 @@ add_library(mosaic_bench_lib STATIC
     src/bench/runner/phases.cpp
     src/bench/runner/runner.cpp
     src/bench/runner/staged.cpp
+    src/bench/runner/stats.cpp
 )
 target_include_directories(mosaic_bench_lib PUBLIC src)
-target_link_libraries(mosaic_bench_lib PUBLIC mosaic::front mosaic::fmt mosaic::sema mosaic::mir mosaic::own mosaic::cgen)
+target_link_libraries(mosaic_bench_lib PUBLIC mosaic::front mosaic::fmt mosaic::sema mosaic::mir mosaic::own mosaic::cgen mosaic::stdlib)
 mosaic_target_warnings(mosaic_bench_lib)
 
 set(MOSAIC_BENCH_FRONT_GOLDEN ${CMAKE_CURRENT_SOURCE_DIR}/../../compiler/front/tests/golden)
