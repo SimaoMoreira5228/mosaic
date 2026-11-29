@@ -141,8 +141,8 @@ void Verifier::check_call(const Call& call) {
     if (call.callee.kind == CalleeKind::Indirect) {
         check_operand(call.callee.value);
         const sema::TypeKind callee = kind(operand_type(call.callee.value));
-        const bool callable = callee == sema::TypeKind::Fn || callee == sema::TypeKind::Param ||
-            callee == sema::TypeKind::Closure;
+        const bool callable = callee == sema::TypeKind::Fn || callee == sema::TypeKind::FnOnce ||
+            callee == sema::TypeKind::Param || callee == sema::TypeKind::Closure;
         if (!callable) {
             fail("indirect call through a non-function value");
         }
@@ -201,7 +201,8 @@ void Verifier::check_call(const Call& call) {
             const bool allowed = sema::is_numeric(argument) || argument == sema::TypeKind::Bool ||
                 argument == sema::TypeKind::Char || argument == sema::TypeKind::Raw ||
                 argument == sema::TypeKind::Ref || argument == sema::TypeKind::RefMut ||
-                argument == sema::TypeKind::Fn || argument == sema::TypeKind::Param;
+                argument == sema::TypeKind::Fn || argument == sema::TypeKind::FnOnce ||
+                argument == sema::TypeKind::Param;
             if (!allowed) {
                 fail(std::format("C variadic argument {} is not a scalar or pointer", i));
             }

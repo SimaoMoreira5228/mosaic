@@ -57,6 +57,7 @@ bool BodyChecker::is_copy_type(TypeRef type, std::size_t depth) {
     case TypeKind::SliceMut:
     case TypeKind::String:
     case TypeKind::Closure:
+    case TypeKind::FnOnce:
         return false;
     case TypeKind::Param:
         return param_is_copy(node);

@@ -1,0 +1,9 @@
+module reject_closure_once_forgets_linear_parameter;
+
+fn run<F: Linear + FnOnce(i32) -> i32>(value: i32, f: F) -> i32 {
+    return value;
+}
+
+fn main() {
+    print(run(1) { it });
+}

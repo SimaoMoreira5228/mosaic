@@ -1,0 +1,14 @@
+module reject_view_from_single_borrowed_parameter;
+
+fn first(value: &u64) -> &u64 {
+    return value;
+}
+
+fn leak() -> &u64 {
+    var local = 7;
+    return first(&local);
+}
+
+fn main() {
+    print(*leak());
+}

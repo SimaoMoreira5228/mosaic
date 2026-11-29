@@ -1,0 +1,22 @@
+module closure_once;
+
+@linear
+struct File {
+    handle: i32;
+}
+
+fn dispose(file: File) {
+    let File { handle } = file;
+}
+
+fn run<F: Linear + FnOnce(i32) -> i32>(value: i32, f: F) -> i32 {
+    return f(value);
+}
+
+fn main() {
+    let file = File { handle: 7 };
+    let result = run(1) move {
+        dispose(file);
+        it
+    };
+}

@@ -63,6 +63,7 @@ constexpr std::array interface_names = {
     InterfaceName{"Rem", InterfaceClass::Arithmetic},
     InterfaceName{"From", InterfaceClass::Opaque},
     InterfaceName{"Fn", InterfaceClass::Opaque},
+    InterfaceName{"FnOnce", InterfaceClass::Opaque},
     InterfaceName{"Flat", InterfaceClass::Opaque},
     InterfaceName{"Linear", InterfaceClass::Linear},
     InterfaceName{"Index", InterfaceClass::Opaque},
@@ -108,6 +109,8 @@ void Prelude::build(const Package& package, const base::Interner& interner) {
             slice_mut = def;
         } else if (name == "Fn") {
             fn_interface = def;
+        } else if (name == "FnOnce") {
+            fn_once_interface = def;
         } else if (name == "From") {
             from_interface = def;
         }

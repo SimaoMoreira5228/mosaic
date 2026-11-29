@@ -2,6 +2,7 @@
 
 #include "analyze/analyzer.hpp"
 #include "analyze/bits.hpp"
+#include "borrow_origin.hpp"
 #include "ir/successors.hpp"
 
 namespace mosaic::own {
@@ -39,6 +40,17 @@ void Analyzer::init_entry() {
     state_.paths.assign(paths, place_state::available);
     state_.obligations.assign(body.obligations.size(), obligation_state::idle);
     state_.loans.assign(facts_.holders.size() * facts_.loan_words, 0);
+
+    const std::uint32_t param_loans = param_loan_count(body);
+    const std::uint32_t real_loans = static_cast<std::uint32_t>(loans_.size());
+    for (std::uint32_t arg = 1; arg <= param_loans; ++arg) {
+        const std::uint32_t holder = facts_.holder_of[arg];
+        if (holder == none) {
+            continue;
+        }
+        const std::uint32_t id = param_loan_id(real_loans, mir::LocalId{arg});
+        bit_set(state_.loans.data() + holder * facts_.loan_words, id);
+    }
 
     for (std::uint32_t local = 0; local < body.locals.size(); ++local) {
         const bool given = body.locals[local].kind == mir::LocalKind::Arg;

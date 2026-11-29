@@ -89,7 +89,7 @@ void Validator::touches(const mir::Rvalue& value, std::vector<Touch>& out) const
 void Validator::touches(const mir::Terminator& terminator, std::vector<Touch>& out) const {
     out.clear();
 
-    const auto operand = [&](const mir::Operand& item) {
+    const auto operand = [&](const mir::Operand& item, bool result_source = true) {
         if (item.kind == mir::OperandKind::Constant) {
             return;
         }
@@ -98,6 +98,7 @@ void Validator::touches(const mir::Terminator& terminator, std::vector<Touch>& o
                 .place = &item.place,
                 .use = item.kind == mir::OperandKind::Move ? Use::Move : Use::Read,
                 .operand = true,
+                .result_source = result_source,
             }
         );
     };
@@ -108,10 +109,10 @@ void Validator::touches(const mir::Terminator& terminator, std::vector<Touch>& o
         operand(select->discriminant);
     } else if (const auto* call = std::get_if<mir::Call>(&terminator.data)) {
         if (call->callee.kind == mir::CalleeKind::Indirect) {
-            operand(call->callee.value);
+            operand(call->callee.value, false);
         }
         for (const mir::Operand& item : body_.operands_of(call->args)) {
-            operand(item);
+            operand(item, false);
         }
     } else if (const auto* checked = std::get_if<mir::Checked>(&terminator.data)) {
         operand(checked->lhs);

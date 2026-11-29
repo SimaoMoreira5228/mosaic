@@ -1,8 +1,10 @@
+#include <span>
 #include <variant>
 
 #include "analyze/analyzer.hpp"
 #include "analyze/bits.hpp"
 #include "analyze/walk.hpp"
+#include "borrow_origin.hpp"
 
 namespace mosaic::own {
 
@@ -101,7 +103,7 @@ void Analyzer::transfer_rvalue(const mir::Rvalue& value, std::uint32_t statement
 
 void Analyzer::reject_linear_move_captures(const mir::Aggregate& closure) {
     const sema::ClosureInfo& info = env_.typed.closures.info(body_->types.node(closure.type).a);
-    if (!info.is_move) {
+    if (!info.is_move || info.is_once) {
         return;
     }
 
@@ -120,12 +122,14 @@ void Analyzer::reject_linear_move_captures(const mir::Aggregate& closure) {
     }
 }
 
-void Analyzer::use_operand(const mir::Operand& operand) {
+void Analyzer::use_operand(const mir::Operand& operand, bool gather) {
     if (operand.kind == mir::OperandKind::Constant) {
         return;
     }
 
-    gather_loans(operand.place);
+    if (gather) {
+        gather_loans(operand.place);
+    }
     if (operand.kind == mir::OperandKind::Copy) {
         read_place(operand.place, Access::Read, true);
         return;
@@ -322,11 +326,13 @@ void Analyzer::transfer_call(const mir::Call& call) {
 
     collect_stores(call);
 
+    const ResultOrigins origins = call_result_origins(*body_, env_, call);
     if (call.callee.kind == mir::CalleeKind::Indirect) {
-        use_operand(call.callee.value);
+        use_operand(call.callee.value, origins.callee_value);
     }
-    for (const mir::Operand& operand : body_->operands_of(call.args)) {
-        use_operand(operand);
+    const std::span<const mir::Operand> args = body_->operands_of(call.args);
+    for (std::uint32_t i = 0; i < args.size(); ++i) {
+        use_operand(args[i], origins.includes_argument(i));
     }
     release_non_owning_loans(call.dest);
     assign_dest(call.dest, !call.dest.projections.empty());
@@ -347,7 +353,22 @@ void Analyzer::transfer_return() {
     }
 
     const std::size_t words = facts_.loan_words;
+    const std::uint32_t real_loans = static_cast<std::uint32_t>(loans_.size());
+    const ReturnOrigin origin = return_origin(*body_, env_);
     bit_each(state_.loans.data() + (holder * words), words, [&](std::uint32_t id) {
+        if (is_param_loan(id, real_loans)) {
+            if (origin.constrained && param_loan_local(id, real_loans) != origin.designated) {
+                error(
+                    code::borrow_escape,
+                    span_,
+                    "returns a view borrowed from " +
+                        describe_local(param_loan_local(id, real_loans)) +
+                        "; the result must borrow only from " + describe_local(origin.designated)
+                );
+            }
+            return;
+        }
+
         const Loan& loan = loans_[id];
         if (owns_storage(loan.place)) {
             report_escape(id);

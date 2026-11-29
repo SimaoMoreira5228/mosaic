@@ -156,6 +156,59 @@ TEST(Validator, ChecksEveryBodyOfAPackageWhenAsked) {
     EXPECT_FALSE(diagnostics.has_errors());
 }
 
+TEST(Validator, AcceptsDesignatedOriginAndAggregateViews) {
+    const Program program(
+        "struct Bag { items: u64[4]; }"
+        "extend Bag {"
+        " fn pick(&self, key: &u64) -> &u64 { return &self.items[*key as usize]; }"
+        " fn find(&self, key: u64) -> &u64 { let probe = key; return self.pick(&probe); }"
+        "}"
+        "struct Views { a: &u64; b: &u64; }"
+        "fn make(a: &u64, b: &u64) -> Views { return Views { a: a, b: b }; }"
+        "fn first(value: &u64) -> &u64 { return value; }"
+        "fn use(bag: &Bag, views: Views, value: &u64) -> u64 {"
+        " return *bag.find(1) + *views.a + *views.b + *first(value); }"
+    );
+    ASSERT_TRUE(program.ready);
+
+    base::Diagnostics diagnostics;
+    const Outcome outcome =
+        check(program.mir, program.env(), diagnostics, Options{.validate = true});
+    EXPECT_EQ(outcome.rejected, 0U);
+    EXPECT_EQ(outcome.invalid, 0U);
+    EXPECT_FALSE(diagnostics.has_errors());
+}
+
+TEST(Validator, RejectsAReturnedViewFromANonDesignatedParameter) {
+    const Program program(
+        "struct Bag { items: u64[4]; }"
+        "extend Bag { fn peek(&self, key: &u64) -> &u64 { return key; } }"
+    );
+    ASSERT_TRUE(program.ready);
+
+    const Analyzed result(program, "peek");
+    EXPECT_FALSE(result.clean);
+    EXPECT_FALSE(validate(*result.body, program.env(), result.analyzer.facts()).empty());
+}
+
+TEST(Validator, RejectsFactsThatDropAParameterOrigin) {
+    const Program program("fn first(value: &u64) -> &u64 { return value; }");
+    ASSERT_TRUE(program.ready);
+
+    const Analyzed result(program, "first");
+    ASSERT_TRUE(result.clean);
+
+    Facts facts = result.analyzer.facts();
+    bool changed = false;
+    for (std::uint64_t& word : facts.loan_entry) {
+        changed = changed || word != 0;
+        word = 0;
+    }
+
+    ASSERT_TRUE(changed);
+    EXPECT_FALSE(validate(*result.body, program.env(), facts).empty());
+}
+
 TEST(Validator, ReplayFindsAReferenceThatOutlivesItsBlock) {
     const Program program(
         "fn outlives(base: &Buffer) -> usize { var chosen = base;"

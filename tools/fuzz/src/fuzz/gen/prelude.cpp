@@ -106,6 +106,10 @@ std::vector<std::string> prelude_lines(bool with_vec, bool with_pool) {
         "    return f(value);",
         "}",
         "",
+        "fn consume_once<F: Linear + FnOnce(i32) -> i32>(value: i32, f: F) -> i32 {",
+        "    return f(value);",
+        "}",
+        "",
     };
 
     lines.insert(lines.end(), body.begin(), body.end());

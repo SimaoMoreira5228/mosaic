@@ -108,7 +108,8 @@ void TypePrinter::write(std::string& out, TypeRef type, std::size_t depth) {
         break;
     }
     case TypeKind::Fn:
-        out += "fn(";
+    case TypeKind::FnOnce:
+        out += node.kind == TypeKind::FnOnce ? "fn_once(" : "fn(";
         write_list(out, types_.args_of(node), depth);
         out += ") -> ";
         write(out, TypeRef{node.a}, depth + 1);

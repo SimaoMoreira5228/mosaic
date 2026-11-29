@@ -32,6 +32,9 @@ std::vector<std::string> all_codes(const Program& program) {
     return result;
 }
 
+constexpr std::string_view once_decl =
+    "fn once<F: Linear + FnOnce(i32) -> i32>(value: i32, f: F) -> i32 { return f(value); }\n";
+
 }
 
 TEST(OwnershipClosures, SharedBorrowsEndWithTheCall) {
@@ -136,6 +139,97 @@ TEST(OwnershipClosures, ValidatorAgreesWithClosureBodies) {
     const Outcome outcome = check(program.mir, env, diagnostics, Options{.validate = true});
     EXPECT_EQ(outcome.invalid, 0U);
     EXPECT_EQ(outcome.rejected, 0U);
+}
+
+TEST(OwnershipClosures, FnOnceConsumesLinearCaptures) {
+    const Program program(
+        std::string(once_decl) +
+        "fn f() -> i32 { let ticket = Ticket.issue(); return once(1) move { spend(ticket); it }; }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(program.codes("f").empty());
+    EXPECT_TRUE(all_codes(program).empty());
+}
+
+TEST(OwnershipClosures, FnOnceLeavesAnUnconsumedLinearCaptureRejected) {
+    const Program program(
+        std::string(once_decl) +
+        "fn f() { let ticket = Ticket.issue(); once(1) move { ticket.peek(); it }; }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(has_code(all_codes(program), "E-OWN-UNCONSUMED"));
+}
+
+TEST(OwnershipClosures, FnOnceCaptureCannotBeUsedTwice) {
+    const Program program(
+        std::string(once_decl) +
+        "fn f() { let ticket = Ticket.issue();"
+        " once(1) move { spend(ticket); spend(ticket); it }; }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(has_code(all_codes(program), "E-MOVE-USE"));
+}
+
+TEST(OwnershipClosures, FnOnceCallsConsumeTheParameter) {
+    const Program program(
+        "fn twice<F: Linear + FnOnce(i32) -> i32>(f: F, x: i32) -> i32 {"
+        " let y = f(x); return f(y); }\n"
+        "fn forgotten<F: Linear + FnOnce(i32) -> i32>(f: F, x: i32) -> i32 { return x; }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(has_code(program.codes("twice"), "E-MOVE-USE"));
+    EXPECT_TRUE(has_code(program.codes("forgotten"), "E-OWN-UNCONSUMED"));
+}
+
+TEST(OwnershipClosures, FnBoundStillRejectsLinearMoveCaptures) {
+    const Program program(
+        "fn apply<F: Fn(i32) -> i32>(value: i32, f: F) -> i32 { return f(value); }\n"
+        "fn f() { let ticket = Ticket.issue(); apply(1) move { spend(ticket); it }; }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(has_code(program.codes("f"), "E-OWN-UNCONSUMED"));
+}
+
+TEST(OwnershipClosures, ValidatorAgreesWithFnOnceClosureConsumption) {
+    const Program program(
+        std::string(once_decl) +
+        "fn f() -> i32 { let ticket = Ticket.issue(); return once(1) move { spend(ticket); it }; }"
+    );
+    ASSERT_TRUE(program.ready);
+
+    base::Diagnostics diagnostics;
+    const Outcome outcome =
+        check(program.mir, program.env(), diagnostics, Options{.validate = true});
+    EXPECT_EQ(outcome.invalid, 0U);
+    EXPECT_EQ(outcome.rejected, 0U);
+}
+
+TEST(OwnershipClosures, FnOnceEarlyReturnStillChecksLinearCapture) {
+    const Program program(
+        std::string(once_decl) +
+        "fn f(ticket: Ticket) -> i32 { once(1) move { if it > 0 { return 3; }"
+        " spend(ticket); it }; return 0; }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(has_code(all_codes(program), "E-OWN-UNCONSUMED"));
+}
+
+TEST(OwnershipClosures, FnOnceEarlyReturnCleanupIsValidated) {
+    const Program program(
+        std::string(once_decl) +
+        "fn f(ticket: Ticket) -> i32 { once(1) move { if it > 0 { spend(ticket); return 3; }"
+        " spend(ticket); it }; return 0; }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(program.codes("f").empty());
+    EXPECT_TRUE(all_codes(program).empty());
+
+    base::Diagnostics diagnostics;
+    const Outcome outcome =
+        check(program.mir, program.env(), diagnostics, Options{.validate = true});
+    EXPECT_EQ(outcome.invalid, 0U);
+    EXPECT_EQ(outcome.rejected, 0U);
+    EXPECT_FALSE(diagnostics.has_errors());
 }
 
 }

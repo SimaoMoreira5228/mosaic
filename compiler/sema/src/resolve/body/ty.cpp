@@ -156,7 +156,9 @@ void Resolver::resolve_type(front::TypeId id) {
         resolve_type(fn->ret);
 
         if (fn->is_bound) {
-            const DefId interface = package_.builtins.find(package_.names.fn_bound);
+            const DefId interface = package_.builtins.find(
+                fn->is_once ? package_.names.fn_once_bound : package_.names.fn_bound
+            );
             out_.types[id.value] = Resolution{.kind = ResKind::Builtin, .id = interface.value};
         }
     }

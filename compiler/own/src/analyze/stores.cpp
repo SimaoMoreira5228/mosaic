@@ -2,6 +2,7 @@
 
 #include "analyze/analyzer.hpp"
 #include "analyze/bits.hpp"
+#include "borrow_origin.hpp"
 
 namespace mosaic::own {
 
@@ -140,6 +141,9 @@ void Analyzer::collect_store_holders(const mir::Operand& target) {
 
     const std::uint64_t* held = state_.loans.data() + (holder * facts_.loan_words);
     bit_each(held, facts_.loan_words, [&](std::uint32_t loan) {
+        if (is_param_loan(loan, loans_.size())) {
+            return;
+        }
         const std::uint32_t owner = facts_.holder_of[loans_[loan].place.local.value];
         if (owner != none) {
             store_edges_.push_back(StoreEdge{.target = owner, .offset = none});
@@ -180,6 +184,9 @@ void Analyzer::check_stored_loans_outlive() {
 
         const std::size_t words = facts_.loan_words;
         bit_each(state_.loans.data() + (holder * words), words, [&](std::uint32_t id) {
+            if (is_param_loan(id, loans_.size())) {
+                return;
+            }
             if (owns_storage(loans_[id].place)) {
                 report_stored_escape(id, local);
             }
@@ -269,6 +276,9 @@ void Analyzer::release_non_owning_loans(const mir::Place& dest) {
     release_scratch_.assign(words, 0);
 
     bit_each(incoming_.data(), words, [&](std::uint32_t id) {
+        if (is_param_loan(id, loans_.size())) {
+            return;
+        }
         const mir::Place& borrowed = loans_[id].place;
         if (may_own_storage(place_type(borrowed), 0)) {
             return;

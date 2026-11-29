@@ -363,7 +363,7 @@ void Generator::write_global(Buffer& out, sema::DefId def) {
     const RType inner = types_.inner(result);
     const sema::TypeKind kind = types_.kind(inner);
     if (kind == sema::TypeKind::Void || kind == sema::TypeKind::Never ||
-        kind == sema::TypeKind::Fn) {
+        sema::is_fn_signature(kind)) {
         return;
     }
 

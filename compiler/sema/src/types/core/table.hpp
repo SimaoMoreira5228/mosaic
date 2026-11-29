@@ -26,6 +26,7 @@ class TypeTable {
     [[nodiscard]] TypeRef array(TypeRef element, std::uint64_t length);
     [[nodiscard]] TypeRef adt(DefId def, std::span<const TypeRef> args);
     [[nodiscard]] TypeRef fn(std::span<const TypeRef> params, TypeRef ret);
+    [[nodiscard]] TypeRef fn_once(std::span<const TypeRef> params, TypeRef ret);
     [[nodiscard]] TypeRef closure(std::uint32_t id);
     [[nodiscard]] TypeRef distinct(DefId def, TypeRef underlying);
     [[nodiscard]] TypeRef param(std::uint32_t unit, std::uint32_t index);

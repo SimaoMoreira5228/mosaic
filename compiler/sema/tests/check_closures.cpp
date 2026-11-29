@@ -231,4 +231,48 @@ TEST(Closures, OpaqueCalleesStillCheckTheirBlocks) {
     expect_errors("fn f(xs: slice<i32>) { xs.filter() { missing }; }", {"E-RESOLVE-UNRESOLVED"});
 }
 
+TEST(Closures, FnOnceBoundAcceptsAMoveBlockWithALinearCapture) {
+    const Checked checked(
+        "@linear struct File { handle: i32; }\n"
+        "fn dispose(file: File);\n"
+        "fn run<F: Linear + FnOnce(i32) -> i32>(value: i32, f: F) -> i32 { return f(value); }\n"
+        "fn f(file: File) { run(1) move { dispose(file); it }; }"
+    );
+
+    expect_ok(checked);
+    const ClosureInfo& info = closure_at(checked, 0);
+    EXPECT_TRUE(info.is_once);
+    EXPECT_TRUE(info.is_move);
+    EXPECT_EQ(checked.show(info.sig), "fn_once(i32) -> i32");
+}
+
+TEST(Closures, FnOnceWithALinearCaptureNeedsTheLinearBound) {
+    expect_errors(
+        "@linear struct File { handle: i32; }\n"
+        "fn dispose(file: File);\n"
+        "fn run<F: FnOnce(i32) -> i32>(value: i32, f: F) -> i32 { return f(value); }\n"
+        "fn f(file: File) { run(1) move { dispose(file); it }; }",
+        {"E-TYPE-LINEAR"}
+    );
+}
+
+TEST(Closures, FnBoundSatisfiesFnOnceButNotTheReverse) {
+    expect_ok(
+        "fn once<F: FnOnce(i32) -> i32>(f: F) -> i32 { return f(1); }\n"
+        "fn wrap<G: Fn(i32) -> i32>(g: G) -> i32 { return once(g); }"
+    );
+    expect_errors(
+        "fn call<F: Fn(i32) -> i32>(f: F) -> i32 { return f(1); }\n"
+        "fn bad<G: FnOnce(i32) -> i32>(g: G) -> i32 { return call(g); }",
+        {"E-TYPE-BOUND"}
+    );
+}
+
+TEST(Closures, FnOnceCallsConsumeTheCalleeButSemaAllowsTheBody) {
+    expect_ok(
+        "fn twice<F: Linear + FnOnce(i32) -> i32>(f: F, x: i32) -> i32 {"
+        " let y = f(x); return f(y); }"
+    );
+}
+
 }

@@ -1,4 +1,4 @@
-module known_gap_view_from_method_with_extra_borrow;
+module acceptance_view_from_method_with_extra_borrow;
 
 import std.core.option;
 

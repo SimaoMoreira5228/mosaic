@@ -36,6 +36,8 @@ class Classifier {
             return type_is_linear(types_.underlying(type), scope, depth + 1);
         case TypeKind::Adt:
             return adt_is_linear(type, scope, depth);
+        case TypeKind::Closure:
+            return closure_is_linear(types_.node(type).a, scope, depth + 1);
         default:
             return false;
         }
@@ -74,6 +76,21 @@ class Classifier {
         const bool known =
             node.b < typed_.units.size() && node.a < typed_.units[node.b].linear_params.size();
         return known && typed_.units[node.b].linear_params[node.a] != 0;
+    }
+
+    [[nodiscard]] bool
+    closure_is_linear(std::uint32_t id, const Scope* scope, std::size_t depth) const {
+        const ClosureInfo& info = typed_.closures.info(id);
+        if (!info.consumes_captures()) {
+            return false;
+        }
+
+        for (const Capture& capture : typed_.closures.captures_of(info)) {
+            if (type_is_linear(capture.type, scope, depth)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     [[nodiscard]] bool adt_is_linear(TypeRef type, const Scope* scope, std::size_t depth) const {

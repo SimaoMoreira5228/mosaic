@@ -115,7 +115,9 @@ TypeRef TypeLowerer::lower_fn(std::uint32_t unit, const front::FnPtrType& fn) {
     }
 
     const TypeRef ret = fn.ret.valid() ? lower(unit, fn.ret) : TypeTable::primitive(TypeKind::Void);
-    const TypeRef result = typed_.types.fn(std::span<const TypeRef>(scratch_).subspan(mark), ret);
+    const auto params = std::span<const TypeRef>(scratch_).subspan(mark);
+    const TypeRef result =
+        fn.is_once ? typed_.types.fn_once(params, ret) : typed_.types.fn(params, ret);
 
     scratch_.resize(mark);
     return result;

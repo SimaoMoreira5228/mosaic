@@ -118,6 +118,8 @@ TEST(ParserTypes, CallableBoundTypes) {
     EXPECT_EQ(type_dump("Fn(i32) -> bool"), "(fnbound (i32) bool)");
     EXPECT_EQ(type_dump("Fn()"), "(fnbound () -)");
     EXPECT_EQ(type_dump("Fn"), "Fn");
+    EXPECT_EQ(type_dump("FnOnce(i32) -> bool"), "(fnoncebound (i32) bool)");
+    EXPECT_EQ(type_dump("FnOnce()"), "(fnoncebound () -)");
 }
 
 TEST(ParserTypes, FunctionPointerArrays) {

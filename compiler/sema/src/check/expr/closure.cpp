@@ -27,18 +27,25 @@ TypeRef BodyChecker::fn_bound_of_param(TypeRef param) const {
     const front::List<front::GenericParam> one{.start = node.a, .count = 1};
     const front::GenericParam& generic = owner.generic_params[one][0];
 
+    TypeRef once;
     for (const front::TypeId bound : owner.type_lists[generic.bounds]) {
-        if (ctx_.lowerer.bound_def(node.b, bound) != ctx_.typed.prelude.fn_interface) {
+        const DefId interface = ctx_.lowerer.bound_def(node.b, bound);
+        const TypeRef sig = ctx_.typed.units[node.b].ast_types[bound.value];
+        if (!sig.valid()) {
             continue;
         }
 
-        const TypeRef sig = ctx_.typed.units[node.b].ast_types[bound.value];
-        if (sig.valid() && ctx_.typed.types.kind(sig) == TypeKind::Fn) {
+        const TypeKind kind = ctx_.typed.types.kind(sig);
+        if (interface == ctx_.typed.prelude.fn_interface && kind == TypeKind::Fn) {
             return sig;
+        }
+        if (interface == ctx_.typed.prelude.fn_once_interface && kind == TypeKind::FnOnce &&
+            !once.valid()) {
+            once = sig;
         }
     }
 
-    return TypeRef{};
+    return once;
 }
 
 TypeRef BodyChecker::fn_hint_of(TypeRef param) {
@@ -52,14 +59,21 @@ TypeRef BodyChecker::fn_hint_of(TypeRef param) {
         return TypeRef{};
     }
 
-    for (std::size_t i = bounds_.size(); i > 0; --i) {
-        const BoundCheck& bound = bounds_[i - 1];
-        if (bound.fn_sig.valid() && infer_.resolve(bound.type) == resolved) {
+    TypeRef once;
+    for (const BoundCheck& bound : bounds_) {
+        if (!bound.fn_sig.valid() || infer_.resolve(bound.type) != resolved) {
+            continue;
+        }
+
+        if (bound.interface == ctx_.typed.prelude.fn_interface) {
             return bound.fn_sig;
+        }
+        if (bound.interface == ctx_.typed.prelude.fn_once_interface && !once.valid()) {
+            once = bound.fn_sig;
         }
     }
 
-    return TypeRef{};
+    return once;
 }
 
 void BodyChecker::check_block_against(front::ExprId block, TypeRef param) {
@@ -70,7 +84,7 @@ void BodyChecker::check_block_against(front::ExprId block, TypeRef param) {
             error(
                 type_error::block_param,
                 span_of(block),
-                "a block argument needs a last parameter whose type has an `Fn` bound"
+                "a block argument needs a last parameter whose type has an `Fn` or `FnOnce` bound"
             );
         }
 
@@ -142,6 +156,7 @@ TypeRef BodyChecker::check_closure(front::ExprId id, const front::ClosureExpr& e
             .sig = hint,
             .outer_return = ret_,
             .is_move = expr.is_move,
+            .is_once = kind(hint) == TypeKind::FnOnce,
             .first_local = scope->first,
             .end_local = scope->end,
         }

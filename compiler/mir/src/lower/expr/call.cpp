@@ -224,7 +224,7 @@ bool FunctionLowerer::build_direct_call(
     List<TypeArg> type_args = explicit_type_args(sig, generics);
     const bool explicit_args = !type_args.empty();
 
-    if (!explicit_args && callee_type.valid() && kind(callee_type) == sema::TypeKind::Fn) {
+    if (!explicit_args && callee_type.valid() && sema::is_fn_signature(kind(callee_type))) {
         const auto declared = body_.types.args(callee_type);
         params.assign(declared.begin(), declared.end());
         type_args = infer_type_args(sig, params, body_.types.ret(callee_type), callee_type, {});
@@ -365,7 +365,7 @@ void FunctionLowerer::lower_call_into(
     }
 
     const sema::TypeRef callee_type = type_of(expr.callee);
-    if (kind(callee_type) != sema::TypeKind::Fn || expr.block.valid()) {
+    if (!sema::is_fn_signature(kind(callee_type)) || expr.block.valid()) {
         assign_unsupported(dest, dest_type, id, "calling this value");
         return;
     }

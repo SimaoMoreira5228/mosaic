@@ -114,6 +114,82 @@ TEST(Ownership, ReceiverBorrowIsReservedUntilTheCall) {
     EXPECT_TRUE(has_code(program.codes("bad"), "E-BORROW-CONFLICT"));
 }
 
+TEST(Ownership, MethodViewDoesNotCarryExtraBorrowedArgument) {
+    const Program program(
+        "struct Bag { items: u64[4]; }"
+        "extend Bag {"
+        " fn pick(&self, key: &u64) -> &u64 { return &self.items[*key as usize]; }"
+        " fn find(&self, key: u64) -> &u64 { let probe = key; return self.pick(&probe); }"
+        " fn peek(&self, key: &u64) -> &u64 { return key; }"
+        "}"
+        "fn ok_find(bag: &Bag) -> &u64 { return bag.find(1); }"
+        "fn bad_find() -> &u64 { let bag = Bag { items: [0, 0, 0, 0] }; return bag.find(1); }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(program.codes("find").empty());
+    EXPECT_TRUE(program.codes("ok_find").empty());
+    EXPECT_TRUE(has_code(program.codes("peek"), "E-BORROW-ESCAPE"));
+    EXPECT_TRUE(has_code(program.codes("bad_find"), "E-BORROW-ESCAPE"));
+}
+
+TEST(Ownership, FreeFunctionSingleViewCarriesTheParameterLoan) {
+    const Program program(
+        "fn first(value: &u64) -> &u64 { return value; }"
+        "fn carry() { var n = 1; let view = first(&n); n = 2; print(*view); }"
+        "fn escape() -> &u64 { var n = 1; return first(&n); }"
+        "fn pass_through(value: &u64) -> &u64 { return first(value); }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(program.codes("first").empty());
+    EXPECT_TRUE(program.codes("pass_through").empty());
+    EXPECT_TRUE(has_code(program.codes("carry"), "E-BORROW-CONFLICT"));
+    EXPECT_TRUE(has_code(program.codes("escape"), "E-BORROW-ESCAPE"));
+}
+
+TEST(Ownership, AggregateViewCarriesEveryBorrowedArgument) {
+    const Program program(
+        "struct Views { a: &u64; b: &u64; }"
+        "fn make(a: &u64, b: &u64) -> Views { return Views { a: a, b: b }; }"
+        "fn escape() -> Views { var x = 1; var y = 2; return make(&x, &y); }"
+        "fn conflict() { var x = 1; var y = 2; let views = make(&x, &y);"
+        " x = 3; y = 4; print(*views.a + *views.b); }"
+        "fn ok(a: &u64, b: &u64) -> u64 { let views = make(a, b);"
+        " return *views.a + *views.b; }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(program.codes("make").empty());
+    EXPECT_TRUE(program.codes("ok").empty());
+    EXPECT_TRUE(has_code(program.codes("escape"), "E-BORROW-ESCAPE"));
+    EXPECT_TRUE(has_code(program.codes("conflict"), "E-BORROW-CONFLICT"));
+}
+
+TEST(Ownership, MethodViewOfNamedAggregateDoesNotBorrowExtraParameter) {
+    const Program program(
+        "struct Bag { items: u64[4]; }"
+        "struct View { value: &u64; }"
+        "extend Bag {"
+        " fn wrap_bad(&self, key: &u64) -> View { return View { value: key }; }"
+        " fn wrap_ok(&self, key: &u64) -> View {"
+        "  return View { value: &self.items[*key as usize] }; }"
+        "}"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(program.codes("wrap_ok").empty());
+    EXPECT_TRUE(has_code(program.codes("wrap_bad"), "E-BORROW-ESCAPE"));
+}
+
+TEST(Ownership, GenericReturnStillCarriesEveryArgumentLoan) {
+    const Program program(
+        "struct Bag { items: u64[4]; }"
+        "extend Bag { fn pass<T>(&self, other: T) -> T { return other; } }"
+        "fn escape() -> &u64 { let bag = Bag { items: [0, 0, 0, 0] };"
+        " var local = 1; return bag.pass(&local); }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(program.codes("pass").empty());
+    EXPECT_TRUE(has_code(program.codes("escape"), "E-BORROW-ESCAPE"));
+}
+
 TEST(Ownership, MovingOrAssigningABorrowedPlaceConflicts) {
     const Program program(
         "fn moved() { var c = Buffer.allocate(1); let v = &c; consume(move(c)); v.read(); }"

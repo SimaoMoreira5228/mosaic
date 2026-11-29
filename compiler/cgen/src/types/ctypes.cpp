@@ -160,6 +160,7 @@ std::string_view CTypes::name(RType type) {
     case sema::TypeKind::Adt:
     case sema::TypeKind::Closure:
     case sema::TypeKind::Fn:
+    case sema::TypeKind::FnOnce:
         return name_struct(type, kind);
     default:
         break;
@@ -224,7 +225,7 @@ std::string_view CTypes::name_struct(RType type, sema::TypeKind kind) {
         is_union = info != nullptr && info->is_union;
     }
 
-    if (kind != sema::TypeKind::Fn) {
+    if (!sema::is_fn_signature(kind)) {
         assign(type, text, State::Named);
         forwards_ << "typedef " << (is_union ? "union " : "struct ") << text << ' ' << text
                   << ";\n";

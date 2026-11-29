@@ -28,6 +28,7 @@ struct Names {
     base::Symbol self_type;
     base::Symbol self_value;
     base::Symbol fn_bound;
+    base::Symbol fn_once_bound;
 };
 
 enum class MemberStatus : std::uint8_t {

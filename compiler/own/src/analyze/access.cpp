@@ -2,6 +2,7 @@
 
 #include "analyze/analyzer.hpp"
 #include "analyze/bits.hpp"
+#include "borrow_origin.hpp"
 #include "def/def.hpp"
 #include "lower/expr/adt.hpp"
 
@@ -163,8 +164,11 @@ void Analyzer::check_conflict(const mir::Place& place, Access access, bool whole
 
     std::uint32_t conflict = none;
     bit_each(live, facts_.loan_words, [&](std::uint32_t id) {
+        if (conflict != none || is_param_loan(id, loans_.size())) {
+            return;
+        }
         const Loan& loan = loans_[id];
-        if (conflict != none || !loan_conflicts(loan.exclusive, access)) {
+        if (!loan_conflicts(loan.exclusive, access)) {
             return;
         }
         if (access == Access::ScopeEnd && !owns_storage(loan.place)) {
@@ -220,8 +224,12 @@ void Analyzer::check_activation(const mir::Call& call) {
         }
 
         bit_each(state_.loans.data() + (own_holder * words), words, [&](std::uint32_t id) {
+            if (is_param_loan(id, loans_.size())) {
+                return;
+            }
             bit_each(live_loans_.data(), words, [&](std::uint32_t other) {
-                if (other == id || !overlaps(loans_[other], loans_[id].place)) {
+                if (other == id || is_param_loan(other, loans_.size()) ||
+                    !overlaps(loans_[other], loans_[id].place)) {
                     return;
                 }
 

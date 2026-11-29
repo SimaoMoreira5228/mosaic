@@ -23,11 +23,16 @@ struct ClosureInfo {
     TypeRef sig;
     TypeRef outer_return;
     bool is_move = false;
+    bool is_once = false;
     bool early_return = false;
     std::uint32_t first_local = 0;
     std::uint32_t end_local = 0;
     std::uint32_t capture_start = 0;
     std::uint32_t capture_count = 0;
+
+    [[nodiscard]] constexpr bool consumes_captures() const {
+        return is_once && is_move;
+    }
 };
 
 class ClosureTable {

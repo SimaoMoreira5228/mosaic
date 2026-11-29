@@ -155,7 +155,7 @@ class Analyzer {
     void check_stored_loans_outlive();
     void report_stored_escape(std::uint32_t loan, mir::LocalId target);
     void transfer_return();
-    void use_operand(const mir::Operand& operand);
+    void use_operand(const mir::Operand& operand, bool gather = true);
     void borrow_place(const mir::Place& place, bool exclusive, std::uint32_t statement_id);
     void assign_dest(const mir::Place& dest, bool wide);
     void gather_loans(const mir::Place& place);

@@ -1,10 +1,12 @@
 #include "types/adt/borrow_signature.hpp"
 
 #include <algorithm>
+#include <array>
 #include <format>
 #include <span>
 #include <string>
 
+#include "types/adt/view_shape.hpp"
 #include "types/core/errors.hpp"
 
 namespace mosaic::sema {
@@ -12,6 +14,122 @@ namespace mosaic::sema {
 namespace {
 
 constexpr std::size_t max_borrow_depth = 8;
+constexpr std::size_t max_view_depth = 16;
+
+class ViewShapeWalker {
+  public:
+    ViewShapeWalker(const Typed& typed, const TypeTable& types) : typed_(typed), types_(types) {
+    }
+
+    [[nodiscard]] ViewShape shape(TypeRef type) {
+        depth_ = 0;
+        return classify(type, 0);
+    }
+
+  private:
+    struct Frame {
+        const AdtInfo* info = nullptr;
+        std::span<const TypeRef> args;
+    };
+
+    static ViewShape combine(ViewShape left, ViewShape right) {
+        if (left == ViewShape::Multiple || right == ViewShape::Multiple ||
+            (left == ViewShape::Single && right == ViewShape::Single)) {
+            return ViewShape::Multiple;
+        }
+        if (left == ViewShape::Single || right == ViewShape::Single) {
+            return ViewShape::Single;
+        }
+        return ViewShape::None;
+    }
+
+    [[nodiscard]] ViewShape classify(TypeRef type, std::size_t depth) {
+        if (depth >= max_view_depth) {
+            return ViewShape::Multiple;
+        }
+
+        switch (types_.kind(type)) {
+        case TypeKind::Ref:
+        case TypeKind::RefMut:
+        case TypeKind::Slice:
+        case TypeKind::SliceMut:
+        case TypeKind::StringView:
+        case TypeKind::CStringView:
+        case TypeKind::ByteView:
+            return ViewShape::Single;
+        case TypeKind::Closure:
+        case TypeKind::SelfParam:
+        case TypeKind::Infer:
+            return ViewShape::Multiple;
+        case TypeKind::Array: {
+            const ViewShape element = classify(types_.element(type), depth + 1);
+            return element == ViewShape::None ? ViewShape::None : ViewShape::Multiple;
+        }
+        case TypeKind::Distinct:
+            return classify(types_.underlying(type), depth + 1);
+        case TypeKind::Param:
+            return classify_param(type, depth);
+        case TypeKind::Adt:
+            return classify_adt(type, depth);
+        default:
+            return ViewShape::None;
+        }
+    }
+
+    [[nodiscard]] ViewShape classify_param(TypeRef type, std::size_t depth) {
+        const TypeNode node = types_.node(type);
+        for (std::size_t i = depth_; i > 0; --i) {
+            const Frame& frame = frames_[i - 1];
+            const AdtInfo& info = *frame.info;
+            if (node.b != info.unit || node.a < info.param_base ||
+                node.a - info.param_base >= frame.args.size()) {
+                continue;
+            }
+            return classify(frame.args[node.a - info.param_base], depth + 1);
+        }
+        return ViewShape::Multiple;
+    }
+
+    [[nodiscard]] ViewShape classify_adt(TypeRef type, std::size_t depth) {
+        const DefId def = types_.adt_def(type);
+        const std::span<const TypeRef> args = types_.args(type);
+        if (typed_.prelude.is_structural_wrapper(def)) {
+            ViewShape shape = ViewShape::None;
+            for (const TypeRef arg : args) {
+                shape = combine(shape, classify(arg, depth + 1));
+            }
+            return shape;
+        }
+
+        const AdtInfo* info = typed_.adts.find(def);
+        if (info == nullptr || info->is_union || depth_ >= max_view_depth) {
+            return ViewShape::Multiple;
+        }
+
+        frames_[depth_++] = Frame{.info = info, .args = args};
+        ViewShape shape = ViewShape::None;
+        const auto add = [&](std::span<const Payload> payloads) {
+            for (const Payload& payload : payloads) {
+                shape = combine(shape, classify(payload.type, depth + 1));
+            }
+        };
+
+        if (!info->is_enum) {
+            add(typed_.adts.fields(*info));
+        } else {
+            for (const VariantInfo& variant : typed_.adts.variants_of(*info)) {
+                add(typed_.adts.payload(variant));
+            }
+        }
+        --depth_;
+        return shape;
+    }
+
+    const Typed& typed_;
+    const TypeTable& types_;
+    std::array<Frame, max_view_depth> frames_{};
+    std::size_t depth_ = 0;
+};
 
 class BorrowClassifier {
   public:
@@ -112,6 +230,11 @@ std::string candidate_list(const std::vector<std::string_view>& names) {
     return text;
 }
 
+}
+
+ViewShape view_shape(const Typed& typed, const TypeTable& types, TypeRef type) {
+    ViewShapeWalker walker(typed, types);
+    return walker.shape(type);
 }
 
 void validate_borrow_signatures(

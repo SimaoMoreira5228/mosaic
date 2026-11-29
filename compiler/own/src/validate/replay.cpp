@@ -4,6 +4,7 @@
 #include <variant>
 #include <vector>
 
+#include "borrow_origin.hpp"
 #include "validate/validator.hpp"
 
 namespace mosaic::own {
@@ -27,6 +28,22 @@ void Validator::check_entry() {
             }
         }
     }
+
+    const std::uint32_t param_loans = param_loan_count(body_);
+    const std::uint32_t real_loans = static_cast<std::uint32_t>(facts_.loan_statement.size());
+    for (std::uint32_t arg = 1; arg <= param_loans; ++arg) {
+        const std::uint32_t slot = holder(mir::LocalId{arg});
+        if (slot == none) {
+            continue;
+        }
+        const std::uint32_t id = param_loan_id(real_loans, mir::LocalId{arg});
+        const std::uint64_t bit =
+            (facts_.loan_entry[slot * words_ + id / 64] >> (id % 64)) & std::uint64_t{1};
+        if (bit == 0) {
+            fail("entry loan set does not record a parameter origin");
+            return;
+        }
+    }
 }
 
 void Validator::apply(const Touch& touch, std::uint32_t statement_id) {
@@ -35,7 +52,7 @@ void Validator::apply(const Touch& touch, std::uint32_t statement_id) {
     const std::uint32_t path = path_of(place, indirect);
     const std::uint32_t slot = holder(place.local);
 
-    if (slot != none && (touch.operand || touch.borrow)) {
+    if (slot != none && ((touch.operand && touch.result_source) || touch.borrow)) {
         for (std::size_t w = 0; w < words_; ++w) {
             incoming_[w] |= loan_state_[slot * words_ + w];
         }
@@ -314,6 +331,24 @@ void Validator::check_return() {
             fail("returned reference points into the callee frame");
         }
     }
+
+    const ReturnOrigin origin = return_origin(body_, env_);
+    if (!origin.constrained) {
+        return;
+    }
+
+    const std::uint32_t real_loans = static_cast<std::uint32_t>(facts_.loan_statement.size());
+    const std::uint32_t param_loans = param_loan_count(body_);
+    for (std::uint32_t arg = 1; arg <= param_loans; ++arg) {
+        if (arg == origin.designated.value || holder(mir::LocalId{arg}) == none) {
+            continue;
+        }
+        const std::uint32_t id = param_loan_id(real_loans, mir::LocalId{arg});
+        if (((loan_state_[slot * words_ + id / 64] >> (id % 64)) & 1U) != 0) {
+            fail("returned view carries a non-designated parameter's borrow");
+            return;
+        }
+    }
 }
 
 void Validator::check_edge(std::uint32_t target) {
@@ -365,6 +400,26 @@ void Validator::step_terminator(const mir::Terminator& terminator) {
     }
 
     touches(terminator, touched_);
+    if (const auto* call = std::get_if<mir::Call>(&terminator.data)) {
+        const ResultOrigins origins = call_result_origins(body_, env_, *call);
+        const auto args = body_.operands_of(call->args);
+        for (Touch& touch : touched_) {
+            if (!touch.operand) {
+                continue;
+            }
+            if (call->callee.kind == mir::CalleeKind::Indirect &&
+                touch.place == &call->callee.value.place) {
+                touch.result_source = origins.callee_value;
+                continue;
+            }
+            for (std::uint32_t i = 0; i < args.size(); ++i) {
+                if (touch.place == &args[i].place) {
+                    touch.result_source = origins.includes_argument(i);
+                    break;
+                }
+            }
+        }
+    }
     const std::vector<Touch> pending = touched_;
     for (const Touch& touch : pending) {
         apply(touch, 0);

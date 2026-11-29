@@ -1,0 +1,10 @@
+module reject_closure_once_called_twice;
+
+fn run<F: Linear + FnOnce(i32) -> i32>(value: i32, f: F) -> i32 {
+    let first = f(value);
+    return f(value);
+}
+
+fn main() {
+    print(run(1) { it });
+}

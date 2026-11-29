@@ -45,8 +45,10 @@ TypeRef Substitution::run(TypeRef type, std::size_t depth) {
     case TypeKind::Array:
         return types_.array(run(TypeRef{node.a}, depth + 1), types_.array_length(type));
     case TypeKind::Adt:
-    case TypeKind::Fn: {
-        const TypeRef ret = node.kind == TypeKind::Fn ? run(TypeRef{node.a}, depth + 1) : TypeRef{};
+    case TypeKind::Fn:
+    case TypeKind::FnOnce: {
+        const bool signature = is_fn_signature(node.kind);
+        const TypeRef ret = signature ? run(TypeRef{node.a}, depth + 1) : TypeRef{};
         const std::size_t mark = scratch_.size();
 
         for (std::size_t i = 0; i < node.c; ++i) {
@@ -55,8 +57,14 @@ TypeRef Substitution::run(TypeRef type, std::size_t depth) {
         }
 
         const auto done = std::span<const TypeRef>(scratch_).subspan(mark);
-        const TypeRef result =
-            node.kind == TypeKind::Adt ? types_.adt(DefId{node.a}, done) : types_.fn(done, ret);
+        TypeRef result;
+        if (node.kind == TypeKind::Adt) {
+            result = types_.adt(DefId{node.a}, done);
+        } else if (node.kind == TypeKind::FnOnce) {
+            result = types_.fn_once(done, ret);
+        } else {
+            result = types_.fn(done, ret);
+        }
 
         scratch_.resize(mark);
         return result;

@@ -1,4 +1,4 @@
-module known_gap_closure_consumes_linear;
+module reject_closure_once_consumes_capture_twice;
 
 @linear
 struct File {
@@ -10,13 +10,14 @@ fn dispose(file: File) {
     print(handle);
 }
 
-fn run<F: Fn(i32) -> i32>(value: i32, f: F) -> i32 {
+fn run<F: Linear + FnOnce(i32) -> i32>(value: i32, f: F) -> i32 {
     return f(value);
 }
 
 fn main() {
     let file = File { handle: 7 };
     run(1) move {
+        dispose(file);
         dispose(file);
         it
     };

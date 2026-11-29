@@ -52,7 +52,9 @@ TypeId Parser::parse_type_atom() {
         return add_type(start, RawType{.inner = inner});
     }
 
-    if (at(TokenKind::Fn) || (kind_at(1) == TokenKind::LeftParen && at_identifier("Fn"))) {
+    const bool fn_once = at_identifier("FnOnce");
+    if (at(TokenKind::Fn) || fn_once ||
+        (kind_at(1) == TokenKind::LeftParen && at_identifier("Fn"))) {
         return parse_fn_pointer_type();
     }
 
@@ -70,7 +72,8 @@ TypeId Parser::parse_type_atom() {
 
 TypeId Parser::parse_fn_pointer_type() {
     const std::uint32_t start = start_offset();
-    const bool is_bound = at(TokenKind::Identifier);
+    const bool is_once = at_identifier("FnOnce");
+    const bool is_bound = is_once || at(TokenKind::Identifier);
     advance();
 
     expect(TokenKind::LeftParen);
@@ -90,7 +93,10 @@ TypeId Parser::parse_fn_pointer_type() {
         ret = parse_type();
     }
 
-    return add_type(start, FnPtrType{.params = list, .ret = ret, .is_bound = is_bound});
+    return add_type(
+        start,
+        FnPtrType{.params = list, .ret = ret, .is_bound = is_bound, .is_once = is_once}
+    );
 }
 
 TypeId Parser::parse_tuple_type() {

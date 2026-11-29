@@ -214,7 +214,8 @@ bool Machine::eval_compare(mir::BinaryOp op, const Loc& lhs, const Loc& rhs, Loc
 
     const bool scalar = sema::is_integer(kind) || kind == sema::TypeKind::Bool ||
         kind == sema::TypeKind::Char || kind == sema::TypeKind::Ref ||
-        kind == sema::TypeKind::RefMut || kind == sema::TypeKind::Raw || kind == sema::TypeKind::Fn;
+        kind == sema::TypeKind::RefMut || kind == sema::TypeKind::Raw ||
+        sema::is_fn_signature(kind);
     if (scalar) {
         const IntSpec spec = spec_of(kind, layouts_.size_of(lhs.type));
         store_bool(dest, compare_int(op, spec, load_scalar(lhs), load_scalar(rhs)));

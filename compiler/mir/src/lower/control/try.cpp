@@ -92,19 +92,8 @@ void FunctionLowerer::lower_try_into(
         if (closure_ != nullptr) {
             const Place slot = early_return_slot(return_adt, span);
             assign(slot, return_adt, error, return_adt, span);
-
-            const LocalId signal = new_temp(primitive(sema::TypeKind::Void));
-            builder_.emit(span, Assign{.dest = builder_.place(signal), .value = EarlySet{}});
-
-            assign(
-                builder_.place(Body::return_local),
-                ret_type_,
-                Zero{.type = ret_type_},
-                ret_type_,
-                span
-            );
             forget_consumed(operand, type, span);
-            builder_.terminate(span, Return{});
+            emit_closure_early_return(span);
         } else {
             builder_.emit(span, Assign{.dest = builder_.place(Body::return_local), .value = error});
             forget_consumed(operand, type, span);

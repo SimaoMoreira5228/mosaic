@@ -91,6 +91,10 @@ TypeRef TypeTable::fn(std::span<const TypeRef> params, TypeRef ret) {
     return intern(TypeKind::Fn, ret.value, 0, 0, params);
 }
 
+TypeRef TypeTable::fn_once(std::span<const TypeRef> params, TypeRef ret) {
+    return intern(TypeKind::FnOnce, ret.value, 0, 0, params);
+}
+
 TypeRef TypeTable::closure(std::uint32_t id) {
     return intern(TypeKind::Closure, id, 0, 0, {});
 }

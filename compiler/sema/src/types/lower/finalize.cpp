@@ -63,8 +63,10 @@ TypeRef Finalizer::run(TypeRef type, std::size_t depth) {
         result = global_.array(run(TypeRef{node.a}, depth + 1), local_.array_length(type));
         break;
     case TypeKind::Adt:
-    case TypeKind::Fn: {
-        const TypeRef ret = node.kind == TypeKind::Fn ? run(TypeRef{node.a}, depth + 1) : TypeRef{};
+    case TypeKind::Fn:
+    case TypeKind::FnOnce: {
+        const bool signature = is_fn_signature(node.kind);
+        const TypeRef ret = signature ? run(TypeRef{node.a}, depth + 1) : TypeRef{};
         const std::size_t mark = scratch_.size();
 
         for (std::size_t i = 0; i < node.c; ++i) {
@@ -75,6 +77,8 @@ TypeRef Finalizer::run(TypeRef type, std::size_t depth) {
         const auto done = std::span<const TypeRef>(scratch_).subspan(mark);
         if (node.kind == TypeKind::Adt) {
             result = global_.adt(DefId{node.a}, done);
+        } else if (node.kind == TypeKind::FnOnce) {
+            result = global_.fn_once(done, ret);
         } else {
             result = global_.fn(done, ret);
         }

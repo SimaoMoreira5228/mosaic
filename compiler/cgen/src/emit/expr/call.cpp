@@ -208,14 +208,14 @@ void Generator::emit_indirect_call(const mir::Call& call, const Val& dest) {
 
     RType type = callee.type;
     std::string pointer(text(callee));
+    const bool through_reference =
+        types_.kind(type) == sema::TypeKind::Ref || types_.kind(type) == sema::TypeKind::RefMut;
 
-    if (types_.kind(type) == sema::TypeKind::Ref || types_.kind(type) == sema::TypeKind::RefMut) {
+    if (through_reference) {
         type = types_.inner(type);
-        if (types_.kind(type) == sema::TypeKind::Fn) {
+        if (sema::is_fn_signature(types_.kind(type))) {
             pointer = "(*" + pointer + ")";
         }
-    } else if (types_.kind(type) == sema::TypeKind::Closure) {
-        pointer = "(&" + pointer + ")";
     }
 
     if (types_.kind(type) == sema::TypeKind::Closure) {
@@ -226,13 +226,24 @@ void Generator::emit_indirect_call(const mir::Call& call, const Val& dest) {
             return;
         }
 
+        const sema::ClosureInfo& info = env_.typed.closures.info(closure);
+        if (info.consumes_captures()) {
+            if (through_reference) {
+                pointer = "(*" + pointer + ")";
+            }
+        } else if (through_reference) {
+            pointer = text(callee);
+        } else {
+            pointer = "(&" + pointer + ")";
+        }
+
         call_subst_ = types_.closure_subst(type);
         const std::uint32_t target = instance(body, call_subst_);
         finish_call(call, target, pointer);
         return;
     }
 
-    if (types_.kind(type) != sema::TypeKind::Fn) {
+    if (!sema::is_fn_signature(types_.kind(type))) {
         line_fault("E-INTERP-CALL", "an indirect call through a value that is not callable");
         return;
     }

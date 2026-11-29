@@ -82,7 +82,7 @@ void Dumper::emit(const ArrayType& node) {
 }
 
 void Dumper::emit(const FnPtrType& node) {
-    open(node.is_bound ? "fnbound" : "fnptr");
+    open(node.is_once ? "fnoncebound" : node.is_bound ? "fnbound" : "fnptr");
     out_ += " (";
 
     bool first = true;

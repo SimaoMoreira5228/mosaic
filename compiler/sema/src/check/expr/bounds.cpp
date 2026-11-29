@@ -69,6 +69,10 @@ bool BodyChecker::param_has_bound(const TypeNode& param, DefId interface, std::s
         if (def == interface || interface_extends(def, interface, depth)) {
             return true;
         }
+        if (interface == ctx_.typed.prelude.fn_once_interface &&
+            def == ctx_.typed.prelude.fn_interface) {
+            return true;
+        }
 
         const InterfaceClass have = ctx_.typed.prelude.interface_of(def);
         const bool implied = wanted == InterfaceClass::Eq && have == InterfaceClass::Ordered;
@@ -97,8 +101,13 @@ bool BodyChecker::satisfies(
         return true;
     }
 
-    if (interface == ctx_.typed.prelude.fn_interface && node.kind != TypeKind::Param) {
-        const bool callable = node.kind == TypeKind::Closure || node.kind == TypeKind::Fn;
+    const bool fn_bound = interface == ctx_.typed.prelude.fn_interface;
+    const bool fn_once_bound = interface == ctx_.typed.prelude.fn_once_interface;
+    if ((fn_bound || fn_once_bound) && node.kind != TypeKind::Param) {
+        const bool closure = node.kind == TypeKind::Closure &&
+            (fn_once_bound || !ctx_.typed.closures.info(node.a).is_once);
+        const bool callable = closure || node.kind == TypeKind::Fn ||
+            (fn_once_bound && node.kind == TypeKind::FnOnce);
         const bool unknown = node.kind == TypeKind::Error || node.kind == TypeKind::Infer ||
             node.kind == TypeKind::SelfParam;
         return callable || unknown;
@@ -139,6 +148,7 @@ bool BodyChecker::satisfies(
         return satisfies(table, TypeRef{node.b}, interface, depth + 1);
     case TypeKind::Raw:
     case TypeKind::Fn:
+    case TypeKind::FnOnce:
     case TypeKind::Slice:
     case TypeKind::SliceMut:
     case TypeKind::Array:

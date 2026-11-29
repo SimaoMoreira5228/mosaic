@@ -1,0 +1,23 @@
+module reject_closure_once_needs_linear;
+
+@linear
+struct File {
+    handle: i32;
+}
+
+fn dispose(file: File) {
+    let File { handle } = file;
+    print(handle);
+}
+
+fn run<F: FnOnce(i32) -> i32>(value: i32, f: F) -> i32 {
+    return f(value);
+}
+
+fn main() {
+    let file = File { handle: 7 };
+    run(1) move {
+        dispose(file);
+        it
+    };
+}

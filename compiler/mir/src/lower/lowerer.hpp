@@ -352,6 +352,7 @@ class FunctionLowerer {
     void lower_break(const front::BreakExpr& expr, base::Span span);
     void lower_continue(const front::ContinueExpr& expr, base::Span span);
     void lower_return(front::ExprId value, base::Span span);
+    void emit_closure_early_return(base::Span span);
     [[nodiscard]] LoopFrame* find_frame(std::optional<base::Symbol> label);
     [[nodiscard]] bool jump_allowed(const LoopFrame* frame, base::Span span, std::string_view what);
     void enter_loop(const LoopFrame& frame);
@@ -635,6 +636,7 @@ class FunctionLowerer {
     sema::TypeRef outer_return_type_;
     const sema::ClosureInfo* closure_ = nullptr;
     std::uint32_t closure_id_ = 0;
+    std::vector<LocalId> capture_locals_;
     front::ItemId owner_item_;
     std::vector<PendingClosure> pending_;
     front::Receiver receiver_ = front::Receiver::None;

@@ -54,6 +54,7 @@ enum class TypeKind : std::uint8_t {
     Array,
     Adt,
     Fn,
+    FnOnce,
     Closure,
     Distinct,
     Param,
@@ -139,7 +140,11 @@ struct TypeNode {
 }
 
 [[nodiscard]] constexpr bool has_args(TypeKind kind) {
-    return kind == TypeKind::Adt || kind == TypeKind::Fn;
+    return kind == TypeKind::Adt || kind == TypeKind::Fn || kind == TypeKind::FnOnce;
+}
+
+[[nodiscard]] constexpr bool is_fn_signature(TypeKind kind) {
+    return kind == TypeKind::Fn || kind == TypeKind::FnOnce;
 }
 
 [[nodiscard]] constexpr bool is_reference(TypeKind kind) {

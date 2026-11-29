@@ -1,0 +1,18 @@
+module reject_closure_once_forgets_linear_capture;
+
+@linear
+struct File {
+    handle: i32;
+}
+
+fn run<F: Linear + FnOnce(i32) -> i32>(value: i32, f: F) -> i32 {
+    return f(value);
+}
+
+fn main() {
+    let file = File { handle: 7 };
+    run(1) move {
+        print(file.handle);
+        it
+    };
+}

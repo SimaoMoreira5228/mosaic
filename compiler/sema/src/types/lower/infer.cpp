@@ -104,7 +104,8 @@ bool Inference::unify_at(TypeRef lhs, TypeRef rhs, std::size_t depth) {
             unify_at(TypeRef{left.a}, TypeRef{right.a}, depth + 1);
     case TypeKind::Adt:
         return left.a == right.a && unify_all(types_.args_of(left), types_.args_of(right), depth);
-    case TypeKind::Fn: {
+    case TypeKind::Fn:
+    case TypeKind::FnOnce: {
         const bool params = unify_all(types_.args_of(left), types_.args_of(right), depth);
         return unify_at(TypeRef{left.a}, TypeRef{right.a}, depth + 1) && params;
     }
@@ -172,13 +173,14 @@ bool Inference::occurs(std::uint32_t var, TypeRef type, std::size_t depth) {
     case TypeKind::Array:
         return occurs(var, TypeRef{node.a}, depth + 1);
     case TypeKind::Adt:
-    case TypeKind::Fn: {
+    case TypeKind::Fn:
+    case TypeKind::FnOnce: {
         for (const TypeRef arg : types_.args_of(node)) {
             if (occurs(var, arg, depth + 1)) {
                 return true;
             }
         }
-        return node.kind == TypeKind::Fn && occurs(var, TypeRef{node.a}, depth + 1);
+        return is_fn_signature(node.kind) && occurs(var, TypeRef{node.a}, depth + 1);
     }
     default:
         return false;

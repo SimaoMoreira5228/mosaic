@@ -1,0 +1,73 @@
+fn dispose(_1: File) -> void {
+    debug file => _1;
+    let _2: i32; // handle
+
+    bb0: {
+        register drop #0;
+        _2 = copy _1.0;
+        mark_consumed(_1);
+        run drop #0;
+        require_consumed(_1);
+        return;
+    }
+}
+
+fn run(_1: i32, _2: F) -> i32 {
+    debug value => _1;
+    debug f => _2;
+    let _3: !;
+
+    bb0: {
+        register drop #0;
+        _0 = call (move _2)(copy _1) -> bb1;
+    }
+
+    bb1: {
+        run drop #0;
+        require_consumed(_2);
+        return;
+    }
+}
+
+fn main() -> void {
+    let _1: File; // file
+    let _2: i32; // it
+    let _3: i32; // result
+    let _4: closure#0;
+
+    bb0: {
+        _1 = File { const 7_i32 };
+        register drop #0;
+        register drop #1;
+        _4 = closure#0 { move _1 };
+        _3 = call run::<F = closure#0>(const 1_i32, move _4) -> bb1;
+    }
+
+    bb1: {
+        run drop #1;
+        require_consumed(_4);
+        run drop #0;
+        require_consumed(_1);
+        return;
+    }
+}
+
+closure#0 in main(_1: closure#0, _2: i32) -> i32 {
+    debug it => _2;
+    let _3: File; // file
+    let _4: void;
+
+    bb0: {
+        _3 = move _1.0;
+        register drop #0;
+        mark_consumed(_1);
+        _4 = call dispose(move _3) -> bb1;
+    }
+
+    bb1: {
+        _0 = copy _2;
+        run drop #0;
+        require_consumed(_3);
+        return;
+    }
+}

@@ -29,6 +29,7 @@ struct Touch {
     bool deep = true;
     bool operand = false;
     bool borrow = false;
+    bool result_source = true;
 };
 
 struct LinearFrame {
@@ -53,6 +54,8 @@ class Validator {
     void fail(std::string message);
     [[nodiscard]] bool well_formed();
     [[nodiscard]] bool holds(sema::TypeRef type, int depth) const;
+    [[nodiscard]] bool uses_parameters(sema::TypeRef type, int depth) const;
+    [[nodiscard]] bool mentions_parameter(sema::TypeRef type, int depth) const;
     [[nodiscard]] bool declared_payloads_hold(sema::TypeRef type, int depth) const;
     [[nodiscard]] std::uint32_t path_of(const mir::Place& place, bool& indirect);
     [[nodiscard]] std::uint8_t union_of(std::uint32_t path) const;
@@ -89,6 +92,8 @@ class Validator {
     [[nodiscard]] bool
     param_is_linear(sema::TypeRef type, std::vector<LinearFrame>& frames, int depth) const;
     [[nodiscard]] bool declared_linear(const sema::TypeNode& node) const;
+    [[nodiscard]] bool
+    closure_is_linear(std::uint32_t id, std::vector<LinearFrame>& frames, int depth) const;
     [[nodiscard]] bool
     adt_is_linear(sema::TypeRef type, std::vector<LinearFrame>& frames, int depth) const;
     [[nodiscard]] bool

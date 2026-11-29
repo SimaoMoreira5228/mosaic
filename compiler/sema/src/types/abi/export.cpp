@@ -306,6 +306,7 @@ bool exportable_field(const Typed& typed, TypeRef type, ExportProblem& problem, 
         problem.why = "a field cannot have type `void`";
         return false;
     case TypeKind::Fn:
+    case TypeKind::FnOnce:
     case TypeKind::Closure:
         problem.why = "function pointer fields have no exported ABI lowering";
         return false;
@@ -506,6 +507,7 @@ bool exportable_value(
         problem.why = "arrays have no exported ABI lowering; use a slice";
         return false;
     case TypeKind::Fn:
+    case TypeKind::FnOnce:
     case TypeKind::Closure:
         problem.why = "function pointers and closures cannot cross the exported boundary yet";
         return false;

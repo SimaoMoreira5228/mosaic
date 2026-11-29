@@ -1,0 +1,5 @@
+fn dispose: fn(File) -> void
+fn run: fn(i32, F) -> i32
+fn main: fn() -> void
+17:9 file: File
+18:9 result: i32

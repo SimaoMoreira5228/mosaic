@@ -8,6 +8,12 @@
 
 namespace mosaic::own {
 
+namespace {
+
+constexpr int max_type_depth = 8;
+
+}
+
 void Validator::fail(std::string message) {
     errors_.push_back(
         ValidationError{.block = block_, .statement = index_, .message = std::move(message)}
@@ -15,7 +21,7 @@ void Validator::fail(std::string message) {
 }
 
 bool Validator::holds(sema::TypeRef type, int depth) const {
-    if (depth > 8) {
+    if (depth >= max_type_depth) {
         return false;
     }
 
@@ -33,14 +39,69 @@ bool Validator::holds(sema::TypeRef type, int depth) const {
         return holds(body_.types.underlying(type), depth + 1);
     case sema::TypeKind::Array:
         return holds(body_.types.element(type), depth + 1);
+    case sema::TypeKind::Adt: {
+        if (uses_parameters(type, depth)) {
+            for (const sema::TypeRef arg : body_.types.args(type)) {
+                if (holds(arg, depth + 1)) {
+                    return true;
+                }
+            }
+        }
+        return declared_payloads_hold(type, depth);
+    }
+    default:
+        return false;
+    }
+}
+
+bool Validator::uses_parameters(sema::TypeRef type, int depth) const {
+    const sema::AdtInfo* info = typed_.adts.find(body_.types.adt_def(type));
+    if (info == nullptr) {
+        return true;
+    }
+
+    if (!info->is_enum) {
+        return std::ranges::any_of(typed_.adts.fields(*info), [&](const sema::Payload& field) {
+            return mentions_parameter(field.type, depth + 1);
+        });
+    }
+
+    for (const sema::VariantInfo& variant : typed_.adts.variants_of(*info)) {
+        for (const sema::Payload& payload : typed_.adts.payload(variant)) {
+            if (mentions_parameter(payload.type, depth + 1)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool Validator::mentions_parameter(sema::TypeRef type, int depth) const {
+    if (depth >= max_type_depth) {
+        return true;
+    }
+
+    const sema::TypeTable& types = body_.types;
+    switch (types.kind(type)) {
+    case sema::TypeKind::Param:
+    case sema::TypeKind::SelfParam:
+    case sema::TypeKind::Fn:
+    case sema::TypeKind::Closure:
+    case sema::TypeKind::Infer:
+        return true;
+    case sema::TypeKind::Ref:
+    case sema::TypeKind::RefMut:
+    case sema::TypeKind::Raw:
+    case sema::TypeKind::Slice:
+    case sema::TypeKind::SliceMut:
+    case sema::TypeKind::Array:
+        return mentions_parameter(types.element(type), depth + 1);
+    case sema::TypeKind::Distinct:
+        return mentions_parameter(types.underlying(type), depth + 1);
     case sema::TypeKind::Adt:
-        return std::ranges::any_of(
-                   body_.types.args(type),
-                   [&](sema::TypeRef arg) {
-                       return holds(arg, depth + 1);
-                   }
-               ) ||
-            declared_payloads_hold(type, depth);
+        return std::ranges::any_of(types.args(type), [&](sema::TypeRef arg) {
+            return mentions_parameter(arg, depth + 1);
+        });
     default:
         return false;
     }

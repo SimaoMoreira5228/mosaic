@@ -66,9 +66,29 @@ bool Validator::linear_in(sema::TypeRef type, std::vector<LinearFrame>& frames, 
         return param_is_linear(type, frames, depth);
     case sema::TypeKind::Adt:
         return adt_is_linear(type, frames, depth);
+    case sema::TypeKind::Closure:
+        return closure_is_linear(body_.types.node(type).a, frames, depth + 1);
     default:
         return false;
     }
+}
+
+bool Validator::closure_is_linear(
+    std::uint32_t id,
+    std::vector<LinearFrame>& frames,
+    int depth
+) const {
+    const sema::ClosureInfo& info = typed_.closures.info(id);
+    if (!info.consumes_captures()) {
+        return false;
+    }
+
+    for (const sema::Capture& capture : typed_.closures.captures_of(info)) {
+        if (linear_in(capture.type, frames, depth)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool Validator::param_is_linear(

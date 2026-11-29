@@ -94,7 +94,7 @@ void BodyBuilder::emit_use_borrow() {
 }
 
 void BodyBuilder::emit_closure() {
-    const int pick_kind = rng_.between(0, 2);
+    const int pick_kind = rng_.between(0, 3);
 
     if (pick_kind == 0) {
         const auto index = pick({Kind::Token}, Access::Read);
@@ -109,6 +109,16 @@ void BodyBuilder::emit_closure() {
         if (index) {
             const std::string& name = vars_[*index].name;
             out_.line("print(6000 + apply(3) { " + name + ".tag += it; " + name + ".tag });");
+            return;
+        }
+    }
+
+    if (pick_kind == 2) {
+        const auto index = pick({Kind::Lin}, Access::Move);
+        if (index) {
+            const std::string& name = vars_[*index].name;
+            out_.line("print(6000 + consume_once(4) move { close(" + name + "); it });");
+            vars_[*index].live = false;
             return;
         }
     }

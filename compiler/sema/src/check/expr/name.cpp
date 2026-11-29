@@ -215,7 +215,8 @@ void BodyChecker::add_bounds(
                 bound_class == InterfaceClass::Linear;
 
             TypeRef fn_sig;
-            if (interface == ctx_.typed.prelude.fn_interface) {
+            if (interface == ctx_.typed.prelude.fn_interface ||
+                interface == ctx_.typed.prelude.fn_once_interface) {
                 fn_sig = ctx_.typed.units[unit].ast_types[bound.value];
             }
 

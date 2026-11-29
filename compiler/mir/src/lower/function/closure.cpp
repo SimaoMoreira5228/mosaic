@@ -18,10 +18,14 @@ LocalId FunctionLowerer::captured_root(std::uint32_t id) {
         return LocalId{env_local};
     }
 
+    const auto index = static_cast<std::uint32_t>(found - captures.begin());
+    if (!capture_locals_.empty()) {
+        return capture_locals_[index];
+    }
+
     const sema::TypeRef env_type = body_.types.closure(closure_id_);
     proj_.push_back(Projection{.kind = ProjectionKind::Deref, .type = env_type});
 
-    const auto index = static_cast<std::uint32_t>(found - captures.begin());
     const sema::TypeRef held =
         closure_->is_move ? found->type : body_.types.ref(found->type, found->mutated);
     proj_.push_back(Projection{.kind = ProjectionKind::Field, .value = index, .type = held});
@@ -93,6 +97,7 @@ void FunctionLowerer::lower_closure(const PendingClosure& pending) {
 
     closure_ = &info;
     closure_id_ = pending.id;
+    capture_locals_.clear();
     owner_item_ = pending.item;
     range_ = res_.bodies[pending.item.value];
     ret_type_ = typed_.types.ret(info.sig);
@@ -106,7 +111,9 @@ void FunctionLowerer::lower_closure(const PendingClosure& pending) {
 
     static_cast<void>(builder_.new_local(LocalDecl{.type = ret_type_, .kind = LocalKind::Return}));
 
-    const sema::TypeRef env_type = body_.types.ref(body_.types.closure(pending.id), true);
+    const sema::TypeRef closure_type = body_.types.closure(pending.id);
+    const sema::TypeRef env_type =
+        info.consumes_captures() ? closure_type : body_.types.ref(closure_type, true);
     static_cast<void>(builder_.new_local(LocalDecl{.type = env_type, .kind = LocalKind::Arg}));
 
     const auto names = ast_.symbol_lists[closure.params];
@@ -130,9 +137,49 @@ void FunctionLowerer::lower_closure(const PendingClosure& pending) {
         ));
     }
 
+    const base::Span span = ast_.exprs[info.expr].span;
+    if (info.consumes_captures()) {
+        const auto captures = typed_.closures.captures_of(info);
+        for (std::uint32_t i = 0; i < captures.size(); ++i) {
+            const sema::Capture& capture = captures[i];
+            const std::uint32_t outer = range_.start + capture.local;
+            const bool is_mut = outer < res_.locals.size() && res_.locals[outer].is_mut;
+            const LocalId local = builder_.new_local(
+                LocalDecl{
+                    .type = capture.type,
+                    .kind = LocalKind::Var,
+                    .name = capture.name,
+                    .is_mut = is_mut,
+                    .has_name = true,
+                }
+            );
+            capture_locals_.push_back(local);
+
+            const Projection field{
+                .kind = ProjectionKind::Field,
+                .value = i,
+                .type = capture.type,
+            };
+            const Place source =
+                builder_.place(LocalId{env_local}, std::span<const Projection>(&field, 1));
+            builder_.emit(
+                span,
+                Assign{
+                    .dest = builder_.place(local),
+                    .value = Use{.operand = operand_of(source, capture.type)},
+                }
+            );
+            if (copy_.needs_release(capture.type)) {
+                register_drop(local, span);
+            }
+        }
+
+        builder_.emit(span, MarkConsumed{.place = builder_.place(LocalId{env_local})});
+    }
+
     for (std::uint32_t i = 2; i <= body_.arg_count; ++i) {
         if (copy_.needs_release(body_.locals[i].type)) {
-            register_drop(LocalId{i}, ast_.exprs[info.expr].span);
+            register_drop(LocalId{i}, span);
         }
     }
 

@@ -210,9 +210,11 @@ RType TypeStore::run(
         return make(node.kind, element.value, length);
     }
     case sema::TypeKind::Adt:
-    case sema::TypeKind::Fn: {
+    case sema::TypeKind::Fn:
+    case sema::TypeKind::FnOnce: {
+        const bool signature = sema::is_fn_signature(node.kind);
         RType head;
-        if (node.kind == sema::TypeKind::Fn) {
+        if (signature) {
             head = run(table, sema::TypeRef{node.a}, subst, depth + 1);
             if (!head.valid()) {
                 return RType{};
@@ -228,7 +230,7 @@ RType TypeStore::run(
             parts.push_back(converted.value);
         }
 
-        const std::uint32_t first = node.kind == sema::TypeKind::Fn ? head.value : node.a;
+        const std::uint32_t first = signature ? head.value : node.a;
         return make(node.kind, first, parts);
     }
     case sema::TypeKind::Closure: {

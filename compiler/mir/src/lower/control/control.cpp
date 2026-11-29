@@ -187,6 +187,19 @@ void FunctionLowerer::lower_continue(const front::ContinueExpr& expr, base::Span
     builder_.terminate(span, Goto{.target = target.continue_block});
 }
 
+void FunctionLowerer::emit_closure_early_return(base::Span span) {
+    const LocalId signal = new_temp(primitive(sema::TypeKind::Void));
+    builder_.emit(span, Assign{.dest = builder_.place(signal), .value = EarlySet{}});
+
+    assign(builder_.place(Body::return_local), ret_type_, Zero{.type = ret_type_}, ret_type_, span);
+
+    const bool saved = suppress_early_checks_;
+    suppress_early_checks_ = true;
+    emit_cleanups(0, ExitKind::Normal, span, Leaves::Function);
+    suppress_early_checks_ = saved;
+    builder_.terminate(span, Return{});
+}
+
 void FunctionLowerer::lower_return(front::ExprId value, base::Span span) {
     if (in_defer_ > 0) {
         report(lower_error::defer_control, span, "`return` is not allowed inside a `defer` block");
@@ -202,17 +215,7 @@ void FunctionLowerer::lower_return(front::ExprId value, base::Span span) {
             lower_discard(value);
         }
 
-        const LocalId signal = new_temp(primitive(sema::TypeKind::Void));
-        builder_.emit(span, Assign{.dest = builder_.place(signal), .value = EarlySet{}});
-
-        assign(
-            builder_.place(Body::return_local),
-            ret_type_,
-            Zero{.type = ret_type_},
-            ret_type_,
-            span
-        );
-        builder_.terminate(span, Return{});
+        emit_closure_early_return(span);
         return;
     }
 

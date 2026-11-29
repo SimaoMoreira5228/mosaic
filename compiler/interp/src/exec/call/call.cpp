@@ -215,9 +215,12 @@ bool Machine::resolve_indirect(const mir::Call& call, CallTarget& target) {
     }
 
     if (types_.kind(type) == sema::TypeKind::Closure) {
-        target.body = program_.body_of_closure(types_.node(type).a);
+        const std::uint32_t closure = types_.node(type).a;
+        const sema::ClosureInfo& info = program_.env().typed.closures.info(closure);
+        target.body = program_.body_of_closure(closure);
         target.closure_env = address;
         target.has_env = true;
+        target.closure_owned_env = info.consumes_captures();
         call_subst_ = types_.closure_subst(type);
 
         if (target.body == no_body) {
@@ -227,7 +230,7 @@ bool Machine::resolve_indirect(const mir::Call& call, CallTarget& target) {
         return true;
     }
 
-    if (types_.kind(type) != sema::TypeKind::Fn) {
+    if (!sema::is_fn_signature(types_.kind(type))) {
         fault("E-INTERP-CALL", "an indirect call through a value that is not callable");
         return false;
     }
@@ -264,7 +267,12 @@ bool Machine::copy_arguments(const mir::Call& call, const CallTarget& target) {
 
     if (target.has_env) {
         const LocalSlot& slot = plans_.local(callee_plan, 1);
-        memory_.store<std::uint64_t>(callee.base + slot.offset, target.closure_env);
+        if (target.closure_owned_env) {
+            memory_
+                .copy(callee.base + slot.offset, target.closure_env, layouts_.size_of(slot.type));
+        } else {
+            memory_.store<std::uint64_t>(callee.base + slot.offset, target.closure_env);
+        }
         states_[callee.states + 1] = LocalState::Init;
     }
 

@@ -231,4 +231,38 @@ TEST(LowerClosures, ArrayReceiversAreViewedAsSlices) {
     EXPECT_TRUE(Lowered::has(lowered.text("f"), "subslice"));
 }
 
+TEST(LowerClosures, FnOnceMoveBlocksConsumeTheirEnvironment) {
+    const Lowered lowered(
+        "@linear struct File { handle: i32; }\n"
+        "fn dispose(file: File);\n"
+        "fn run<F: Linear + FnOnce(i32) -> i32>(value: i32, f: F) -> i32 { return f(value); }\n"
+        "fn f(file: File) { run(1) move { dispose(file); it }; }"
+    );
+    expect_valid(lowered);
+
+    const std::string main_text = lowered.text("f");
+    EXPECT_TRUE(Lowered::has(main_text, "closure#0 { move _"));
+    EXPECT_TRUE(Lowered::has(main_text, "run::<F = closure#0>"));
+
+    const Body* body = closure_body(lowered, 0);
+    ASSERT_NE(body, nullptr);
+    const std::string text = dump(*body, lowered.env());
+    EXPECT_TRUE(Lowered::has(text, "_1: closure#0"));
+    EXPECT_TRUE(Lowered::has(text, "move _1.0"));
+    EXPECT_TRUE(Lowered::has(text, "mark_consumed(_1)"));
+    EXPECT_TRUE(Lowered::has(text, "call dispose(move _"));
+    EXPECT_FALSE(Lowered::has(text, "(*_1).0"));
+}
+
+TEST(LowerClosures, FnOnceCalleesAreMovedWhenCalled) {
+    const Lowered lowered(
+        "fn once<F: Linear + FnOnce(i32) -> i32>(x: i32, f: F) -> i32 { return f(x); }\n"
+        "fn twice<F: Fn(i32) -> i32>(x: i32, f: F) -> i32 { return f(x); }"
+    );
+    expect_valid(lowered);
+
+    EXPECT_TRUE(Lowered::has(lowered.text("once"), "call (move _2)(copy _1)"));
+    EXPECT_TRUE(Lowered::has(lowered.text("twice"), "call (copy _2)(copy _1)"));
+}
+
 }

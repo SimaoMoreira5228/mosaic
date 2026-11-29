@@ -1,4 +1,5 @@
 add_library(mosaic_own
+    src/borrow_origin.cpp
     src/analyze/access.cpp
     src/analyze/explain.cpp
     src/analyze/glue.cpp

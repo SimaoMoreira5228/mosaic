@@ -77,6 +77,7 @@ class Prelude {
     DefId slice;
     DefId slice_mut;
     DefId fn_interface;
+    DefId fn_once_interface;
     DefId from_interface;
 
   private:

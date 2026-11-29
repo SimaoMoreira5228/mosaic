@@ -84,7 +84,7 @@ bool BodyChecker::c_vararg_compatible(TypeRef type) {
         return true;
     }
     if (node.kind == TypeKind::Raw || node.kind == TypeKind::Ref || node.kind == TypeKind::RefMut ||
-        node.kind == TypeKind::Fn || node.kind == TypeKind::Bool || node.kind == TypeKind::Char ||
+        is_fn_signature(node.kind) || node.kind == TypeKind::Bool || node.kind == TypeKind::Char ||
         node.kind == TypeKind::CStringView) {
         return true;
     }
@@ -111,7 +111,7 @@ TypeRef BodyChecker::apply_fn(
         return primitive(TypeKind::Error);
     }
 
-    if (node.kind != TypeKind::Fn) {
+    if (!is_fn_signature(node.kind)) {
         error(
             type_error::not_callable,
             span,
@@ -401,7 +401,7 @@ MethodHit BodyChecker::find_method(TypeRef receiver, base::Symbol name, base::Sp
         }
 
         const bool concrete = node.kind != TypeKind::Param && node.kind != TypeKind::SelfParam &&
-            node.kind != TypeKind::Closure && node.kind != TypeKind::Fn;
+            node.kind != TypeKind::Closure && !is_fn_signature(node.kind);
         if (!concrete) {
             return MethodHit::opaque_hit();
         }

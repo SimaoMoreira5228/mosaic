@@ -31,6 +31,7 @@ struct FnPtrType {
     List<TypeId> params;
     TypeId ret;
     bool is_bound = false;
+    bool is_once = false;
 };
 
 struct ErrorType {};

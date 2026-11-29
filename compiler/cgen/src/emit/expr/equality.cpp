@@ -5,7 +5,7 @@ namespace mosaic::cgen {
 bool Generator::is_scalar_equal(sema::TypeKind kind) const {
     return sema::is_numeric(kind) || kind == sema::TypeKind::Bool || kind == sema::TypeKind::Char ||
         kind == sema::TypeKind::Ref || kind == sema::TypeKind::RefMut ||
-        kind == sema::TypeKind::Raw || kind == sema::TypeKind::Fn;
+        kind == sema::TypeKind::Raw || sema::is_fn_signature(kind);
 }
 
 std::string Generator::eq_call(RType type, std::string_view lhs, std::string_view rhs) {

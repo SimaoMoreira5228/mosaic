@@ -81,6 +81,7 @@ void Layouts::compute(RType type) {
     case sema::TypeKind::RefMut:
     case sema::TypeKind::Raw:
     case sema::TypeKind::Fn:
+    case sema::TypeKind::FnOnce:
         layout = scalar(pointer_size, pointer_size);
         break;
     case sema::TypeKind::Slice:

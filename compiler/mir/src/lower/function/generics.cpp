@@ -94,7 +94,7 @@ void FunctionLowerer::match_types(
             for (std::size_t i = 0; i < left_args.size() && i < right_args.size(); ++i) {
                 work.emplace_back(left_args[i], right_args[i]);
             }
-        } else if (g.kind == sema::TypeKind::Fn && a.kind == sema::TypeKind::Fn) {
+        } else if (sema::is_fn_signature(g.kind) && sema::is_fn_signature(a.kind)) {
             const auto left_args = body_.types.args_of(g);
             const auto right_args = body_.types.args_of(a);
             work.emplace_back(sema::TypeRef{g.a}, sema::TypeRef{a.a});

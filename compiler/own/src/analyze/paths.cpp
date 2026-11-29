@@ -4,6 +4,7 @@
 #include "analyze/analyzer.hpp"
 #include "analyze/bits.hpp"
 #include "analyze/walk.hpp"
+#include "borrow_origin.hpp"
 #include "def/def.hpp"
 
 namespace mosaic::own {
@@ -223,6 +224,7 @@ bool Analyzer::mentions_parameter(sema::TypeRef type, std::size_t depth) const {
     case sema::TypeKind::Param:
     case sema::TypeKind::SelfParam:
     case sema::TypeKind::Fn:
+    case sema::TypeKind::FnOnce:
     case sema::TypeKind::Closure:
     case sema::TypeKind::Infer:
         return true;
@@ -334,7 +336,14 @@ void Analyzer::build_loans() {
             loans_.push_back(loan);
         }
     }
-    facts_.loan_words = static_cast<std::uint32_t>((loans_.size() + 63) / 64);
+    const std::uint32_t param_loans = param_loan_count(body);
+    bool tracks_params = false;
+    for (std::uint32_t arg = 1; arg <= param_loans; ++arg) {
+        tracks_params = tracks_params || facts_.holder_of[arg] != none;
+    }
+    const std::size_t bits =
+        loans_.size() + (tracks_params ? static_cast<std::size_t>(param_loans) : 0);
+    facts_.loan_words = static_cast<std::uint32_t>((bits + 63) / 64);
 }
 
 void Analyzer::build_captures() {

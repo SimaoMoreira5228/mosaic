@@ -74,6 +74,7 @@ struct CallTarget {
     std::uint32_t body = no_body;
     std::uint64_t closure_env = 0;
     bool has_env = false;
+    bool closure_owned_env = false;
     bool bitfield = false;
     sema::DefId def;
 };
