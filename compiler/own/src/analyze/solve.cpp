@@ -49,7 +49,8 @@ void Analyzer::init_entry() {
             continue;
         }
         const std::uint32_t id = param_loan_id(real_loans, mir::LocalId{arg});
-        bit_set(state_.loans.data() + holder * facts_.loan_words, id);
+        const std::size_t offset = static_cast<std::size_t>(holder) * facts_.loan_words;
+        bit_set(state_.loans.data() + offset, id);
     }
 
     for (std::uint32_t local = 0; local < body.locals.size(); ++local) {

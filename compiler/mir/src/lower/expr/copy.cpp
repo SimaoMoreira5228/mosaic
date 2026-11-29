@@ -94,8 +94,6 @@ bool CopyOracle::compute_needs_drop(sema::TypeRef type, std::size_t depth) {
         return adt_needs_drop(type, depth);
     case sema::TypeKind::Closure:
         return closure_needs_drop(node.a, depth);
-    case sema::TypeKind::FnOnce:
-        return false;
     default:
         return false;
     }

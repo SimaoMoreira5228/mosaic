@@ -340,6 +340,19 @@ void FunctionLowerer::test_pattern(
     }
 }
 
+front::BindingMode
+FunctionLowerer::pattern_mode(front::BindingMode current, sema::TypeRef type) const {
+    while (sema::is_reference(kind(type))) {
+        if (kind(type) == sema::TypeKind::Ref) {
+            current = front::BindingMode::Ref;
+        } else if (current != front::BindingMode::Ref) {
+            current = front::BindingMode::RefMut;
+        }
+        type = body_.types.inner(type);
+    }
+    return current;
+}
+
 void FunctionLowerer::bind_local(
     std::uint32_t local,
     const Place& place,
@@ -382,19 +395,21 @@ void FunctionLowerer::bind_constructor(
     const sema::Resolution& resolution,
     std::span<const front::PatternId> elements,
     const Place& place,
-    sema::TypeRef type
+    sema::TypeRef type,
+    front::BindingMode default_mode
 ) {
     const CtorTarget target = ctor_of(resolution);
     if (!target.is_ctor) {
         return;
     }
 
+    const front::BindingMode inner_mode = pattern_mode(default_mode, type);
     sema::TypeRef actual = type;
     const Place base = peeled(place, actual);
     for (std::uint32_t i = 0; i < elements.size(); ++i) {
         sema::TypeRef field_type;
         const Place field = variant_field(base, actual, target.variant, i, field_type);
-        bind_pattern(elements[i], field, field_type);
+        bind_pattern(elements[i], field, field_type, inner_mode);
     }
 }
 
@@ -402,7 +417,8 @@ void FunctionLowerer::bind_struct_pattern(
     front::PatternId id,
     const front::StructPattern& pattern,
     const Place& place,
-    sema::TypeRef type
+    sema::TypeRef type,
+    front::BindingMode default_mode
 ) {
     const StructTarget target = struct_target(package_, typed_, res_.patterns[id.value]);
     const sema::AdtInfo* info = typed_.adts.find(target.adt);
@@ -410,6 +426,7 @@ void FunctionLowerer::bind_struct_pattern(
         return;
     }
 
+    const front::BindingMode inner_mode = pattern_mode(default_mode, type);
     sema::TypeRef actual = type;
     const Place base = peeled(place, actual);
     const auto payloads = payloads_of(typed_, *info, target.variant.valid(), target.variant.index);
@@ -427,13 +444,13 @@ void FunctionLowerer::bind_struct_pattern(
             : struct_field(base, actual, *index, field_type);
 
         if (fields[i].pattern.valid()) {
-            bind_pattern(fields[i].pattern, sub, field_type);
+            bind_pattern(fields[i].pattern, sub, field_type, inner_mode);
             continue;
         }
 
         const sema::Resolution& shorthand = res_.field_patterns[pattern.fields.start + i];
         if (shorthand.kind == sema::ResKind::Local) {
-            bind_local(shorthand.id, sub, field_type, fields[i].span);
+            bind_local(shorthand.id, sub, field_type, fields[i].span, inner_mode);
         }
     }
 }
@@ -442,7 +459,8 @@ void FunctionLowerer::bind_or_pattern(
     front::PatternId id,
     const front::OrPattern& pattern,
     const Place& place,
-    sema::TypeRef type
+    sema::TypeRef type,
+    front::BindingMode default_mode
 ) {
     LocalId choice;
     for (const OrChoice& candidate : choices_) {
@@ -479,14 +497,19 @@ void FunctionLowerer::bind_or_pattern(
 
     for (std::size_t i = 0; i < alternatives.size(); ++i) {
         if (builder_.enter(blocks[i])) {
-            bind_pattern(alternatives[i], place, type);
+            bind_pattern(alternatives[i], place, type, default_mode);
             builder_.terminate(span, Goto{.target = join});
         }
     }
     static_cast<void>(builder_.enter(join));
 }
 
-void FunctionLowerer::bind_pattern(front::PatternId id, const Place& place, sema::TypeRef type) {
+void FunctionLowerer::bind_pattern(
+    front::PatternId id,
+    const Place& place,
+    sema::TypeRef type,
+    front::BindingMode default_mode
+) {
     if (!live() || !id.valid()) {
         return;
     }
@@ -496,14 +519,22 @@ void FunctionLowerer::bind_pattern(front::PatternId id, const Place& place, sema
 
     if (const auto* binding = std::get_if<front::BindingPattern>(&pattern.data)) {
         if (resolution.kind == sema::ResKind::Local) {
-            bind_local(resolution.id, place, type, pattern.span, binding->mode);
+            const front::BindingMode mode =
+                binding->mode == front::BindingMode::Value ? default_mode : binding->mode;
+            bind_local(resolution.id, place, type, pattern.span, mode);
         }
     } else if (const auto* variant = std::get_if<front::VariantPattern>(&pattern.data)) {
-        bind_constructor(resolution, ast_.pattern_lists[variant->elements], place, type);
+        bind_constructor(
+            resolution,
+            ast_.pattern_lists[variant->elements],
+            place,
+            type,
+            default_mode
+        );
     } else if (const auto* record = std::get_if<front::StructPattern>(&pattern.data)) {
-        bind_struct_pattern(id, *record, place, type);
+        bind_struct_pattern(id, *record, place, type, default_mode);
     } else if (const auto* alternatives = std::get_if<front::OrPattern>(&pattern.data)) {
-        bind_or_pattern(id, *alternatives, place, type);
+        bind_or_pattern(id, *alternatives, place, type, default_mode);
     }
 }
 

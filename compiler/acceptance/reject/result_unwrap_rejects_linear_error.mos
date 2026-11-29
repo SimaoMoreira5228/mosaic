@@ -1,0 +1,16 @@
+module reject_result_unwrap_rejects_linear_error;
+
+import std.core.result;
+
+@linear
+struct Handle {
+    id: i32;
+}
+
+fn probe() -> Result<i32, Handle> {
+    return Ok(3);
+}
+
+fn main() {
+    print(probe().unwrap());
+}

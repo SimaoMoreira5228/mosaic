@@ -1,4 +1,4 @@
-module known_gap_default_binding_through_option_reference;
+module acceptance_default_binding_through_option_reference;
 
 import std.core.option;
 

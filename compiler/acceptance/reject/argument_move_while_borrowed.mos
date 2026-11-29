@@ -1,0 +1,19 @@
+module reject_argument_move_while_borrowed;
+
+struct Token {
+    id: i32;
+
+    pub fn drop(&mut self) {
+        print(self.id);
+    }
+}
+
+fn replace(target: Token, pointer: &mut Token) {
+    *pointer = Token { id: 2 };
+    print(target.id);
+}
+
+fn main() {
+    var value = Token { id: 1 };
+    replace(value, &mut value);
+}

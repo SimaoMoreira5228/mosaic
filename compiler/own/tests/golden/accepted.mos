@@ -25,15 +25,19 @@ struct Counter {
 }
 
 fn consume(b: Buffer);
+
 fn open() -> Result<Buffer, IoError>;
+
 fn flush(b: &mut Buffer) -> Result<void, IoError>;
+
 fn log(text: string_view);
+
 fn flag() -> bool;
 
 fn area(s: &Shape) -> f32 {
     return match s {
-        Shape.Circle(r) => 3.14159 * r * r,
-        Shape.Rect { w, h } => w * h,
+        Shape.Circle(r) => 3.14159 * *r * *r,
+        Shape.Rect { w, h } => *w * *h,
         Shape.Empty => 0.0,
     };
 }

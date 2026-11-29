@@ -163,7 +163,7 @@ extend Document {
             None => return None,
         };
         return match value {
-            Value.Number(number) => Some(number),
+            Value.Number(number) => Some(*number),
             _ => None,
         };
     }
@@ -178,7 +178,7 @@ extend Document {
             None => return None,
         };
         return match value {
-            Value.Flag(flag) => Some(flag),
+            Value.Flag(flag) => Some(*flag),
             _ => None,
         };
     }

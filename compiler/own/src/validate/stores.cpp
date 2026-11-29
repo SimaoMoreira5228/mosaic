@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <span>
 
+#include "types/adt/view_shape.hpp"
 #include "validate/validator.hpp"
 
 namespace mosaic::own {
@@ -178,6 +179,14 @@ bool Validator::can_own_storage(sema::TypeRef type, int depth) const {
     case sema::TypeKind::Slice:
     case sema::TypeKind::SliceMut:
         return false;
+    case sema::TypeKind::Param: {
+        const sema::TypeNode node = body_.types.node(type);
+        if (node.b >= typed_.units.size()) {
+            return true;
+        }
+        const std::vector<std::uint8_t>& bounds = typed_.units[node.b].view_bounds;
+        return node.a >= bounds.size() || bounds[node.a] != 0;
+    }
     case sema::TypeKind::Distinct:
         return can_own_storage(body_.types.underlying(type), depth + 1);
     case sema::TypeKind::Adt:
@@ -218,20 +227,30 @@ bool Validator::adt_can_own_storage(sema::TypeRef type, int depth) const {
 }
 
 void Validator::release_non_owning_loans(const mir::Place& dest) {
-    const sema::TypeKind kind = body_.types.kind(place_type(dest));
-    const bool pure_view = sema::is_slice(kind) || kind == sema::TypeKind::StringView ||
-        kind == sema::TypeKind::CStringView || kind == sema::TypeKind::ByteView;
-    if (!pure_view) {
+    const sema::TypeRef dest_type = place_type(dest);
+    if (sema::view_shape(typed_, body_.types, dest_type) == sema::ViewShape::None) {
         return;
     }
 
+    const bool value_view = !sema::view_contains_reference(typed_, body_.types, dest_type);
     std::vector<std::uint64_t> inherited(words_, 0);
     for (std::uint32_t id = 0; id < facts_.loan_statement.size(); ++id) {
         const mir::Place* borrowed = nullptr;
         bool exclusive = false;
         const bool held = ((incoming_[id / 64] >> (id % 64)) & 1U) != 0;
-        if (!held || !loan_of(id, borrowed, exclusive) ||
-            can_own_storage(place_type(*borrowed), 0)) {
+        if (!held || !loan_of(id, borrowed, exclusive)) {
+            continue;
+        }
+        const sema::TypeRef borrowed_type = place_type(*borrowed);
+        if (can_own_storage(borrowed_type, 0)) {
+            continue;
+        }
+        const sema::TypeKind borrowed_kind = body_.types.kind(borrowed_type);
+        const bool view_handle = sema::is_reference(borrowed_kind) ||
+            sema::is_slice(borrowed_kind) || borrowed_kind == sema::TypeKind::StringView ||
+            borrowed_kind == sema::TypeKind::CStringView ||
+            borrowed_kind == sema::TypeKind::ByteView;
+        if (!value_view && !view_handle) {
             continue;
         }
 

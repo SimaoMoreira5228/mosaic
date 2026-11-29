@@ -318,21 +318,21 @@ extend<A: alloc.Allocator + Copy> Json<A> {
 
     fn as_text(&self) -> Option<string_view> {
         return match self {
-            Json.Text(text) => Some(text),
+            Json.Text(text) => Some(*text),
             _ => None,
         };
     }
 
     fn as_number(&self) -> Option<i64> {
         return match self {
-            Json.Number(number) => Some(number),
+            Json.Number(number) => Some(*number),
             _ => None,
         };
     }
 
     fn as_bool(&self) -> Option<bool> {
         return match self {
-            Json.Bool(flag) => Some(flag),
+            Json.Bool(flag) => Some(*flag),
             _ => None,
         };
     }

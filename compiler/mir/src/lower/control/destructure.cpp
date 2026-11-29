@@ -221,7 +221,7 @@ void FunctionLowerer::settle_destructure(
     leftovers_.clear();
     bool moved = false;
     bool complete = true;
-    collect_leftovers(id, place, type, moved, complete, 0);
+    collect_leftovers(id, place, type, moved, complete, 0, front::BindingMode::Value);
 
     if (!moved || !complete) {
         return;
@@ -243,9 +243,15 @@ void FunctionLowerer::collect_leftovers(
     sema::TypeRef type,
     bool& moved,
     bool& complete,
-    std::size_t depth
+    std::size_t depth,
+    front::BindingMode default_mode
 ) {
     if (!id.valid() || depth >= max_destructure_depth) {
+        return;
+    }
+
+    const front::BindingMode mode = pattern_mode(default_mode, type);
+    if (mode != front::BindingMode::Value) {
         return;
     }
 
@@ -256,15 +262,17 @@ void FunctionLowerer::collect_leftovers(
     moved = moved || (destructures && copy_.is_linear(type));
 
     if (const auto* binding = std::get_if<front::BindingPattern>(&pattern.data)) {
-        moved = moved || (binding->mode == front::BindingMode::Value && copy_.needs_release(type));
+        const front::BindingMode effective =
+            binding->mode == front::BindingMode::Value ? default_mode : binding->mode;
+        moved = moved || (effective == front::BindingMode::Value && copy_.needs_release(type));
     } else if (std::holds_alternative<front::WildcardPattern>(pattern.data)) {
         if (copy_.needs_release(type)) {
             leftovers_.push_back(place);
         }
     } else if (const auto* variant = std::get_if<front::VariantPattern>(&pattern.data)) {
-        collect_variant_leftovers(id, *variant, place, type, moved, complete, depth);
+        collect_variant_leftovers(id, *variant, place, type, moved, complete, depth, default_mode);
     } else if (const auto* record = std::get_if<front::StructPattern>(&pattern.data)) {
-        collect_record_leftovers(id, *record, place, type, moved, complete, depth);
+        collect_record_leftovers(id, *record, place, type, moved, complete, depth, default_mode);
     } else if (std::holds_alternative<front::OrPattern>(pattern.data)) {
         complete = false;
     }
@@ -277,7 +285,8 @@ void FunctionLowerer::collect_variant_leftovers(
     sema::TypeRef type,
     bool& moved,
     bool& complete,
-    std::size_t depth
+    std::size_t depth,
+    front::BindingMode default_mode
 ) {
     const CtorTarget target = ctor_of(res_.patterns[id.value]);
     if (!target.is_ctor) {
@@ -289,6 +298,7 @@ void FunctionLowerer::collect_variant_leftovers(
         return;
     }
 
+    const front::BindingMode inner_mode = pattern_mode(default_mode, type);
     sema::TypeRef actual = type;
     const Place base = peeled(place, actual);
     const auto elements = ast_.pattern_lists[pattern.elements];
@@ -299,7 +309,15 @@ void FunctionLowerer::collect_variant_leftovers(
         const Place field = variant_field(base, actual, target.variant, i, field_type);
 
         if (i < elements.size()) {
-            collect_leftovers(elements[i], field, field_type, moved, complete, depth + 1);
+            collect_leftovers(
+                elements[i],
+                field,
+                field_type,
+                moved,
+                complete,
+                depth + 1,
+                inner_mode
+            );
         } else if (copy_.needs_release(field_type)) {
             leftovers_.push_back(field);
         }
@@ -313,7 +331,8 @@ void FunctionLowerer::collect_record_leftovers(
     sema::TypeRef type,
     bool& moved,
     bool& complete,
-    std::size_t depth
+    std::size_t depth,
+    front::BindingMode default_mode
 ) {
     const StructTarget target = struct_target(package_, typed_, res_.patterns[id.value]);
     const sema::AdtInfo* info = typed_.adts.find(target.adt);
@@ -321,6 +340,7 @@ void FunctionLowerer::collect_record_leftovers(
         return;
     }
 
+    const front::BindingMode inner_mode = pattern_mode(default_mode, type);
     sema::TypeRef actual = type;
     const Place base = peeled(place, actual);
     const auto payloads = payloads_of(typed_, *info, target.variant.valid(), target.variant.index);
@@ -340,9 +360,18 @@ void FunctionLowerer::collect_record_leftovers(
 
             listed = true;
             if (fields[i].pattern.valid()) {
-                collect_leftovers(fields[i].pattern, sub, field_type, moved, complete, depth + 1);
+                collect_leftovers(
+                    fields[i].pattern,
+                    sub,
+                    field_type,
+                    moved,
+                    complete,
+                    depth + 1,
+                    inner_mode
+                );
             } else {
-                moved = moved || copy_.needs_release(field_type);
+                moved = moved ||
+                    (inner_mode == front::BindingMode::Value && copy_.needs_release(field_type));
             }
         }
 

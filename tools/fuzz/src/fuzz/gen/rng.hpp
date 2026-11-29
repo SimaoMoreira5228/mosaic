@@ -24,7 +24,8 @@ class Rng {
     }
 
     [[nodiscard]] int between(int low, int high) {
-        return low + static_cast<int>(below(static_cast<std::size_t>(high - low + 1)));
+        const std::size_t span = static_cast<std::size_t>(high - low) + 1;
+        return low + static_cast<int>(below(span));
     }
 
     [[nodiscard]] bool chance(int percent) {

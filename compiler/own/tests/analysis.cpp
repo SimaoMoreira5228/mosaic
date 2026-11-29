@@ -159,6 +159,32 @@ TEST(Ownership, SharedAndExclusiveBorrowsConflict) {
     EXPECT_TRUE(program.codes("shared").empty());
 }
 
+TEST(Ownership, MovingAnArgumentWhileAnotherArgumentBorrowsItConflicts) {
+    const Program program(
+        "struct T { id: i32; pub fn drop(&mut self) {} }"
+        "fn first(value: T, pointer: &mut T) {}"
+        "fn second(pointer: &mut T, value: T) {}"
+        "fn moved_first() { var value = T { id: 1 }; first(value, &mut value); }"
+        "fn moved_second() { var value = T { id: 1 }; second(&mut value, value); }"
+        "fn ok() { var value = T { id: 1 }; let fresh = T { id: 2 };"
+        " first(fresh, &mut value); }"
+        "struct Node { next: raw<u8>; }"
+        "extend Node { fn link(&mut self, next: raw<u8>) { self.next = next; }"
+        " fn advance(&mut self) { self.link(self.next); } }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(has_code(program.codes("moved_first"), "E-BORROW-CONFLICT"));
+    EXPECT_TRUE(has_code(program.codes("moved_second"), "E-BORROW-CONFLICT"));
+    EXPECT_TRUE(program.codes("ok").empty());
+    EXPECT_TRUE(program.codes("advance").empty());
+
+    base::Diagnostics diagnostics;
+    const Outcome outcome =
+        check(program.mir, program.env(), diagnostics, Options{.validate = true});
+    EXPECT_EQ(outcome.rejected, 2U);
+    EXPECT_EQ(outcome.invalid, 0U);
+}
+
 TEST(Ownership, ReceiverBorrowIsReservedUntilTheCall) {
     const Program program(
         "fn ok() { var b = Buffer.allocate(1); b.grow(b.read()); }"
@@ -519,6 +545,99 @@ TEST(Ownership, ReborrowThroughAReferenceOutlivesTheReferenceLocal) {
     );
     ASSERT_TRUE(program.ready);
     EXPECT_TRUE(program.codes("f").empty());
+}
+
+TEST(Ownership, CopyViewStructSurvivesSliceGetThroughReference) {
+    const Program program(
+        "@derive(Copy) struct Token { text: string_view; }"
+        "extend<T> slice<T> { fn at(&self, index: usize) -> Option<&T> { return "
+        "Some(&self[index]); } }"
+        "fn token_at(tokens: slice<Token>, position: usize) -> Option<Token> {"
+        " return match tokens.at(position) {"
+        " Some(token) => Some(*token),"
+        " None => None,"
+        " };"
+        "}"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(program.codes("token_at").empty());
+
+    base::Diagnostics diagnostics;
+    const Outcome outcome =
+        check(program.mir, program.env(), diagnostics, Options{.validate = true});
+    EXPECT_EQ(outcome.rejected, 0U);
+    EXPECT_EQ(outcome.invalid, 0U);
+}
+
+TEST(Ownership, LocalWrapperWithGenericFieldKeepsViewLoans) {
+    const Program program(
+        "struct Scanner<A> { source: string_view; spare: A; }"
+        "extend<A> Scanner<A> {"
+        " fn word(&self) -> Option<string_view> { return Some(self.source); }"
+        "}"
+        "fn first_word<A>(source: string_view, spare: A) -> Option<string_view> {"
+        " let scanner = Scanner { source: source, spare: spare };"
+        " return scanner.word();"
+        "}"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(program.codes("first_word").empty());
+
+    base::Diagnostics diagnostics;
+    const Outcome outcome =
+        check(program.mir, program.env(), diagnostics, Options{.validate = true});
+    EXPECT_EQ(outcome.rejected, 0U);
+    EXPECT_EQ(outcome.invalid, 0U);
+}
+
+TEST(Ownership, LocalWrapperThroughGenericViewBoundStillEscapes) {
+    const Program program(
+        "interface Viewing { fn text(&self) -> string_view; }"
+        "struct Probe<A: Viewing> { source: string_view; spare: A; }"
+        "extend<A: Viewing> Probe<A> {"
+        " fn view(&self) -> string_view { return self.spare.text(); }"
+        "}"
+        "fn escape<A: Viewing>(source: string_view, spare: A) -> string_view {"
+        " let local = Probe { source: source, spare: spare };"
+        " return local.view();"
+        "}"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(has_code(program.codes("escape"), "E-BORROW-ESCAPE"));
+}
+
+TEST(Ownership, LocalScalarWrapperCannotEscapeFieldReferenceThroughView) {
+    const Program program(
+        "struct Cell { value: i32; }"
+        "extend Cell { fn get(&self) -> Option<&i32> { return Some(&self.value); } }"
+        "fn escape() -> Option<&i32> {"
+        " let cell = Cell { value: 1 };"
+        " return cell.get();"
+        "}"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(has_code(program.codes("escape"), "E-BORROW-ESCAPE"));
+}
+
+TEST(Ownership, DefaultBindingThroughOptionReferenceBorrowsWithoutMoving) {
+    const Program program(
+        "struct Name { size: usize; pub fn drop(&mut self) {} }"
+        "enum Value { Text(Name), Number(i64) }"
+        "fn length_of(value: Option<&Value>) -> usize {"
+        " return match value {"
+        " Some(Value.Text(name)) => name.size,"
+        " _ => 0,"
+        " };"
+        "}"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(program.codes("length_of").empty());
+
+    base::Diagnostics diagnostics;
+    const Outcome outcome =
+        check(program.mir, program.env(), diagnostics, Options{.validate = true});
+    EXPECT_EQ(outcome.rejected, 0U);
+    EXPECT_EQ(outcome.invalid, 0U);
 }
 
 }

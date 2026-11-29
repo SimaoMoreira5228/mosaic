@@ -20,7 +20,7 @@ fn show(message: &Message) {
     match message {
         Message.Data(channel, payload) => { print(payload.len()); }
         Message.Samples(s) => { print(s.bytes.len()); }
-        Message.Ping(n) => { print(n); }
+        Message.Ping(n) => { print(*n); }
     }
 }
 

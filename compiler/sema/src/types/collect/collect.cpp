@@ -20,6 +20,7 @@
 #include "types/adt/member_attrs.hpp"
 #include "types/adt/repr.hpp"
 #include "types/adt/state.hpp"
+#include "types/adt/view_shape.hpp"
 #include "types/collect/collect_builtins.hpp"
 #include "types/core/errors.hpp"
 
@@ -67,6 +68,7 @@ class Collector {
         collect_builtin_adts(typed_, resolved_.package, interner_);
         validate_exports(resolved_.package, typed_, interner_, diagnostics_, export_sites_);
         validate_state_structs(resolved_.package, diagnostics_, typed_.adts);
+        mark_generic_view_bounds(resolved_.package, lowerer_, typed_);
         validate_linear_types(resolved_.package, interner_, diagnostics_, typed_);
         validate_borrow_signatures(resolved_.package, interner_, diagnostics_, typed_);
     }
@@ -756,6 +758,7 @@ void UnitTypes::prepare(const front::Ast& ast, std::size_t local_count) {
     members.assign(ast.exprs.size(), std::numeric_limits<std::uint32_t>::max());
     methods.assign(ast.exprs.size(), DefId{});
     linear_params.assign(ast.generic_params.size(), 0);
+    view_bounds.assign(ast.generic_params.size(), 0);
 }
 
 void collect_types(

@@ -140,8 +140,8 @@ TEST(Match, NestedBoolPayloads) {
 TEST(Match, MatchingThroughReferences) {
     expect_ok(
         shapes() +
-        "fn area(s: &Shape) -> f32 { return match s { Shape.Circle(r) => 3.14159 * r * r, "
-        "Shape.Rect { w, h } => w * h, Shape.Empty => 0.0 }; }"
+        "fn area(s: &Shape) -> f32 { return match s { Shape.Circle(r) => 3.14159 * *r * *r, "
+        "Shape.Rect { w, h } => *w * *h, Shape.Empty => 0.0 }; }"
     );
 }
 
@@ -320,6 +320,49 @@ TEST(Match, ReferenceBindingsInStructPatterns) {
         "struct P { x: i32; y: i32; }\n"
         "fn f(p: &P) -> &i32 { return match p { P { x: &v, .. } => v }; }"
     );
+}
+
+TEST(Match, DefaultBindingThroughOptionReferenceBorrowsPayload) {
+    const Checked checked(
+        "struct Name { size: usize; }\n"
+        "enum Value { Text(Name), Number(i64) }\n"
+        "fn length_of(value: Option<&Value>) -> usize {\n"
+        "    return match value {\n"
+        "        Some(Value.Text(name)) => name.size,\n"
+        "        _ => 0,\n"
+        "    };\n"
+        "}"
+    );
+
+    expect_ok(checked);
+    EXPECT_EQ(checked.name_type("name"), "&Name");
+}
+
+TEST(Match, DefaultBindingThroughMutableOptionReferenceBorrowsMutably) {
+    const Checked checked(
+        "struct Name { size: usize; }\n"
+        "enum Value { Text(Name), Number(i64) }\n"
+        "fn clear(value: Option<&mut Value>) {\n"
+        "    match value {\n"
+        "        Some(Value.Text(name)) => { name.size = 0; },\n"
+        "        _ => {},\n"
+        "    }\n"
+        "}"
+    );
+
+    expect_ok(checked);
+    EXPECT_EQ(checked.name_type("name"), "&mut Name");
+}
+
+TEST(Match, DefaultBindingThroughStructReferenceBorrowsShorthandFields) {
+    const Checked checked(
+        "struct P { x: i32; y: i32; }\n"
+        "fn read(p: &P) -> i32 { return match p { P { x, y } => *x + *y }; }"
+    );
+
+    expect_ok(checked);
+    EXPECT_EQ(checked.name_type("x"), "&i32");
+    EXPECT_EQ(checked.name_type("y"), "&i32");
 }
 
 }

@@ -87,8 +87,8 @@ TEST(Execute, NestedStructsKeepIndependentFields) {
 TEST(Execute, EnumVariantsCarryTheirPayloads) {
     expect_prints(
         "enum S { Circle(i32), Rect { w: i32, h: i32 }, Empty }"
-        " fn area(s: &S) -> i32 { return match s { S.Circle(r) => 3 * r * r,"
-        " S.Rect { w, h } => w * h, S.Empty => 0 }; }",
+        " fn area(s: &S) -> i32 { return match s { S.Circle(r) => 3 * *r * *r,"
+        " S.Rect { w, h } => *w * *h, S.Empty => 0 }; }",
         "let c = S.Circle(2); let r = S.Rect { w: 3, h: 5 }; let e = S.Empty;"
         " print(area(&c)); print(area(&r)); print(area(&e));",
         "12\n15\n0\n"
@@ -259,6 +259,27 @@ TEST(Execute, RunsAreDeterministic) {
     EXPECT_EQ(first.outcome.steps, second.outcome.steps);
 }
 
+}
+
+TEST(Execute, DefaultBindingsThroughReferencesBorrow) {
+    expect_prints(
+        "struct Name { size: i32; }"
+        " enum Value { Text(Name), Number(i32) }"
+        " fn bump(value: &mut Value) { match value { Value.Text(name) => name.size += 1, _ => {} } "
+        "}"
+        " fn length_of(value: Option<&Value>) -> i32 {"
+        " return match value { Some(Value.Text(name)) => name.size, _ => 0 }; }"
+        " struct Pair { left: i32; right: i32; }"
+        " fn total(pair: &Pair) -> i32 {"
+        " return match pair { Pair { left, right } => *left + *right }; }",
+        "var value = Value.Text(Name { size: 4 });"
+        " print(length_of(Some(&value)));"
+        " bump(&mut value);"
+        " print(length_of(Some(&value)));"
+        " let pair = Pair { left: 2, right: 3 };"
+        " print(total(&pair));",
+        "4\n5\n5\n"
+    );
 }
 
 }

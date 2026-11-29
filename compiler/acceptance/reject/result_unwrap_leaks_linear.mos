@@ -1,0 +1,16 @@
+module reject_result_unwrap_leaks_linear;
+
+import std.core.result;
+
+@linear
+struct Handle {
+    id: i32;
+}
+
+fn open() -> Result<Handle, i32> {
+    return Ok(Handle { id: 3 });
+}
+
+fn main() {
+    let handle = open().unwrap();
+}

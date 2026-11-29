@@ -339,19 +339,27 @@ class BodyChecker {
     void check_condition(front::ExprId condition);
     void check_coverage(const front::MatchExpr& expr, TypeRef scrutinee, base::Span span);
 
-    void check_pattern(front::PatternId id, TypeRef expected);
+    void check_pattern(
+        front::PatternId id,
+        TypeRef expected,
+        front::BindingMode default_mode = front::BindingMode::Value
+    );
     void check_constructor(
         front::PatternId id,
         const Resolution& resolution,
         std::span<const front::PatternId> elements,
         TypeRef expected,
-        base::Span span
+        base::Span span,
+        front::BindingMode default_mode
     );
     void check_struct_pattern(
         front::PatternId id,
         const front::StructPattern& pattern,
-        TypeRef expected
+        TypeRef expected,
+        front::BindingMode default_mode
     );
+    [[nodiscard]] front::BindingMode
+    peel_binding_mode(TypeRef expected, front::BindingMode current);
     void check_literal_pattern(
         front::PatternId id,
         const front::LiteralPattern& pattern,

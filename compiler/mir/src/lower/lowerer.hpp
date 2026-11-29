@@ -366,7 +366,14 @@ class FunctionLowerer {
         const front::MatchExpr& expr
     );
     void test_pattern(front::PatternId id, const Place& place, sema::TypeRef type, BlockId fail);
-    void bind_pattern(front::PatternId id, const Place& place, sema::TypeRef type);
+    void bind_pattern(
+        front::PatternId id,
+        const Place& place,
+        sema::TypeRef type,
+        front::BindingMode default_mode = front::BindingMode::Value
+    );
+    [[nodiscard]] front::BindingMode
+    pattern_mode(front::BindingMode current, sema::TypeRef type) const;
     void test_variant(const Place& place, std::uint32_t variant, BlockId fail);
     void test_literal(
         const front::LiteralPattern& pattern,
@@ -401,19 +408,22 @@ class FunctionLowerer {
         const sema::Resolution& resolution,
         std::span<const front::PatternId> elements,
         const Place& place,
-        sema::TypeRef type
+        sema::TypeRef type,
+        front::BindingMode default_mode
     );
     void bind_struct_pattern(
         front::PatternId id,
         const front::StructPattern& pattern,
         const Place& place,
-        sema::TypeRef type
+        sema::TypeRef type,
+        front::BindingMode default_mode
     );
     void bind_or_pattern(
         front::PatternId id,
         const front::OrPattern& pattern,
         const Place& place,
-        sema::TypeRef type
+        sema::TypeRef type,
+        front::BindingMode default_mode
     );
     void bind_local(
         std::uint32_t local,
@@ -456,7 +466,8 @@ class FunctionLowerer {
         sema::TypeRef type,
         bool& moved,
         bool& complete,
-        std::size_t depth
+        std::size_t depth,
+        front::BindingMode default_mode
     );
     void collect_variant_leftovers(
         front::PatternId id,
@@ -465,7 +476,8 @@ class FunctionLowerer {
         sema::TypeRef type,
         bool& moved,
         bool& complete,
-        std::size_t depth
+        std::size_t depth,
+        front::BindingMode default_mode
     );
     void collect_record_leftovers(
         front::PatternId id,
@@ -474,7 +486,8 @@ class FunctionLowerer {
         sema::TypeRef type,
         bool& moved,
         bool& complete,
-        std::size_t depth
+        std::size_t depth,
+        front::BindingMode default_mode
     );
 
     void lower_call_into(

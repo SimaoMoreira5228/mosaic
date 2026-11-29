@@ -243,4 +243,28 @@ TEST(LinearTuples, TuplesWithLinearElementsAreLinear) {
     EXPECT_TRUE(program.codes("copied").empty());
 }
 
+TEST(Linear, ResultUnwrapConsumesLinearPayload) {
+    const Program program(
+        "extend<T: Linear, E> Result<T, E> {"
+        " fn take_ok(self) -> T {"
+        "  return match self { Ok(value) => value, Err(_) => unreachable() };"
+        " }"
+        "}"
+        "fn open() -> Result<Ticket, i32>;"
+        "fn ok() { let t = open().take_ok(); spend(t); }"
+        "fn forgotten() { let t = open().take_ok(); }"
+        "fn twice() { let t = open().take_ok(); spend(t); spend(t); }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(program.codes("ok").empty());
+    EXPECT_TRUE(has_code(program.codes("forgotten"), "E-OWN-UNCONSUMED"));
+    EXPECT_TRUE(has_code(program.codes("twice"), "E-MOVE-USE"));
+
+    base::Diagnostics diagnostics;
+    const Outcome outcome =
+        check(program.mir, program.env(), diagnostics, Options{.validate = true});
+    EXPECT_EQ(outcome.rejected, 2U);
+    EXPECT_EQ(outcome.invalid, 0U);
+}
+
 }

@@ -1,5 +1,14 @@
 module std.core.result;
 
+extend<T: Linear, E> Result<T, E> {
+    pub fn unwrap(self) -> T {
+        return match self {
+            Ok(value) => value,
+            Err(_) => unreachable(),
+        };
+    }
+}
+
 extend<T, E> Result<T, E> {
     pub fn is_ok(&self) -> bool {
         return match self {
@@ -33,13 +42,6 @@ extend<T, E> Result<T, E> {
         return match self {
             Ok(_) => None,
             Err(error) => Some(error),
-        };
-    }
-
-    pub fn unwrap(self) -> T {
-        return match self {
-            Ok(value) => value,
-            Err(_) => unreachable(),
         };
     }
 

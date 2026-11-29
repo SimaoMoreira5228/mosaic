@@ -1,4 +1,4 @@
-module known_gap_result_unwrap_on_linear;
+module reject_result_unwrap_double_consumes;
 
 import std.core.result;
 
@@ -17,5 +17,7 @@ fn close(handle: Handle) {
 }
 
 fn main() {
-    close(open().unwrap());
+    let handle = open().unwrap();
+    close(handle);
+    close(handle);
 }

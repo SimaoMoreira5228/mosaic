@@ -263,10 +263,10 @@ fn describe(message: &Message) {
     match message {
         Message.Ping(nonce) => {
             print(1000);
-            print(nonce);
+            print(*nonce);
         }
         Message.Data(channel, payload) => {
-            print(2000 + channel as i32);
+            print(2000 + *channel as i32);
             print(payload.len());
             print(payload[payload.len() - 1]);
         }

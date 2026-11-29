@@ -101,8 +101,8 @@ enum Shape { Circle(f32), Rect { w: f32, h: f32 } }
 
 fn area(s: &Shape) -> f32 {
     return match s {
-        Shape.Circle(r) => 3.14159 * r * r,
-        Shape.Rect { w, h } => w * h,
+        Shape.Circle(r) => 3.14159 * *r * *r,
+        Shape.Rect { w, h } => *w * *h,
     };
 }
 
@@ -120,7 +120,7 @@ enum Shape { Circle(f32), Rect { w: f32, h: f32 } }
 
 fn area(s: &Shape) -> f32 {
     return match s {
-        Shape.Circle(r) => 3.14159 * r * r,
+        Shape.Circle(r) => 3.14159 * *r * *r,
     };
 }
 )");

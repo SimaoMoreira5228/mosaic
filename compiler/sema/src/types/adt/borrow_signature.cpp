@@ -8,6 +8,7 @@
 
 #include "types/adt/view_shape.hpp"
 #include "types/core/errors.hpp"
+#include "types/lower/lower.hpp"
 
 namespace mosaic::sema {
 
@@ -284,6 +285,206 @@ void validate_borrow_signatures(
                 candidate_list(candidates)
             )
         );
+    }
+}
+
+namespace {
+
+class ReferenceViewWalker {
+  public:
+    ReferenceViewWalker(const Typed& typed, const TypeTable& types) : typed_(typed), types_(types) {
+    }
+
+    [[nodiscard]] bool contains(TypeRef type) {
+        depth_ = 0;
+        return scan(type, 0);
+    }
+
+  private:
+    struct Frame {
+        const AdtInfo* info = nullptr;
+        std::span<const TypeRef> args;
+    };
+
+    [[nodiscard]] bool scan_param(TypeRef type, std::size_t depth) {
+        const TypeNode node = types_.node(type);
+        for (std::size_t i = depth_; i > 0; --i) {
+            const Frame& frame = frames_[i - 1];
+            const AdtInfo& info = *frame.info;
+            if (node.b != info.unit || node.a < info.param_base ||
+                node.a - info.param_base >= frame.args.size()) {
+                continue;
+            }
+            return scan(frame.args[node.a - info.param_base], depth + 1);
+        }
+        return true;
+    }
+
+    [[nodiscard]] bool scan(TypeRef type, std::size_t depth) {
+        if (depth >= max_view_depth) {
+            return true;
+        }
+
+        switch (types_.kind(type)) {
+        case TypeKind::Ref:
+        case TypeKind::RefMut:
+        case TypeKind::Raw:
+        case TypeKind::Closure:
+        case TypeKind::SelfParam:
+        case TypeKind::Infer:
+        case TypeKind::Error:
+            return true;
+        case TypeKind::Param:
+            return scan_param(type, depth);
+        case TypeKind::Distinct:
+            return scan(types_.underlying(type), depth + 1);
+        case TypeKind::Array:
+            return scan(types_.element(type), depth + 1);
+        case TypeKind::Adt: {
+            const DefId def = types_.adt_def(type);
+            const std::span<const TypeRef> args = types_.args(type);
+            for (const TypeRef arg : args) {
+                if (scan(arg, depth + 1)) {
+                    return true;
+                }
+            }
+            if (typed_.prelude.is_structural_wrapper(def)) {
+                return false;
+            }
+            const AdtInfo* info = typed_.adts.find(def);
+            if (info == nullptr || info->is_union || depth_ >= max_view_depth) {
+                return true;
+            }
+            frames_[depth_++] = Frame{.info = info, .args = args};
+            const auto any_payload = [&](std::span<const Payload> payloads) {
+                return std::ranges::any_of(payloads, [&](const Payload& payload) {
+                    return scan(payload.type, depth + 1);
+                });
+            };
+            bool found = false;
+            if (!info->is_enum) {
+                found = any_payload(typed_.adts.fields(*info));
+            } else {
+                found = std::ranges::any_of(
+                    typed_.adts.variants_of(*info),
+                    [&](const VariantInfo& variant) {
+                        return any_payload(typed_.adts.payload(variant));
+                    }
+                );
+            }
+            --depth_;
+            return found;
+        }
+        default:
+            return false;
+        }
+    }
+
+    const Typed& typed_;
+    const TypeTable& types_;
+    std::array<Frame, max_view_depth> frames_{};
+    std::size_t depth_ = 0;
+};
+
+bool interface_view_return(
+    const Package& package,
+    const TypeLowerer& lowerer,
+    const Typed& typed,
+    DefId interface,
+    std::size_t depth
+);
+
+bool bound_view_return(
+    const Package& package,
+    const TypeLowerer& lowerer,
+    const Typed& typed,
+    std::uint32_t unit,
+    front::TypeId bound,
+    std::size_t depth
+) {
+    if (depth >= max_view_depth) {
+        return true;
+    }
+
+    const DefId interface = lowerer.bound_def(unit, bound);
+    if (!interface.valid()) {
+        return false;
+    }
+
+    if (interface == typed.prelude.fn_interface || interface == typed.prelude.fn_once_interface) {
+        const TypeRef type = typed.units[unit].ast_types[bound.value];
+        if (!type.valid() || !has_args(typed.types.kind(type))) {
+            return true;
+        }
+        return view_shape(typed, typed.types, typed.types.ret(type)) != ViewShape::None;
+    }
+
+    return interface_view_return(package, lowerer, typed, interface, depth + 1);
+}
+
+bool interface_view_return(
+    const Package& package,
+    const TypeLowerer& lowerer,
+    const Typed& typed,
+    DefId interface,
+    std::size_t depth
+) {
+    if (depth >= max_view_depth || !interface.valid()) {
+        return true;
+    }
+
+    const Def& def = package.defs[interface];
+    if (def.kind == DefKind::Builtin) {
+        return false;
+    }
+    if (def.kind != DefKind::Interface) {
+        return true;
+    }
+
+    const front::Ast& owner = package.ast(def.unit);
+    const auto& decl = std::get<front::InterfaceItem>(owner.items[def.item].data);
+    for (const front::TypeId parent : owner.type_lists[decl.bounds]) {
+        if (bound_view_return(package, lowerer, typed, def.unit, parent, depth + 1)) {
+            return true;
+        }
+    }
+
+    std::vector<base::Symbol> names;
+    package.members.names_of(interface, names);
+    for (const base::Symbol name : names) {
+        const DefId member = package.members.find(interface, name);
+        const FnSig* sig = typed.sigs.fn(member);
+        if (sig == nullptr || sig->receiver == front::Receiver::None) {
+            continue;
+        }
+        const TypeRef ret = typed.types.ret(sig->type);
+        if (view_shape(typed, typed.types, ret) != ViewShape::None) {
+            return true;
+        }
+    }
+    return false;
+}
+
+}
+
+bool view_contains_reference(const Typed& typed, const TypeTable& types, TypeRef type) {
+    return ReferenceViewWalker(typed, types).contains(type);
+}
+
+void mark_generic_view_bounds(const Package& package, const TypeLowerer& lowerer, Typed& typed) {
+    for (std::uint32_t unit = 0; unit < package.units.size(); ++unit) {
+        const front::Ast& ast = package.ast(unit);
+        for (std::size_t index = 0; index < ast.generic_params.size(); ++index) {
+            const front::List<front::GenericParam> one{
+                .start = static_cast<std::uint32_t>(index),
+                .count = 1
+            };
+            bool exposes = false;
+            for (const front::TypeId bound : ast.type_lists[ast.generic_params[one][0].bounds]) {
+                exposes = exposes || bound_view_return(package, lowerer, typed, unit, bound, 0);
+            }
+            typed.units[unit].view_bounds[index] = exposes ? 1 : 0;
+        }
     }
 }
 

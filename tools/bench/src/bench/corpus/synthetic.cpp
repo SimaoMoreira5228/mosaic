@@ -208,10 +208,10 @@ fn use_rec$k(n: i32) -> i32 {
                 arms += "        " + path + " => " + std::to_string(i + 1) + ",\n";
             } else if (i % 3 == 1) {
                 declared += name + "(i32)";
-                arms += std::format("        {}(v) => v + {},\n", path, small);
+                arms += std::format("        {}(v) => *v + {},\n", path, small);
             } else {
                 declared += name + " { x: i32, y: i32 }";
-                arms += std::format("        {} {{ x, y }} => x * y - {},\n", path, small);
+                arms += std::format("        {} {{ x, y }} => *x * *y - {},\n", path, small);
             }
         }
 

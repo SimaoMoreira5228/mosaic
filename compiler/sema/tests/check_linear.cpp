@@ -279,4 +279,32 @@ TEST(Linear, ExtendBlocksWithoutTheBoundRejectLinearArguments) {
     );
 }
 
+TEST(Linear, ResultUnwrapConsumesLinearArguments) {
+    expect_ok(
+        "@linear struct Handle { fd: i32; }\n"
+        "extend<T: Linear, E> Result<T, E> {\n"
+        "    pub fn unwrap(self) -> T {\n"
+        "        return match self { Ok(value) => value, Err(_) => unreachable() };\n"
+        "    }\n"
+        "}\n"
+        "fn open() -> Result<Handle, i32>;\n"
+        "fn close(handle: Handle) { let Handle { fd } = handle; }\n"
+        "fn run() { close(open().unwrap()); }"
+    );
+}
+
+TEST(Linear, ResultUnwrapRejectsLinearErrors) {
+    expect_errors(
+        "@linear struct Handle { fd: i32; }\n"
+        "extend<T: Linear, E> Result<T, E> {\n"
+        "    pub fn unwrap(self) -> T {\n"
+        "        return match self { Ok(value) => value, Err(_) => unreachable() };\n"
+        "    }\n"
+        "}\n"
+        "fn make() -> Result<i32, Handle>;\n"
+        "fn run() { let value = make().unwrap(); }",
+        {"E-TYPE-LINEAR"}
+    );
+}
+
 }

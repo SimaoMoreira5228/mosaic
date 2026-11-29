@@ -1,8 +1,8 @@
 fn area(_1: &Shape) -> f32 {
     debug s => _1;
-    let _2: f32; // r
-    let _3: f32; // w
-    let _4: f32; // h
+    let _2: &f32; // r
+    let _3: &f32; // w
+    let _4: &f32; // h
     let _5: !;
     let _6: isize;
     let _7: f32;
@@ -24,9 +24,9 @@ fn area(_1: &Shape) -> f32 {
     }
 
     bb3: {
-        _2 = copy ((*_1) as 0).0;
-        _7 = Mul(const 3.14159_f32, copy _2);
-        _0 = Mul(copy _7, copy _2);
+        _2 = &((*_1) as 0).0;
+        _7 = Mul(const 3.14159_f32, copy (*_2));
+        _0 = Mul(copy _7, copy (*_2));
         storage_dead(_2);
         goto -> bb1;
     }
@@ -37,9 +37,9 @@ fn area(_1: &Shape) -> f32 {
     }
 
     bb5: {
-        _3 = copy ((*_1) as 1).0;
-        _4 = copy ((*_1) as 1).1;
-        _0 = Mul(copy _3, copy _4);
+        _3 = &((*_1) as 1).0;
+        _4 = &((*_1) as 1).1;
+        _0 = Mul(copy (*_3), copy (*_4));
         storage_dead(_4);
         storage_dead(_3);
         goto -> bb1;

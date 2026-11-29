@@ -505,6 +505,41 @@ void Validator::check_activation(const mir::Call& call) {
     }
 
     const auto args = body_.operands_of(call.args);
+    for (const mir::Operand& arg : args) {
+        if (arg.kind == mir::OperandKind::Constant) {
+            continue;
+        }
+
+        const Use use = mir::is_move_operand(arg.kind) ? Use::Move : Use::Read;
+        for (const mir::Operand& other : args) {
+            if (&other == &arg || other.kind == mir::OperandKind::Constant ||
+                other.place.local == arg.place.local) {
+                continue;
+            }
+
+            const std::uint32_t slot = holder(other.place.local);
+            if (slot == none) {
+                continue;
+            }
+
+            const bool reserved = reserved_[other.place.local.value] != 0;
+            for (std::uint32_t id = 0; id < facts_.loan_statement.size(); ++id) {
+                const bool held = ((loan_state_[slot * words_ + id / 64] >> (id % 64)) & 1U) != 0;
+                if (!held) {
+                    continue;
+                }
+
+                const mir::Place* borrowed = nullptr;
+                bool exclusive = false;
+                if (loan_of(id, borrowed, exclusive) &&
+                    conflicts(*borrowed, exclusive && !reserved, arg.place, use, false)) {
+                    fail("call argument conflicts with another argument's borrow");
+                    return;
+                }
+            }
+        }
+    }
+
     for (const mir::Operand& operand : args) {
         const std::uint32_t reserved = operand.place.local.value;
         if (operand.kind != mir::OperandKind::Move || reserved_[reserved] == 0) {

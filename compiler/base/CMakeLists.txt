@@ -2,6 +2,7 @@ add_library(mosaic_base
     src/diagnostics.cpp
     src/interner.cpp
     src/source_map.cpp
+    src/target.cpp
     src/utf8.cpp
 )
 add_library(mosaic::base ALIAS mosaic_base)
@@ -14,6 +15,7 @@ if(MOSAIC_BUILD_TESTS)
         tests/diagnostics.cpp
         tests/interner.cpp
         tests/source_map.cpp
+        tests/target.cpp
         tests/utf8.cpp
     )
     target_link_libraries(mosaic_base_tests PRIVATE mosaic::base)

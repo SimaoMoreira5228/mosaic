@@ -221,4 +221,23 @@ TEST(LowerControl, ReturnInsideNestedLoopsExitsOnce) {
     EXPECT_EQ(Lowered::terminators<Return>(*lowered.find("f")), 1U);
 }
 
+TEST(LowerControl, DefaultBindingThroughOptionReferenceBorrowsPayload) {
+    const Lowered lowered(
+        "struct Name { size: usize; }\n"
+        "enum Value { Text(Name), Number(i64) }\n"
+        "fn length_of(value: Option<&Value>) -> usize {\n"
+        "    return match value {\n"
+        "        Some(Value.Text(name)) => name.size,\n"
+        "        _ => 0,\n"
+        "    };\n"
+        "}"
+    );
+    expect_valid(lowered);
+
+    const std::string text = lowered.text("length_of");
+    EXPECT_TRUE(Lowered::has(text, "= &((*(_1 as 0).0) as 0).0"));
+    EXPECT_TRUE(Lowered::has(text, "copy (*_2).0"));
+    EXPECT_FALSE(Lowered::has(text, "move ((*(_1 as 0).0)"));
+}
+
 }

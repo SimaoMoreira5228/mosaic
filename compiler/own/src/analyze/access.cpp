@@ -244,6 +244,43 @@ void Analyzer::check_activation(const mir::Call& call) {
     }
 
     const std::size_t words = facts_.loan_words;
+    const auto args = body_->operands_of(call.args);
+    for (const mir::Operand& arg : args) {
+        if (arg.kind == mir::OperandKind::Constant) {
+            continue;
+        }
+
+        const Access access = mir::is_move_operand(arg.kind) ? Access::Move : Access::Read;
+        std::uint32_t conflict = none;
+        for (const mir::Operand& other : args) {
+            if (conflict != none || &other == &arg || other.kind == mir::OperandKind::Constant ||
+                other.place.local == arg.place.local) {
+                continue;
+            }
+
+            const std::uint32_t holder = facts_.holder_of[other.place.local.value];
+            if (holder == none) {
+                continue;
+            }
+
+            const bool reserved = reserved_[other.place.local.value] != 0;
+            const std::uint64_t* held = state_.loans.data() + holder * words;
+            bit_each(held, words, [&](std::uint32_t id) {
+                if (conflict != none || is_param_loan(id, loans_.size())) {
+                    return;
+                }
+                const Loan& loan = loans_[id];
+                const bool exclusive = loan.exclusive && !reserved;
+                if (loan_conflicts(exclusive, access) && overlaps(loan, arg.place)) {
+                    conflict = id;
+                }
+            });
+        }
+
+        if (conflict != none) {
+            report_conflict(conflict, arg.place, access);
+        }
+    }
     const auto used_by_call = [&](mir::LocalId local) {
         for (const mir::Operand& operand : body_->operands_of(call.args)) {
             if (operand.kind != mir::OperandKind::Constant && operand.place.local == local) {

@@ -319,13 +319,13 @@ fn evaluate_tree<A: alloc.Allocator + Copy>(
     env: slice<Binding>,
 ) -> Result<i64, CalcError> {
     return match expr {
-        Expr.Number(value) => Ok(value),
-        Expr.Variable(name) => lookup(env, name),
+        Expr.Number(value) => Ok(*value),
+        Expr.Variable(name) => lookup(env, *name),
         Expr.Negate(&children) => Ok(-(try evaluate_tree(children.get(0).unwrap(), env))),
         Expr.Binary(op, &children) => {
             let left = try evaluate_tree(children.get(0).unwrap(), env);
             let right = try evaluate_tree(children.get(1).unwrap(), env);
-            apply(op, left, right)
+            apply(*op, left, right)
         }
     };
 }

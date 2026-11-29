@@ -1,4 +1,4 @@
-module known_gap_view_from_local_wrapper_with_generic_field;
+module acceptance_view_from_local_wrapper_with_generic_field;
 
 import std.core.option;
 

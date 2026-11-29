@@ -84,7 +84,24 @@ std::vector<TypeRef> BodyChecker::payload_types(TypeRef adt, std::span<const Pay
     return result;
 }
 
-void BodyChecker::check_pattern(front::PatternId id, TypeRef expected) {
+front::BindingMode BodyChecker::peel_binding_mode(TypeRef expected, front::BindingMode current) {
+    TypeRef type = infer_.resolve(expected);
+    for (std::size_t step = 0; step < max_check_depth && is_reference(types_.kind(type)); ++step) {
+        if (types_.kind(type) == TypeKind::Ref) {
+            current = front::BindingMode::Ref;
+        } else if (current != front::BindingMode::Ref) {
+            current = front::BindingMode::RefMut;
+        }
+        type = infer_.resolve(types_.inner(type));
+    }
+    return current;
+}
+
+void BodyChecker::check_pattern(
+    front::PatternId id,
+    TypeRef expected,
+    front::BindingMode default_mode
+) {
     if (!id.valid()) {
         return;
     }
@@ -102,32 +119,34 @@ void BodyChecker::check_pattern(front::PatternId id, TypeRef expected) {
 
     if (const auto* binding = std::get_if<front::BindingPattern>(&pattern.data)) {
         if (resolution.kind == ResKind::Builtin) {
-            check_constructor(id, resolution, {}, expected, pattern.span);
+            check_constructor(id, resolution, {}, expected, pattern.span, default_mode);
         } else if (resolution.kind == ResKind::Local) {
-            const bool borrowed = binding->mode != front::BindingMode::Value;
-            const TypeRef bound = borrowed
-                ? types_.ref(expected, binding->mode == front::BindingMode::RefMut)
-                : expected;
+            const front::BindingMode mode =
+                binding->mode == front::BindingMode::Value ? default_mode : binding->mode;
+            const TypeRef bound = mode == front::BindingMode::Value
+                ? expected
+                : types_.ref(expected, mode == front::BindingMode::RefMut);
             bind_local_type(resolution.id, bound, pattern.span);
         }
     } else if (const auto* literal = std::get_if<front::LiteralPattern>(&pattern.data)) {
         check_literal_pattern(id, *literal, expected);
     } else if (const auto* path = std::get_if<front::PathPattern>(&pattern.data)) {
         static_cast<void>(path);
-        check_constructor(id, resolution, {}, expected, pattern.span);
+        check_constructor(id, resolution, {}, expected, pattern.span, default_mode);
     } else if (const auto* variant = std::get_if<front::VariantPattern>(&pattern.data)) {
         check_constructor(
             id,
             resolution,
             ast().pattern_lists[variant->elements],
             expected,
-            pattern.span
+            pattern.span,
+            default_mode
         );
     } else if (const auto* record = std::get_if<front::StructPattern>(&pattern.data)) {
-        check_struct_pattern(id, *record, expected);
+        check_struct_pattern(id, *record, expected, default_mode);
     } else if (const auto* alternatives = std::get_if<front::OrPattern>(&pattern.data)) {
         for (const front::PatternId alternative : ast().pattern_lists[alternatives->alternatives]) {
-            check_pattern(alternative, expected);
+            check_pattern(alternative, expected, default_mode);
         }
     }
 }
@@ -147,7 +166,8 @@ void BodyChecker::check_constructor(
     const Resolution& resolution,
     std::span<const front::PatternId> elements,
     TypeRef expected,
-    base::Span span
+    base::Span span,
+    front::BindingMode default_mode
 ) {
     const bool is_def = resolution.kind == ResKind::Item || resolution.kind == ResKind::Builtin;
     const VariantRef variant = is_def ? variant_of(DefId{resolution.id}) : VariantRef{};
@@ -158,16 +178,17 @@ void BodyChecker::check_constructor(
             error(type_error::pattern, span, "this pattern does not name an enum variant");
         }
         for (const front::PatternId element : elements) {
-            check_pattern(element, primitive(TypeKind::Error));
+            check_pattern(element, primitive(TypeKind::Error), default_mode);
         }
         return;
     }
 
+    const front::BindingMode inner_mode = peel_binding_mode(expected, default_mode);
     const TypeRef adt = adt_for_variant(variant, expected, span);
     const AdtInfo* info = ctx_.typed.adts.find(variant.adt);
     if (info == nullptr || kind(adt) != TypeKind::Adt) {
         for (const front::PatternId element : elements) {
-            check_pattern(element, primitive(TypeKind::Error));
+            check_pattern(element, primitive(TypeKind::Error), inner_mode);
         }
         return;
     }
@@ -189,21 +210,22 @@ void BodyChecker::check_constructor(
             )
         );
         for (const front::PatternId element : elements) {
-            check_pattern(element, primitive(TypeKind::Error));
+            check_pattern(element, primitive(TypeKind::Error), inner_mode);
         }
         return;
     }
 
     const std::vector<TypeRef> types = payload_types(adt, payload);
     for (std::size_t i = 0; i < elements.size(); ++i) {
-        check_pattern(elements[i], types[i]);
+        check_pattern(elements[i], types[i], inner_mode);
     }
 }
 
 void BodyChecker::check_struct_pattern(
     front::PatternId id,
     const front::StructPattern& pattern,
-    TypeRef expected
+    TypeRef expected,
+    front::BindingMode default_mode
 ) {
     const Resolution& resolution = res_.patterns[id.value];
     const base::Span span = ast().patterns[id].span;
@@ -227,7 +249,7 @@ void BodyChecker::check_struct_pattern(
     if (info == nullptr || (info->is_enum && !variant.valid())) {
         for (std::size_t i = 0; i < fields.size(); ++i) {
             if (fields[i].pattern.valid()) {
-                check_pattern(fields[i].pattern, primitive(TypeKind::Error));
+                check_pattern(fields[i].pattern, primitive(TypeKind::Error), default_mode);
             } else if (shorthand(i).kind == ResKind::Local) {
                 bind_local_type(shorthand(i).id, primitive(TypeKind::Error), fields[i].span);
             }
@@ -235,6 +257,7 @@ void BodyChecker::check_struct_pattern(
         return;
     }
 
+    const front::BindingMode inner_mode = peel_binding_mode(expected, default_mode);
     TypeRef adt;
     std::span<const Payload> payload;
     if (variant.valid()) {
@@ -297,9 +320,12 @@ void BodyChecker::check_struct_pattern(
             fields[i].name_span.empty() ? fields[i].span : fields[i].name_span
         );
         if (fields[i].pattern.valid()) {
-            check_pattern(fields[i].pattern, types[index]);
+            check_pattern(fields[i].pattern, types[index], inner_mode);
         } else if (shorthand(i).kind == ResKind::Local) {
-            bind_local_type(shorthand(i).id, types[index], fields[i].span);
+            const TypeRef bound = inner_mode == front::BindingMode::Value
+                ? types[index]
+                : types_.ref(types[index], inner_mode == front::BindingMode::RefMut);
+            bind_local_type(shorthand(i).id, bound, fields[i].span);
         }
     }
 

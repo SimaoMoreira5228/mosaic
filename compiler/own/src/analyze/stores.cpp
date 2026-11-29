@@ -3,6 +3,7 @@
 #include "analyze/analyzer.hpp"
 #include "analyze/bits.hpp"
 #include "borrow_origin.hpp"
+#include "types/adt/view_shape.hpp"
 
 namespace mosaic::own {
 
@@ -120,7 +121,8 @@ void Analyzer::collect_stores(const mir::Call& call) {
             }
 
             const std::size_t offset = store_pool_.size();
-            const std::uint64_t* held = state_.loans.data() + (holder * facts_.loan_words);
+            const std::size_t base = static_cast<std::size_t>(holder) * facts_.loan_words;
+            const std::uint64_t* held = state_.loans.data() + base;
             store_pool_.insert(store_pool_.end(), held, held + facts_.loan_words);
             queue_store_edges(first_edge, offset);
         }
@@ -139,7 +141,8 @@ void Analyzer::collect_store_holders(const mir::Operand& target) {
         store_edges_.push_back(StoreEdge{.target = holder, .offset = none});
     }
 
-    const std::uint64_t* held = state_.loans.data() + (holder * facts_.loan_words);
+    const std::size_t base = static_cast<std::size_t>(holder) * facts_.loan_words;
+    const std::uint64_t* held = state_.loans.data() + base;
     bit_each(held, facts_.loan_words, [&](std::uint32_t loan) {
         if (is_param_loan(loan, loans_.size())) {
             return;
@@ -168,7 +171,8 @@ void Analyzer::discard_store_templates(std::size_t first_edge) {
 
 void Analyzer::apply_stores() {
     for (const StoreEdge& edge : store_edges_) {
-        std::uint64_t* held = state_.loans.data() + (edge.target * facts_.loan_words);
+        const std::size_t base = static_cast<std::size_t>(edge.target) * facts_.loan_words;
+        std::uint64_t* held = state_.loans.data() + base;
         static_cast<void>(bit_merge(held, store_pool_.data() + edge.offset, facts_.loan_words));
     }
 }
@@ -225,6 +229,14 @@ bool Analyzer::may_own_storage(sema::TypeRef type, std::size_t depth) const {
     case sema::TypeKind::Slice:
     case sema::TypeKind::SliceMut:
         return false;
+    case sema::TypeKind::Param: {
+        const sema::TypeNode node = types.node(type);
+        if (node.b >= env_.typed.units.size()) {
+            return true;
+        }
+        const std::vector<std::uint8_t>& bounds = env_.typed.units[node.b].view_bounds;
+        return node.a >= bounds.size() || bounds[node.a] != 0;
+    }
     case sema::TypeKind::Distinct:
         return may_own_storage(types.underlying(type), depth + 1);
     case sema::TypeKind::Adt:
@@ -265,13 +277,12 @@ bool Analyzer::adt_may_own_storage(sema::TypeRef type, std::size_t depth) const 
 }
 
 void Analyzer::release_non_owning_loans(const mir::Place& dest) {
-    const sema::TypeKind dest_kind = body_->types.kind(place_type(dest));
-    const bool pure_view = sema::is_slice(dest_kind) || dest_kind == sema::TypeKind::StringView ||
-        dest_kind == sema::TypeKind::CStringView || dest_kind == sema::TypeKind::ByteView;
-    if (!pure_view) {
+    const sema::TypeRef dest_type = place_type(dest);
+    if (sema::view_shape(env_.typed, body_->types, dest_type) == sema::ViewShape::None) {
         return;
     }
 
+    const bool value_view = !sema::view_contains_reference(env_.typed, body_->types, dest_type);
     const std::size_t words = facts_.loan_words;
     release_scratch_.assign(words, 0);
 
@@ -280,7 +291,16 @@ void Analyzer::release_non_owning_loans(const mir::Place& dest) {
             return;
         }
         const mir::Place& borrowed = loans_[id].place;
-        if (may_own_storage(place_type(borrowed), 0)) {
+        const sema::TypeRef borrowed_type = place_type(borrowed);
+        if (may_own_storage(borrowed_type, 0)) {
+            return;
+        }
+        const sema::TypeKind borrowed_kind = body_->types.kind(borrowed_type);
+        const bool view_handle = sema::is_reference(borrowed_kind) ||
+            sema::is_slice(borrowed_kind) || borrowed_kind == sema::TypeKind::StringView ||
+            borrowed_kind == sema::TypeKind::CStringView ||
+            borrowed_kind == sema::TypeKind::ByteView;
+        if (!value_view && !view_handle) {
             return;
         }
 

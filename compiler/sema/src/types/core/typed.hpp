@@ -26,6 +26,7 @@ struct UnitTypes {
     std::vector<std::uint32_t> members;
     std::vector<DefId> methods;
     std::vector<std::uint8_t> linear_params;
+    std::vector<std::uint8_t> view_bounds;
 
     void prepare(const front::Ast& ast, std::size_t local_count);
 
