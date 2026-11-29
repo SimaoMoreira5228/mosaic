@@ -9,6 +9,10 @@ constexpr std::size_t max_glue_depth = 8;
 
 }
 
+bool Analyzer::prohibits_partial_move(sema::TypeRef type) const {
+    return is_linear(type) || certainly_drops(type, 0);
+}
+
 bool Analyzer::certainly_drops(sema::TypeRef type, std::size_t depth) const {
     if (depth >= max_glue_depth || is_linear(type)) {
         return false;
@@ -100,7 +104,7 @@ void Analyzer::check_drop_complete(
 
     for (std::uint32_t i = resolved.path + 1; i < facts_.paths[resolved.path].end; ++i) {
         if (!facts_.paths[i].tracked || (state_.paths[i] & place_state::moved) == 0 ||
-            under_user_drop(i, resolved.path)) {
+            flagged_moves_[i] != 0 || under_user_drop(i, resolved.path)) {
             continue;
         }
 

@@ -149,6 +149,7 @@ void Printer::operand(std::string& out, const Operand& operand) {
         place(out, operand.place);
         break;
     case OperandKind::Move:
+    case OperandKind::Destructure:
         out += "move ";
         place(out, operand.place);
         break;

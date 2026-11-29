@@ -363,8 +363,8 @@ void FunctionLowerer::bind_local(
         return;
     }
 
-    Operand value = operand_of(place, type);
-    if (guard_peek_ && value.kind == OperandKind::Move) {
+    Operand value = binding_of(place, type);
+    if (guard_peek_ && is_move_operand(value.kind)) {
         value.kind = OperandKind::Copy;
         guard_peeked_move_ = true;
     }

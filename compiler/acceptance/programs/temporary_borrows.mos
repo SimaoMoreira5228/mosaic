@@ -1,0 +1,72 @@
+module acceptance_temporary_borrows;
+
+struct Token {
+    id: i32;
+
+    pub fn drop(&mut self) {
+        print(self.id);
+    }
+
+    pub fn value(&self) -> i32 {
+        return self.id;
+    }
+}
+
+struct Pair {
+    first: Token;
+    second: Token;
+}
+
+fn token(id: i32) -> Token {
+    return Token { id: id };
+}
+
+fn direct() {
+    let r: &Token = &token(1);
+    print(r.value());
+    print(0);
+}
+
+fn scoped() {
+    {
+        let r = &token(2);
+        print(r.value());
+    }
+    print(-1);
+}
+
+fn aggregate() {
+    let p = &Pair { first: token(3), second: token(4) };
+    print(p.first.value() + p.second.value());
+    let q = &[token(5), token(6)];
+    print(q[0].value());
+}
+
+fn mutable() {
+    let r = &mut token(7);
+    let s = &*r;
+    print(s.value());
+    *r = token(8);
+    print(r.value());
+}
+
+fn looped() {
+    var round = 0;
+    while round < 2 {
+        round += 1;
+        let r = &token(30 + round);
+        if round == 1 {
+            continue;
+        }
+        print(r.value());
+    }
+    print(0);
+}
+
+fn main() {
+    direct();
+    scoped();
+    aggregate();
+    mutable();
+    looped();
+}

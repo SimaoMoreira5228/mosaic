@@ -1,0 +1,16 @@
+module reject_temporary_borrow_linear;
+
+@linear
+struct File {
+    handle: i32;
+}
+
+fn open() -> File;
+
+fn shared() {
+    let r = &open();
+}
+
+fn mutable() {
+    let r = &mut open();
+}

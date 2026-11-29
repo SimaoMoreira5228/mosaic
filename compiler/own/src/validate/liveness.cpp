@@ -17,8 +17,9 @@ void Validator::touches(const mir::Rvalue& value, std::vector<Touch>& out) const
         out.push_back(
             Touch{
                 .place = &item.place,
-                .use = item.kind == mir::OperandKind::Move ? Use::Move : Use::Read,
+                .use = mir::is_move_operand(item.kind) ? Use::Move : Use::Read,
                 .operand = true,
+                .destructure = item.kind == mir::OperandKind::Destructure,
             }
         );
     };
@@ -96,9 +97,10 @@ void Validator::touches(const mir::Terminator& terminator, std::vector<Touch>& o
         out.push_back(
             Touch{
                 .place = &item.place,
-                .use = item.kind == mir::OperandKind::Move ? Use::Move : Use::Read,
+                .use = mir::is_move_operand(item.kind) ? Use::Move : Use::Read,
                 .operand = true,
                 .result_source = result_source,
+                .destructure = item.kind == mir::OperandKind::Destructure,
             }
         );
     };

@@ -4,7 +4,7 @@
 #include <variant>
 #include <vector>
 
-#include "borrow_origin.hpp"
+#include "validate/origin.hpp"
 #include "validate/validator.hpp"
 
 namespace mosaic::own {
@@ -29,19 +29,22 @@ void Validator::check_entry() {
         }
     }
 
-    const std::uint32_t param_loans = param_loan_count(body_);
+    const std::uint32_t param_loans = validator_parameter_loan_count(body_);
     const std::uint32_t real_loans = static_cast<std::uint32_t>(facts_.loan_statement.size());
-    for (std::uint32_t arg = 1; arg <= param_loans; ++arg) {
-        const std::uint32_t slot = holder(mir::LocalId{arg});
-        if (slot == none) {
-            continue;
-        }
-        const std::uint32_t id = param_loan_id(real_loans, mir::LocalId{arg});
-        const std::uint64_t bit =
-            (facts_.loan_entry[slot * words_ + id / 64] >> (id % 64)) & std::uint64_t{1};
-        if (bit == 0) {
-            fail("entry loan set does not record a parameter origin");
-            return;
+    for (std::uint32_t slot = 0; slot < holders_; ++slot) {
+        const mir::LocalId local = facts_.holders[slot];
+        for (std::uint32_t arg = 1; arg <= param_loans; ++arg) {
+            const std::uint32_t id = validator_parameter_loan_id(real_loans, mir::LocalId{arg});
+            const bool recorded = id / 64 < words_ &&
+                ((facts_.loan_entry[slot * words_ + id / 64] >> (id % 64)) & std::uint64_t{1}) != 0;
+            const bool expected = local.value == arg;
+            if (recorded != expected) {
+                fail(
+                    expected ? "entry loan set does not record a parameter origin"
+                             : "entry loan set records a foreign parameter origin"
+                );
+                return;
+            }
         }
     }
 }
@@ -84,6 +87,17 @@ void Validator::apply(const Touch& touch, std::uint32_t statement_id) {
     if (indirect) {
         fail("move out of a borrowed place");
         return;
+    }
+
+    if (!touch.destructure) {
+        for (std::uint32_t up = facts_.paths[path].parent; up != none;
+             up = facts_.paths[up].parent) {
+            const sema::TypeRef owner = facts_.paths[up].type;
+            if (owns_linear(owner, 0) || owns_glue(owner, 0)) {
+                fail("partial move out of a value with drop glue or linear fields");
+                break;
+            }
+        }
     }
 
     for (std::uint32_t i = path; i < node.end; ++i) {
@@ -332,18 +346,18 @@ void Validator::check_return() {
         }
     }
 
-    const ReturnOrigin origin = return_origin(body_, env_);
+    const ValidatorReturnOrigin origin = validator_return_origin(body_, env_);
     if (!origin.constrained) {
         return;
     }
 
     const std::uint32_t real_loans = static_cast<std::uint32_t>(facts_.loan_statement.size());
-    const std::uint32_t param_loans = param_loan_count(body_);
+    const std::uint32_t param_loans = validator_parameter_loan_count(body_);
     for (std::uint32_t arg = 1; arg <= param_loans; ++arg) {
         if (arg == origin.designated.value || holder(mir::LocalId{arg}) == none) {
             continue;
         }
-        const std::uint32_t id = param_loan_id(real_loans, mir::LocalId{arg});
+        const std::uint32_t id = validator_parameter_loan_id(real_loans, mir::LocalId{arg});
         if (((loan_state_[slot * words_ + id / 64] >> (id % 64)) & 1U) != 0) {
             fail("returned view carries a non-designated parameter's borrow");
             return;
@@ -401,7 +415,7 @@ void Validator::step_terminator(const mir::Terminator& terminator) {
 
     touches(terminator, touched_);
     if (const auto* call = std::get_if<mir::Call>(&terminator.data)) {
-        const ResultOrigins origins = call_result_origins(body_, env_, *call);
+        const ValidatorCallOrigin origins = validator_call_origin(body_, env_, *call);
         const auto args = body_.operands_of(call->args);
         for (Touch& touch : touched_) {
             if (!touch.operand) {
@@ -409,7 +423,7 @@ void Validator::step_terminator(const mir::Terminator& terminator) {
             }
             if (call->callee.kind == mir::CalleeKind::Indirect &&
                 touch.place == &call->callee.value.place) {
-                touch.result_source = origins.callee_value;
+                touch.result_source = origins.callee;
                 continue;
             }
             for (std::uint32_t i = 0; i < args.size(); ++i) {

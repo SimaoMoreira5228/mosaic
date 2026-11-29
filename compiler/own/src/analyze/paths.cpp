@@ -156,6 +156,8 @@ void Analyzer::build_paths() {
     for (std::uint32_t i = 0; i < locals; ++i) {
         facts_.root_of[i] = remap_[i];
     }
+
+    record_illegal_moves();
 }
 
 bool Analyzer::holds_refs(sema::TypeRef type, std::size_t depth) const {
@@ -396,7 +398,7 @@ void Analyzer::build_captures() {
 
         if (const auto* call = std::get_if<mir::Call>(&block.terminator.data)) {
             for (const mir::Operand& operand : body.operands_of(call->args)) {
-                if (operand.kind == mir::OperandKind::Move && operand.place.projections.empty()) {
+                if (mir::is_move_operand(operand.kind) && operand.place.projections.empty()) {
                     ++call_moves_[operand.place.local.value];
                 }
             }

@@ -1,0 +1,22 @@
+module reject_while_let_linear_place;
+
+import std.core.option;
+
+@linear
+struct File {
+    handle: i32;
+}
+
+fn dispose(file: File);
+
+fn reuses_place(maybe: Option<File>) {
+    while let Some(file) = maybe {
+        dispose(file);
+    }
+}
+
+fn reuses_whole(file: File) {
+    while let owned = file {
+        dispose(owned);
+    }
+}

@@ -166,7 +166,7 @@ void FunctionLowerer::lower_closure(const PendingClosure& pending) {
                 span,
                 Assign{
                     .dest = builder_.place(local),
-                    .value = Use{.operand = operand_of(source, capture.type)},
+                    .value = Use{.operand = binding_of(source, capture.type)},
                 }
             );
             if (copy_.needs_release(capture.type)) {

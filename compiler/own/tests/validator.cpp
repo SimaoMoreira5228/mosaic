@@ -209,6 +209,55 @@ TEST(Validator, RejectsFactsThatDropAParameterOrigin) {
     EXPECT_FALSE(validate(*result.body, program.env(), facts).empty());
 }
 
+TEST(Validator, RejectsFactsThatForgeAParameterOrigin) {
+    const Program program("fn first(value: &u64) -> &u64 { return value; }");
+    ASSERT_TRUE(program.ready);
+
+    const Analyzed result(program, "first");
+    ASSERT_TRUE(result.clean);
+
+    Facts facts = result.analyzer.facts();
+    const std::uint32_t real_loans = static_cast<std::uint32_t>(facts.loan_statement.size());
+    bool changed = false;
+    for (std::uint32_t slot = 0; slot < facts.holders.size(); ++slot) {
+        if (facts.holders[slot].value != mir::Body::return_local.value) {
+            continue;
+        }
+        const std::uint32_t id = real_loans;
+        facts.loan_entry[slot * facts.loan_words + id / 64] |= std::uint64_t{1} << (id % 64);
+        changed = true;
+    }
+
+    ASSERT_TRUE(changed);
+    EXPECT_FALSE(validate(*result.body, program.env(), facts).empty());
+}
+
+TEST(Validator, RejectsFactsThatMoveAParameterOriginToAnotherParameter) {
+    const Program program(
+        "struct Views { a: &u64; b: &u64; }"
+        "fn make(a: &u64, b: &u64) -> Views { return Views { a: a, b: b }; }"
+    );
+    ASSERT_TRUE(program.ready);
+
+    const Analyzed result(program, "make");
+    ASSERT_TRUE(result.clean);
+
+    Facts facts = result.analyzer.facts();
+    const std::uint32_t second = static_cast<std::uint32_t>(facts.loan_statement.size()) + 1;
+    bool changed = false;
+    for (std::uint32_t slot = 0; slot < facts.holders.size(); ++slot) {
+        if (facts.holders[slot].value != 1) {
+            continue;
+        }
+        facts.loan_entry[slot * facts.loan_words + second / 64] |= std::uint64_t{1}
+            << (second % 64);
+        changed = true;
+    }
+
+    ASSERT_TRUE(changed);
+    EXPECT_FALSE(validate(*result.body, program.env(), facts).empty());
+}
+
 TEST(Validator, ReplayFindsAReferenceThatOutlivesItsBlock) {
     const Program program(
         "fn outlives(base: &Buffer) -> usize { var chosen = base;"

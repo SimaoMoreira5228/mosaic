@@ -76,6 +76,11 @@ if(MOSAIC_BUILD_TESTS)
         acceptance_add_sanitized(${program} ${expected})
     endforeach()
 
+    add_test(NAME acceptance.verify_each.linear_if_let
+        COMMAND $<TARGET_FILE:mosaic> check --verify-each
+            ${acceptance_dir}/programs/linear_if_let.mos
+    )
+
     foreach(program IN LISTS c_programs)
         get_filename_component(program_name ${program} NAME_WE)
         set(expected ${acceptance_dir}/c_programs/${program_name}.expected)

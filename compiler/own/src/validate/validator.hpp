@@ -30,6 +30,7 @@ struct Touch {
     bool operand = false;
     bool borrow = false;
     bool result_source = true;
+    bool destructure = false;
 };
 
 struct LinearFrame {

@@ -1,7 +1,9 @@
 #include <variant>
+#include <vector>
 
 #include "lower/expr/adt.hpp"
 #include "lower/lowerer.hpp"
+#include "types/adt/variant.hpp"
 
 namespace mosaic::mir {
 
@@ -35,6 +37,168 @@ bool FunctionLowerer::through_raw_deref(const Place& place) const {
 void FunctionLowerer::finish_pattern(front::PatternId id, const Place& place, sema::TypeRef type) {
     settle_pattern(id, place, type);
     register_pattern_locals(id, 0);
+}
+
+bool FunctionLowerer::irrefutable_pattern(front::PatternId id, std::size_t depth) const {
+    if (!id.valid()) {
+        return true;
+    }
+    if (depth >= max_destructure_depth) {
+        return false;
+    }
+
+    const front::Pattern& pattern = ast_.patterns[id];
+    if (std::holds_alternative<front::WildcardPattern>(pattern.data)) {
+        return true;
+    }
+    if (std::holds_alternative<front::BindingPattern>(pattern.data)) {
+        return res_.patterns[id.value].kind == sema::ResKind::Local;
+    }
+    if (const auto* record = std::get_if<front::StructPattern>(&pattern.data)) {
+        const StructTarget target = struct_target(package_, typed_, res_.patterns[id.value]);
+        if (target.variant.valid()) {
+            return false;
+        }
+
+        const auto fields = ast_.field_patterns[record->fields];
+        for (std::uint32_t i = 0; i < fields.size(); ++i) {
+            if (fields[i].pattern.valid()) {
+                if (!irrefutable_pattern(fields[i].pattern, depth + 1)) {
+                    return false;
+                }
+                continue;
+            }
+            if (res_.field_patterns[record->fields.start + i].kind != sema::ResKind::Local) {
+                return false;
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
+void FunctionLowerer::release_failed_linear_pattern(
+    front::PatternId id,
+    const Place& place,
+    sema::TypeRef type,
+    base::Span span
+) {
+    if (!live() || !id.valid() || !place.projections.empty() || !copy_.is_linear(type)) {
+        return;
+    }
+
+    const sema::AdtInfo* info = adt_info_of(typed_, body_.types, type);
+    if (info == nullptr || !info->is_enum || info->count <= 1) {
+        return;
+    }
+
+    const front::Pattern& pattern = ast_.patterns[id];
+    const sema::Resolution& resolution = res_.patterns[id.value];
+    CtorTarget target;
+    if (const auto* variant = std::get_if<front::VariantPattern>(&pattern.data)) {
+        target = ctor_of(resolution);
+        const auto elements = ast_.pattern_lists[variant->elements];
+        for (const front::PatternId element : elements) {
+            if (!irrefutable_pattern(element, 0)) {
+                return;
+            }
+        }
+    } else if (const auto* record = std::get_if<front::StructPattern>(&pattern.data)) {
+        const StructTarget found = struct_target(package_, typed_, resolution);
+        target = CtorTarget{.variant = found.variant, .is_ctor = found.variant.valid()};
+        const auto fields = ast_.field_patterns[record->fields];
+        for (std::uint32_t i = 0; i < fields.size(); ++i) {
+            if (fields[i].pattern.valid()) {
+                if (!irrefutable_pattern(fields[i].pattern, 0)) {
+                    return;
+                }
+                continue;
+            }
+            if (res_.field_patterns[record->fields.start + i].kind != sema::ResKind::Local) {
+                return;
+            }
+        }
+    } else if (
+        std::holds_alternative<front::PathPattern>(pattern.data) ||
+        std::holds_alternative<front::BindingPattern>(pattern.data)
+    ) {
+        target = ctor_of(resolution);
+    } else {
+        return;
+    }
+
+    if (!target.is_ctor || target.variant.adt != body_.types.adt_def(type) ||
+        target.variant.index >= info->count) {
+        return;
+    }
+
+    const auto variants = typed_.adts.variants_of(*info);
+    std::vector<std::uint32_t> remaining;
+    remaining.reserve(info->count - 1);
+    for (std::uint32_t index = 0; index < info->count; ++index) {
+        if (index == target.variant.index) {
+            continue;
+        }
+
+        for (const sema::Payload& payload : typed_.adts.payload(variants[index])) {
+            const sema::TypeRef field_type =
+                instantiate_payload(body_.types, *info, type, payload.type);
+            if (copy_.is_linear(field_type)) {
+                return;
+            }
+        }
+        remaining.push_back(index);
+    }
+
+    const sema::TypeRef isize = primitive(sema::TypeKind::Isize);
+    const LocalId discriminant = new_temp(isize);
+    builder_.emit(
+        span,
+        Assign{.dest = builder_.place(discriminant), .value = Discriminant{.place = place}}
+    );
+
+    const BlockId join = builder_.new_block();
+    std::vector<BlockId> blocks;
+    std::vector<SwitchCase> arms;
+    blocks.reserve(remaining.size());
+    arms.reserve(remaining.size());
+    for (const std::uint32_t index : remaining) {
+        const BlockId block = builder_.new_block();
+        blocks.push_back(block);
+        arms.push_back(SwitchCase{.value = index, .target = block});
+    }
+
+    builder_.terminate(
+        span,
+        Switch{
+            .discriminant = operand_of(builder_.place(discriminant), isize),
+            .cases = body_.cases.add(arms),
+            .otherwise = builder_.unreachable_block(),
+        }
+    );
+
+    const sema::DefId adt = body_.types.adt_def(type);
+    for (std::size_t k = 0; k < remaining.size(); ++k) {
+        if (!builder_.enter(blocks[k])) {
+            continue;
+        }
+
+        const sema::VariantRef variant{.adt = adt, .index = remaining[k]};
+        const std::uint32_t fields =
+            static_cast<std::uint32_t>(typed_.adts.payload(variants[remaining[k]]).size());
+        for (std::uint32_t field = 0; field < fields; ++field) {
+            sema::TypeRef field_type;
+            const Place payload = variant_field(place, type, variant, field, field_type);
+            if (copy_.needs_release(field_type)) {
+                emit_release(payload, field_type, span, {});
+            }
+        }
+
+        emit_forget(place, type, span);
+        builder_.terminate(span, Goto{.target = join});
+    }
+
+    static_cast<void>(builder_.enter(join));
 }
 
 void FunctionLowerer::forget_consumed(const Place& place, sema::TypeRef type, base::Span span) {

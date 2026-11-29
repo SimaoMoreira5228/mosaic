@@ -1,0 +1,18 @@
+module reject_temporary_borrow_conflict;
+
+struct Token {
+    id: i32;
+
+    pub fn drop(&mut self) {}
+}
+
+fn token(id: i32) -> Token {
+    return Token { id: id };
+}
+
+fn misuse() {
+    let r = &mut token(1);
+    let s = &*r;
+    *r = token(2);
+    print(s.id);
+}

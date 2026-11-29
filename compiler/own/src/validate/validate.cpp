@@ -35,6 +35,9 @@ bool Validator::holds(sema::TypeRef type, int depth) const {
     case sema::TypeKind::ByteView:
     case sema::TypeKind::Closure:
         return true;
+    case sema::TypeKind::Fn:
+    case sema::TypeKind::FnOnce:
+        return false;
     case sema::TypeKind::Distinct:
         return holds(body_.types.underlying(type), depth + 1);
     case sema::TypeKind::Array:
@@ -86,6 +89,7 @@ bool Validator::mentions_parameter(sema::TypeRef type, int depth) const {
     case sema::TypeKind::Param:
     case sema::TypeKind::SelfParam:
     case sema::TypeKind::Fn:
+    case sema::TypeKind::FnOnce:
     case sema::TypeKind::Closure:
     case sema::TypeKind::Infer:
         return true;

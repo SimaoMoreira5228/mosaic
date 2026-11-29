@@ -91,6 +91,61 @@ TEST(Ownership, PartialMoveOutOfWholeCleanupValueIsRejected) {
     EXPECT_TRUE(has_code(program.codes("f"), "E-MOVE-PARTIAL-DROP"));
 }
 
+TEST(Ownership, PartialMoveOutOfDropGlueIsRejectedAtTheMove) {
+    const Program program(
+        "struct Owned { n: i32; pub fn drop(&mut self) {} }"
+        "struct Holder { first: Owned; second: Owned; }"
+        "fn take_owned(o: Owned);"
+        "fn ok(h: Holder) { let Holder { first, second } = h; take_owned(first); "
+        "take_owned(second); }"
+        "fn bad(h: Holder) { take_owned(h.first); }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(program.codes("ok").empty());
+    EXPECT_TRUE(has_code(program.codes("bad"), "E-MOVE-PARTIAL-DROP"));
+
+    base::Diagnostics diagnostics;
+    const Outcome outcome =
+        check(program.mir, program.env(), diagnostics, Options{.validate = true});
+    EXPECT_EQ(outcome.rejected, 1U);
+    EXPECT_EQ(outcome.invalid, 0U);
+}
+
+TEST(Ownership, BorrowedTemporaryLivesUntilItsScopeEnds) {
+    const Program program(
+        "struct Guard { n: i32; pub fn drop(&mut self) {} }"
+        "fn f() -> i32 { let r = &Guard { n: 1 }; return r.n; }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(program.codes("f").empty());
+
+    base::Diagnostics diagnostics;
+    const Outcome outcome =
+        check(program.mir, program.env(), diagnostics, Options{.validate = true});
+    EXPECT_EQ(outcome.rejected, 0U);
+    EXPECT_EQ(outcome.invalid, 0U);
+}
+
+TEST(Ownership, BorrowedTemporaryConflictsWithMutation) {
+    const Program program(
+        "struct Guard { n: i32; pub fn drop(&mut self) {} }"
+        "fn bad() { let r = &mut Guard { n: 1 }; let s = &*r; *r = Guard { n: 2 };"
+        " let x = s.n; }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(has_code(program.codes("bad"), "E-BORROW-CONFLICT"));
+}
+
+TEST(Ownership, BorrowedLinearTemporaryIsUnconsumed) {
+    const Program program(
+        "fn bad() { let r = &Ticket.issue(); }"
+        "fn escaping() -> &Ticket { let r = &Ticket.issue(); return r; }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(has_code(program.codes("bad"), "E-OWN-UNCONSUMED"));
+    EXPECT_TRUE(has_code(program.codes("escaping"), "E-BORROW-ESCAPE"));
+}
+
 TEST(Ownership, SharedAndExclusiveBorrowsConflict) {
     const Program program(
         "fn bad() { var c = Buffer.allocate(1); let view = &c; let w = &mut c; view.read(); }"

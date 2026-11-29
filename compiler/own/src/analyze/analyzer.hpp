@@ -97,6 +97,8 @@ class Analyzer {
     [[nodiscard]] bool uses_parameters(sema::TypeRef type, std::size_t depth) const;
     [[nodiscard]] bool mentions_parameter(sema::TypeRef type, std::size_t depth) const;
     [[nodiscard]] bool has_drop(sema::TypeRef type) const;
+    [[nodiscard]] bool prohibits_partial_move(sema::TypeRef type) const;
+    void record_illegal_moves();
     [[nodiscard]] bool is_holder(mir::LocalId local) const {
         return facts_.holder_of[local.value] != none;
     }
@@ -160,7 +162,7 @@ class Analyzer {
     void assign_dest(const mir::Place& dest, bool wide);
     void gather_loans(const mir::Place& place);
     void read_place(const mir::Place& place, Access access, bool deep);
-    void move_place(const mir::Place& place);
+    void move_place(const mir::Place& place, bool destructure);
     void write_place(const mir::Place& place, bool whole);
     void set_subtree(std::uint32_t path, std::uint8_t value);
     [[nodiscard]] std::uint8_t subtree_states(std::uint32_t path) const;
@@ -224,6 +226,7 @@ class Analyzer {
     std::vector<std::uint32_t> order_;
     std::vector<std::uint32_t> remap_;
     std::vector<PathNode> raw_;
+    std::vector<std::uint8_t> flagged_moves_;
 
     State state_;
     std::vector<std::uint64_t> incoming_;

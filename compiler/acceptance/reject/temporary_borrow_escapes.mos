@@ -1,0 +1,16 @@
+module reject_temporary_borrow_escapes;
+
+struct Token {
+    id: i32;
+
+    pub fn drop(&mut self) {}
+}
+
+fn token(id: i32) -> Token {
+    return Token { id: id };
+}
+
+fn misuse() -> &Token {
+    let r = &token(1);
+    return r;
+}

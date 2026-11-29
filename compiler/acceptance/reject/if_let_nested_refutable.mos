@@ -1,0 +1,16 @@
+module reject_if_let_nested_refutable;
+
+import std.core.option;
+
+@linear
+struct File {
+    handle: i32;
+}
+
+fn dispose(file: File);
+
+fn misuse(maybe: Option<Option<File>>) {
+    if let Some(Some(file)) = maybe {
+        dispose(file);
+    }
+}

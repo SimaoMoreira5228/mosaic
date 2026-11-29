@@ -4,5 +4,5 @@ error[E-MOVE-USE] 37:17 use of `a` which may have been moved
   note 37:17 value moved here
 error[E-MOVE-USE] 68:17 use of `p` which is partially moved
   note 67:13 value moved here
-error[E-MOVE-PARTIAL-DROP] 80:13 cannot move `g.left` out of `g` because its type has a drop protocol; move the whole value or replace the field
+error[E-MOVE-PARTIAL-DROP] 80:13 cannot move `g.left` out of `g` because it has drop glue or is linear; move the whole value or replace the field
 error[E-UNINIT-USE] 90:5 use of `a` before it is initialized

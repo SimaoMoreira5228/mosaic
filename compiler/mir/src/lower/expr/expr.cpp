@@ -295,6 +295,31 @@ void FunctionLowerer::lower_let(const front::LetStmt& let, base::Span span) {
         resolution.kind == sema::ResKind::Local) {
         const LocalId local = local_of(resolution.id);
         const sema::TypeRef type = body_.locals[local.value].type;
+        const auto* unary = std::get_if<front::UnaryExpr>(&ast_.exprs[let.init].data);
+        const bool borrowed_temporary = unary != nullptr &&
+            (unary->op == front::UnaryOp::AddrOf || unary->op == front::UnaryOp::AddrOfMut) &&
+            !is_place_expr(unary->operand);
+
+        if (borrowed_temporary) {
+            const sema::TypeRef operand_type = type_of(unary->operand);
+            const LocalId temp = new_temp(operand_type);
+            const std::size_t inner_mark = cleanup_.size();
+            lower_into(builder_.place(temp), operand_type, unary->operand);
+            pop_scope(inner_mark);
+
+            const BorrowKind kind =
+                unary->op == front::UnaryOp::AddrOf ? BorrowKind::Shared : BorrowKind::Mut;
+            assign(
+                builder_.place(local),
+                type,
+                Borrow{.kind = kind, .place = builder_.place(temp)},
+                type_of(let.init),
+                span_of(let.init)
+            );
+            register_local(local, span, true);
+            return;
+        }
+
         lower_into(builder_.place(local), type, let.init);
         pop_scope(temporaries);
 

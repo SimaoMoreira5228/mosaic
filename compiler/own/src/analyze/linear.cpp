@@ -103,7 +103,8 @@ void Analyzer::report_unconsumed(
 
 void Analyzer::report_partial_consume(const mir::RequireConsumed& require, std::uint32_t path) {
     for (std::uint32_t i = path + 1; i < facts_.paths[path].end; ++i) {
-        if (!facts_.paths[i].tracked || (state_.paths[i] & place_state::moved) == 0) {
+        if (!facts_.paths[i].tracked || (state_.paths[i] & place_state::moved) == 0 ||
+            flagged_moves_[i] != 0) {
             continue;
         }
 

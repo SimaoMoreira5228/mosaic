@@ -12,6 +12,7 @@ add_library(mosaic_own
     src/check.cpp
     src/validate/linear.cpp
     src/validate/liveness.cpp
+    src/validate/origin.cpp
     src/validate/replay.cpp
     src/validate/stores.cpp
     src/validate/validate.cpp

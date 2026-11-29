@@ -96,7 +96,7 @@ call_result_origins(const mir::Body& body, const mir::Env& env, const mir::Call&
     }
 
     const sema::TypeKind callee_kind = body.types.kind(operand_type_of(body, call.callee.value));
-    if (callee_kind == sema::TypeKind::Fn) {
+    if (sema::is_fn_signature(callee_kind)) {
         bool multiple = false;
         origins.designated = single_borrowed_argument(body, env, args, multiple);
         origins.all_args = multiple;

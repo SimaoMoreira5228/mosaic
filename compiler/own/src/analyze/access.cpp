@@ -2,6 +2,7 @@
 
 #include "analyze/analyzer.hpp"
 #include "analyze/bits.hpp"
+#include "analyze/walk.hpp"
 #include "borrow_origin.hpp"
 #include "def/def.hpp"
 #include "lower/expr/adt.hpp"
@@ -78,10 +79,14 @@ void Analyzer::check_parents(std::uint32_t path, const mir::Place& place) {
 }
 
 void Analyzer::check_partial_move(std::uint32_t path, const mir::Place& place) {
+    if ((state_.paths[path] & place_state::available) == 0) {
+        return;
+    }
+
     for (std::uint32_t parent = facts_.paths[path].parent; parent != none;
          parent = facts_.paths[parent].parent) {
         const PathNode& node = facts_.paths[parent];
-        if (node.kind == mir::ProjectionKind::Downcast || !has_drop(node.type)) {
+        if (!prohibits_partial_move(node.type)) {
             continue;
         }
 
@@ -89,9 +94,53 @@ void Analyzer::check_partial_move(std::uint32_t path, const mir::Place& place) {
             code::move_partial,
             span_,
             "cannot move " + describe(place) + " out of " + describe_path(parent) +
-                " because its type has a drop protocol; move the whole value or replace the field"
+                " because it has drop glue or is linear; move the whole value or replace the field"
         );
         return;
+    }
+}
+
+void Analyzer::record_illegal_moves() {
+    flagged_moves_.assign(facts_.paths.size(), 0);
+
+    const auto mark = [&](const mir::Place& place) {
+        const Resolved resolved = resolve(place);
+        if (resolved.indirect) {
+            return;
+        }
+
+        for (std::uint32_t parent = facts_.paths[resolved.path].parent; parent != none;
+             parent = facts_.paths[parent].parent) {
+            if (!prohibits_partial_move(facts_.paths[parent].type)) {
+                continue;
+            }
+
+            for (std::uint32_t i = resolved.path; i < facts_.paths[resolved.path].end; ++i) {
+                flagged_moves_[i] = 1;
+            }
+            return;
+        }
+    };
+
+    for (const mir::BasicBlock& block : body_->blocks) {
+        for (const mir::Statement& statement : body_->statements_of(block)) {
+            const auto* assign = std::get_if<mir::Assign>(&statement.data);
+            if (assign == nullptr) {
+                continue;
+            }
+
+            each_rvalue_operand(*body_, assign->value, [&](const mir::Operand& operand) {
+                if (operand.kind == mir::OperandKind::Move) {
+                    mark(operand.place);
+                }
+            });
+        }
+
+        each_terminator_operand(*body_, block.terminator, [&](const mir::Operand& operand) {
+            if (operand.kind == mir::OperandKind::Move) {
+                mark(operand.place);
+            }
+        });
     }
 }
 

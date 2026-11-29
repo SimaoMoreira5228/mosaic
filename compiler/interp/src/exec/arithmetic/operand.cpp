@@ -15,7 +15,7 @@ Loc Machine::operand_loc(const mir::Operand& operand, std::size_t slot) {
         return loc;
     }
 
-    if (operand.kind == mir::OperandKind::Move && operand.place.projections.empty()) {
+    if (mir::is_move_operand(operand.kind) && operand.place.projections.empty()) {
         states_[states_base_ + operand.place.local.value] = LocalState::Moved;
     }
     return loc;

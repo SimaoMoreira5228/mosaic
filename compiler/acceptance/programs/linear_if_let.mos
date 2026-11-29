@@ -1,0 +1,78 @@
+module acceptance_linear_if_let;
+
+import std.core.option;
+
+@linear
+struct File {
+    handle: i32;
+}
+
+struct Marker {
+    id: i32;
+
+    pub fn drop(&mut self) {
+        print(self.id);
+    }
+}
+
+enum Item {
+    File(File),
+    Marker(Marker),
+}
+
+fn open(handle: i32) -> File {
+    return File { handle: handle };
+}
+
+fn maybe_open(present: bool, handle: i32) -> Option<File> {
+    if present {
+        return Some(open(handle));
+    }
+    return None;
+}
+
+fn dispose(file: File) {
+    let File { handle } = file;
+    print(handle);
+}
+
+fn take_some(present: bool, handle: i32) {
+    if let Some(file) = maybe_open(present, handle) {
+        dispose(file);
+    } else {
+        print(-1);
+    }
+}
+
+fn take_place(maybe: Option<File>) {
+    if let Some(file) = maybe {
+        dispose(file);
+    } else {
+        print(-2);
+    }
+}
+
+fn take_item(item: Item) {
+    if let Item.File(file) = item {
+        dispose(file);
+    }
+}
+
+fn take_while(rounds: i32) {
+    var round = 0;
+    while let Some(file) = maybe_open(round < rounds, 10 + round) {
+        dispose(file);
+        round += 1;
+    }
+}
+
+fn main() {
+    take_some(true, 7);
+    take_some(false, 8);
+    take_place(Some(open(9)));
+    take_place(None);
+    take_item(Item.Marker(Marker { id: 20 }));
+    take_item(Item.File(open(21)));
+    take_while(2);
+    print(0);
+}

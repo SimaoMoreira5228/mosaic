@@ -245,7 +245,7 @@ Val Generator::operand_val(const mir::Operand& operand, std::uint32_t slot_index
     }
 
     const bool plain = operand.place.projections.empty();
-    if (operand.kind == mir::OperandKind::Move && plain && is_flagged(operand.place.local)) {
+    if (mir::is_move_operand(operand.kind) && plain && is_flagged(operand.place.local)) {
         frame_.moved.push_back(operand.place.local.value);
     }
     return value;

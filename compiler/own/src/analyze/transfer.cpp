@@ -134,7 +134,7 @@ void Analyzer::use_operand(const mir::Operand& operand, bool gather) {
         read_place(operand.place, Access::Read, true);
         return;
     }
-    move_place(operand.place);
+    move_place(operand.place, operand.kind == mir::OperandKind::Destructure);
 }
 
 void Analyzer::gather_loans(const mir::Place& place) {
@@ -202,7 +202,7 @@ void Analyzer::read_place(const mir::Place& place, Access access, bool deep) {
     }
 }
 
-void Analyzer::move_place(const mir::Place& place) {
+void Analyzer::move_place(const mir::Place& place, bool destructure) {
     const Resolved resolved = resolve(place);
 
     if (resolved.indirect) {
@@ -218,7 +218,9 @@ void Analyzer::move_place(const mir::Place& place) {
 
     if (report_) {
         check_available(resolved, place, true);
-        check_partial_move(resolved.path, place);
+        if (!destructure) {
+            check_partial_move(resolved.path, place);
+        }
         check_conflict(place, Access::Move, false);
     }
 

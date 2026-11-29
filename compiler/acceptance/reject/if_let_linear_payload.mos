@@ -1,0 +1,19 @@
+module reject_if_let_linear_payload;
+
+@linear
+struct File {
+    handle: i32;
+}
+
+enum Either {
+    Left(File),
+    Right(File),
+}
+
+fn dispose(file: File);
+
+fn misuse(either: Either) {
+    if let Either.Left(file) = either {
+        dispose(file);
+    }
+}

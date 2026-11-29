@@ -51,16 +51,21 @@ void FunctionLowerer::lower_if_into(
     const BlockId join = builder_.new_block();
     const bool has_else = expr.else_branch.valid();
     const std::size_t mark = cleanup_.size();
+    const bool has_pattern = expr.pattern.valid();
+    Place pattern_place;
+    sema::TypeRef pattern_type;
+    std::vector<CleanupEntry> held;
 
-    if (expr.pattern.valid()) {
-        sema::TypeRef type;
-        const Place place = lower_scrutinee(expr.condition, type);
-        test_pattern(expr.pattern, place, type, else_block);
-        bind_pattern(expr.pattern, place, type);
-        finish_pattern(expr.pattern, place, type);
+    if (has_pattern) {
+        pattern_place = lower_scrutinee(expr.condition, pattern_type);
+        held = held_since(mark);
+        test_pattern(expr.pattern, pattern_place, pattern_type, else_block);
+        bind_pattern(expr.pattern, pattern_place, pattern_type);
+        finish_pattern(expr.pattern, pattern_place, pattern_type);
     } else {
         const BlockId then_block = builder_.new_block();
         lower_branch(expr.condition, then_block, else_block);
+        held = held_since(mark);
         static_cast<void>(builder_.enter(then_block));
     }
 
@@ -69,11 +74,13 @@ void FunctionLowerer::lower_if_into(
     } else {
         lower_discard(expr.then_branch);
     }
-    const std::vector<CleanupEntry> held = held_since(mark);
     pop_scope(mark);
     builder_.terminate(span, Goto{.target = join});
 
     if (builder_.enter(else_block)) {
+        if (has_pattern) {
+            release_failed_linear_pattern(expr.pattern, pattern_place, pattern_type, span);
+        }
         run_held(held);
         if (has_else) {
             lower_into(dest, dest_type, expr.else_branch);
@@ -93,15 +100,20 @@ void FunctionLowerer::lower_while(const front::WhileExpr& expr, base::Span span)
     builder_.terminate(span, Goto{.target = head});
     static_cast<void>(builder_.enter(head));
 
-    if (expr.pattern.valid()) {
-        sema::TypeRef type;
-        const Place place = lower_scrutinee(expr.condition, type);
-        test_pattern(expr.pattern, place, type, miss);
-        bind_pattern(expr.pattern, place, type);
-        finish_pattern(expr.pattern, place, type);
+    const bool has_pattern = expr.pattern.valid();
+    Place pattern_place;
+    sema::TypeRef pattern_type;
+    std::vector<CleanupEntry> held;
+    if (has_pattern) {
+        pattern_place = lower_scrutinee(expr.condition, pattern_type);
+        held = held_since(mark);
+        test_pattern(expr.pattern, pattern_place, pattern_type, miss);
+        bind_pattern(expr.pattern, pattern_place, pattern_type);
+        finish_pattern(expr.pattern, pattern_place, pattern_type);
     } else {
         const BlockId body = builder_.new_block();
         lower_branch(expr.condition, body, miss);
+        held = held_since(mark);
         static_cast<void>(builder_.enter(body));
     }
 
@@ -116,11 +128,13 @@ void FunctionLowerer::lower_while(const front::WhileExpr& expr, base::Span span)
     lower_discard(expr.body);
     leave_loop();
 
-    const std::vector<CleanupEntry> held = held_since(mark);
     pop_scope(mark);
     builder_.terminate(span, Goto{.target = head});
 
     if (miss != exit && builder_.enter(miss)) {
+        if (has_pattern) {
+            release_failed_linear_pattern(expr.pattern, pattern_place, pattern_type, span);
+        }
         run_held(held);
         builder_.terminate(span, Goto{.target = exit});
     }

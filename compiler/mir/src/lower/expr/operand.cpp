@@ -35,6 +35,11 @@ Operand FunctionLowerer::move_of(const Place& place) const {
     return Operand{.kind = OperandKind::Move, .place = place, .constant = {}};
 }
 
+Operand FunctionLowerer::binding_of(const Place& place, sema::TypeRef type) {
+    const OperandKind kind = copy_.is_copy(type) ? OperandKind::Copy : OperandKind::Destructure;
+    return Operand{.kind = kind, .place = place, .constant = {}};
+}
+
 Operand FunctionLowerer::unit_operand() {
     return builder_.constant_operand(
         Constant{.kind = ConstKind::Unit, .type = primitive(sema::TypeKind::Void)}

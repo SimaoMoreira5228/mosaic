@@ -1,2 +1,0 @@
-@stderr error[E-OWN-UNCONSUMED]: a temporary value is linear and is never consumed on this path; pass it to a function, destructure it or return it
-@exit 1

@@ -67,7 +67,7 @@ void FunctionLowerer::lower_try_into(
                 0,
                 payload_type
             );
-            Operand carried = operand_of(payload, payload_type);
+            Operand carried = binding_of(payload, payload_type);
 
             const sema::DefId conversion = facts_.methods[id.value];
             if (conversion.valid()) {
@@ -109,7 +109,7 @@ void FunctionLowerer::lower_try_into(
     const Place value =
         variant_field(operand, type, sema::VariantRef{.adt = adt, .index = success}, 0, value_type);
     if (kind(value_type) != sema::TypeKind::Void) {
-        assign(dest, dest_type, Use{.operand = operand_of(value, value_type)}, value_type, span);
+        assign(dest, dest_type, Use{.operand = binding_of(value, value_type)}, value_type, span);
     }
     forget_consumed(operand, type, span);
 }

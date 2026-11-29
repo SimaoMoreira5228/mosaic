@@ -152,6 +152,7 @@ class FunctionLowerer {
     [[nodiscard]] LocalId new_temp(sema::TypeRef type);
     [[nodiscard]] Operand operand_of(const Place& place, sema::TypeRef type);
     [[nodiscard]] Operand move_of(const Place& place) const;
+    [[nodiscard]] Operand binding_of(const Place& place, sema::TypeRef type);
     [[nodiscard]] Operand unit_operand();
     [[nodiscard]] Operand bool_operand(bool value);
     [[nodiscard]] Operand int_operand(std::uint64_t value, sema::TypeRef type);
@@ -439,6 +440,13 @@ class FunctionLowerer {
     void register_pattern_locals(front::PatternId id, std::size_t depth);
     void finish_pattern(front::PatternId id, const Place& place, sema::TypeRef type);
     [[nodiscard]] bool through_raw_deref(const Place& place) const;
+    [[nodiscard]] bool irrefutable_pattern(front::PatternId id, std::size_t depth) const;
+    void release_failed_linear_pattern(
+        front::PatternId id,
+        const Place& place,
+        sema::TypeRef type,
+        base::Span span
+    );
     void forget_consumed(const Place& place, sema::TypeRef type, base::Span span);
     void settle_pattern(front::PatternId id, const Place& place, sema::TypeRef type);
     void settle_destructure(front::PatternId id, const Place& place, sema::TypeRef type);

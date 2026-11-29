@@ -38,8 +38,13 @@ struct Constant {
 enum class OperandKind : std::uint8_t {
     Copy,
     Move,
+    Destructure,
     Constant,
 };
+
+[[nodiscard]] constexpr bool is_move_operand(OperandKind kind) {
+    return kind == OperandKind::Move || kind == OperandKind::Destructure;
+}
 
 struct Operand {
     OperandKind kind = OperandKind::Constant;

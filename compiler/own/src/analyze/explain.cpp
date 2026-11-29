@@ -38,7 +38,7 @@ bool Analyzer::statement_moves(const mir::Statement& statement, std::uint32_t pa
 
     bool found = false;
     each_rvalue_operand(*body_, assign->value, [&](const mir::Operand& operand) {
-        if (operand.kind != mir::OperandKind::Move) {
+        if (!mir::is_move_operand(operand.kind)) {
             return;
         }
 
@@ -51,7 +51,7 @@ bool Analyzer::statement_moves(const mir::Statement& statement, std::uint32_t pa
 bool Analyzer::terminator_moves(const mir::Terminator& terminator, std::uint32_t path) const {
     bool found = false;
     each_terminator_operand(*body_, terminator, [&](const mir::Operand& operand) {
-        if (operand.kind != mir::OperandKind::Move) {
+        if (!mir::is_move_operand(operand.kind)) {
             return;
         }
 
