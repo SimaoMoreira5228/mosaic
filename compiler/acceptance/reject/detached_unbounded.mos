@@ -1,0 +1,7 @@
+module reject_detached_unbounded;
+
+struct Wrapper<T: Detached> {
+    value: T;
+}
+
+fn misuse<T>(value: T) -> Wrapper<T>;

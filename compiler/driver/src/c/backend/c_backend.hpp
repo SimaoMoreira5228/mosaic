@@ -27,6 +27,7 @@ struct CArguments {
     bool timings = false;
     bool debug = false;
     bool valid = true;
+    cgen::CProfile profile = cgen::CProfile::Portable;
 };
 
 struct GeneratedC {
@@ -53,7 +54,8 @@ std::optional<GeneratedC> generate_c(
     bool library,
     std::string_view target = {},
     std::string_view sysroot = {},
-    bool debug = false
+    bool debug = false,
+    cgen::CProfile profile = cgen::CProfile::Portable
 );
 
 std::optional<GeneratedSplit> generate_c_modules(
@@ -62,7 +64,8 @@ std::optional<GeneratedSplit> generate_c_modules(
     std::string_view target = {},
     std::string_view sysroot = {},
     bool tests = false,
-    bool debug = false
+    bool debug = false,
+    cgen::CProfile profile = cgen::CProfile::Portable
 );
 
 std::string module_file_name(std::string_view path);

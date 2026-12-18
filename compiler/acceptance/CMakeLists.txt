@@ -31,7 +31,7 @@ if(MOSAIC_BUILD_TESTS)
 
     function(acceptance_add_via_c prefix program expected)
         get_filename_component(program_name ${program} NAME_WE)
-        foreach(c_compiler IN ITEMS clang gcc)
+        foreach(c_compiler IN ITEMS clang gcc tcc)
             find_program(c_compiler_path ${c_compiler})
             if(c_compiler_path)
                 foreach(c_opt IN ITEMS O2)
@@ -79,6 +79,11 @@ if(MOSAIC_BUILD_TESTS)
     add_test(NAME acceptance.verify_each.linear_if_let
         COMMAND $<TARGET_FILE:mosaic> check --verify-each
             ${acceptance_dir}/programs/linear_if_let.mos
+    )
+
+    add_test(NAME acceptance.verify_each.detached_values
+        COMMAND $<TARGET_FILE:mosaic> check --verify-each
+            ${acceptance_dir}/programs/detached_values.mos
     )
 
     foreach(program IN LISTS c_programs)

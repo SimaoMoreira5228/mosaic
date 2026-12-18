@@ -1,0 +1,2 @@
+@stderr error[E-TYPE-NOT-DETACHED]: type `Outer` is not Detached: field 'cursor' -> field 'source' contains borrow `&Source`
+@exit 1

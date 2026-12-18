@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <expected>
 #include <string>
 #include <vector>
@@ -9,6 +10,11 @@
 #include "source_map.hpp"
 
 namespace mosaic::cgen {
+
+enum class CProfile : std::uint8_t {
+    Portable,
+    Extensions,
+};
 
 struct TypeLayout {
     std::string module;
@@ -23,6 +29,7 @@ struct Options {
     std::string accessor_decls;
     std::string accessors;
     std::vector<TypeLayout> layouts;
+    CProfile profile = CProfile::Portable;
 };
 
 struct ModuleC {

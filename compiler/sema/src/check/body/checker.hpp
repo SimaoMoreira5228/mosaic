@@ -375,7 +375,6 @@ class BodyChecker {
     [[nodiscard]] bool
     satisfies(const TypeTable& table, TypeRef type, DefId interface, std::size_t depth);
     [[nodiscard]] bool param_has_bound(const TypeNode& param, DefId interface, std::size_t depth);
-    [[nodiscard]] bool interface_extends(DefId interface, DefId target, std::size_t depth) const;
     [[nodiscard]] bool has_class(TypeRef type, InterfaceClass wanted);
     [[nodiscard]] bool adt_has_class(DefId adt, InterfaceClass wanted) const;
     [[nodiscard]] bool is_arena_type(TypeRef type) const;

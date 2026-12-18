@@ -1,0 +1,2 @@
+@stderr error[E-TYPE-NOT-DETACHED]: type `T` is not Detached: unbounded type parameter `T`
+@exit 1

@@ -16,6 +16,7 @@
 #include "types/adt/arena.hpp"
 #include "types/adt/bitfield.hpp"
 #include "types/adt/borrow_signature.hpp"
+#include "types/adt/detached.hpp"
 #include "types/adt/linear.hpp"
 #include "types/adt/member_attrs.hpp"
 #include "types/adt/repr.hpp"
@@ -203,11 +204,11 @@ class Collector {
             }
             if (std::holds_alternative<front::StructItem>(data)) {
                 return name == "repr" || name == "derive" || name == "state" || name == "linear" ||
-                    name == "arena" || name == "deprecated";
+                    name == "confined" || name == "arena" || name == "deprecated";
             }
             if (std::holds_alternative<front::EnumItem>(data)) {
                 return name == "repr" || name == "derive" || name == "state" || name == "linear" ||
-                    name == "deprecated";
+                    name == "confined" || name == "deprecated";
             }
             if (std::holds_alternative<front::ConstItem>(data) ||
                 std::holds_alternative<front::TypeAliasItem>(data)) {
@@ -308,6 +309,7 @@ class Collector {
         repr::apply(info, resolved_.package, interner_, diagnostics_, def, false);
         apply_state_attributes(resolved_.package, interner_, diagnostics_, def, info, false);
         apply_linear_attribute(resolved_.package, interner_, diagnostics_, def, info);
+        apply_confined_attribute(resolved_.package, interner_, diagnostics_, def, info);
         apply_arena_attribute(resolved_.package, interner_, diagnostics_, def, info);
         if (info != nullptr && info->is_state && !info->repr_c) {
             diagnostics_.error(
@@ -369,6 +371,7 @@ class Collector {
         repr::apply(info, resolved_.package, interner_, diagnostics_, def, true);
         apply_state_attributes(resolved_.package, interner_, diagnostics_, def, info, true);
         apply_linear_attribute(resolved_.package, interner_, diagnostics_, def, info);
+        apply_confined_attribute(resolved_.package, interner_, diagnostics_, def, info);
         info->first = static_cast<std::uint32_t>(typed_.adts.variants.size());
         info->count = decl.variants.count;
 

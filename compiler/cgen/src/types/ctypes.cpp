@@ -36,6 +36,11 @@ std::string CTypes::record_attribute(RType type) {
         return {};
     }
 
+    if (profile_ != CProfile::Extensions) {
+        profile_error_ = "packed layouts require the extensions C profile";
+        return {};
+    }
+
     if (info->align <= 1) {
         return " __attribute__((packed))";
     }

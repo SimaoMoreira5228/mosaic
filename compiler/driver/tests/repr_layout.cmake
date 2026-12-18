@@ -22,7 +22,7 @@ if(NOT interp_code EQUAL 0)
 endif()
 
 execute_process(
-    COMMAND "${MOSAIC}" build -o "${WORK_DIR}/repr_layout"
+    COMMAND "${MOSAIC}" build --c-profile extensions -o "${WORK_DIR}/repr_layout"
     WORKING_DIRECTORY "${WORK_DIR}"
     OUTPUT_VARIABLE build_out
     ERROR_VARIABLE build_err
@@ -47,7 +47,7 @@ if(NOT cgen_out STREQUAL interp_out)
 endif()
 
 execute_process(
-    COMMAND "${MOSAIC}" emit-c -o "${WORK_DIR}/repr_layout.c"
+    COMMAND "${MOSAIC}" emit-c --c-profile extensions -o "${WORK_DIR}/repr_layout.c"
     WORKING_DIRECTORY "${WORK_DIR}"
     OUTPUT_VARIABLE emit_out
     ERROR_VARIABLE emit_err

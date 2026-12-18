@@ -17,6 +17,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 include(cmake/Warnings.cmake)
+include(cmake/MosaicLLVM.cmake)
 
 if(MOSAIC_LINK_COMPILE_COMMANDS AND CMAKE_EXPORT_COMPILE_COMMANDS)
     file(CREATE_LINK
@@ -42,6 +43,8 @@ add_subdirectory(compiler/interp)
 add_subdirectory(compiler/cgen)
 add_subdirectory(compiler/stdlib)
 add_subdirectory(compiler/c-import)
+add_subdirectory(compiler/toolchain)
+add_subdirectory(compiler/audit)
 add_subdirectory(compiler/c-analyze)
 add_subdirectory(compiler/driver)
 add_subdirectory(compiler/acceptance)

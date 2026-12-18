@@ -1,0 +1,2 @@
+@stderr error[E-TYPE-NOT-DETACHED]: type `closure#0` is not Detached: capture 'n' contains borrow `i32`
+@exit 1

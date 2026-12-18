@@ -199,7 +199,11 @@ class Abi {
     Buffer definitions_;
 };
 
-[[nodiscard]] std::expected<void, Error>
-emit_header(const mir::Mir& mir, const mir::Env& env, std::string& out);
+[[nodiscard]] std::expected<void, Error> emit_header(
+    const mir::Mir& mir,
+    const mir::Env& env,
+    std::string& out,
+    CProfile profile = CProfile::Portable
+);
 
 }

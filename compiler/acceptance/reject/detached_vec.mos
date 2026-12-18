@@ -1,0 +1,10 @@
+module reject_detached_vec;
+
+import std.alloc.tracking;
+import std.alloc.vec;
+
+fn send<T: Detached>(value: T) {}
+
+fn misuse(values: vec.Vec<i32, tracking.Shared>) {
+    send(values);
+}

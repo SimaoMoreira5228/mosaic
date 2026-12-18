@@ -5,6 +5,9 @@
 #include <filesystem>
 #include <sstream>
 
+#include "project/package/digest.hpp"
+#include "toolchain.hpp"
+
 #ifdef _WIN32
 #include <process.h>
 #else
@@ -64,6 +67,27 @@ std::optional<std::string> search_path(std::string_view name) {
 
 }
 
+const std::string& embedded_toolchain_identity() {
+    static const std::string identity = [] {
+        const mosaic::toolchain::ToolchainInfo& toolchain = mosaic::toolchain::info();
+        std::string value = toolchain.id;
+        std::string error;
+        const std::filesystem::path headers =
+            std::filesystem::path(toolchain.resource_dir) / "include";
+        if (const auto hash = hash_directory(headers, error)) {
+            value += ":headers=" + *hash;
+        } else {
+            value += ":headers=unavailable";
+        }
+        return value;
+    }();
+    return identity;
+}
+
+std::vector<std::string> embedded_compiler_identity() {
+    return {"embedded-clang", embedded_toolchain_identity()};
+}
+
 bool has_lld() {
     return search_path("ld.lld").has_value() || search_path("lld").has_value();
 }
@@ -73,9 +97,11 @@ std::optional<std::vector<std::string>> find_c_compiler(std::string_view explici
         return split_words(explicit_cc);
     }
 
-    const char* environment = std::getenv("CC");
-    if (environment != nullptr && !split_words(environment).empty()) {
-        return split_words(environment);
+    for (const char* variable : {"MOSAIC_CC", "CC"}) {
+        const char* environment = std::getenv(variable);
+        if (environment != nullptr && !split_words(environment).empty()) {
+            return split_words(environment);
+        }
     }
 
     for (const std::string_view name : {"cc", "clang", "gcc"}) {

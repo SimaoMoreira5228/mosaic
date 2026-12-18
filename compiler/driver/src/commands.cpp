@@ -141,7 +141,8 @@ FmtOutcome format_path(const std::string& path, bool check) {
 
 int usage() {
     std::cerr
-        << "usage: mosaic <lex|parse> <file.mos>\n"
+        << "usage: mosaic --version\n"
+        << "       mosaic <lex|parse> <file.mos>\n"
         << "       mosaic fmt [--check] <file.mos|->...\n"
         << "       mosaic explain <CODE>\n"
         << "       mosaic demangle <symbol>\n"
@@ -154,14 +155,15 @@ int usage() {
            "[--target <triple>] [--sysroot <dir>] [file.mos|directory...]\n"
         << "       mosaic run [--watch] [--watch-interval-ms <n>] [--trace] [--paranoid] [--debug] "
            "[--via-c] "
-           "[--cc <compiler>] [--cflag <flag>] "
+           "[--cc <compiler>] [--c-profile portable|extensions] [--cflag <flag>] "
            "[--target <triple>] [--sysroot <dir>] [file.mos|directory...]\n"
         << "       mosaic emit-c [--library] [--target <triple>] [--sysroot <dir>] "
-           "[--split <dir>] [file.mos|directory...] [-o out.c]\n"
-        << "       mosaic emit-header [--target <triple>] [--sysroot <dir>] "
-           "[file.mos|directory...] [-o out.h]\n"
+           "[--c-profile portable|extensions] [--split <dir>] [file.mos|directory...] [-o out.c]\n"
+        << "       mosaic emit-header [--c-profile portable|extensions] [--target <triple>] "
+           "[--sysroot <dir>] [file.mos|directory...] [-o out.h]\n"
         << "       mosaic build [file.mos|directory...] [-o <exe>] [--shared] [--cc <compiler>] "
-           "[--cflag <flag>] [--debug] [--target <triple>] [--sysroot <dir>] [--timings]\n"
+           "[--cflag <flag>] [--c-profile portable|extensions] [--debug] [--target <triple>] "
+           "[--sysroot <dir>] [--timings]\n"
         << "       mosaic tree\n"
         << "       mosaic vendor\n"
         << "       mosaic c-import compdb [-o compile_commands.json]\n"
@@ -169,6 +171,9 @@ int usage() {
         << "       mosaic c-analyze [--format=json|human|sarif] [--compdb <db>] [-I<dir>] "
            "[-D<name>[=<value>]] [--std <standard>] [--target <triple>] "
            "<file.c|file.h|compile_commands.json>...\n"
+        << "       mosaic audit [--format=json|human] <binary>...\n"
+        << "       mosaic doctor [--format=json|human] [--target <triple>]\n"
+        << "       mosaic cc [options] <file.c|file.o>...\n"
         << "       mosaic update [dependency]\n"
         << "       mosaic lsp\n"
         << "       mosaic mcp\n"
@@ -408,6 +413,15 @@ mosaic::driver::CArguments parse_c_arguments(int argc, char** argv) {
             parsed.output = argv[++i];
         } else if (argument == "--cc" && has_value) {
             parsed.compiler = argv[++i];
+        } else if (argument == "--c-profile" && has_value) {
+            const std::string_view profile = argv[++i];
+            if (profile == "portable") {
+                parsed.profile = mosaic::cgen::CProfile::Portable;
+            } else if (profile == "extensions") {
+                parsed.profile = mosaic::cgen::CProfile::Extensions;
+            } else {
+                parsed.valid = false;
+            }
         } else if (argument == "--target" && has_value) {
             parsed.target = argv[++i];
         } else if (argument.starts_with("--target=")) {

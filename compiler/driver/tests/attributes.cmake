@@ -62,13 +62,21 @@ endif()
 
 file(READ "${WORK_DIR}/whole.c" c_text)
 foreach(needle
-    "__attribute__((noinline)) static int32_t _M"
-    "__attribute__((used)) static int32_t _M"
-    "__attribute__((noinline)) int32_t c_cold(int32_t a1)"
+    "#define MO_NOINLINE"
+    "#define MO_USED"
+    "MO_NOINLINE static int32_t _M"
+    "MO_USED static int32_t _M"
+    "MO_NOINLINE int32_t c_cold(int32_t a1)"
 )
     string(FIND "${c_text}" "${needle}" found)
     if(found EQUAL -1)
         message(FATAL_ERROR "generated C is missing '${needle}'")
+    endif()
+endforeach()
+foreach(needle "#pragma GCC" "__atomic_")
+    string(FIND "${c_text}" "${needle}" found)
+    if(NOT found EQUAL -1)
+        message(FATAL_ERROR "portable generated C contains '${needle}'")
     endif()
 endforeach()
 
@@ -94,4 +102,45 @@ if(NOT whole_code EQUAL 0)
 endif()
 if(NOT whole_out STREQUAL expected_out)
     message(FATAL_ERROR "compiled program output differs: ${whole_out}")
+endif()
+
+execute_process(
+    COMMAND "${MOSAIC}" emit-c --c-profile extensions
+        -o "${WORK_DIR}/extensions.c" program.mos
+    WORKING_DIRECTORY "${WORK_DIR}"
+    OUTPUT_VARIABLE ext_emit_out
+    ERROR_VARIABLE ext_emit_err
+    RESULT_VARIABLE ext_emit_code
+)
+if(NOT ext_emit_code EQUAL 0)
+    message(FATAL_ERROR "emit-c --c-profile extensions failed: ${ext_emit_err}${ext_emit_out}")
+endif()
+
+file(READ "${WORK_DIR}/extensions.c" ext_text)
+foreach(needle
+    "#define MO_NOINLINE __attribute__((noinline))"
+    "#define MO_USED __attribute__((used))"
+    "#define MO_NORETURN _Noreturn"
+)
+    string(FIND "${ext_text}" "${needle}" found)
+    if(found EQUAL -1)
+        message(FATAL_ERROR "extensions C is missing '${needle}'")
+    endif()
+endforeach()
+
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" -E env MOSAIC_CACHE=off
+        "MOSAIC_CC=${CC}" "CC=/nonexistent/mosaic-cc"
+        "${MOSAIC}" run --via-c
+        --cflag -Wall --cflag -Wextra --cflag -Werror --cflag -pedantic program.mos
+    WORKING_DIRECTORY "${WORK_DIR}"
+    OUTPUT_VARIABLE env_out
+    ERROR_VARIABLE env_err
+    RESULT_VARIABLE env_code
+)
+if(NOT env_code EQUAL 0)
+    message(FATAL_ERROR "MOSAIC_CC run failed: ${env_err}")
+endif()
+if(NOT env_out STREQUAL expected_out)
+    message(FATAL_ERROR "MOSAIC_CC output differs: ${env_out}")
 endif()

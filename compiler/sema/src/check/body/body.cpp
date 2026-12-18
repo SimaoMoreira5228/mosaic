@@ -4,6 +4,7 @@
 #include <variant>
 
 #include "check/body/checker.hpp"
+#include "types/adt/detached.hpp"
 #include "types/adt/linear.hpp"
 #include "types/core/errors.hpp"
 
@@ -246,6 +247,40 @@ void BodyChecker::report_bounds(Finalizer& finalizer) {
                         "type parameters are affine, so they cannot be instantiated with the "
                         "linear type `{}`",
                         type_name(ctx_.typed, package_, ctx_.interner, type)
+                    )
+                );
+            }
+            continue;
+        }
+
+        if (ctx_.typed.prelude.interface_of(bound.interface) == InterfaceClass::Detached) {
+            const auto issue = not_detached_reason(
+                package_,
+                ctx_.interner,
+                ctx_.lowerer,
+                ctx_.typed,
+                ctx_.typed.types,
+                type
+            );
+            if (!issue) {
+                continue;
+            }
+            const std::string shown = type_name(ctx_.typed, package_, ctx_.interner, type);
+            if (issue->path.empty()) {
+                error(
+                    type_error::not_detached,
+                    bound.span,
+                    std::format("type `{}` is not Detached: {}", shown, issue->reason)
+                );
+            } else {
+                error(
+                    type_error::not_detached,
+                    bound.span,
+                    std::format(
+                        "type `{}` is not Detached: {} contains {}",
+                        shown,
+                        issue->path,
+                        issue->reason
                     )
                 );
             }

@@ -1,0 +1,57 @@
+module acceptance_detached;
+
+import std.core.option;
+import std.core.result;
+import std.testing;
+
+struct Point {
+    x: i32;
+    y: i32;
+}
+
+enum Pair {
+    Both(i32, i32),
+    Empty,
+}
+
+struct Holder<T: Detached> {
+    value: T;
+}
+
+fn accept<T: Detached>(value: T) -> T {
+    return value;
+}
+
+fn apply<F: Detached + FnOnce(i32) -> i32>(value: i32, f: F) -> i32 {
+    return f(value);
+}
+
+fn main() {
+    let point = accept(Point { x: 1, y: 2 });
+    testing.expect_eq(point.x + point.y, 3);
+
+    let option: Option<i32> = Some(7);
+    testing.expect_eq(accept(option).unwrap(), 7);
+
+    let result: Result<i32, bool> = Ok(9);
+    testing.expect_eq(accept(result).unwrap(), 9);
+
+    let tuple: (i32, bool) = accept((4, true));
+    let (first, second) = tuple;
+    testing.expect_eq(first, 4);
+    testing.expect(second);
+
+    let pair: Pair = accept(Pair.Both(5, 6));
+    let total = match pair {
+        Pair.Both(left, right) => left + right,
+        Pair.Empty => 0,
+    };
+    testing.expect_eq(total, 11);
+
+    let holder = accept(Holder { value: point });
+    testing.expect_eq(holder.value.x, 1);
+
+    let n = 10;
+    testing.expect_eq(apply(2) move { it + n }, 12);
+    print("ok");
+}

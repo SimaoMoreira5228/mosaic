@@ -91,6 +91,7 @@ class Generator {
     void emit_exports();
     void emit_export(sema::DefId def);
     [[nodiscard]] bool prepare();
+    void write_profile_prelude(std::string& out) const;
     void assemble_header(std::string& out);
     void append_definitions(std::string& out);
     void assemble(std::string& out);
@@ -275,6 +276,7 @@ class Generator {
     Error error_;
     bool failed_ = false;
     bool blind_trap_ = false;
+    bool uses_atomics_ = false;
 };
 
 }

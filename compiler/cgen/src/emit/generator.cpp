@@ -17,8 +17,8 @@ Generator::Generator(
     bool tests
 ) :
     mir_(mir), env_(env), sources_(sources), options_(options), tests_(tests),
-    layouts_(types_, env.typed), drops_(types_, layouts_, env), ctypes_(types_, layouts_, env),
-    abi_(types_, layouts_, ctypes_, env) {
+    layouts_(types_, env.typed), drops_(types_, layouts_, env),
+    ctypes_(types_, layouts_, env, options.profile), abi_(types_, layouts_, ctypes_, env) {
 }
 
 void Generator::fail(std::string_view code, std::string message) {
@@ -200,7 +200,11 @@ bool Generator::prepare() {
     ctypes_.define_all();
     abi_.define_types();
     if (!failed_ && ctypes_.failed()) {
-        fail("E-CGEN-TYPE", "a type has no concrete C representation");
+        if (!ctypes_.profile_error().empty()) {
+            fail("E-CGEN-PROFILE", ctypes_.profile_error());
+        } else {
+            fail("E-CGEN-TYPE", "a type has no concrete C representation");
+        }
     }
     if (!failed_) {
         emit_state_abi();
@@ -504,16 +508,65 @@ void Generator::write_locations(Buffer& out) const {
     out << "};\n";
 }
 
+void Generator::write_profile_prelude(std::string& out) const {
+    const bool extensions = options_.profile == CProfile::Extensions;
+    out += "#ifndef MO_RT\n";
+    if (internal_linkage_) {
+        if (extensions) {
+            out += "#define MO_RT static inline __attribute__((unused))\n";
+        } else {
+            out += "#if defined(__GNUC__) || defined(__clang__)\n"
+                   "#define MO_RT static inline __attribute__((unused))\n"
+                   "#else\n"
+                   "#define MO_RT static inline\n"
+                   "#endif\n";
+        }
+    } else {
+        out += "#define MO_RT\n";
+    }
+    out += "#endif\n";
+    out += "#ifndef MO_NOINLINE\n";
+    if (extensions) {
+        out += "#define MO_NOINLINE __attribute__((noinline))\n"
+               "#define MO_USED __attribute__((used))\n";
+    } else {
+        out += "#if defined(__GNUC__) || defined(__clang__)\n"
+               "#define MO_NOINLINE __attribute__((noinline))\n"
+               "#define MO_USED __attribute__((used))\n"
+               "#else\n"
+               "#define MO_NOINLINE\n"
+               "#define MO_USED\n"
+               "#endif\n";
+    }
+    out += "#endif\n";
+    out += "#ifndef MO_NORETURN\n";
+    if (extensions) {
+        out += "#define MO_NORETURN _Noreturn\n";
+    } else {
+        out += "#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L\n"
+               "#define MO_NORETURN _Noreturn\n"
+               "#else\n"
+               "#define MO_NORETURN\n"
+               "#endif\n";
+    }
+    out += "#endif\n\n";
+}
+
 void Generator::assemble_header(std::string& out) {
     Buffer numeric;
     runtime_numeric_decls(numeric, int_mask_);
 
     out += "#ifndef MOSAIC_SHARED_H\n#define MOSAIC_SHARED_H\n\n";
     if (!options_.includes.empty()) {
-        out += "#if defined(__GNUC__) || defined(__clang__)\n"
-               "#pragma GCC diagnostic push\n"
-               "#pragma GCC diagnostic ignored \"-Wunused-variable\"\n"
-               "#endif\n";
+        if (options_.profile == CProfile::Extensions) {
+            out += "#pragma GCC diagnostic push\n"
+                   "#pragma GCC diagnostic ignored \"-Wunused-variable\"\n";
+        } else {
+            out += "#if defined(__GNUC__) || defined(__clang__)\n"
+                   "#pragma GCC diagnostic push\n"
+                   "#pragma GCC diagnostic ignored \"-Wunused-variable\"\n"
+                   "#endif\n";
+        }
     }
     for (const std::string& include : options_.includes) {
         out += "#include \"";
@@ -521,11 +574,19 @@ void Generator::assemble_header(std::string& out) {
         out += "\"\n";
     }
     if (!options_.includes.empty()) {
-        out += "#if defined(__GNUC__) || defined(__clang__)\n"
-               "#pragma GCC diagnostic pop\n"
-               "#endif\n\n";
+        if (options_.profile == CProfile::Extensions) {
+            out += "#pragma GCC diagnostic pop\n\n";
+        } else {
+            out += "#if defined(__GNUC__) || defined(__clang__)\n"
+                   "#pragma GCC diagnostic pop\n"
+                   "#endif\n\n";
+        }
     }
 
+    write_profile_prelude(out);
+    if (uses_atomics_ && options_.profile == CProfile::Portable) {
+        out += "#include <stdatomic.h>\n";
+    }
     out += runtime_prelude();
     out += ctypes_.forwards().view();
     out += ctypes_.definitions().view();
@@ -588,13 +649,6 @@ void Generator::append_definitions(std::string& out) {
 
 void Generator::assemble(std::string& out) {
     out.clear();
-    if (internal_linkage_) {
-        out += "#if defined(__GNUC__) || defined(__clang__)\n"
-               "#define MO_RT static inline __attribute__((unused))\n"
-               "#else\n"
-               "#define MO_RT static inline\n"
-               "#endif\n";
-    }
     assemble_header(out);
     out += '\n';
     append_definitions(out);

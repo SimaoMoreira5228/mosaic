@@ -72,7 +72,7 @@ pub fn narrow_make(wide: u64, tag: u8) -> Narrow {
 ]=])
 
 execute_process(
-    COMMAND "${MOSAIC}" emit-c --library "${WORK_DIR}/src/lib.mos" -o "${WORK_DIR}/lib.c"
+    COMMAND "${MOSAIC}" emit-c --c-profile extensions --library "${WORK_DIR}/src/lib.mos" -o "${WORK_DIR}/lib.c"
     RESULT_VARIABLE emit_c_code
     ERROR_VARIABLE emit_c_err
 )
@@ -81,7 +81,7 @@ if(NOT emit_c_code EQUAL 0)
 endif()
 
 execute_process(
-    COMMAND "${MOSAIC}" emit-header "${WORK_DIR}/src/lib.mos" -o "${WORK_DIR}/lib.h"
+    COMMAND "${MOSAIC}" emit-header --c-profile extensions "${WORK_DIR}/src/lib.mos" -o "${WORK_DIR}/lib.h"
     RESULT_VARIABLE emit_h_code
     ERROR_VARIABLE emit_h_err
 )

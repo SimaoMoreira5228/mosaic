@@ -38,11 +38,8 @@ TEST(Emit, ExportWrappersCarryFunctionAttributes) {
     );
 
     ASSERT_TRUE(emitted.result.has_value());
-    EXPECT_NE(
-        emitted.out.find("__attribute__((noinline)) int32_t c_cold(void)"),
-        std::string::npos
-    );
-    EXPECT_NE(emitted.out.find("__attribute__((used)) int32_t c_kept(void)"), std::string::npos);
+    EXPECT_NE(emitted.out.find("MO_NOINLINE int32_t c_cold(void)"), std::string::npos);
+    EXPECT_NE(emitted.out.find("MO_USED int32_t c_kept(void)"), std::string::npos);
 }
 
 TEST(Emit, ExportsLowerSlicesAndStrings) {
@@ -452,7 +449,8 @@ TEST(Emit, PackedAndAlignedStructsCarryLayoutAttributes) {
             .includes = {},
             .accessor_decls = {},
             .accessors = {},
-            .layouts = {}
+            .layouts = {},
+            .profile = CProfile::Extensions
         }
     );
 
@@ -466,12 +464,29 @@ TEST(Emit, PackedAndAlignedStructsCarryLayoutAttributes) {
         .interner = emitted.interner
     };
     std::string header;
-    const auto result = emit_header(emitted.mir, env, header);
+    const auto result = emit_header(emitted.mir, env, header, CProfile::Extensions);
     ASSERT_TRUE(result.has_value());
     EXPECT_NE(header.find("static_assert(sizeof(mosaic_Packed) == 9,"), std::string::npos);
     EXPECT_NE(header.find("static_assert(alignof(mosaic_Packed) == 1,"), std::string::npos);
     EXPECT_NE(header.find("static_assert(sizeof(mosaic_Aligned) == 16,"), std::string::npos);
     EXPECT_NE(header.find("static_assert(alignof(mosaic_Aligned) == 16,"), std::string::npos);
+}
+
+TEST(Emit, PortableProfileRejectsPackedStructs) {
+    const Emitted emitted(
+        "@repr(C, packed) pub struct Packed { tag: u8; wide: u64; }\n"
+        "@export(\"c_packed\") pub fn get_packed(value: Packed) -> u64 { return value.wide; }\n",
+        Options{
+            .library = true,
+            .includes = {},
+            .accessor_decls = {},
+            .accessors = {},
+            .layouts = {}
+        }
+    );
+
+    ASSERT_FALSE(emitted.result.has_value());
+    EXPECT_EQ(emitted.result.error().code, "E-CGEN-PROFILE");
 }
 
 }

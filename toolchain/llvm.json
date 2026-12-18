@@ -1,0 +1,34 @@
+{
+  "version": "22.1.8",
+  "source": "https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.8/llvm-project-22.1.8.src.tar.xz",
+  "source_sha256": "922f1817a0df7b1489272d18134ee0087a8b068828f87ac63b9861b1a9965888",
+  "linkage": "static",
+  "projects": ["clang", "lld"],
+  "backends": ["X86", "AArch64", "ARM", "RISCV", "WebAssembly"],
+  "source_build_flags": [
+    "BUILD_SHARED_LIBS=OFF",
+    "LLVM_BUILD_LLVM_DYLIB=OFF",
+    "LLVM_LINK_LLVM_DYLIB=OFF",
+    "CLANG_LINK_CLANG_DYLIB=OFF",
+    "LLVM_ENABLE_RTTI=ON",
+    "LLVM_ENABLE_ASSERTIONS=OFF",
+    "LLVM_ENABLE_ZLIB=OFF",
+    "LLVM_ENABLE_ZSTD=OFF",
+    "LLVM_ENABLE_LIBXML2=OFF",
+    "LLVM_ENABLE_LIBEDIT=OFF",
+    "LLVM_ENABLE_CURL=OFF"
+  ],
+  "supported_hosts": [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+    "x86_64-pc-windows-msvc"
+  ],
+  "host_artifacts": {
+    "x86_64-unknown-linux-gnu": {
+      "archive": "mosaic-llvm-22.1.8-x86_64-linux-gnu.tar.zst",
+      "sha256": "pending-prefix-digest"
+    }
+  }
+}

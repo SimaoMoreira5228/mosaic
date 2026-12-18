@@ -20,6 +20,7 @@ command -v clang-format >/dev/null || {
 git ls-files -z --cached --others --exclude-standard --deduplicate -- \
     '*.c' '*.cc' '*.cpp' '*.cxx' '*.h' '*.hh' '*.hpp' '*.hxx' '*.ipp' \
     ':!:third_party/' ':!:vendor/' ':!:tests/**/vendor/' ':!:tests/interop/**/*.c' ':!:tests/interop/**/*.h' \
+    ':!:toolchain/sysroots/' \
     | while IFS= read -r -d '' path; do
         if [[ -f "$path" ]]; then
             printf '%s\0' "$path"

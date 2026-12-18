@@ -198,6 +198,10 @@ void BodyChecker::add_bounds(
     std::size_t first_arg,
     base::Span span
 ) {
+    if (unit == builtin_unit) {
+        return;
+    }
+
     const front::Ast& owner_ast = package_.ast(unit);
     const auto params = owner_ast.generic_params[generics];
 

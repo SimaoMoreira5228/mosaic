@@ -72,10 +72,10 @@ void Generator::emit_instance(std::uint32_t id) {
 
     const sema::FnSig* sig = body.def.valid() ? env_.typed.sigs.fn(body.def) : nullptr;
     if (sig != nullptr && sig->noinline) {
-        functions_ << "__attribute__((noinline)) ";
+        functions_ << "MO_NOINLINE ";
     }
     if (sig != nullptr && sig->used) {
-        functions_ << "__attribute__((used)) ";
+        functions_ << "MO_USED ";
     }
 
     write_signature(functions_, id, true);

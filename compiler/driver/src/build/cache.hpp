@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "emit.hpp"
 #include "project/package/digest.hpp"
 
 namespace mosaic::driver {
@@ -38,6 +39,10 @@ class DriverCache {
 
     bool store_object(std::string_view key, std::string_view bytes) const;
 
+    [[nodiscard]] std::optional<std::string> load_pch(std::string_view key) const;
+
+    bool store_pch(std::string_view key, std::string_view bytes) const;
+
     [[nodiscard]] const std::filesystem::path& root() const {
         return root_;
     }
@@ -53,6 +58,8 @@ class DriverCache {
 
     [[nodiscard]] std::filesystem::path object_path(std::string_view key) const;
 
+    [[nodiscard]] std::filesystem::path pch_path(std::string_view key) const;
+
     std::filesystem::path root_;
     std::uint64_t max_bytes_ = 0;
 };
@@ -62,7 +69,8 @@ std::string generated_c_key(
     bool library,
     bool split = false,
     bool tests = false,
-    bool debug = false
+    bool debug = false,
+    cgen::CProfile profile = cgen::CProfile::Portable
 );
 
 struct HeaderFile {

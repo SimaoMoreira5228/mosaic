@@ -9,6 +9,10 @@ namespace mosaic::driver {
 
 [[nodiscard]] std::optional<std::vector<std::string>> find_c_compiler(std::string_view explicit_cc);
 
+[[nodiscard]] const std::string& embedded_toolchain_identity();
+
+[[nodiscard]] std::vector<std::string> embedded_compiler_identity();
+
 [[nodiscard]] bool has_lld();
 
 [[nodiscard]] int run_process(const std::vector<std::string>& argv);

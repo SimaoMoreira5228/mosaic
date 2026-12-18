@@ -2,6 +2,9 @@ add_executable(mosaic
     src/main.cpp
     src/commands.cpp
     src/c/backend/c_backend.cpp
+    src/audit/audit_command.cpp
+    src/cc/cc_command.cpp
+    src/doctor/doctor_command.cpp
     src/build/build.cpp
     src/c/import/c_compdb.cpp
     src/c/import/c_imports.cpp
@@ -55,11 +58,37 @@ add_executable(mosaic
     src/project/deps/resolve.cpp
     src/project/deps/tree.cpp
     src/project/deps/vendor.cpp
+    src/toolchain/paths.cpp
 )
 target_include_directories(mosaic PRIVATE src)
-target_compile_definitions(mosaic PRIVATE MOSAIC_VERSION="${PROJECT_VERSION}")
-target_link_libraries(mosaic PRIVATE mosaic::front mosaic::fmt mosaic::sema mosaic::mir mosaic::own mosaic::interp mosaic::cgen mosaic::stdlib mosaic::c_import mosaic::c_analyze)
+set(MOSAIC_DEFAULT_SYSROOT_ROOT "${CMAKE_SOURCE_DIR}/toolchain/sysroots" CACHE PATH
+    "Fallback directory holding bundled target sysroots"
+)
+target_compile_definitions(mosaic PRIVATE
+    MOSAIC_VERSION="${PROJECT_VERSION}"
+    MOSAIC_DEFAULT_SYSROOT_ROOT="${MOSAIC_DEFAULT_SYSROOT_ROOT}"
+)
+target_link_libraries(mosaic PRIVATE mosaic::front mosaic::fmt mosaic::sema mosaic::mir mosaic::own mosaic::interp mosaic::cgen mosaic::stdlib mosaic::c_import mosaic::toolchain mosaic::audit mosaic::c_analyze)
+if(APPLE)
+    target_link_options(mosaic PRIVATE -Wl,-dead_strip)
+elseif(NOT MSVC)
+    target_link_options(mosaic PRIVATE -Wl,--gc-sections)
+endif()
 mosaic_target_warnings(mosaic)
+
+include(GNUInstallDirs)
+install(TARGETS mosaic RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+install(DIRECTORY "${MOSAIC_CLANG_RESOURCE_DIR}/"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/mosaic/clang/${LLVM_VERSION_MAJOR}"
+)
+set(MOSAIC_SYSROOT_INSTALL_ROOT "" CACHE PATH
+    "Sysroot root to install under share/mosaic/sysroots"
+)
+if(MOSAIC_SYSROOT_INSTALL_ROOT AND EXISTS "${MOSAIC_SYSROOT_INSTALL_ROOT}")
+    install(DIRECTORY "${MOSAIC_SYSROOT_INSTALL_ROOT}/"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/mosaic/sysroots"
+    )
+endif()
 
 if(MOSAIC_BUILD_TESTS)
     set(fmt_golden ${CMAKE_CURRENT_SOURCE_DIR}/../fmt/tests/golden)
@@ -261,7 +290,7 @@ if(MOSAIC_BUILD_TESTS)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/checkfree.cmake
     )
 
-    foreach(c_compiler IN ITEMS clang gcc)
+    foreach(c_compiler IN ITEMS clang gcc tcc)
         find_program(c_compiler_path ${c_compiler})
         if(c_compiler_path)
             add_test(NAME driver.attributes.${c_compiler}
@@ -519,6 +548,21 @@ if(MOSAIC_BUILD_TESTS)
         unset(c_compiler_path CACHE)
     endforeach()
 
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|amd64")
+        add_test(NAME driver.audit_cc
+            COMMAND ${CMAKE_COMMAND}
+                -DMOSAIC=$<TARGET_FILE:mosaic>
+                -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_audit_cc
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/audit_cc.cmake
+        )
+        add_test(NAME driver.embedded_build
+            COMMAND ${CMAKE_COMMAND}
+                -DMOSAIC=$<TARGET_FILE:mosaic>
+                -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_embedded_build
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/embedded_build.cmake
+        )
+    endif()
+
     add_test(NAME golden.own.cli_check_accepted
         COMMAND mosaic check --verify-each ${own_golden}/accepted.mos
     )
@@ -562,7 +606,7 @@ if(MOSAIC_BUILD_TESTS)
     set(cgen_tests ${CMAKE_CURRENT_SOURCE_DIR}/../cgen/tests)
     set(c_warning_flags "--cflag -Wall --cflag -Wextra --cflag -Werror --cflag -pedantic")
 
-    foreach(c_compiler IN ITEMS clang gcc)
+    foreach(c_compiler IN ITEMS clang gcc tcc)
         find_program(c_compiler_path ${c_compiler})
         if(NOT c_compiler_path)
             message(STATUS "cgen differential tests skip ${c_compiler}: not found")
@@ -573,10 +617,14 @@ if(MOSAIC_BUILD_TESTS)
         foreach(c_opt IN ITEMS O0 O2)
             foreach(interp_program IN LISTS interp_programs)
                 get_filename_component(interp_name ${interp_program} NAME_WE)
+                set(profile_flags "")
+                if(interp_name STREQUAL "repr_layout")
+                    set(profile_flags "--c-profile extensions")
+                endif()
                 add_test(NAME golden.cgen.${c_compiler}.${c_opt}.${interp_name}
                     COMMAND ${CMAKE_COMMAND}
                         -DRUNNER=$<TARGET_FILE:mosaic>
-                        "-DRUNNER_ARGS=run --via-c --cc ${c_compiler_path} --cflag -${c_opt} ${c_warning_flags}"
+                        "-DRUNNER_ARGS=run --via-c --cc ${c_compiler_path} ${profile_flags} --cflag -${c_opt} ${c_warning_flags}"
                         -DPROGRAM=${interp_program}
                         -DEXPECTED=${interp_tests}/golden/${interp_name}.expected
                         -P ${interp_tests}/run_golden.cmake
@@ -615,10 +663,15 @@ if(MOSAIC_BUILD_TESTS)
 
     foreach(interp_program IN LISTS interp_programs)
         get_filename_component(interp_name ${interp_program} NAME_WE)
+        set(profile_args "")
+        if(interp_name STREQUAL "repr_layout")
+            set(profile_args "--c-profile extensions")
+        endif()
         add_test(NAME golden.cgen.determinism.${interp_name}
             COMMAND ${CMAKE_COMMAND}
                 -DMOSAIC=$<TARGET_FILE:mosaic>
                 -DPROGRAM=${interp_program}
+                "-DPROFILE_ARGS=${profile_args}"
                 -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/cgen_determinism/${interp_name}
                 -P ${cgen_tests}/determinism.cmake
         )

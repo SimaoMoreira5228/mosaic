@@ -1,0 +1,16 @@
+module reject_detached_nested;
+
+@confined
+struct Handle<T> {
+    index: usize;
+}
+
+struct State {
+    current: Option<Handle<i32>>;
+}
+
+fn send<T: Detached>(value: T) {}
+
+fn misuse(state: State) {
+    send(state);
+}

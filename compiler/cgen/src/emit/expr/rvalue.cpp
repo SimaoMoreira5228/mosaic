@@ -138,53 +138,127 @@ void Generator::emit_rvalue(const mir::Rvalue& value, const Val& dest) {
 
                 const RType element = convert(*frame_.body, data.type, frame_.subst);
                 const std::string_view name = ctypes_.name(element);
+                uses_atomics_ = true;
 
-                switch (data.op) {
-                case mir::AtomicOp::Load:
-                    body_ << "    " << text(dest) << " = __atomic_load_n(" << text(pointer)
-                          << ", __ATOMIC_SEQ_CST);\n";
-                    break;
-                case mir::AtomicOp::Store:
-                    body_ << "    __atomic_store_n(" << text(pointer) << ", " << text(argument)
-                          << ", __ATOMIC_SEQ_CST);\n";
-                    break;
-                case mir::AtomicOp::Swap:
-                    body_ << "    " << text(dest) << " = __atomic_exchange_n(" << text(pointer)
-                          << ", " << text(argument) << ", __ATOMIC_SEQ_CST);\n";
-                    break;
-                case mir::AtomicOp::CompareExchange: {
-                    const Val expected = operand_val(data.expected, 3);
-                    if (!expected.ok) {
-                        return;
+                if (options_.profile == CProfile::Portable) {
+                    const auto atomic_pointer = [&]() {
+                        body_ << "        _Atomic(" << name << ")* mo_atomic_ptr = (_Atomic("
+                              << name << ")*)(" << text(pointer) << ");\n";
+                    };
+
+                    switch (data.op) {
+                    case mir::AtomicOp::Load:
+                        body_ << "    {\n";
+                        atomic_pointer();
+                        body_ << "        " << text(dest)
+                              << " = atomic_load_explicit(mo_atomic_ptr, memory_order_seq_cst);\n"
+                              << "    }\n";
+                        break;
+                    case mir::AtomicOp::Store:
+                        body_ << "    {\n";
+                        atomic_pointer();
+                        body_ << "        atomic_store_explicit(mo_atomic_ptr, " << text(argument)
+                              << ", memory_order_seq_cst);\n"
+                              << "    }\n";
+                        break;
+                    case mir::AtomicOp::Swap:
+                        body_ << "    {\n";
+                        atomic_pointer();
+                        body_ << "        " << text(dest)
+                              << " = atomic_exchange_explicit(mo_atomic_ptr, " << text(argument)
+                              << ", memory_order_seq_cst);\n"
+                              << "    }\n";
+                        break;
+                    case mir::AtomicOp::CompareExchange: {
+                        const Val expected = operand_val(data.expected, 3);
+                        if (!expected.ok) {
+                            return;
+                        }
+
+                        body_ << "    {\n";
+                        atomic_pointer();
+                        body_ << "        " << name << " mo_atomic_expected = " << text(expected)
+                              << ";\n"
+                              << "        atomic_compare_exchange_strong_explicit(mo_atomic_ptr, "
+                                 "&mo_atomic_expected, "
+                              << text(argument)
+                              << ", memory_order_seq_cst, memory_order_seq_cst);\n"
+                              << "        " << text(dest) << " = mo_atomic_expected;\n"
+                              << "    }\n";
+                        break;
                     }
+                    case mir::AtomicOp::FetchAdd:
+                    case mir::AtomicOp::FetchSub:
+                    case mir::AtomicOp::FetchAnd:
+                    case mir::AtomicOp::FetchOr:
+                    case mir::AtomicOp::FetchXor: {
+                        std::string_view helper = "atomic_fetch_add_explicit";
+                        if (data.op == mir::AtomicOp::FetchSub) {
+                            helper = "atomic_fetch_sub_explicit";
+                        } else if (data.op == mir::AtomicOp::FetchAnd) {
+                            helper = "atomic_fetch_and_explicit";
+                        } else if (data.op == mir::AtomicOp::FetchOr) {
+                            helper = "atomic_fetch_or_explicit";
+                        } else if (data.op == mir::AtomicOp::FetchXor) {
+                            helper = "atomic_fetch_xor_explicit";
+                        }
 
-                    body_ << "    {\n        " << name << " mo_expected = " << text(expected)
-                          << ";\n        __atomic_compare_exchange_n(" << text(pointer)
-                          << ", &mo_expected, " << text(argument)
-                          << ", 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);\n        " << text(dest)
-                          << " = mo_expected;\n    }\n";
-                    break;
-                }
-                case mir::AtomicOp::FetchAdd:
-                case mir::AtomicOp::FetchSub:
-                case mir::AtomicOp::FetchAnd:
-                case mir::AtomicOp::FetchOr:
-                case mir::AtomicOp::FetchXor: {
-                    std::string_view helper = "__atomic_fetch_add";
-                    if (data.op == mir::AtomicOp::FetchSub) {
-                        helper = "__atomic_fetch_sub";
-                    } else if (data.op == mir::AtomicOp::FetchAnd) {
-                        helper = "__atomic_fetch_and";
-                    } else if (data.op == mir::AtomicOp::FetchOr) {
-                        helper = "__atomic_fetch_or";
-                    } else if (data.op == mir::AtomicOp::FetchXor) {
-                        helper = "__atomic_fetch_xor";
+                        body_ << "    {\n";
+                        atomic_pointer();
+                        body_ << "        " << text(dest) << " = " << helper << "(mo_atomic_ptr, "
+                              << text(argument) << ", memory_order_seq_cst);\n"
+                              << "    }\n";
+                        break;
                     }
+                    }
+                } else {
+                    switch (data.op) {
+                    case mir::AtomicOp::Load:
+                        body_ << "    " << text(dest) << " = __atomic_load_n(" << text(pointer)
+                              << ", __ATOMIC_SEQ_CST);\n";
+                        break;
+                    case mir::AtomicOp::Store:
+                        body_ << "    __atomic_store_n(" << text(pointer) << ", " << text(argument)
+                              << ", __ATOMIC_SEQ_CST);\n";
+                        break;
+                    case mir::AtomicOp::Swap:
+                        body_ << "    " << text(dest) << " = __atomic_exchange_n(" << text(pointer)
+                              << ", " << text(argument) << ", __ATOMIC_SEQ_CST);\n";
+                        break;
+                    case mir::AtomicOp::CompareExchange: {
+                        const Val expected = operand_val(data.expected, 3);
+                        if (!expected.ok) {
+                            return;
+                        }
 
-                    body_ << "    " << text(dest) << " = " << helper << '(' << text(pointer) << ", "
-                          << text(argument) << ", __ATOMIC_SEQ_CST);\n";
-                    break;
-                }
+                        body_ << "    {\n        " << name << " mo_expected = " << text(expected)
+                              << ";\n        __atomic_compare_exchange_n(" << text(pointer)
+                              << ", &mo_expected, " << text(argument)
+                              << ", 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);\n        " << text(dest)
+                              << " = mo_expected;\n    }\n";
+                        break;
+                    }
+                    case mir::AtomicOp::FetchAdd:
+                    case mir::AtomicOp::FetchSub:
+                    case mir::AtomicOp::FetchAnd:
+                    case mir::AtomicOp::FetchOr:
+                    case mir::AtomicOp::FetchXor: {
+                        std::string_view helper = "__atomic_fetch_add";
+                        if (data.op == mir::AtomicOp::FetchSub) {
+                            helper = "__atomic_fetch_sub";
+                        } else if (data.op == mir::AtomicOp::FetchAnd) {
+                            helper = "__atomic_fetch_and";
+                        } else if (data.op == mir::AtomicOp::FetchOr) {
+                            helper = "__atomic_fetch_or";
+                        } else if (data.op == mir::AtomicOp::FetchXor) {
+                            helper = "__atomic_fetch_xor";
+                        }
+
+                        body_ << "    " << text(dest) << " = " << helper << '(' << text(pointer)
+                              << ", " << text(argument) << ", __ATOMIC_SEQ_CST);\n";
+                        break;
+                    }
+                    }
                 }
             } else {
                 line_fault(

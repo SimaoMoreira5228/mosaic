@@ -79,7 +79,7 @@ TypeRef BodyChecker::check_struct_literal(front::ExprId id, const front::StructL
 
     Substitution subst(types_);
     subst.add(info->unit, info->param_base, args);
-    add_arena_pairs(
+    add_bounds(
         info->unit,
         front::List<front::GenericParam>{info->param_base, info->param_count},
         mark,

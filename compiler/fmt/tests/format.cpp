@@ -132,6 +132,13 @@ TEST(Format, AttributesGoOnTheirOwnLines) {
     );
 }
 
+TEST(Format, ConfinedAttributeKeepsItsLine) {
+    EXPECT_EQ(
+        format_text("@confined  pub struct Handle<T>{index:usize;}"),
+        "@confined\npub struct Handle<T> { index: usize; }\n"
+    );
+}
+
 TEST(Format, ModuleAttributesStayBeforeTheDeclaration) {
     EXPECT_EQ(
         format_text("@reloadable   module shapes;\nfn f(){}"),

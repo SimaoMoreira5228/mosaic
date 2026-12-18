@@ -144,6 +144,17 @@ TEST(ParserItems, GenericStructWithArrayAndRawFields) {
     );
 }
 
+TEST(ParserItems, ConfinedAttributeIsKeptOnTypeDeclarations) {
+    EXPECT_EQ(
+        item_dump("@confined struct Handle<T> { index: usize; }"),
+        "(struct @confined Handle<T>\n  (field index:usize))\n"
+    );
+    EXPECT_EQ(
+        item_dump("@confined enum State { Open, Closed }"),
+        "(enum @confined State Open Closed)\n"
+    );
+}
+
 TEST(ParserItems, EmptyStruct) {
     EXPECT_EQ(item_dump("pub struct Unit {}"), "(struct pub Unit)\n");
 }

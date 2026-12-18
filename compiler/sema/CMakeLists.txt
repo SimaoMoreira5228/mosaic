@@ -19,6 +19,7 @@ add_library(mosaic_sema
     src/check/pattern/coverage.cpp
     src/check/pattern/exhaustive.cpp
     src/check/pattern/pattern.cpp
+    src/check/type_paths.cpp
     src/def/builtin.cpp
     src/def/def.cpp
     src/module/cycles.cpp
@@ -41,6 +42,7 @@ add_library(mosaic_sema
     src/types/adt/bitfield.cpp
     src/types/adt/arena.cpp
     src/types/adt/borrow_signature.cpp
+    src/types/adt/detached.cpp
     src/types/adt/linear.cpp
     src/types/adt/member_attrs.cpp
     src/types/adt/repr.cpp
@@ -48,6 +50,7 @@ add_library(mosaic_sema
     src/types/adt/variant.cpp
     src/types/collect/collect.cpp
     src/types/collect/collect_builtins.cpp
+    src/types/core/bounds.cpp
     src/types/core/prelude.cpp
     src/types/core/table.cpp
     src/types/lower/const_eval.cpp
@@ -72,6 +75,7 @@ if(MOSAIC_BUILD_TESTS)
         tests/check_control.cpp
         tests/check_attributes.cpp
         tests/check_distinct.cpp
+        tests/check_detached.cpp
         tests/check_enum_repr.cpp
         tests/check_export.cpp
         tests/check_generics.cpp

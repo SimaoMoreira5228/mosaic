@@ -1,0 +1,20 @@
+module reject_detached_borrow;
+
+struct Source {
+    size: i32;
+}
+
+struct Cursor {
+    source: &Source;
+    position: usize;
+}
+
+struct Outer {
+    cursor: Cursor;
+}
+
+fn send<T: Detached>(value: T) {}
+
+fn misuse(outer: Outer) {
+    send(outer);
+}

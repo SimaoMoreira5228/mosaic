@@ -5,6 +5,7 @@
 #include <string_view>
 #include <vector>
 
+#include "emit.hpp"
 #include "ir/env.hpp"
 #include "text/buffer.hpp"
 #include "types/layout.hpp"
@@ -16,8 +17,12 @@ using interp::RType;
 
 class CTypes {
   public:
-    CTypes(interp::TypeStore& store, interp::Layouts& layouts, const mir::Env& env) :
-        store_(store), layouts_(layouts), env_(env) {
+    CTypes(
+        interp::TypeStore& store,
+        interp::Layouts& layouts,
+        const mir::Env& env,
+        CProfile profile = CProfile::Portable
+    ) : store_(store), layouts_(layouts), env_(env), profile_(profile) {
     }
 
     [[nodiscard]] std::string_view name(RType type);
@@ -40,7 +45,11 @@ class CTypes {
     }
 
     [[nodiscard]] bool failed() const {
-        return failed_;
+        return failed_ || !profile_error_.empty();
+    }
+
+    [[nodiscard]] const std::string& profile_error() const {
+        return profile_error_;
     }
 
   private:
@@ -72,11 +81,13 @@ class CTypes {
     interp::TypeStore& store_;
     interp::Layouts& layouts_;
     const mir::Env& env_;
+    CProfile profile_ = CProfile::Portable;
     std::vector<Entry> entries_;
     std::vector<RType> pending_;
     std::string pool_;
     std::uint32_t structs_ = 0;
     bool failed_ = false;
+    std::string profile_error_;
     Buffer forwards_;
     Buffer definitions_;
 };

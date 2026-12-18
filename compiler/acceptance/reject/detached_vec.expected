@@ -1,0 +1,2 @@
+@stderr error[E-TYPE-NOT-DETACHED]: type `Vec<i32, Shared>` is not Detached: field 'data' contains raw pointer `raw<T>`
+@exit 1

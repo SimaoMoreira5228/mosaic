@@ -3,6 +3,7 @@
 #include "check/body/checker.hpp"
 #include "check/check.hpp"
 #include "check/expr/conform.hpp"
+#include "check/type_paths.hpp"
 #include "types/collect/collect.hpp"
 
 namespace mosaic::sema {
@@ -68,6 +69,7 @@ Typed check_package(
     };
 
     check_conformance(context);
+    check_type_path_bounds(resolved, typed, interner, diagnostics, lowerer);
 
     for (std::uint32_t unit = 0; unit < resolved.package.units.size(); ++unit) {
         const front::Ast& ast = resolved.package.ast(unit);

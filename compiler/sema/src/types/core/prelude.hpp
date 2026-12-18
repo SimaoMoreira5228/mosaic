@@ -21,6 +21,7 @@ enum class InterfaceClass : std::uint8_t {
     Arithmetic,
     Opaque,
     Linear,
+    Detached,
 };
 
 class Prelude {
@@ -84,7 +85,7 @@ class Prelude {
     std::vector<TypeKind> kinds_;
     std::vector<InterfaceClass> interfaces_;
     std::array<DefId, primitive_count> primitive_defs_;
-    std::array<std::vector<DefId>, 7> interface_defs_;
+    std::array<std::vector<DefId>, 8> interface_defs_;
 };
 
 }

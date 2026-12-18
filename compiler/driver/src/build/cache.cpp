@@ -28,7 +28,7 @@ namespace mosaic::driver {
 
 namespace {
 
-constexpr std::uint64_t cache_format_version = 19;
+constexpr std::uint64_t cache_format_version = 20;
 
 constexpr std::string_view compiler_version = MOSAIC_VERSION;
 
@@ -138,6 +138,10 @@ std::filesystem::path DriverCache::object_path(std::string_view key) const {
     return root_ / "obj" / std::string(key.substr(0, 2)) / (std::string(key) + ".o");
 }
 
+std::filesystem::path DriverCache::pch_path(std::string_view key) const {
+    return root_ / "pch" / std::string(key.substr(0, 2)) / (std::string(key) + ".pch");
+}
+
 namespace {
 
 std::optional<std::string> read_entry(const std::filesystem::path& path) {
@@ -219,6 +223,20 @@ bool DriverCache::store_object(std::string_view key, std::string_view bytes) con
     return write_entry(object_path(key), key, bytes);
 }
 
+std::optional<std::string> DriverCache::load_pch(std::string_view key) const {
+    if (key.size() < 2) {
+        return std::nullopt;
+    }
+    return read_entry(pch_path(key));
+}
+
+bool DriverCache::store_pch(std::string_view key, std::string_view bytes) const {
+    if (key.size() < 2) {
+        return false;
+    }
+    return write_entry(pch_path(key), key, bytes);
+}
+
 void DriverCache::collect() const {
     if (max_bytes_ == 0) {
         return;
@@ -297,17 +315,25 @@ void DriverCache::collect() const {
     std::filesystem::last_write_time(marker, now, error);
 }
 
-std::string
-generated_c_key(const Compilation& compilation, bool library, bool split, bool tests, bool debug) {
+std::string generated_c_key(
+    const Compilation& compilation,
+    bool library,
+    bool split,
+    bool tests,
+    bool debug,
+    cgen::CProfile profile
+) {
     const SourceSet& set = compilation.set;
     CacheKey key;
     key.field(std::to_string(cache_format_version));
     key.field(compiler_version);
     key.field(compiler_build_identity());
+    key.field(embedded_toolchain_identity());
     key.field(library ? "library" : "executable");
     key.field(split ? "split" : "whole");
     key.field(tests ? "tests" : "program");
     key.field(debug ? "debug" : "optimized");
+    key.field(profile == cgen::CProfile::Extensions ? "extensions" : "portable");
     key.field(set.standard);
     key.field(set.profile);
     key.field(set.edition);

@@ -1,0 +1,7 @@
+module reject_detached_closure;
+
+fn apply<F: Detached + FnOnce(i32) -> i32>(f: F) -> i32;
+
+fn misuse(n: i32) -> i32 {
+    return apply() { it + n };
+}

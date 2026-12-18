@@ -6,9 +6,14 @@ endforeach()
 
 file(MAKE_DIRECTORY ${WORK_DIR})
 
+set(profile_args "")
+if(DEFINED PROFILE_ARGS)
+    separate_arguments(profile_args NATIVE_COMMAND "${PROFILE_ARGS}")
+endif()
+
 foreach(run first second)
     execute_process(
-        COMMAND ${MOSAIC} emit-c ${PROGRAM} -o ${WORK_DIR}/${run}.c
+        COMMAND ${MOSAIC} emit-c ${profile_args} ${PROGRAM} -o ${WORK_DIR}/${run}.c
         RESULT_VARIABLE code
     )
     if(NOT code EQUAL 0)

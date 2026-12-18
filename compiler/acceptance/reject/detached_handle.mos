@@ -1,0 +1,9 @@
+module reject_detached_handle;
+
+import std.alloc.pool;
+
+fn send<T: Detached>(value: T) {}
+
+fn misuse(handle: pool.Handle<i32>) {
+    send(handle);
+}

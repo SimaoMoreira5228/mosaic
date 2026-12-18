@@ -88,7 +88,7 @@ void mo_trap_reset(void) {
     mo_reason = NULL;
 }
 
-_Noreturn void mo_trap(const char* name, const char* message, uint32_t loc) {
+MO_NORETURN void mo_trap(const char* name, const char* message, uint32_t loc) {
     if (mo_trap_handler != NULL && !mo_in_trap) {
         const char* text = mo_reason != NULL ? mo_reason : message;
         const mo_loc* at = &mo_locs[loc];
@@ -110,7 +110,7 @@ _Noreturn void mo_trap(const char* name, const char* message, uint32_t loc) {
     exit(134);
 }
 
-_Noreturn void mo_fault(const char* code, const char* message, uint32_t loc) {
+MO_NORETURN void mo_fault(const char* code, const char* message, uint32_t loc) {
     fflush(stdout);
     fprintf(stderr, "error[%s]: %s\n", code, message);
     mo_where(loc);
@@ -180,8 +180,8 @@ int mo_early_pending(void);
 void* mo_early_slot_value(void);
 void mo_early_enter(uint8_t* flag, void* slot, uint8_t** previous_flag, void** previous_slot);
 void mo_early_leave(uint8_t** previous_flag, void** previous_slot);
-_Noreturn void mo_trap(const char* name, const char* message, uint32_t loc);
-_Noreturn void mo_fault(const char* code, const char* message, uint32_t loc);
+MO_NORETURN void mo_trap(const char* name, const char* message, uint32_t loc);
+MO_NORETURN void mo_fault(const char* code, const char* message, uint32_t loc);
 MO_RT void mo_chk_ix(uint64_t index, uint64_t length, uint32_t loc);
 MO_RT void mo_chk_nn(const void* pointer, uint32_t loc);
 MO_RT void mo_chk_slice(uint64_t low, uint64_t high, uint64_t length, uint32_t loc);

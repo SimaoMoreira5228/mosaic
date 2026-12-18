@@ -1,0 +1,2 @@
+@stderr error[E-TYPE-NOT-DETACHED]: type `State` is not Detached: field 'current' -> type argument 0 contains confined type `Handle<i32>`
+@exit 1

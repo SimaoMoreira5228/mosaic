@@ -23,6 +23,8 @@
 #include "project/package/manifest.hpp"
 #include "run.hpp"
 #include "run/source_io.hpp"
+#include "target.hpp"
+#include "toolchain/paths.hpp"
 
 namespace mosaic::driver {
 
@@ -132,7 +134,11 @@ void check_profile(Compilation& compilation) {
 }
 
 void finish_analysis(Compilation& compilation) {
-    compilation.set.target = compilation.target;
+    const auto parsed_target = base::Target::parse(compilation.target);
+    const std::string normalized_target =
+        parsed_target ? parsed_target->clang_triple() : compilation.target;
+    compilation.set.target = normalized_target;
+    compilation.sysroot = resolve_sysroot(compilation.target, compilation.sysroot);
     compilation.set.sysroot = compilation.sysroot;
 
     if (compilation.diagnostics.has_errors()) {

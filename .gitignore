@@ -6,3 +6,5 @@ compile_commands.json
 __pycache__/
 .claude/
 /tools/bench/baseline.json
+
+/toolchain/sysroots/

@@ -1,0 +1,2 @@
+@stderr error[E-TYPE-NOT-DETACHED]: type `Window` is not Detached: field 'data' contains view `slice<u8>`
+@exit 1

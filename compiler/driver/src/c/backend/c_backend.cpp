@@ -179,7 +179,8 @@ std::optional<GeneratedC> generate_c(
     bool library,
     std::string_view target,
     std::string_view sysroot,
-    bool debug
+    bool debug,
+    cgen::CProfile profile
 ) {
     Compilation compilation;
     compilation.target = std::string(target);
@@ -194,7 +195,7 @@ std::optional<GeneratedC> generate_c(
     if (!compilation.diagnostics.has_errors()) {
         cache = DriverCache::open();
         if (cache) {
-            key = generated_c_key(compilation, library, false, false, debug);
+            key = generated_c_key(compilation, library, false, false, debug, profile);
             if (std::optional<std::string> cached = cache->load(key)) {
                 return GeneratedC{
                     .text = std::move(*cached),
@@ -240,6 +241,7 @@ std::optional<GeneratedC> generate_c(
         .accessor_decls = compilation.set.c_accessor_decls,
         .accessors = compilation.set.c_accessors,
         .layouts = std::move(table),
+        .profile = profile,
     };
     const auto emitted = cgen::emit_c(mir, env, compilation.sources, options, text);
     if (!emitted) {
@@ -267,7 +269,8 @@ std::optional<GeneratedSplit> generate_c_modules(
     std::string_view target,
     std::string_view sysroot,
     bool tests,
-    bool debug
+    bool debug,
+    cgen::CProfile profile
 ) {
     Compilation compilation;
     compilation.target = std::string(target);
@@ -285,7 +288,7 @@ std::optional<GeneratedSplit> generate_c_modules(
     if (!compilation.diagnostics.has_errors()) {
         cache = DriverCache::open();
         if (cache) {
-            key = generated_c_key(compilation, library, true, tests, debug);
+            key = generated_c_key(compilation, library, true, tests, debug, profile);
             if (std::optional<std::string> cached = cache->load(key)) {
                 if (!deserialize_split(*cached, split)) {
                     split = {};
@@ -326,6 +329,7 @@ std::optional<GeneratedSplit> generate_c_modules(
             .accessor_decls = compilation.set.c_accessor_decls,
             .accessors = compilation.set.c_accessors,
             .layouts = std::move(table),
+            .profile = profile,
         };
         const auto emitted = tests
             ? cgen::emit_test_c_modules(mir, env, compilation.sources, options, emitted_split)
@@ -436,7 +440,8 @@ int emit_c_command(const CArguments& arguments) {
             arguments.target,
             arguments.sysroot,
             false,
-            arguments.debug
+            arguments.debug,
+            arguments.profile
         );
         if (!split) {
             return exit_failure;
@@ -449,7 +454,8 @@ int emit_c_command(const CArguments& arguments) {
         arguments.library,
         arguments.target,
         arguments.sysroot,
-        arguments.debug
+        arguments.debug,
+        arguments.profile
     );
     if (!generated) {
         return exit_failure;
@@ -485,7 +491,7 @@ int emit_header_command(const CArguments& arguments) {
     };
 
     std::string text;
-    const auto emitted = cgen::emit_header(mir, env, text);
+    const auto emitted = cgen::emit_header(mir, env, text, arguments.profile);
     if (!emitted) {
         std::cerr << "error[" << emitted.error().code << "]: " << emitted.error().message << '\n';
         return exit_failure;

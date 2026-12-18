@@ -136,6 +136,16 @@ class ConformanceChecker {
             ctx_.interner.resolve(package_.defs[interface].name);
         const InterfaceClass cls = ctx_.typed.prelude.interface_of(interface);
 
+        if (cls == InterfaceClass::Detached) {
+            error(
+                site,
+                span,
+                type_error::not_detached,
+                "`Detached` is a structural marker and cannot be implemented explicitly"
+            );
+            return;
+        }
+
         std::string_view methods[2];
         std::size_t count = 0;
         bool ordered = false;

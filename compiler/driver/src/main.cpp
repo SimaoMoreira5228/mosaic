@@ -6,12 +6,15 @@
 #include <string_view>
 #include <vector>
 
+#include "audit/audit_command.hpp"
 #include "c/analyze/c_analyze.hpp"
 #include "c/backend/c_backend.hpp"
 #include "c/import/c_compdb.hpp"
 #include "c/import/c_import_inspect.hpp"
+#include "cc/cc_command.hpp"
 #include "commands.hpp"
 #include "diagnostics/explain.hpp"
+#include "doctor/doctor_command.hpp"
 #include "lsp/server.hpp"
 #include "mcp/server.hpp"
 #include "project/deps/resolve.hpp"
@@ -20,6 +23,7 @@
 #include "run/pipeline.hpp"
 #include "run/test_runner.hpp"
 #include "run/watch.hpp"
+#include "toolchain.hpp"
 
 namespace {
 
@@ -48,6 +52,16 @@ int main(int argc, char** argv) {
     }
 
     const std::string_view command = argv[1];
+    if (command == "--version" || command == "-version") {
+        if (argc != 2) {
+            return usage();
+        }
+        const mosaic::toolchain::ToolchainInfo& toolchain = mosaic::toolchain::info();
+        std::cout << "mosaic " << MOSAIC_VERSION << '\n';
+        std::cout << "embedded llvm/clang " << toolchain.version << " (" << toolchain.id << ")\n";
+        std::cout << "resource headers " << toolchain.resource_dir << '\n';
+        return exit_ok;
+    }
     if (command == "lsp") {
         if (argc != 2) {
             return usage();
@@ -175,6 +189,21 @@ int main(int argc, char** argv) {
             std::vector<std::string>(argv + 2, argv + argc),
             std::cout
         );
+    }
+    if (command == "audit") {
+        return mosaic::driver::audit_command(
+            std::vector<std::string>(argv + 2, argv + argc),
+            std::cout
+        );
+    }
+    if (command == "doctor") {
+        return mosaic::driver::doctor_command(
+            std::vector<std::string>(argv + 2, argv + argc),
+            std::cout
+        );
+    }
+    if (command == "cc") {
+        return mosaic::driver::cc_command(std::vector<std::string>(argv + 2, argv + argc));
     }
     if (command == "c-import") {
         if (argc >= 3 && std::string_view(argv[2]) == "compdb") {

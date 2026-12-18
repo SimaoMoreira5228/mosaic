@@ -27,6 +27,42 @@ std::string symbol_at(std::string_view text, std::string_view prefix) {
     return std::string(text.substr(start, end - start));
 }
 
+bool has_unguarded(std::string_view text, std::string_view token) {
+    std::vector<bool> saved;
+    bool guarded = false;
+    std::size_t start = 0;
+
+    while (start <= text.size()) {
+        std::size_t end = text.find('\n', start);
+        if (end == std::string_view::npos) {
+            end = text.size();
+        }
+        std::string_view line = text.substr(start, end - start);
+        while (!line.empty() && (line.front() == ' ' || line.front() == '\t')) {
+            line.remove_prefix(1);
+        }
+
+        if (line.starts_with("#if")) {
+            saved.push_back(guarded);
+            if (line.find("__GNUC__") != std::string_view::npos ||
+                line.find("__clang__") != std::string_view::npos) {
+                guarded = true;
+            }
+        } else if (line.starts_with("#endif")) {
+            guarded = saved.back();
+            saved.pop_back();
+        } else if (!guarded && line.find(token) != std::string_view::npos) {
+            return true;
+        }
+
+        if (end == text.size()) {
+            break;
+        }
+        start = end + 1;
+    }
+    return false;
+}
+
 TEST(Emit, ProducesEntryPoint) {
     const Emitted emitted("fn main() { print(1 + 2); }\n");
 
@@ -78,14 +114,58 @@ TEST(Emit, FunctionAttributesReachDefinitions) {
     );
 
     ASSERT_TRUE(emitted.result.has_value());
-    EXPECT_NE(
-        emitted.out.find("__attribute__((noinline)) static int32_t _M1_4_main4_cold_"),
-        std::string::npos
+    EXPECT_NE(emitted.out.find("MO_NOINLINE static int32_t _M1_4_main4_cold_"), std::string::npos);
+    EXPECT_NE(emitted.out.find("MO_USED static int32_t _M1_4_main4_kept_"), std::string::npos);
+    EXPECT_NE(emitted.out.find("#define MO_NOINLINE"), std::string::npos);
+    EXPECT_NE(emitted.out.find("#define MO_USED"), std::string::npos);
+}
+
+TEST(Emit, PortableProfileAvoidsUnguardedExtensions) {
+    Options options;
+    options.includes = {"stdio.h"};
+    const Emitted emitted(
+        "@noinline fn cold() -> i32 { return 1; }\n"
+        "@used fn kept() -> i32 { return 2; }\n"
+        "fn main() {\n"
+        "    var value: u32 = 1;\n"
+        "    let pointer = &value as raw<u32>;\n"
+        "    atomic_store(pointer, 2);\n"
+        "    print(atomic_load(pointer));\n"
+        "    print(atomic_compare_exchange(pointer, 2, 3));\n"
+        "}\n",
+        options
     );
-    EXPECT_NE(
-        emitted.out.find("__attribute__((used)) static int32_t _M1_4_main4_kept_"),
-        std::string::npos
+
+    ASSERT_TRUE(emitted.result.has_value());
+    EXPECT_FALSE(has_unguarded(emitted.out, "__attribute__"));
+    EXPECT_FALSE(has_unguarded(emitted.out, "#pragma"));
+    EXPECT_FALSE(has_unguarded(emitted.out, "__atomic_"));
+    EXPECT_NE(emitted.out.find("#include <stdatomic.h>"), std::string::npos);
+    EXPECT_NE(emitted.out.find("atomic_load_explicit("), std::string::npos);
+    EXPECT_NE(emitted.out.find("atomic_compare_exchange_strong_explicit("), std::string::npos);
+}
+
+TEST(Emit, ExtensionProfileOptsIntoCompilerExtensions) {
+    Options options;
+    options.includes = {"stdio.h"};
+    options.profile = CProfile::Extensions;
+    const Emitted emitted(
+        "@noinline fn cold() -> i32 { return 1; }\n"
+        "@used fn kept() -> i32 { return 2; }\n"
+        "fn main() {\n"
+        "    var value: u32 = 1;\n"
+        "    let pointer = &value as raw<u32>;\n"
+        "    print(atomic_load(pointer));\n"
+        "}\n",
+        options
     );
+
+    ASSERT_TRUE(emitted.result.has_value());
+    EXPECT_NE(emitted.out.find("#define MO_NOINLINE __attribute__((noinline))"), std::string::npos);
+    EXPECT_NE(emitted.out.find("#define MO_NORETURN _Noreturn"), std::string::npos);
+    EXPECT_NE(emitted.out.find("#pragma GCC diagnostic push"), std::string::npos);
+    EXPECT_NE(emitted.out.find("__atomic_load_n("), std::string::npos);
+    EXPECT_EQ(emitted.out.find("#include <stdatomic.h>"), std::string::npos);
 }
 
 TEST(Emit, LineDirectivesFollowSource) {

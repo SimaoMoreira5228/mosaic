@@ -138,4 +138,23 @@ TEST(GenericLinearValidator, RejectsAClaimThatKeepsTheValueAfterTheBranchJoin) {
     EXPECT_FALSE(validate(*result.body, program.env(), facts).empty());
 }
 
+TEST(GenericDetached, OwnershipAndValidationStillRun) {
+    const Program program(
+        "struct Payload { value: i32; pub fn drop(&mut self) {} }"
+        "struct Wrapper<T: Detached> { value: T; }"
+        "fn send<T: Detached>(value: T) { let moved = value; }"
+        "fn wrap<T: Detached>(value: T) -> Wrapper<T> { return Wrapper { value: value }; }"
+        "fn pass<T: Detached>(value: T) { send(wrap(value)); }"
+        "fn misuse(value: Payload) { send(value); send(value); }"
+    );
+    ASSERT_TRUE(program.ready);
+    EXPECT_TRUE(program.codes("pass").empty());
+    EXPECT_TRUE(has_code(program.codes("misuse"), "E-MOVE-USE"));
+
+    base::Diagnostics diagnostics;
+    const Outcome outcome =
+        check(program.mir, program.env(), diagnostics, Options{.validate = true});
+    EXPECT_EQ(outcome.invalid, 0U);
+}
+
 }

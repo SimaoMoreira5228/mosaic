@@ -46,6 +46,7 @@ inline constexpr std::string_view checkfree = "E-CHECKFREE";
 inline constexpr std::string_view bitfield = "E-BITFIELD";
 inline constexpr std::string_view state = "E-STATE";
 inline constexpr std::string_view linear = "E-TYPE-LINEAR";
+inline constexpr std::string_view not_detached = "E-TYPE-NOT-DETACHED";
 inline constexpr std::string_view ambiguous_borrow = "E-TYPE-AMBIGUOUS-BORROW";
 inline constexpr std::string_view arena = "E-TYPE-ARENA";
 inline constexpr std::string_view unused_result = "W-TYPE-UNUSED-RESULT";

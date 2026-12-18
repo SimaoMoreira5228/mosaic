@@ -1,0 +1,11 @@
+module reject_detached_view;
+
+struct Window {
+    data: slice<u8>;
+}
+
+fn send<T: Detached>(value: T) {}
+
+fn misuse(window: Window) {
+    send(window);
+}

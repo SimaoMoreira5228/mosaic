@@ -1,0 +1,11 @@
+module reject_detached_raw;
+
+struct RawPointer {
+    pointer: raw<u8>;
+}
+
+fn send<T: Detached>(value: T) {}
+
+fn misuse(pointer: RawPointer) {
+    send(pointer);
+}

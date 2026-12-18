@@ -3,6 +3,7 @@ module std.alloc.pool;
 import std.core.option;
 import std.core.result;
 
+@confined
 @derive(Copy, Eq)
 pub struct Handle<T> {
     index: usize;

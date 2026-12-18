@@ -6,10 +6,11 @@
 
 namespace mosaic::cgen {
 
-std::expected<void, Error> emit_header(const mir::Mir& mir, const mir::Env& env, std::string& out) {
+std::expected<void, Error>
+emit_header(const mir::Mir& mir, const mir::Env& env, std::string& out, CProfile profile) {
     interp::TypeStore types;
     interp::Layouts layouts(types, env.typed);
-    CTypes ctypes(types, layouts, env);
+    CTypes ctypes(types, layouts, env, profile);
     Abi abi(types, layouts, ctypes, env);
 
     std::vector<std::string> prototypes;
@@ -57,6 +58,17 @@ std::expected<void, Error> emit_header(const mir::Mir& mir, const mir::Env& env,
 
         prototype += body.arg_count == 0 ? "void)" : ")";
         prototypes.push_back(std::move(prototype));
+    }
+
+    if (ctypes.failed()) {
+        if (!ctypes.profile_error().empty()) {
+            return std::unexpected(
+                Error{.code = "E-CGEN-PROFILE", .message = ctypes.profile_error()}
+            );
+        }
+        return std::unexpected(
+            Error{.code = "E-CGEN-TYPE", .message = "a type has no concrete C representation"}
+        );
     }
 
     out = "#ifndef MOSAIC_EXPORTED_ABI_H\n"
