@@ -1,0 +1,2 @@
+@stderr error[E-TYPE-NOT-DETACHED]: type `raw<u8>` is not Detached: raw pointer `raw<u8>`
+@exit 1

@@ -1,0 +1,4 @@
+handler
+assert_failed
+@stderr trap handler returned
+@exit 134

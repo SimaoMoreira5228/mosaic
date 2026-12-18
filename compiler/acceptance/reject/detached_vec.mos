@@ -5,6 +5,6 @@ import std.alloc.vec;
 
 fn send<T: Detached>(value: T) {}
 
-fn misuse(values: vec.Vec<i32, tracking.Shared>) {
+fn misuse(values: vec.Vec<&i32, tracking.Shared>) {
     send(values);
 }

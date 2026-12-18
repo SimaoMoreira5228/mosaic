@@ -70,6 +70,31 @@ void Validator::touches(const mir::Rvalue& value, std::vector<Touch>& out) const
         if (atomic->op != mir::AtomicOp::Load) {
             operand(atomic->value);
         }
+    } else if (const auto* thread = std::get_if<mir::Thread>(&value)) {
+        if (thread->op == mir::ThreadOp::Spawn) {
+            operand(thread->entry);
+        } else {
+            operand(thread->handle);
+        }
+    } else if (const auto* channel = std::get_if<mir::Channel>(&value)) {
+        switch (channel->op) {
+        case mir::ChannelOp::Create:
+            operand(channel->buffer);
+            operand(channel->capacity);
+            operand(channel->allocator);
+            operand(channel->release);
+            break;
+        case mir::ChannelOp::Send:
+            operand(channel->handle);
+            operand(channel->value);
+            break;
+        case mir::ChannelOp::Recv:
+        case mir::ChannelOp::CloseSender:
+        case mir::ChannelOp::CloseReceiver:
+        case mir::ChannelOp::CloneSender:
+            operand(channel->handle);
+            break;
+        }
     } else if (const auto* slice = std::get_if<mir::Subslice>(&value)) {
         operand(slice->lower);
         operand(slice->upper);

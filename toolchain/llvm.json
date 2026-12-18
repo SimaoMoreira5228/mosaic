@@ -3,9 +3,13 @@
   "source": "https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.8/llvm-project-22.1.8.src.tar.xz",
   "source_sha256": "922f1817a0df7b1489272d18134ee0087a8b068828f87ac63b9861b1a9965888",
   "linkage": "static",
+  "license": "Apache-2.0 WITH LLVM-exception",
   "projects": ["clang", "lld"],
   "backends": ["X86", "AArch64", "ARM", "RISCV", "WebAssembly"],
+  "resource_dir": "lib/clang/22",
+  "prefix_env": "MOSAIC_LLVM_PREFIX",
   "source_build_flags": [
+    "CMAKE_BUILD_TYPE=Release",
     "BUILD_SHARED_LIBS=OFF",
     "LLVM_BUILD_LLVM_DYLIB=OFF",
     "LLVM_LINK_LLVM_DYLIB=OFF",
@@ -28,7 +32,7 @@
   "host_artifacts": {
     "x86_64-unknown-linux-gnu": {
       "archive": "mosaic-llvm-22.1.8-x86_64-linux-gnu.tar.zst",
-      "sha256": "pending-prefix-digest"
+      "sha256": "c66f46c24e026ca2a42ed8b57408a44ec4618d8e9e2a6764aa2a86ad4d44b71b"
     }
   }
 }

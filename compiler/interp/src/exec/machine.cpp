@@ -1,6 +1,9 @@
 #include "exec/machine.hpp"
 
+#include <cstdlib>
+#include <memory>
 #include <type_traits>
+#include <utility>
 #include <variant>
 
 namespace mosaic::interp {
@@ -11,29 +14,18 @@ Machine::Machine(
     const base::SourceMap& sources,
     const Options& options,
     const Streams& streams
-) :
-    memory_(options.stack_limit, options.paranoid), program_(mir, env, sources, memory_),
-    layouts_(types_, env.typed), drops_(types_, layouts_, env), plans_(program_, types_, layouts_),
-    options_(options), streams_(streams) {
-    const_values_.assign(program_.body_count(), 0);
-    const_done_.assign(program_.body_count(), 0);
+) : Machine(std::make_shared<Runtime>(mir, env, sources, options, streams)) {
+}
 
-    for (std::uint32_t i = 0; i < program_.body_count(); ++i) {
-        if (program_.body(i).kind != mir::BodyKind::Const) {
-            continue;
-        }
-
-        std::string error;
-        const std::optional<std::uint32_t> id = plans_.find_or_create(i, {}, error);
-        if (!id) {
-            continue;
-        }
-
-        const LocalSlot& result = plans_.local(plans_.plan(*id), 0);
-        const std::vector<std::byte> storage(layouts_.size_of(result.type));
-        const std::uint64_t address = memory_.add_static(storage);
-        const_values_[i] = address;
-    }
+Machine::Machine(std::shared_ptr<Runtime> runtime) :
+    runtime_(std::move(runtime)), memory_(runtime_->memory), program_(runtime_->program),
+    types_(runtime_->types), layouts_(runtime_->layouts), drops_(runtime_->drops),
+    plans_(runtime_->plans), options_(runtime_->options), streams_(runtime_->streams),
+    fn_refs_(runtime_->fn_refs), fn_substs_(runtime_->fn_substs),
+    const_values_(runtime_->const_values), const_done_(runtime_->const_done),
+    trap_handler_def_(runtime_->trap_handler_def),
+    trap_handler_subst_(runtime_->trap_handler_subst), in_trap_handler_(runtime_->in_trap_handler),
+    step_lock_(runtime_->mutex, std::defer_lock) {
 }
 
 Outcome Machine::run() {
@@ -62,8 +54,15 @@ Outcome Machine::run_entry(std::uint32_t body) {
         };
     }
 
+    const bool owner = !step_lock_.owns_lock();
+    if (owner) {
+        step_lock_.lock();
+    }
     if (push_frame(body, {}, 0, mir::BlockId::none)) {
         sync();
+    }
+    if (owner) {
+        step_lock_.unlock();
     }
 
     while (running()) {
@@ -84,6 +83,114 @@ Outcome Machine::run_entry(std::uint32_t body) {
     };
 }
 
+std::uint64_t Machine::stack_mark() const {
+    if (active_chunks_ == 0) {
+        return 0;
+    }
+    const StackChunk& chunk = stack_chunks_[active_chunks_ - 1];
+    return (static_cast<std::uint64_t>(active_chunks_ - 1) << 32U) |
+        static_cast<std::uint64_t>(chunk.used);
+}
+
+std::uint64_t Machine::allocate_stack(std::uint32_t size, std::uint32_t align) {
+    constexpr std::uint32_t chunk_size = 64U * 1024U;
+    if (size == 0) {
+        size = 1;
+    }
+    if (align == 0) {
+        align = 1;
+    }
+
+    if (active_chunks_ != 0) {
+        StackChunk& chunk = stack_chunks_[active_chunks_ - 1];
+        const std::uint64_t aligned = (chunk.base + chunk.used + align - 1) / align * align;
+        const std::uint64_t end = aligned + size;
+        if (end <= chunk.base + chunk.size) {
+            chunk.used = static_cast<std::uint32_t>(end - chunk.base);
+            return aligned;
+        }
+    }
+
+    std::uint32_t next = active_chunks_;
+    if (next >= stack_chunks_.size()) {
+        const std::uint32_t wanted = size + align > chunk_size ? size + align : chunk_size;
+        const std::uint64_t base = memory_.allocate_persistent(wanted, frame_align);
+        if (base == 0) {
+            return 0;
+        }
+        stack_chunks_.push_back(StackChunk{.base = base, .size = wanted, .used = 0});
+    } else {
+        stack_chunks_[next].used = 0;
+    }
+
+    active_chunks_ = next + 1;
+    StackChunk& chunk = stack_chunks_[next];
+    const std::uint64_t aligned = (chunk.base + align - 1) / align * align;
+    const std::uint64_t end = aligned + size;
+    if (end > chunk.base + chunk.size) {
+        return 0;
+    }
+    chunk.used = static_cast<std::uint32_t>(end - chunk.base);
+    return aligned;
+}
+
+void Machine::release_stack(std::uint64_t mark) {
+    if (stack_chunks_.empty()) {
+        return;
+    }
+    const std::uint32_t index = static_cast<std::uint32_t>(mark >> 32U);
+    const std::uint32_t offset = static_cast<std::uint32_t>(mark & 0xffffffffU);
+    if (index >= stack_chunks_.size()) {
+        return;
+    }
+    stack_chunks_[index].used = offset;
+    active_chunks_ = index + 1;
+}
+
+void Machine::run_worker(const ThreadTask& task) {
+    worker_ = true;
+    const bool owner = !step_lock_.owns_lock();
+    if (owner) {
+        step_lock_.lock();
+    }
+    bool started = false;
+    if (task.body == no_body) {
+        fault("E-INTERP-NO-BODY", "a thread entry has no lowered body");
+    } else if (push_frame(task.body, task.subst, task.result_addr, mir::BlockId::none)) {
+        const Frame callee = frames_.back();
+        const Plan& callee_plan = plans_.plan(callee.plan);
+        if (task.closure) {
+            const LocalSlot& slot = plans_.local(callee_plan, 1);
+            if (task.consumes_env) {
+                memory_.copy(callee.base + slot.offset, task.env_addr, layouts_.size_of(slot.type));
+            } else {
+                memory_.store<std::uint64_t>(callee.base + slot.offset, task.env_addr);
+            }
+            states_[callee.states + 1] = LocalState::Init;
+        }
+        started = true;
+        sync();
+    }
+    if (owner) {
+        step_lock_.unlock();
+    }
+
+    if (started) {
+        while (running() && !frames_.empty()) {
+            step();
+        }
+    }
+
+    if (status_ == Status::Trapped || status_ == Status::Faulted) {
+        streams_.out.flush();
+        streams_.err.flush();
+        const int code = exit_code_ != 0 ? exit_code_
+            : status_ == Status::Trapped ? exit_trap
+                                         : exit_fault;
+        std::_Exit(code);
+    }
+}
+
 void Machine::sync() {
     const Frame& current = frames_.back();
     body_index_ = current.body;
@@ -94,6 +201,17 @@ void Machine::sync() {
 }
 
 void Machine::step() {
+    const bool owner = !step_lock_.owns_lock();
+    if (owner) {
+        step_lock_.lock();
+    }
+    step_inner();
+    if (owner) {
+        step_lock_.unlock();
+    }
+}
+
+void Machine::step_inner() {
     if (options_.step_limit != 0 && steps_ >= options_.step_limit) {
         fault("E-INTERP-STEP-LIMIT", "the program exceeded the step limit");
         return;

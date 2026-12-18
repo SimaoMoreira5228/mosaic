@@ -1,0 +1,2 @@
+@stderr error[E-OWN-UNCONSUMED]: `handle` is linear and is never consumed on this path
+@exit 1

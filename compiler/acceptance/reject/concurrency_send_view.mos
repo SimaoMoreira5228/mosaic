@@ -1,0 +1,5 @@
+module reject_concurrency_send_view;
+
+import std.sync.channel;
+
+fn misuse(sender: channel.Sender<slice<u8>>) {}

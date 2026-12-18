@@ -1,9 +1,17 @@
 #include "toolchain.hpp"
 
 #include <algorithm>
+#include <filesystem>
 #include <memory>
 #include <string>
+#include <system_error>
 #include <vector>
+
+#ifdef _WIN32
+#include <windows.h>
+#elif defined(__APPLE__)
+#include <mach-o/dyld.h>
+#endif
 
 #include "lld/Common/Driver.h"
 #include "target.hpp"
@@ -76,12 +84,43 @@ class LinkDiagnosticCollector final : public clang::DiagnosticConsumer {
     bool error_ = false;
 };
 
-std::string command_basename(std::string_view path) {
-    const std::size_t slash = path.find_last_of("/\\");
-    if (slash == std::string_view::npos) {
-        return std::string(path);
+std::filesystem::path self_executable() {
+#ifdef _WIN32
+    char buffer[MAX_PATH];
+    const DWORD length = GetModuleFileNameA(nullptr, buffer, MAX_PATH);
+    if (length == 0 || length == MAX_PATH) {
+        return {};
     }
-    return std::string(path.substr(slash + 1));
+    return std::filesystem::path(buffer, buffer + length);
+#elif defined(__APPLE__)
+    std::uint32_t size = 0;
+    _NSGetExecutablePath(nullptr, &size);
+    std::string buffer(size, '\0');
+    if (_NSGetExecutablePath(buffer.data(), &size) != 0) {
+        return {};
+    }
+    std::error_code error;
+    return std::filesystem::weakly_canonical(buffer.c_str(), error);
+#else
+    std::error_code error;
+    return std::filesystem::read_symlink("/proc/self/exe", error);
+#endif
+}
+
+std::string lld_program_name(const base::Target* target) {
+    if (target == nullptr) {
+        return "ld.lld";
+    }
+    if (target->os == base::TargetOs::Darwin) {
+        return "ld64.lld";
+    }
+    if (target->os == base::TargetOs::Windows && target->libc == base::TargetLibc::Msvc) {
+        return "lld-link";
+    }
+    if (target->arch == base::TargetArch::Wasm32) {
+        return "wasm-ld";
+    }
+    return "ld.lld";
 }
 
 }
@@ -91,6 +130,10 @@ LinkResult link(const LinkRequest& request) {
 
     std::vector<std::string> arguments;
     arguments.emplace_back("-fuse-ld=lld");
+    const std::filesystem::path self = self_executable();
+    if (!self.empty()) {
+        arguments.push_back("--ld-path=" + self.string());
+    }
     if (!request.target.empty()) {
         arguments.push_back("--target=" + request.target);
     }
@@ -102,7 +145,9 @@ LinkResult link(const LinkRequest& request) {
     arguments.insert(arguments.end(), request.objects.begin(), request.objects.end());
     arguments.insert(arguments.end(), request.flags.begin(), request.flags.end());
 
-    const auto parsed_target = base::Target::parse(request.target);
+    const std::optional<base::Target> parsed_target = request.target.empty()
+        ? std::optional<base::Target>{base::Target::host()}
+        : base::Target::parse(request.target);
     const bool musl = parsed_target && parsed_target->libc == base::TargetLibc::Musl;
     const bool shared = std::ranges::any_of(request.flags, [](const std::string& flag) {
         return flag == "-shared";
@@ -162,9 +207,8 @@ LinkResult link(const LinkRequest& request) {
         return result;
     }
 
-    const std::string executable = command_basename(link_job->getExecutable());
     std::vector<std::string> lld_arguments;
-    lld_arguments.push_back(executable.empty() ? "ld.lld" : executable);
+    lld_arguments.push_back(lld_program_name(parsed_target ? &*parsed_target : nullptr));
     for (const char* argument : link_job->getArguments()) {
         lld_arguments.push_back(argument);
     }

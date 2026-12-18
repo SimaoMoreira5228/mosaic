@@ -32,8 +32,8 @@ bool Machine::push_frame(
     }
 
     const Plan& callee = plans_.plan(*id);
-    const std::uint64_t mark = memory_.top();
-    const std::uint64_t base = memory_.allocate(callee.size, frame_align);
+    const std::uint64_t mark = stack_mark();
+    const std::uint64_t base = allocate_stack(callee.size, frame_align);
     if (base == 0) {
         raise_named("stack_overflow", "the interpreter stack is exhausted");
         return false;
@@ -293,6 +293,14 @@ bool Machine::copy_arguments(const mir::Call& call, const CallTarget& target) {
 void Machine::exec_return() {
     const Frame done = frames_.back();
     if (frames_.size() == 1) {
+        if (worker_) {
+            const LocalSlot& result = plans_.local(plans_.plan(done.plan), 0);
+            if (done.dest != 0) {
+                memory_.copy(done.dest, done.base + result.offset, layouts_.size_of(result.type));
+            }
+            status_ = Status::Exited;
+            return;
+        }
         finish_main(done);
         return;
     }
@@ -302,7 +310,7 @@ void Machine::exec_return() {
         memory_.copy(done.dest, done.base + result.offset, layouts_.size_of(result.type));
     }
 
-    memory_.release(done.mark);
+    release_stack(done.mark);
     states_.resize(done.states);
     frames_.pop_back();
 

@@ -352,6 +352,46 @@ void Printer::rvalue(std::string& out, const Rvalue& value) {
                     operand(out, data.value);
                 }
                 out += ')';
+            } else if constexpr (std::is_same_v<T, Thread>) {
+                out += data.op == ThreadOp::Spawn ? "thread_spawn(" : "thread_join(";
+                operand(out, data.op == ThreadOp::Spawn ? data.entry : data.handle);
+                out += ')';
+            } else if constexpr (std::is_same_v<T, Channel>) {
+                switch (data.op) {
+                case ChannelOp::Create:
+                    out += "channel_create(";
+                    operand(out, data.buffer);
+                    out += ", ";
+                    operand(out, data.capacity);
+                    out += ", ";
+                    operand(out, data.allocator);
+                    out += ", ";
+                    operand(out, data.release);
+                    break;
+                case ChannelOp::Send:
+                    out += "channel_send(";
+                    operand(out, data.handle);
+                    out += ", ";
+                    operand(out, data.value);
+                    break;
+                case ChannelOp::Recv:
+                    out += "channel_recv(";
+                    operand(out, data.handle);
+                    break;
+                case ChannelOp::CloseSender:
+                    out += "channel_close_sender(";
+                    operand(out, data.handle);
+                    break;
+                case ChannelOp::CloseReceiver:
+                    out += "channel_close_receiver(";
+                    operand(out, data.handle);
+                    break;
+                case ChannelOp::CloneSender:
+                    out += "channel_clone_sender(";
+                    operand(out, data.handle);
+                    break;
+                }
+                out += ')';
             } else {
                 out += "unsupported";
             }

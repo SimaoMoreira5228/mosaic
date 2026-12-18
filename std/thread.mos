@@ -1,0 +1,30 @@
+module std.thread;
+
+import std.core.result;
+
+@derive(Copy, Eq)
+pub enum ThreadError {
+    SpawnFailed,
+}
+
+@linear
+pub struct JoinHandle<R: Detached + Linear> {
+    handle: usize;
+}
+
+extend<R: Detached + Linear> JoinHandle<R> {
+    pub fn join(self) -> R {
+        let JoinHandle { handle } = self;
+        return thread_join<R>(handle);
+    }
+}
+
+pub fn spawn<F: Detached + Linear + FnOnce() -> R, R: Detached + Linear>(
+    entry: F,
+) -> Result<JoinHandle<R>, ThreadError> {
+    let handle = thread_spawn<F, R>(entry);
+    if handle == 0 {
+        return Err(ThreadError.SpawnFailed);
+    }
+    return Ok(JoinHandle { handle: handle });
+}

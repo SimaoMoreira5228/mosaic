@@ -124,6 +124,10 @@ void Generator::emit_rvalue(const mir::Rvalue& value, const Val& dest) {
                 }
             } else if constexpr (std::is_same_v<T, mir::RawMemory>) {
                 emit_raw_memory(data, dest);
+            } else if constexpr (std::is_same_v<T, mir::Thread>) {
+                emit_thread(data, dest);
+            } else if constexpr (std::is_same_v<T, mir::Channel>) {
+                emit_channel(data, dest);
             } else if constexpr (std::is_same_v<T, mir::Atomic>) {
                 const Val pointer = operand_val(data.pointer, 1);
                 if (!pointer.ok) {

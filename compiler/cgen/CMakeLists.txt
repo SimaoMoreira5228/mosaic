@@ -6,6 +6,7 @@ add_library(mosaic_cgen
     src/emit/expr/arith.cpp
     src/emit/expr/call.cpp
     src/emit/expr/cast.cpp
+    src/emit/expr/concurrency.cpp
     src/emit/expr/equality.cpp
     src/emit/expr/glue.cpp
     src/emit/expr/place.cpp
@@ -17,6 +18,9 @@ add_library(mosaic_cgen
     src/emit/generator_methods.cpp
     src/emit/output/export.cpp
     src/emit/output/print.cpp
+    src/runtime/concurrency.cpp
+    src/runtime/concurrency_posix.cpp
+    src/runtime/concurrency_win32.cpp
     src/runtime/core.cpp
     src/runtime/numeric.cpp
     src/runtime/print.cpp

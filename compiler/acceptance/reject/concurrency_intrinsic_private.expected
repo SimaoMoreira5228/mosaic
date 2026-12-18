@@ -1,0 +1,2 @@
+@stderr error[E-TYPE-PRIVATE]: `thread_spawn` is internal to `std.thread`
+@exit 1

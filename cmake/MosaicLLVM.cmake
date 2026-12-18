@@ -49,7 +49,6 @@ endif()
 set(MOSAIC_CLANG_LIBRARIES
     clangTooling
     clangFrontend
-    clangFrontendTool
     clangDriver
     clangCodeGen
     clangSerialization
@@ -100,37 +99,32 @@ elseif(TARGET LLVMSupport)
         LLVMX86Desc
         LLVMX86Info
         LLVMX86AsmParser
-        LLVMX86AsmPrinter
         LLVMAArch64CodeGen
         LLVMAArch64Desc
         LLVMAArch64Info
         LLVMAArch64AsmParser
-        LLVMAArch64AsmPrinter
         LLVMARMCodeGen
         LLVMARMDesc
         LLVMARMInfo
         LLVMARMAsmParser
-        LLVMARMAsmPrinter
         LLVMRISCVCodeGen
         LLVMRISCVDesc
         LLVMRISCVInfo
         LLVMRISCVAsmParser
-        LLVMRISCVAsmPrinter
         LLVMWebAssemblyCodeGen
         LLVMWebAssemblyDesc
         LLVMWebAssemblyInfo
         LLVMWebAssemblyAsmParser
-        LLVMWebAssemblyAsmPrinter
     )
 else()
     llvm_map_components_to_libnames(MOSAIC_LLVM_LIBRARIES
         core support target codegen passes ipo irreader asmparser selectiondag
         mc object bitreader bitwriter scalaropts analysis transformutils instcombine
         vectorize instrumentation demangle targetparser
-        x86codegen x86desc x86info x86asmparser x86asmprinter
-        aarch64codegen aarch64desc aarch64info aarch64asmparser aarch64asmprinter
-        armcodegen armdesc arminfo armasmparser armasmprinter
-        riscvcodegen riscvdesc riscvinfo riscvasmparser riscvasmprinter
-        webassemblycodegen webassemblydesc webassemblyinfo webassemblyasmparser webassemblyasmprinter
+        x86codegen x86desc x86info x86asmparser
+        aarch64codegen aarch64desc aarch64info aarch64asmparser
+        armcodegen armdesc arminfo armasmparser
+        riscvcodegen riscvdesc riscvinfo riscvasmparser
+        webassemblycodegen webassemblydesc webassemblyinfo webassemblyasmparser
     )
 endif()

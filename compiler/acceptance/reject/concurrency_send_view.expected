@@ -1,0 +1,2 @@
+@stderr error[E-TYPE-NOT-DETACHED]: type `slice<u8>` is not Detached: view `slice<u8>`
+@exit 1

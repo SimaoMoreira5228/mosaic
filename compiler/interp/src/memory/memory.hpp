@@ -49,11 +49,14 @@ class Memory {
 
     [[nodiscard]] std::uint64_t allocate(std::uint64_t size, std::uint64_t align);
 
+    [[nodiscard]] std::uint64_t allocate_persistent(std::uint64_t size, std::uint64_t align);
+
     void release(std::uint64_t mark) {
-        if (paranoid_ && mark < top_) [[unlikely]] {
-            poison(mark, top_ - mark);
+        const std::uint64_t target = mark < persistent_floor_ ? persistent_floor_ : mark;
+        if (paranoid_ && target < top_) [[unlikely]] {
+            poison(target, top_ - target);
         }
-        top_ = mark;
+        top_ = target;
     }
 
     [[nodiscard]] std::uint64_t add_static(std::span<const std::byte> data);
@@ -110,6 +113,7 @@ class Memory {
     std::uint64_t limit_;
     std::vector<std::byte> bytes_;
     std::uint64_t top_;
+    std::uint64_t persistent_floor_ = arena_start;
     bool faulted_ = false;
     bool exhausted_ = false;
     bool paranoid_ = false;

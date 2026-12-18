@@ -1,0 +1,34 @@
+module acceptance_channel_allocator;
+
+import std.alloc.bump;
+import std.alloc.tracking;
+import std.core.alloc;
+import std.core.option;
+import std.core.result;
+import std.sync.channel;
+import std.testing;
+
+fn main() {
+    var storage = [testing.ZERO_KILOBYTE];
+    var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 1024));
+    tracker.set_budget(0);
+    let denied: Result<
+        (channel.Sender<i32>, channel.Receiver<i32>),
+        alloc.AllocError,
+    > = channel.Channel.new_in(tracking.share(&tracker), 4);
+    print(denied.is_err());
+    print(tracker.live_blocks());
+
+    tracker.set_budget(usize.max_value());
+    {
+        let pair: Result<
+            (channel.Sender<i32>, channel.Receiver<i32>),
+            alloc.AllocError,
+        > = channel.Channel.new_in(tracking.share(&tracker), 4);
+        let (sender, receiver) = pair.unwrap();
+        print(tracker.allocations());
+        print(tracker.live_blocks());
+    }
+    print(tracker.frees());
+    print(tracker.live_blocks());
+}

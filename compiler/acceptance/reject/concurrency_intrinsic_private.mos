@@ -1,0 +1,6 @@
+module reject_concurrency_intrinsic_private;
+
+fn misuse() {
+    let handle = thread_spawn(1);
+    print(handle);
+}

@@ -235,6 +235,53 @@ class DetachedClassifier {
         return std::format("field {}", index);
     }
 
+    struct ContainerCheck {
+        bool handled = false;
+        std::optional<DetachedIssue> issue;
+    };
+
+    [[nodiscard]] ContainerCheck scan_owned_container(
+        const Def& def,
+        std::span<const TypeRef> args,
+        std::size_t depth,
+        std::size_t scopes
+    ) {
+        if (def.unit >= package_.units.size()) {
+            return {};
+        }
+
+        const ModuleId module = package_.unit_modules[def.unit];
+        const std::string_view path = interner_.resolve(package_.modules[module].path);
+        const std::string_view def_name = interner_.resolve(def.name);
+        const auto check = [&](std::string_view label,
+                               std::size_t index) -> std::optional<DetachedIssue> {
+            if (index >= args.size()) {
+                return std::nullopt;
+            }
+            return prefixed(label, scan(args[index], depth + 1, scopes));
+        };
+
+        if (path == "std.alloc.vec" && def_name == "Vec") {
+            if (auto issue = check("element type", 0)) {
+                return {.handled = true, .issue = std::move(issue)};
+            }
+            return {.handled = true, .issue = check("allocator", 1)};
+        }
+        if (path == "std.alloc.map" && def_name == "Map") {
+            if (auto issue = check("key type", 0)) {
+                return {.handled = true, .issue = std::move(issue)};
+            }
+            if (auto issue = check("value type", 1)) {
+                return {.handled = true, .issue = std::move(issue)};
+            }
+            return {.handled = true, .issue = check("allocator", 2)};
+        }
+        if (path == "std.alloc.string" && def_name == "String") {
+            return {.handled = true, .issue = check("allocator", 0)};
+        }
+        return {};
+    }
+
     [[nodiscard]] std::optional<DetachedIssue>
     scan_adt(TypeRef type, std::size_t depth, std::size_t scopes) {
         const DefId def = types_.adt_def(type);
@@ -263,6 +310,12 @@ class DetachedClassifier {
                 .path = {},
                 .reason = std::format("confined type `{}`", name(type)),
             };
+        }
+
+        const ContainerCheck container =
+            scan_owned_container(package_.defs[def], args, depth, scopes);
+        if (container.handled) {
+            return container.issue;
         }
 
         for (std::size_t i = 0; i < scopes; ++i) {

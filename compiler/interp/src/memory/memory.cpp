@@ -32,6 +32,18 @@ std::uint64_t Memory::allocate(std::uint64_t size, std::uint64_t align) {
     return start;
 }
 
+std::uint64_t Memory::allocate_persistent(std::uint64_t size, std::uint64_t align) {
+    const std::uint64_t address = allocate(size, align);
+    if (address == 0) {
+        return 0;
+    }
+    const std::uint64_t end = address + size;
+    if (end > persistent_floor_) {
+        persistent_floor_ = end;
+    }
+    return address;
+}
+
 std::uint64_t Memory::add_static(std::span<const std::byte> data) {
     const std::uint64_t address = allocate(data.size(), 1);
     if (address == 0 || data.empty()) {

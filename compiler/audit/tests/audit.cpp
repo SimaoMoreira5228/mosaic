@@ -60,6 +60,8 @@ std::vector<std::uint8_t> minimal_elf64(std::uint16_t machine) {
     return bytes;
 }
 
+}
+
 TEST(Audit, ReadsElfArchitectureAndFormat) {
     const auto path = write_temp("elf", minimal_elf64(183));
     std::string error;

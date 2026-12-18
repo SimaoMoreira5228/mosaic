@@ -1,11 +1,15 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
+#include <mutex>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "exec/plan.hpp"
+#include "exec/runtime.hpp"
 #include "ir/body.hpp"
 #include "memory/memory.hpp"
 #include "program/program.hpp"
@@ -48,12 +52,6 @@ struct Frame {
     std::uint32_t resume = mir::BlockId::none;
 };
 
-struct FnRef {
-    sema::DefId def;
-    std::uint32_t first = 0;
-    std::uint32_t count = 0;
-};
-
 struct Context {
     const mir::Body* body = nullptr;
     std::uint32_t plan = 0;
@@ -89,9 +87,13 @@ class Machine {
         const Streams& streams
     );
 
+    explicit Machine(std::shared_ptr<Runtime> runtime);
+
     [[nodiscard]] Outcome run();
 
     [[nodiscard]] Outcome run_entry(std::uint32_t body);
+
+    void run_worker(const ThreadTask& task);
 
   private:
     [[nodiscard]] bool running() const {
@@ -99,6 +101,7 @@ class Machine {
     }
 
     void step();
+    void step_inner();
     void exec_statement(const mir::Statement& statement);
     void exec_terminator(const mir::Terminator& terminator);
 
@@ -117,6 +120,16 @@ class Machine {
     void exec_bitfield(const mir::Call& call, const CallTarget& target);
     void exec_return();
     void exec_trap(mir::TrapKind kind);
+
+    struct StackChunk {
+        std::uint64_t base = 0;
+        std::uint32_t size = 0;
+        std::uint32_t used = 0;
+    };
+
+    [[nodiscard]] std::uint64_t stack_mark() const;
+    [[nodiscard]] std::uint64_t allocate_stack(std::uint32_t size, std::uint32_t align);
+    void release_stack(std::uint64_t mark);
 
     [[nodiscard]] bool push_frame(
         std::uint32_t body,
@@ -156,6 +169,12 @@ class Machine {
     void eval_discriminant(const mir::Discriminant& discriminant, Loc dest);
     void eval_len(const mir::Len& len, Loc dest);
     void eval_subslice(const mir::Subslice& subslice, Loc dest);
+    void eval_thread(const mir::Thread& thread, Loc dest);
+    void eval_channel(const mir::Channel& channel, Loc dest);
+    void run_drop_value(RType type, std::uint64_t address);
+    void call_fn_ref(const FnRef& function, std::span<const std::uint64_t> args);
+    [[nodiscard]] FnRef resolve_fn_value(const Loc& value);
+    void finish_thread_result(const std::shared_ptr<ThreadSlot>& slot);
 
     [[nodiscard]] bool
     eval_float_binary(mir::BinaryOp op, const Loc& lhs, const Loc& rhs, Loc dest);
@@ -216,23 +235,30 @@ class Machine {
         return plans_.plan(plan_id_);
     }
 
-    Memory memory_;
-    Program program_;
-    TypeStore types_;
-    Layouts layouts_;
-    DropShapes drops_;
-    Plans plans_;
+    std::shared_ptr<Runtime> runtime_;
+    Memory& memory_;
+    Program& program_;
+    TypeStore& types_;
+    Layouts& layouts_;
+    DropShapes& drops_;
+    Plans& plans_;
     Options options_;
     Streams streams_;
+    std::vector<FnRef>& fn_refs_;
+    std::vector<SubstEntry>& fn_substs_;
+    std::vector<std::uint64_t>& const_values_;
+    std::vector<std::uint8_t>& const_done_;
+    sema::DefId& trap_handler_def_;
+    std::vector<SubstEntry>& trap_handler_subst_;
+    bool& in_trap_handler_;
+    std::unique_lock<std::mutex> step_lock_;
 
+    std::vector<StackChunk> stack_chunks_;
+    std::uint32_t active_chunks_ = 0;
     std::vector<Frame> frames_;
     std::vector<LocalState> states_;
     std::vector<PendingDrop> pending_drops_;
-    std::vector<FnRef> fn_refs_;
-    std::vector<SubstEntry> fn_substs_;
     std::vector<SubstEntry> call_subst_;
-    std::vector<std::uint64_t> const_values_;
-    std::vector<std::uint8_t> const_done_;
 
     const mir::Body* body_ = nullptr;
     std::uint32_t plan_id_ = 0;
@@ -241,9 +267,6 @@ class Machine {
     std::uint32_t body_index_ = 0;
     std::uint64_t early_flag_ = 0;
     std::uint64_t early_slot_ = 0;
-    sema::DefId trap_handler_def_;
-    std::vector<SubstEntry> trap_handler_subst_;
-    bool in_trap_handler_ = false;
 
     Status status_ = Status::Running;
     int exit_code_ = 0;
@@ -252,6 +275,7 @@ class Machine {
     base::Span last_span_;
     std::uint32_t last_body_ = 0;
     std::string reason_;
+    bool worker_ = false;
 };
 
 }

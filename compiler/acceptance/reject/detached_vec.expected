@@ -1,2 +1,2 @@
-@stderr error[E-TYPE-NOT-DETACHED]: type `Vec<i32, Shared>` is not Detached: field 'data' contains raw pointer `raw<T>`
+@stderr error[E-TYPE-NOT-DETACHED]: type `Vec<&i32, Shared>` is not Detached: element type contains borrow `&i32`
 @exit 1

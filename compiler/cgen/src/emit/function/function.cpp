@@ -309,6 +309,31 @@ void Generator::touch_statement(const mir::Statement& statement) {
                 if (data.op != mir::AtomicOp::Load) {
                     touch_operand(data.value);
                 }
+            } else if constexpr (std::is_same_v<T, mir::Thread>) {
+                if (data.op == mir::ThreadOp::Spawn) {
+                    touch_operand(data.entry);
+                } else {
+                    touch_operand(data.handle);
+                }
+            } else if constexpr (std::is_same_v<T, mir::Channel>) {
+                switch (data.op) {
+                case mir::ChannelOp::Create:
+                    touch_operand(data.buffer);
+                    touch_operand(data.capacity);
+                    touch_operand(data.allocator);
+                    touch_operand(data.release);
+                    break;
+                case mir::ChannelOp::Send:
+                    touch_operand(data.handle);
+                    touch_operand(data.value);
+                    break;
+                case mir::ChannelOp::Recv:
+                case mir::ChannelOp::CloseSender:
+                case mir::ChannelOp::CloseReceiver:
+                case mir::ChannelOp::CloneSender:
+                    touch_operand(data.handle);
+                    break;
+                }
             }
         },
         assign->value

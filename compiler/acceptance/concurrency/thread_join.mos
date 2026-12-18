@@ -1,0 +1,34 @@
+module acceptance_thread_join;
+
+import std.core.result;
+import std.thread;
+
+@linear
+struct Ticket {
+    id: i32;
+}
+
+fn dispose(ticket: Ticket) -> i32 {
+    let Ticket { id } = ticket;
+    return id;
+}
+
+fn answer() -> i32 {
+    return 42;
+}
+
+fn main() {
+    let first: thread.JoinHandle<i32> = thread.spawn() move { 7 }.unwrap();
+    print(first.join());
+
+    let second: thread.JoinHandle<Ticket> = thread.spawn() move { Ticket { id: 9 } }.unwrap();
+    print(dispose(second.join()));
+
+    let owner = Ticket { id: 11 };
+    let third: thread.JoinHandle<i32> = thread.spawn() move { dispose(owner) }.unwrap();
+    print(third.join());
+
+    let function: Result<thread.JoinHandle<i32>, thread.ThreadError> = thread.spawn(answer);
+    let handle = function.unwrap();
+    print(handle.join());
+}

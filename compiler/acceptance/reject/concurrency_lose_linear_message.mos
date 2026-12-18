@@ -1,0 +1,25 @@
+module reject_concurrency_lose_linear_message;
+
+import std.alloc.bump;
+import std.alloc.tracking;
+import std.core.alloc;
+import std.core.result;
+import std.sync.channel;
+import std.testing;
+
+@linear
+struct Ticket {
+    id: i32;
+}
+
+fn misuse() {
+    var storage = [testing.ZERO_KILOBYTE];
+    let alloc = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 1024));
+    let pair: Result<
+        (channel.Sender<Ticket>, channel.Receiver<Ticket>),
+        alloc.AllocError,
+    > = channel.Channel.new_in(alloc, 2);
+    let (sender, receiver) = pair.unwrap();
+    var tx = sender;
+    tx.send(Ticket { id: 1 });
+}

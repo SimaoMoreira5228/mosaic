@@ -588,12 +588,18 @@ void Generator::assemble_header(std::string& out) {
         out += "#include <stdatomic.h>\n";
     }
     out += runtime_prelude();
+    if (uses_concurrency_) {
+        out += runtime_concurrency_includes();
+    }
     out += ctypes_.forwards().view();
     out += ctypes_.definitions().view();
     out += abi_.definitions().view();
     out += '\n';
     out += runtime_decls();
     out += runtime_print_decls();
+    if (uses_concurrency_) {
+        out += runtime_concurrency_decls();
+    }
     out += numeric.view();
     out += '\n';
     out += options_.accessor_decls;
@@ -620,6 +626,9 @@ void Generator::append_definitions(std::string& out) {
     out += runtime_core();
     out += numeric.view();
     out += runtime_print();
+    if (uses_concurrency_) {
+        runtime_concurrency(out);
+    }
     out += '\n';
     out += data_.view();
     out += '\n';

@@ -116,6 +116,14 @@ constexpr std::array builtins = {
     BuiltinSpec{"atomic_fetch_or", BuiltinKind::Function},
     BuiltinSpec{"atomic_fetch_xor", BuiltinKind::Function},
     BuiltinSpec{"trap_set_handler", BuiltinKind::Function},
+    BuiltinSpec{"thread_spawn", BuiltinKind::Function},
+    BuiltinSpec{"thread_join", BuiltinKind::Function},
+    BuiltinSpec{"channel_create", BuiltinKind::Function},
+    BuiltinSpec{"channel_send", BuiltinKind::Function},
+    BuiltinSpec{"channel_recv", BuiltinKind::Function},
+    BuiltinSpec{"channel_close_sender", BuiltinKind::Function},
+    BuiltinSpec{"channel_close_receiver", BuiltinKind::Function},
+    BuiltinSpec{"channel_clone_sender", BuiltinKind::Function},
 };
 
 }

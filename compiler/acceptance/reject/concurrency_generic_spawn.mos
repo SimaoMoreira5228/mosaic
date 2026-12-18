@@ -1,0 +1,8 @@
+module reject_concurrency_generic_spawn;
+
+import std.core.result;
+import std.thread;
+
+fn spawn_value<T>(value: T) -> thread.JoinHandle<T> {
+    return thread.spawn() move { value }.unwrap();
+}

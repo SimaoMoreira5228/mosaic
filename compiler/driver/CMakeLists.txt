@@ -5,6 +5,7 @@ add_executable(mosaic
     src/audit/audit_command.cpp
     src/cc/cc_command.cpp
     src/doctor/doctor_command.cpp
+    src/msvc/msvc_command.cpp
     src/build/build.cpp
     src/c/import/c_compdb.cpp
     src/c/import/c_imports.cpp
@@ -560,6 +561,13 @@ if(MOSAIC_BUILD_TESTS)
                 -DMOSAIC=$<TARGET_FILE:mosaic>
                 -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_embedded_build
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/embedded_build.cmake
+        )
+        add_test(NAME driver.cross_targets
+            COMMAND ${CMAKE_COMMAND}
+                -DMOSAIC=$<TARGET_FILE:mosaic>
+                -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_cross_targets
+                -DSYSROOT_ROOT=${MOSAIC_DEFAULT_SYSROOT_ROOT}
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cross_targets.cmake
         )
     endif()
 

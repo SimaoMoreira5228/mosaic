@@ -1,0 +1,6 @@
+module reject_concurrency_send_confined;
+
+import std.alloc.pool;
+import std.sync.channel;
+
+fn misuse(sender: channel.Sender<pool.Handle<i32>>) {}

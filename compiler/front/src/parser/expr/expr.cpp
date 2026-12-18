@@ -495,7 +495,9 @@ bool Parser::at_generic_arguments() const {
 
         if (depth == 0) {
             const TokenKind after = kind_at(i + 1);
-            return after == TokenKind::LeftParen || after == TokenKind::Dot;
+            return after == TokenKind::LeftParen || after == TokenKind::Dot ||
+                after == TokenKind::Comma || after == TokenKind::RightParen ||
+                after == TokenKind::RightBracket;
         }
     }
 

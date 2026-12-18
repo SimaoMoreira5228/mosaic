@@ -1,0 +1,12 @@
+module reject_concurrency_spawn_capture_borrow;
+
+import std.core.result;
+import std.thread;
+
+fn misuse(source: &i32) {
+    let spawned: Result<thread.JoinHandle<i32>, thread.ThreadError> = thread.spawn() move {
+        *source
+    };
+    let handle = spawned.unwrap();
+    print(handle.join());
+}

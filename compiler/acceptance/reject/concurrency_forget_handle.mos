@@ -1,0 +1,9 @@
+module reject_concurrency_forget_handle;
+
+import std.core.result;
+import std.thread;
+
+fn misuse() {
+    let spawned: Result<thread.JoinHandle<i32>, thread.ThreadError> = thread.spawn() move { 1 };
+    let handle = spawned.unwrap();
+}

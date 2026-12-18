@@ -143,6 +143,9 @@ class Generator {
     void emit_len(const mir::Len& len, const Val& dest);
     void emit_raw_memory(const mir::RawMemory& memory, const Val& dest);
     void emit_subslice(const mir::Subslice& subslice, const Val& dest);
+    void emit_thread(const mir::Thread& thread, const Val& dest);
+    void emit_channel(const mir::Channel& channel, const Val& dest);
+    [[nodiscard]] std::string drop_thunk(RType type);
     void emit_unary(const mir::Unary& unary, const Val& dest);
     void emit_binary(const mir::Binary& binary, const Val& dest);
     void emit_cast(const mir::Cast& cast, const Val& dest);
@@ -277,6 +280,9 @@ class Generator {
     bool failed_ = false;
     bool blind_trap_ = false;
     bool uses_atomics_ = false;
+    bool uses_concurrency_ = false;
+    std::uint32_t concurrency_helpers_ = 0;
+    std::unordered_map<std::uint32_t, std::string> drop_thunks_;
 };
 
 }

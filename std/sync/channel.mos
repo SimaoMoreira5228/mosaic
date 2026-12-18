@@ -1,0 +1,101 @@
+module std.sync.channel;
+
+import std.core.alloc;
+import std.core.int;
+import std.core.option;
+import std.core.result;
+
+fn release_alloc<A: alloc.Allocator>(
+    storage: raw<void>,
+    buffer: raw<u8>,
+    size: usize,
+    align: usize,
+) {
+    let layout = match alloc.Layout.new(size, align) {
+        Some(value) => value,
+        None => return,
+    };
+    var allocator = unsafe { ptr_read(storage as raw<A>) };
+    allocator.free(buffer, layout);
+}
+
+pub struct SendError<T: Linear> {
+    value: T;
+}
+
+extend<T: Linear> SendError<T> {
+    pub fn into_value(self) -> T {
+        let SendError { value } = self;
+        return value;
+    }
+}
+
+pub struct Sender<T: Detached + Linear> {
+    handle: usize;
+}
+
+pub struct Receiver<T: Detached + Linear> {
+    handle: usize;
+}
+
+pub struct Channel {}
+
+extend Channel {
+    pub static fn new_in<T: Detached + Linear, A: alloc.Allocator>(
+        allocator: A,
+        capacity: usize,
+    ) -> Result<(Sender<T>, Receiver<T>), alloc.AllocError> {
+        if capacity == 0 {
+            return Err(alloc.AllocError.InvalidLayout);
+        }
+
+        let stride = size_of<T>();
+        if stride != 0 && capacity > usize.max_value() / stride {
+            return Err(alloc.AllocError.OutOfMemory);
+        }
+        let size = capacity * stride;
+        let layout = match alloc.Layout.new(size, align_of<T>()) {
+            Some(value) => value,
+            None => return Err(alloc.AllocError.InvalidLayout),
+        };
+
+        var owned = allocator;
+        let buffer = match owned.alloc(layout) {
+            Ok(pointer) => pointer,
+            Err(error) => return Err(error),
+        };
+        let handle = channel_create<T, A>(buffer, capacity, owned, release_alloc<A>);
+        if handle == 0 {
+            return Err(alloc.AllocError.OutOfMemory);
+        }
+        return Ok((Sender { handle: handle }, Receiver { handle: handle }));
+    }
+}
+
+extend<T: Detached + Linear> Sender<T> {
+    pub fn send(&mut self, value: T) -> Result<void, SendError<T>> {
+        return match channel_send<T>(self.handle, value) {
+            Ok(_) => Ok(),
+            Err(value) => Err(SendError { value: value }),
+        };
+    }
+
+    pub fn clone(&self) -> Sender<T> {
+        channel_clone_sender(self.handle);
+        return Sender { handle: self.handle };
+    }
+
+    pub fn drop(&mut self) {
+        channel_close_sender(self.handle);
+    }
+}
+
+extend<T: Detached + Linear> Receiver<T> {
+    pub fn recv(&mut self) -> Option<T> {
+        return channel_recv<T>(self.handle);
+    }
+
+    pub fn drop(&mut self) {
+        channel_close_receiver(self.handle);
+    }
+}

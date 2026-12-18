@@ -174,6 +174,8 @@ int usage() {
         << "       mosaic audit [--format=json|human] <binary>...\n"
         << "       mosaic doctor [--format=json|human] [--target <triple>]\n"
         << "       mosaic cc [options] <file.c|file.o>...\n"
+        << "       mosaic fetch-msvc-sdk [--target <triple>] [--accept-license] "
+           "[--manifest <file>] [--cache-dir <dir>]\n"
         << "       mosaic update [dependency]\n"
         << "       mosaic lsp\n"
         << "       mosaic mcp\n"

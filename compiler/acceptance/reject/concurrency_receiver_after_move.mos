@@ -1,0 +1,23 @@
+module reject_concurrency_receiver_after_move;
+
+import std.alloc.bump;
+import std.alloc.tracking;
+import std.core.alloc;
+import std.core.option;
+import std.core.result;
+import std.sync.channel;
+import std.testing;
+
+fn misuse() {
+    var storage = [testing.ZERO_KILOBYTE];
+    let alloc = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 1024));
+    let pair: Result<
+        (channel.Sender<i32>, channel.Receiver<i32>),
+        alloc.AllocError,
+    > = channel.Channel.new_in(alloc, 2);
+    let (sender, receiver) = pair.unwrap();
+    var first = receiver;
+    var second = first;
+    print(first.recv().is_some());
+    print(second.recv().is_some());
+}

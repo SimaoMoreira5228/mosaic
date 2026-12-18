@@ -151,6 +151,12 @@ class TrustScanner {
             return;
         }
 
+        if (callee.kind == sema::ResKind::Builtin &&
+            (name.starts_with("thread_") || name.starts_with("channel_"))) {
+            record(unit, call, name);
+            return;
+        }
+
         if (is_c_function(def)) {
             record(unit, call, "c-call:" + name);
         }

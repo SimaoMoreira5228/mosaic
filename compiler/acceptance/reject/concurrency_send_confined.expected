@@ -1,0 +1,2 @@
+@stderr error[E-TYPE-NOT-DETACHED]: type `Handle<i32>` is not Detached: confined type `Handle<i32>`
+@exit 1

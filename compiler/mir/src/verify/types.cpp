@@ -40,6 +40,18 @@ std::optional<sema::TypeRef> Verifier::rvalue_type(const Rvalue& value) const {
                 return data.op == RawMemoryOp::Read
                     ? data.type
                     : sema::TypeTable::primitive(sema::TypeKind::Void);
+            } else if constexpr (std::is_same_v<T, Thread>) {
+                return data.op == ThreadOp::Spawn
+                    ? sema::TypeTable::primitive(sema::TypeKind::Usize)
+                    : data.result_type;
+            } else if constexpr (std::is_same_v<T, Channel>) {
+                if (data.op == ChannelOp::Create) {
+                    return sema::TypeTable::primitive(sema::TypeKind::Usize);
+                }
+                if (data.op == ChannelOp::Send || data.op == ChannelOp::Recv) {
+                    return std::nullopt;
+                }
+                return sema::TypeTable::primitive(sema::TypeKind::Void);
             } else {
                 return std::nullopt;
             }
@@ -120,6 +132,31 @@ void Verifier::check_assign(const Assign& assign) {
                 }
                 if (data.op == RawMemoryOp::Copy) {
                     check_operand(data.count);
+                }
+            } else if constexpr (std::is_same_v<T, Thread>) {
+                if (data.op == ThreadOp::Spawn) {
+                    check_operand(data.entry);
+                } else {
+                    check_operand(data.handle);
+                }
+            } else if constexpr (std::is_same_v<T, Channel>) {
+                switch (data.op) {
+                case ChannelOp::Create:
+                    check_operand(data.buffer);
+                    check_operand(data.capacity);
+                    check_operand(data.allocator);
+                    check_operand(data.release);
+                    break;
+                case ChannelOp::Send:
+                    check_operand(data.handle);
+                    check_operand(data.value);
+                    break;
+                case ChannelOp::Recv:
+                case ChannelOp::CloseSender:
+                case ChannelOp::CloseReceiver:
+                case ChannelOp::CloneSender:
+                    check_operand(data.handle);
+                    break;
                 }
             }
         },

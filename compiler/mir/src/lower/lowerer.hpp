@@ -196,7 +196,8 @@ class FunctionLowerer {
         const Place& dest,
         sema::TypeRef dest_type,
         front::ExprId id,
-        const sema::Resolution& resolution
+        const sema::Resolution& resolution,
+        front::List<front::TypeId> generics
     );
     void lower_block_into(
         const Place& dest,

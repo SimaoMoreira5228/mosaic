@@ -804,6 +804,164 @@ void FunctionLowerer::lower_intrinsic(
         return;
     }
 
+    if (name.starts_with("thread_") || name.starts_with("channel_")) {
+        const auto generic_list = ast_.type_lists[generics];
+        const auto generic_at = [&](std::size_t index) -> sema::TypeRef {
+            if (index >= generic_list.size()) {
+                return {};
+            }
+            return facts_.ast_types[generic_list[index].value];
+        };
+        const sema::TypeRef usize = primitive(sema::TypeKind::Usize);
+
+        if (name == "thread_spawn" && args.size() == 1) {
+            const sema::TypeRef entry_type = generic_at(0);
+            const sema::TypeRef result_type = generic_at(1);
+            const Operand entry = lower_argument(args[0]);
+            assign(
+                dest,
+                dest_type,
+                Thread{
+                    .op = ThreadOp::Spawn,
+                    .handle = {},
+                    .entry = entry,
+                    .entry_type = entry_type,
+                    .result_type = result_type,
+                },
+                type_of(id),
+                span
+            );
+            return;
+        }
+
+        if (name == "thread_join" && args.size() == 1) {
+            const sema::TypeRef result_type = generic_at(0);
+            const Operand handle = lower_argument_as(args[0], usize);
+            assign(
+                dest,
+                dest_type,
+                Thread{
+                    .op = ThreadOp::Join,
+                    .handle = handle,
+                    .entry = {},
+                    .entry_type = {},
+                    .result_type = result_type,
+                },
+                type_of(id),
+                span
+            );
+            return;
+        }
+
+        if (name == "channel_create" && args.size() == 4) {
+            const sema::TypeRef element_type = generic_at(0);
+            const sema::TypeRef allocator_type = generic_at(1);
+            const sema::TypeRef buffer_type = body_.types.raw(primitive(sema::TypeKind::U8));
+            const Operand buffer = lower_argument_as(args[0], buffer_type);
+            const Operand capacity = lower_argument_as(args[1], usize);
+            const Operand allocator = lower_argument(args[2]);
+            const Operand release = lower_argument(args[3]);
+            assign(
+                dest,
+                dest_type,
+                Channel{
+                    .op = ChannelOp::Create,
+                    .handle = {},
+                    .value = {},
+                    .buffer = buffer,
+                    .capacity = capacity,
+                    .allocator = allocator,
+                    .release = release,
+                    .element_type = element_type,
+                    .allocator_type = allocator_type,
+                },
+                type_of(id),
+                span
+            );
+            return;
+        }
+
+        if (name == "channel_send" && args.size() == 2) {
+            const sema::TypeRef element_type = generic_at(0);
+            const Operand handle = lower_argument_as(args[0], usize);
+            const Operand value = lower_argument_as(args[1], element_type);
+            assign(
+                dest,
+                dest_type,
+                Channel{
+                    .op = ChannelOp::Send,
+                    .handle = handle,
+                    .value = value,
+                    .buffer = {},
+                    .capacity = {},
+                    .allocator = {},
+                    .release = {},
+                    .element_type = element_type,
+                    .allocator_type = {},
+                },
+                type_of(id),
+                span
+            );
+            return;
+        }
+
+        if (name == "channel_recv" && args.size() == 1) {
+            const sema::TypeRef element_type = generic_at(0);
+            const Operand handle = lower_argument_as(args[0], usize);
+            assign(
+                dest,
+                dest_type,
+                Channel{
+                    .op = ChannelOp::Recv,
+                    .handle = handle,
+                    .value = {},
+                    .buffer = {},
+                    .capacity = {},
+                    .allocator = {},
+                    .release = {},
+                    .element_type = element_type,
+                    .allocator_type = {},
+                },
+                type_of(id),
+                span
+            );
+            return;
+        }
+
+        if (name == "channel_close_sender" || name == "channel_close_receiver" ||
+            name == "channel_clone_sender") {
+            if (args.size() != 1) {
+                assign_unsupported(dest, dest_type, id, "this intrinsic");
+                return;
+            }
+            ChannelOp op = ChannelOp::CloseSender;
+            if (name == "channel_close_receiver") {
+                op = ChannelOp::CloseReceiver;
+            } else if (name == "channel_clone_sender") {
+                op = ChannelOp::CloneSender;
+            }
+            const Operand handle = lower_argument_as(args[0], usize);
+            assign(
+                dest,
+                dest_type,
+                Channel{
+                    .op = op,
+                    .handle = handle,
+                    .value = {},
+                    .buffer = {},
+                    .capacity = {},
+                    .allocator = {},
+                    .release = {},
+                    .element_type = {},
+                    .allocator_type = {},
+                },
+                type_of(id),
+                span
+            );
+            return;
+        }
+    }
+
     if (name == "print") {
         const std::size_t mark = operands_.size();
         for (const front::ExprId arg : args) {

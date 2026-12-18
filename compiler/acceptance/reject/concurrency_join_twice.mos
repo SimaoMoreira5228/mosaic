@@ -1,0 +1,12 @@
+module reject_concurrency_join_twice;
+
+import std.core.result;
+import std.thread;
+
+fn misuse() {
+    let spawned: Result<thread.JoinHandle<i32>, thread.ThreadError> = thread.spawn() move { 1 };
+    let handle = spawned.unwrap();
+    let first = handle.join();
+    let second = handle.join();
+    print(first + second);
+}

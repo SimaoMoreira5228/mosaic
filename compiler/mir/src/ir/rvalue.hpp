@@ -197,6 +197,40 @@ struct SetTrapHandler {
     Operand handler;
 };
 
+enum class ThreadOp : std::uint8_t {
+    Spawn,
+    Join,
+};
+
+struct Thread {
+    ThreadOp op = ThreadOp::Spawn;
+    Operand handle;
+    Operand entry;
+    sema::TypeRef entry_type;
+    sema::TypeRef result_type;
+};
+
+enum class ChannelOp : std::uint8_t {
+    Create,
+    Send,
+    Recv,
+    CloseSender,
+    CloseReceiver,
+    CloneSender,
+};
+
+struct Channel {
+    ChannelOp op = ChannelOp::Create;
+    Operand handle;
+    Operand value;
+    Operand buffer;
+    Operand capacity;
+    Operand allocator;
+    Operand release;
+    sema::TypeRef element_type;
+    sema::TypeRef allocator_type;
+};
+
 struct Unsupported {
     front::ExprId expr;
 };
@@ -224,6 +258,8 @@ using Rvalue = std::variant<
     Atomic,
     RawMemory,
     SetTrapHandler,
+    Thread,
+    Channel,
     Unsupported>;
 
 [[nodiscard]] constexpr bool is_comparison(BinaryOp op) {

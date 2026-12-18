@@ -165,7 +165,12 @@ int doctor_command(const std::vector<std::string>& arguments, std::ostream& outp
     } else if (target.libc == base::TargetLibc::Mingw) {
         check_files(
             root,
-            {"include/stdio.h", "lib/libmingw32.a", "lib/libmsvcrt.a", "lib/crt2.o"},
+            {"include/stdio.h",
+             "lib/libmingw32.a",
+             "lib/libmsvcrt.a",
+             "lib/libgcc.a",
+             "lib/libgcc_eh.a",
+             "lib/crt2.o"},
             "sysroot",
             checks
         );

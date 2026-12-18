@@ -55,6 +55,31 @@ void each_rvalue_operand(const mir::Body& body, const mir::Rvalue& value, Visit&
                 if (data.op != mir::AtomicOp::Load) {
                     visit(data.value);
                 }
+            } else if constexpr (std::is_same_v<T, mir::Thread>) {
+                if (data.op == mir::ThreadOp::Spawn) {
+                    visit(data.entry);
+                } else {
+                    visit(data.handle);
+                }
+            } else if constexpr (std::is_same_v<T, mir::Channel>) {
+                switch (data.op) {
+                case mir::ChannelOp::Create:
+                    visit(data.buffer);
+                    visit(data.capacity);
+                    visit(data.allocator);
+                    visit(data.release);
+                    break;
+                case mir::ChannelOp::Send:
+                    visit(data.handle);
+                    visit(data.value);
+                    break;
+                case mir::ChannelOp::Recv:
+                case mir::ChannelOp::CloseSender:
+                case mir::ChannelOp::CloseReceiver:
+                case mir::ChannelOp::CloneSender:
+                    visit(data.handle);
+                    break;
+                }
             }
         },
         value

@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "digest": "mosaic-tree-sha256-v1",
+  "targets": {
+    "x86_64-linux-musl": {
+      "libc": "musl",
+      "version": "1.2.5",
+      "license": "MIT",
+      "size": 12765964,
+      "files": 234,
+      "sha256": "c97e462ae2dc167d2a427be5453213715460c29a534094c0b1fff84b987553f8"
+    },
+    "x86_64-windows-gnu": {
+      "libc": "mingw-w64",
+      "version": "13.0.0",
+      "runtime": "libgcc 16.2.1",
+      "license": "ZPL-2.1 AND MIT AND GPL-3.0-with-GCC-exception",
+      "size": 381822704,
+      "files": 4364,
+      "sha256": "81d504329b6c41837ebebc507d77726c63b7e76bfe7327a10a5dd7b9bfbe05bb"
+    }
+  }
+}

@@ -1,5 +1,9 @@
 module acceptance_detached;
 
+import std.alloc.map;
+import std.alloc.string;
+import std.alloc.vec;
+import std.core.alloc;
 import std.core.option;
 import std.core.result;
 import std.testing;
@@ -24,6 +28,34 @@ fn accept<T: Detached>(value: T) -> T {
 
 fn apply<F: Detached + FnOnce(i32) -> i32>(value: i32, f: F) -> i32 {
     return f(value);
+}
+
+struct LocalAlloc {}
+
+extend LocalAlloc : alloc.Allocator {
+    pub fn alloc(&mut self, layout: alloc.Layout) -> Result<raw<u8>, alloc.AllocError> {
+        return Err(alloc.AllocError.OutOfMemory);
+    }
+
+    pub fn realloc(&mut self, pointer: raw<u8>, old: alloc.Layout, new_size: usize) -> Result<
+        raw<u8>,
+        alloc.AllocError,
+    > {
+        return Err(alloc.AllocError.OutOfMemory);
+    }
+
+    pub fn free(&mut self, pointer: raw<u8>, layout: alloc.Layout) {}
+}
+
+fn containers(
+    values: vec.Vec<i32, LocalAlloc>,
+    text: string.String<LocalAlloc>,
+    table: map.Map<i32, string.String<LocalAlloc>, LocalAlloc>,
+) -> i32 {
+    let owned_values = accept(values);
+    let owned_text = accept(text);
+    let owned_table = accept(table);
+    return 0;
 }
 
 fn main() {

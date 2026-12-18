@@ -1,0 +1,2 @@
+@stderr error[E-TYPE-NOT-DETACHED]: type `&i32` is not Detached: borrow `&i32`
+@exit 1

@@ -1,0 +1,57 @@
+module acceptance_channel_drop;
+
+import std.alloc.bump;
+import std.alloc.tracking;
+import std.core.alloc;
+import std.core.option;
+import std.core.result;
+import std.sync.channel;
+import std.testing;
+
+struct Noisy {
+    id: i32;
+
+    pub fn drop(&mut self) {
+        print(self.id);
+    }
+}
+
+fn drain_one(rx: &mut channel.Receiver<Noisy>) -> i32 {
+    let message = rx.recv().unwrap();
+    return message.id;
+}
+
+fn main() {
+    var storage = [testing.ZERO_KILOBYTE];
+    let alloc = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 1024));
+    let pair: Result<
+        (channel.Sender<Noisy>, channel.Receiver<Noisy>),
+        alloc.AllocError,
+    > = channel.Channel.new_in(alloc, 4);
+    let (sender, receiver) = pair.unwrap();
+    var tx = sender;
+
+    {
+        var rx = receiver;
+        match tx.send(Noisy { id: 1 }) {
+            Ok(_) => {}
+            Err(_) => { print(-1); }
+        }
+        match tx.send(Noisy { id: 2 }) {
+            Ok(_) => {}
+            Err(_) => { print(-1); }
+        }
+        match tx.send(Noisy { id: 3 }) {
+            Ok(_) => {}
+            Err(_) => { print(-1); }
+        }
+        print(drain_one(&mut rx));
+    }
+
+    match tx.send(Noisy { id: 4 }) {
+        Ok(_) => { print(-2); }
+        Err(error) => {
+            print(error.into_value().id);
+        }
+    }
+}

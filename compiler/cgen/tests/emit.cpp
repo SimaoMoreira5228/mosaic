@@ -478,6 +478,30 @@ TEST(Emit, CStringViewFromRawScansWithStrlen) {
     EXPECT_NE(emitted.out.find(").ptr"), std::string::npos);
 }
 
+TEST(Emit, ConcurrencyRuntimeIsOmittedWithoutThreads) {
+    const Emitted emitted("fn main() { print(1); }\n");
+    ASSERT_TRUE(emitted.result.has_value());
+    EXPECT_EQ(emitted.out.find("#include <pthread.h>"), std::string::npos);
+    EXPECT_EQ(emitted.out.find("#include <windows.h>"), std::string::npos);
+    EXPECT_EQ(emitted.out.find("mo_thread_spawn"), std::string::npos);
+    EXPECT_EQ(emitted.out.find("mo_channel_create"), std::string::npos);
+}
+
+TEST(Emit, AtomicsDoNotPullInTheConcurrencyRuntime) {
+    const Emitted emitted(
+        "fn main() {\n"
+        "    var value: u32 = 1;\n"
+        "    let pointer = &value as raw<u32>;\n"
+        "    atomic_store(pointer, 2);\n"
+        "    print(atomic_load(pointer));\n"
+        "}\n"
+    );
+    ASSERT_TRUE(emitted.result.has_value());
+    EXPECT_EQ(emitted.out.find("#include <pthread.h>"), std::string::npos);
+    EXPECT_EQ(emitted.out.find("mo_thread_spawn"), std::string::npos);
+    EXPECT_NE(emitted.out.find("#include <stdatomic.h>"), std::string::npos);
+}
+
 TEST(Emit, DemangleRejectsMalformedSymbols) {
     EXPECT_FALSE(demangle_symbol("").has_value());
     EXPECT_FALSE(demangle_symbol("mo_main_helper_dead_beef").has_value());

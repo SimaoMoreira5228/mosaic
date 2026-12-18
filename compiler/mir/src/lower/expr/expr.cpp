@@ -180,7 +180,11 @@ void FunctionLowerer::lower_name_into(
     }
 
     if (resolution.kind == sema::ResKind::Item || resolution.kind == sema::ResKind::Builtin) {
-        lower_item_value_into(dest, dest_type, id, resolution);
+        front::List<front::TypeId> generics;
+        if (const auto* name = std::get_if<front::NameExpr>(&ast_.exprs[id].data)) {
+            generics = name->generics;
+        }
+        lower_item_value_into(dest, dest_type, id, resolution, generics);
         return;
     }
 
@@ -191,7 +195,8 @@ void FunctionLowerer::lower_item_value_into(
     const Place& dest,
     sema::TypeRef dest_type,
     front::ExprId id,
-    const sema::Resolution& resolution
+    const sema::Resolution& resolution,
+    front::List<front::TypeId> generics
 ) {
     const sema::DefId def{resolution.id};
     const sema::TypeRef type = type_of(id);
@@ -216,9 +221,12 @@ void FunctionLowerer::lower_item_value_into(
     Constant constant{.kind = ConstKind::Item, .type = type, .def = def};
     const sema::FnSig* sig = typed_.sigs.fn(def);
     if (sig != nullptr && kind(type) == sema::TypeKind::Fn) {
-        const auto params = body_.types.args(type);
-        constant.type_args =
-            infer_type_args(*sig, params, body_.types.ret(type), type, sema::TypeRef{});
+        constant.type_args = explicit_type_args(*sig, generics);
+        if (constant.type_args.empty()) {
+            const auto params = body_.types.args(type);
+            constant.type_args =
+                infer_type_args(*sig, params, body_.types.ret(type), type, sema::TypeRef{});
+        }
     }
 
     const Operand operand = builder_.constant_operand(constant);

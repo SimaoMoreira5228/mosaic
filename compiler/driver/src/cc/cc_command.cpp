@@ -40,6 +40,13 @@ std::string replace_extension(const std::string& path, std::string_view extensio
 }
 
 int cc_command(const std::vector<std::string>& arguments) {
+    if (arguments.size() == 1 && arguments.front() == "--version") {
+        const mosaic::toolchain::ToolchainInfo& toolchain = mosaic::toolchain::info();
+        std::cout << "mosaic cc (embedded llvm/clang " << toolchain.version << ", " << toolchain.id
+                  << ")\n";
+        return 0;
+    }
+
     std::vector<std::string> compile_flags;
     std::vector<std::string> link_flags;
     std::vector<std::string> inputs;

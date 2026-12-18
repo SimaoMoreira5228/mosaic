@@ -1,0 +1,2 @@
+@stderr error[E-MOVE-USE]: use of moved value `rx`
+@exit 1

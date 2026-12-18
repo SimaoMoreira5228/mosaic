@@ -1,0 +1,48 @@
+module acceptance_channel_linear;
+
+import std.alloc.bump;
+import std.alloc.tracking;
+import std.core.alloc;
+import std.core.option;
+import std.core.result;
+import std.sync.channel;
+import std.testing;
+import std.thread;
+
+@linear
+struct Ticket {
+    id: i32;
+}
+
+fn dispose(ticket: Ticket) -> i32 {
+    let Ticket { id } = ticket;
+    return id;
+}
+
+fn main() {
+    var storage = [testing.ZERO_KILOBYTE];
+    let alloc = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 1024));
+    let pair: Result<
+        (channel.Sender<Ticket>, channel.Receiver<Ticket>),
+        alloc.AllocError,
+    > = channel.Channel.new_in(alloc, 2);
+    let (sender, receiver) = pair.unwrap();
+    var tx = sender;
+    var rx = receiver;
+
+    let producer: thread.JoinHandle<i32> = thread
+        .spawn() move {
+            match tx.send(Ticket { id: 21 }) {
+                Ok(_) => {}
+                Err(error) => {
+                    dispose(error.into_value());
+                }
+            }
+            1
+        }
+        .unwrap();
+
+    let ticket = rx.recv().unwrap();
+    print(dispose(ticket));
+    print(producer.join());
+}

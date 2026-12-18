@@ -127,3 +127,74 @@ string(FIND "${exchange_out}" "${exchange_ordered}" exchange_at)
 if(exchange_at EQUAL -1)
     message(FATAL_ERROR "the trust report does not list the exchange primitives:\n${exchange_out}")
 endif()
+
+file(WRITE "${WORK_DIR}/concurrency.mos" [=[
+module concurrency_report;
+
+import std.alloc.bump;
+import std.alloc.tracking;
+import std.core.alloc;
+import std.core.option;
+import std.core.result;
+import std.sync.channel;
+import std.testing;
+import std.thread;
+
+fn main() {
+    var storage = [testing.ZERO_KILOBYTE];
+    let alloc = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 1024));
+    let pair: Result<(channel.Sender<i32>, channel.Receiver<i32>), alloc.AllocError> =
+        channel.Channel.new_in(alloc, 2);
+    let (sender, receiver) = pair.unwrap();
+    var tx = sender;
+    var rx = receiver;
+    var clone = tx.clone();
+    let handle: thread.JoinHandle<i32> =
+        thread.spawn() move {
+            match tx.send(1) {
+                Ok(_) => {}
+                Err(_) => {}
+            }
+            1
+        }.unwrap();
+    print(rx.recv().unwrap());
+    print(handle.join());
+    print(clone.send(2).is_ok());
+}
+]=])
+
+execute_process(
+    COMMAND "${MOSAIC}" check --trust-report "${WORK_DIR}/concurrency.mos"
+    OUTPUT_VARIABLE concurrency_out
+    ERROR_VARIABLE concurrency_err
+    RESULT_VARIABLE concurrency_code
+)
+if(NOT concurrency_code EQUAL 0)
+    message(FATAL_ERROR "the concurrency trust report run failed: ${concurrency_err}")
+endif()
+
+foreach(needle
+    "module std.thread [strict]"
+    "  thread_join count=1 in JoinHandle.join x1"
+    "  thread_spawn count=1 in spawn x1"
+    "module std.sync.channel [strict]"
+    "  channel_close_receiver count=1 in Receiver.drop x1"
+    "  channel_close_sender count=1 in Sender.drop x1"
+    "  channel_clone_sender count=1 in Sender.clone x1"
+    "  channel_create count=1 in Channel.new_in x1"
+    "  channel_recv count=1 in Receiver.recv x1"
+    "  channel_send count=1 in Sender.send x1"
+)
+    string(FIND "${concurrency_out}" "${needle}" found_at)
+    if(found_at EQUAL -1)
+        message(FATAL_ERROR "the trust report lacks `${needle}`:\n${concurrency_out}")
+    endif()
+endforeach()
+
+execute_process(
+    COMMAND "${MOSAIC}" check --trust-report "${WORK_DIR}/concurrency.mos"
+    OUTPUT_VARIABLE concurrency_repeat
+)
+if(NOT concurrency_repeat STREQUAL concurrency_out)
+    message(FATAL_ERROR "the concurrency trust report is not deterministic")
+endif()

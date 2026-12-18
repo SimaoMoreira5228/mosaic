@@ -30,6 +30,26 @@ if(NOT core_err MATCHES "std.io")
     message(FATAL_ERROR "the profile error did not name the import: ${core_err}")
 endif()
 
+foreach(threaded_module IN ITEMS "std.thread" "std.sync.channel")
+    file(WRITE "${source}" "module main;\nimport ${threaded_module};\nfn main() {}\n")
+    execute_process(
+        COMMAND "${MOSAIC}" check
+        WORKING_DIRECTORY "${WORK_DIR}"
+        OUTPUT_VARIABLE threaded_out
+        ERROR_VARIABLE threaded_err
+        RESULT_VARIABLE threaded_code
+    )
+    if(threaded_code EQUAL 0)
+        message(FATAL_ERROR "a core package imported ${threaded_module}")
+    endif()
+    if(NOT threaded_err MATCHES "E-BUILD-PROFILE")
+        message(FATAL_ERROR "the core profile error for ${threaded_module} is missing: ${threaded_err}")
+    endif()
+    if(NOT threaded_err MATCHES "${threaded_module}")
+        message(FATAL_ERROR "the profile error did not name ${threaded_module}: ${threaded_err}")
+    endif()
+endforeach()
+
 file(WRITE "${manifest}" "[package]\nname = \"profile_probe\"\nprofile = \"std\"\n")
 
 execute_process(

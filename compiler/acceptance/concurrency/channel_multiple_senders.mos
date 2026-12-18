@@ -1,0 +1,59 @@
+module acceptance_channel_multiple_senders;
+
+import std.alloc.bump;
+import std.alloc.tracking;
+import std.core.alloc;
+import std.core.option;
+import std.core.result;
+import std.sync.channel;
+import std.testing;
+import std.thread;
+
+fn main() {
+    var storage = [testing.ZERO_KILOBYTE];
+    let alloc = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 1024));
+    let pair: Result<
+        (channel.Sender<i32>, channel.Receiver<i32>),
+        alloc.AllocError,
+    > = channel.Channel.new_in(alloc, 2);
+    let (sender, receiver) = pair.unwrap();
+    var tx = sender;
+    var rx = receiver;
+    var tx2 = tx.clone();
+
+    let first: thread.JoinHandle<i32> = thread
+        .spawn() move {
+            var index: i32 = 1;
+            while index <= 3 {
+                tx.send(index).unwrap();
+                index += 1;
+            }
+            10
+        }
+        .unwrap();
+    let second: thread.JoinHandle<i32> = thread
+        .spawn() move {
+            var index: i32 = 4;
+            while index <= 6 {
+                tx2.send(index).unwrap();
+                index += 1;
+            }
+            20
+        }
+        .unwrap();
+
+    var total: i32 = 0;
+    var count: i32 = 0;
+    while true {
+        match rx.recv() {
+            Some(value) => {
+                total += value;
+                count += 1;
+            }
+            None => break,
+        }
+    }
+    print(count);
+    print(total);
+    print(first.join() + second.join());
+}

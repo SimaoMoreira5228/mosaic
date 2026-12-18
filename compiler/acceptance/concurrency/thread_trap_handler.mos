@@ -1,0 +1,21 @@
+module acceptance_thread_trap_handler;
+
+import std.core.result;
+import std.core.trap;
+import std.thread;
+
+fn handler(kind: string_view, message: string_view, file: string_view, line: u32) {
+    print("handler");
+    print(kind);
+}
+
+fn main() {
+    trap.set_handler(handler);
+    let handle: thread.JoinHandle<i32> = thread
+        .spawn() move {
+            assert(false);
+            1
+        }
+        .unwrap();
+    print(handle.join());
+}

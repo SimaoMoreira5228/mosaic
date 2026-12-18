@@ -1,0 +1,5 @@
+module reject_concurrency_send_raw;
+
+import std.sync.channel;
+
+fn misuse(sender: channel.Sender<raw<u8>>) {}

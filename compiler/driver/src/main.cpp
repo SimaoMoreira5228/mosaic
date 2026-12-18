@@ -17,6 +17,7 @@
 #include "doctor/doctor_command.hpp"
 #include "lsp/server.hpp"
 #include "mcp/server.hpp"
+#include "msvc/msvc_command.hpp"
 #include "project/deps/resolve.hpp"
 #include "project/deps/tree.hpp"
 #include "project/deps/vendor.hpp"
@@ -204,6 +205,12 @@ int main(int argc, char** argv) {
     }
     if (command == "cc") {
         return mosaic::driver::cc_command(std::vector<std::string>(argv + 2, argv + argc));
+    }
+    if (command == "fetch-msvc-sdk") {
+        return mosaic::driver::msvc_sdk_command(
+            std::vector<std::string>(argv + 2, argv + argc),
+            std::cout
+        );
     }
     if (command == "c-import") {
         if (argc >= 3 && std::string_view(argv[2]) == "compdb") {

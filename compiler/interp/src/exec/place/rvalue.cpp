@@ -134,6 +134,10 @@ void Machine::eval_rvalue(const mir::Rvalue& value, Loc dest) {
                 );
             } else if constexpr (std::is_same_v<T, mir::RawMemory>) {
                 eval_raw_memory(data, dest);
+            } else if constexpr (std::is_same_v<T, mir::Thread>) {
+                eval_thread(data, dest);
+            } else if constexpr (std::is_same_v<T, mir::Channel>) {
+                eval_channel(data, dest);
             } else if constexpr (std::is_same_v<T, mir::Atomic>) {
                 const Loc pointer = operand_loc(data.pointer, 0);
                 if (!pointer.ok) {
@@ -260,8 +264,8 @@ void Machine::eval_aggregate(const mir::Aggregate& aggregate, Loc dest) {
         return;
     }
 
-    const std::uint64_t mark = memory_.top();
-    const std::uint64_t scratch = memory_.allocate(layout.size, frame_align);
+    const std::uint64_t mark = stack_mark();
+    const std::uint64_t scratch = allocate_stack(layout.size, frame_align);
     if (scratch == 0 && layout.size != 0) {
         raise_named("stack_overflow", "the interpreter stack is exhausted");
         return;
@@ -276,7 +280,7 @@ void Machine::eval_aggregate(const mir::Aggregate& aggregate, Loc dest) {
         for (std::size_t i = 0; i < operands.size(); ++i) {
             const Loc source = operand_loc(operands[i], 0);
             if (!source.ok) {
-                memory_.release(mark);
+                release_stack(mark);
                 return;
             }
             memory_.copy(scratch + (i * stride), source.address, stride);
@@ -286,21 +290,21 @@ void Machine::eval_aggregate(const mir::Aggregate& aggregate, Loc dest) {
             aggregate.kind == mir::AggregateKind::Variant ? aggregate.variant : 0;
         if (variant >= layout.variants) {
             fault("E-INTERP-TYPE", "an aggregate names a variant the type does not have");
-            memory_.release(mark);
+            release_stack(mark);
             return;
         }
 
         if (layout.is_union) {
             if (operands.size() != 1 || aggregate.field >= layouts_.field_count(layout, variant)) {
                 fault("E-INTERP-TYPE", "a union initializer must name exactly one field");
-                memory_.release(mark);
+                release_stack(mark);
                 return;
             }
 
             const Field field = layouts_.field(layout, variant, aggregate.field);
             const Loc source = operand_loc(operands[0], 0);
             if (!source.ok) {
-                memory_.release(mark);
+                release_stack(mark);
                 return;
             }
             memory_.copy(scratch + field.offset, source.address, layouts_.size_of(field.type));
@@ -315,7 +319,7 @@ void Machine::eval_aggregate(const mir::Aggregate& aggregate, Loc dest) {
                 const Field field = layouts_.field(layout, variant, static_cast<std::uint32_t>(i));
                 const Loc source = operand_loc(operands[i], 0);
                 if (!source.ok) {
-                    memory_.release(mark);
+                    release_stack(mark);
                     return;
                 }
                 memory_.copy(scratch + field.offset, source.address, layouts_.size_of(field.type));
@@ -324,7 +328,7 @@ void Machine::eval_aggregate(const mir::Aggregate& aggregate, Loc dest) {
     }
 
     memory_.copy(dest.address, scratch, layout.size);
-    memory_.release(mark);
+    release_stack(mark);
 }
 
 void Machine::eval_borrow(const mir::Borrow& borrow, Loc dest) {

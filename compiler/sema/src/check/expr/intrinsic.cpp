@@ -1,10 +1,13 @@
+#include <array>
 #include <format>
 #include <span>
 #include <variant>
 
 #include "check/body/checker.hpp"
 #include "report/report.hpp"
+#include "types/adt/detached.hpp"
 #include "types/core/errors.hpp"
+#include "types/print/print.hpp"
 
 namespace mosaic::sema {
 
@@ -67,6 +70,202 @@ TypeRef BodyChecker::check_intrinsic(
 
     if (name == "c_string_view_from_raw" || name == "c_string_view_as_raw") {
         return check_c_string_raw(name, span, args);
+    }
+
+    if (name.starts_with("thread_") || name.starts_with("channel_")) {
+        const ModuleId module = package_.unit_modules[unit_];
+        const std::string_view module_path = ctx_.interner.resolve(package_.modules[module].path);
+        const bool thread = name.starts_with("thread_");
+        const bool allowed =
+            thread ? module_path == "std.thread" : module_path == "std.sync.channel";
+        if (!allowed) {
+            check_args_only(args);
+            error(
+                type_error::private_member,
+                span,
+                std::format(
+                    "`{}` is internal to `{}`",
+                    name,
+                    thread ? "std.thread" : "std.sync.channel"
+                )
+            );
+            return primitive(TypeKind::Error);
+        }
+
+        const auto generic_types = ast().type_lists[generics];
+        const auto generic_at = [&](std::size_t index) -> TypeRef {
+            if (index >= generic_types.size()) {
+                return primitive(TypeKind::Error);
+            }
+            return out_.ast_types[generic_types[index].value];
+        };
+        const auto detached = [&](TypeRef type, base::Span where) -> bool {
+            if (!type.valid() || kind(type) == TypeKind::Error) {
+                return true;
+            }
+            const auto issue = not_detached_reason(
+                package_,
+                ctx_.interner,
+                ctx_.lowerer,
+                ctx_.typed,
+                ctx_.typed.types,
+                type
+            );
+            if (!issue) {
+                return true;
+            }
+            const std::string shown = type_name(ctx_.typed, package_, ctx_.interner, type);
+            if (issue->path.empty()) {
+                error(
+                    type_error::not_detached,
+                    where,
+                    std::format("type `{}` is not Detached: {}", shown, issue->reason)
+                );
+            } else {
+                error(
+                    type_error::not_detached,
+                    where,
+                    std::format(
+                        "type `{}` is not Detached: {} contains {}",
+                        shown,
+                        issue->path,
+                        issue->reason
+                    )
+                );
+            }
+            return false;
+        };
+        const auto coerce_at = [&](std::size_t index, TypeRef expected) {
+            if (index >= args.size()) {
+                return TypeRef{};
+            }
+            const TypeRef actual = check_expr(args[index]);
+            static_cast<void>(coerce(actual, expected, span_of(args[index])));
+            return actual;
+        };
+        const auto check_generic_count = [&](std::size_t count) -> bool {
+            if (generic_types.size() == count) {
+                return true;
+            }
+            error(
+                type_error::generic_arity,
+                span,
+                std::format(
+                    "`{}` takes {} type argument(s), found {}",
+                    name,
+                    count,
+                    generic_types.size()
+                )
+            );
+            return false;
+        };
+
+        if (name == "thread_spawn") {
+            if (args.size() != 1) {
+                check_args_only(args);
+                error(type_error::arity, span, "`thread_spawn` takes one entry");
+                return primitive(TypeKind::Error);
+            }
+            if (!check_generic_count(2)) {
+                check_args_only(args);
+                return primitive(TypeKind::Error);
+            }
+            const TypeRef entry = generic_at(0);
+            const TypeRef result = generic_at(1);
+            static_cast<void>(detached(entry, span));
+            static_cast<void>(detached(result, span));
+            static_cast<void>(coerce_at(0, entry));
+            return primitive(TypeKind::Usize);
+        }
+
+        if (name == "thread_join") {
+            if (args.size() != 1) {
+                check_args_only(args);
+                error(type_error::arity, span, "`thread_join` takes one handle");
+                return primitive(TypeKind::Error);
+            }
+            if (!check_generic_count(1)) {
+                check_args_only(args);
+                return primitive(TypeKind::Error);
+            }
+            const TypeRef result = generic_at(0);
+            static_cast<void>(detached(result, span));
+            static_cast<void>(coerce_at(0, primitive(TypeKind::Usize)));
+            return result;
+        }
+
+        if (name == "channel_create") {
+            if (args.size() != 4) {
+                check_args_only(args);
+                error(type_error::arity, span, "`channel_create` takes four arguments");
+                return primitive(TypeKind::Error);
+            }
+            if (!check_generic_count(2)) {
+                check_args_only(args);
+                return primitive(TypeKind::Error);
+            }
+            const TypeRef element = generic_at(0);
+            const TypeRef allocator = generic_at(1);
+            static_cast<void>(detached(element, span));
+            const TypeRef buffer = types_.raw(primitive(TypeKind::U8));
+            static_cast<void>(coerce_at(0, buffer));
+            static_cast<void>(coerce_at(1, primitive(TypeKind::Usize)));
+            static_cast<void>(coerce_at(2, allocator));
+            const std::array<TypeRef, 4> release_params{
+                types_.raw(primitive(TypeKind::Void)),
+                buffer,
+                primitive(TypeKind::Usize),
+                primitive(TypeKind::Usize),
+            };
+            static_cast<void>(coerce_at(3, types_.fn(release_params, primitive(TypeKind::Void))));
+            return primitive(TypeKind::Usize);
+        }
+
+        if (name == "channel_send") {
+            if (args.size() != 2) {
+                check_args_only(args);
+                error(type_error::arity, span, "`channel_send` takes two arguments");
+                return primitive(TypeKind::Error);
+            }
+            if (!check_generic_count(1)) {
+                check_args_only(args);
+                return primitive(TypeKind::Error);
+            }
+            const TypeRef element = generic_at(0);
+            static_cast<void>(detached(element, span));
+            static_cast<void>(coerce_at(0, primitive(TypeKind::Usize)));
+            static_cast<void>(coerce_at(1, element));
+            const std::array<TypeRef, 2> result_args{primitive(TypeKind::Void), element};
+            return types_.adt(ctx_.typed.prelude.result, result_args);
+        }
+
+        if (name == "channel_recv") {
+            if (args.size() != 1) {
+                check_args_only(args);
+                error(type_error::arity, span, "`channel_recv` takes one handle");
+                return primitive(TypeKind::Error);
+            }
+            if (!check_generic_count(1)) {
+                check_args_only(args);
+                return primitive(TypeKind::Error);
+            }
+            const TypeRef element = generic_at(0);
+            static_cast<void>(detached(element, span));
+            static_cast<void>(coerce_at(0, primitive(TypeKind::Usize)));
+            const std::array<TypeRef, 1> option_args{element};
+            return types_.adt(ctx_.typed.prelude.option, option_args);
+        }
+
+        if (name == "channel_close_sender" || name == "channel_close_receiver" ||
+            name == "channel_clone_sender") {
+            if (args.size() != 1) {
+                check_args_only(args);
+                error(type_error::arity, span, std::format("`{}` takes one handle", name));
+                return primitive(TypeKind::Error);
+            }
+            static_cast<void>(coerce_at(0, primitive(TypeKind::Usize)));
+            return primitive(TypeKind::Void);
+        }
     }
 
     if (name == "trap_set_handler") {

@@ -292,8 +292,13 @@ int build_command(const CArguments& arguments) {
     const std::vector<std::string> link_options = linker_flags();
     const std::vector<std::string> compile_options = library_flags(generated->units);
     const std::vector<std::string> unit_link_options = library_link_flags(generated->units);
+    const bool threaded = generated->split.header.find("mo_thread_spawn(") != std::string::npos;
+    const bool pthread_flag = threaded && !(target && target->os == base::TargetOs::Windows);
 
     std::vector<std::string> flags = arguments.flags;
+    if (pthread_flag) {
+        flags.emplace_back("-pthread");
+    }
     if (arguments.shared) {
         flags.emplace_back("-fPIC");
     }
@@ -320,6 +325,7 @@ int build_command(const CArguments& arguments) {
             pch_flags.emplace_back("-O2");
         }
         pch_flags.insert(pch_flags.end(), flags.begin(), flags.end());
+        pch_flags.emplace_back("-fpch-validate-input-files-content");
 
         const std::string shared_header = (scratch / "shared.h").string();
         std::vector<std::string> dependency_args{"-x", "c-header"};
@@ -332,7 +338,7 @@ int build_command(const CArguments& arguments) {
         }
 
         CacheKey pch_key;
-        pch_key.field("embedded-pch-v2");
+        pch_key.field("embedded-pch-v4");
         pch_key.field(embedded_toolchain_identity());
         pch_key.field(generated->standard);
         pch_key.field(arguments.target);
@@ -344,15 +350,34 @@ int build_command(const CArguments& arguments) {
             pch_key.file(header.path, header.contents);
         }
         const std::string pch_key_value = pch_key.finish();
-        bool pch_ready = false;
+        std::string pch_source = shared_header;
+        bool stable_header = false;
         if (cache) {
+            const std::filesystem::path stable =
+                cache->root() / "pch" / pch_key_value.substr(0, 2) / (pch_key_value + ".h");
+            std::string existing;
+            if (read_file(stable.string(), existing) && existing == generated->split.header) {
+                pch_source = stable.string();
+                stable_header = true;
+            } else {
+                std::error_code stable_error;
+                std::filesystem::create_directories(stable.parent_path(), stable_error);
+                if (!stable_error && write_file(stable.string(), generated->split.header)) {
+                    pch_source = stable.string();
+                    stable_header = true;
+                }
+            }
+        }
+
+        bool pch_ready = false;
+        if (cache && stable_header) {
             if (const std::optional<std::string> stored = cache->load_pch(pch_key_value)) {
                 pch_ready = write_file(pch_path, *stored);
             }
         }
         if (!pch_ready) {
             const mosaic::toolchain::CompileResult pch = mosaic::toolchain::compile_pch(
-                shared_header,
+                pch_source,
                 pch_path,
                 generated->standard,
                 pch_flags
@@ -381,6 +406,9 @@ int build_command(const CArguments& arguments) {
     }
 
     std::vector<std::string> key_flags = arguments.flags;
+    if (pthread_flag) {
+        key_flags.emplace_back("-pthread");
+    }
     if (arguments.shared) {
         key_flags.emplace_back("-fPIC");
     }
@@ -417,6 +445,7 @@ int build_command(const CArguments& arguments) {
             compile_args.emplace_back("-O2");
         }
         compile_args.insert(compile_args.end(), unit_flags.begin(), unit_flags.end());
+        compile_args.emplace_back("-fpch-validate-input-files-content");
         compile_args.emplace_back("-c");
         compile_args.push_back(input);
         compile_args.emplace_back("-o");
@@ -609,6 +638,9 @@ int build_command(const CArguments& arguments) {
 
     if (result == 0) {
         std::vector<std::string> link_flags = target_options;
+        if (pthread_flag) {
+            link_flags.emplace_back("-pthread");
+        }
         link_flags.insert(link_flags.end(), link_options.begin(), link_options.end());
         if (arguments.debug) {
             link_flags.emplace_back("-g");

@@ -1,0 +1,94 @@
+module acceptance_thread_capture_owned;
+
+import std.alloc.string;
+import std.alloc.vec;
+import std.core.alloc;
+import std.core.option;
+import std.core.result;
+import std.testing;
+import std.thread;
+
+struct Region {
+    base: usize;
+    size: usize;
+    cursor: usize;
+}
+
+extend Region {
+    pub fn new(base: raw<u8>, size: usize) -> Region {
+        return Region { base: base as usize, size: size, cursor: 0 };
+    }
+}
+
+fn align_up(value: usize, align: usize) -> usize {
+    let mask = align - 1;
+    return (value + mask) & ~mask;
+}
+
+extend Region : alloc.Allocator {
+    pub fn alloc(&mut self, layout: alloc.Layout) -> Result<raw<u8>, alloc.AllocError> {
+        let start = align_up(self.cursor, layout.align());
+        if start > self.size || layout.size() > self.size - start {
+            return Err(alloc.AllocError.OutOfMemory);
+        }
+        self.cursor = start + layout.size();
+        return Ok(unsafe { (self.base + start) as raw<u8> });
+    }
+
+    pub fn realloc(
+        &mut self,
+        pointer: raw<u8>,
+        old: alloc.Layout,
+        new_size: usize,
+    ) -> Result<raw<u8>, alloc.AllocError> {
+        let next = match alloc.Layout.new(new_size, old.align()) {
+            Some(value) => value,
+            None => return Err(alloc.AllocError.InvalidLayout),
+        };
+        let fresh = match self.alloc(next) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let count = if new_size < old.size() { new_size } else { old.size() };
+        var index: usize = 0;
+        while index < count {
+            unsafe {
+                *((fresh as usize + index) as raw<u8>) = *((pointer as usize + index) as raw<u8>);
+            }
+            index += 1;
+        }
+        return Ok(fresh);
+    }
+
+    pub fn free(&mut self, pointer: raw<u8>, layout: alloc.Layout) {}
+}
+
+fn main() {
+    var left = [testing.ZERO_KILOBYTE];
+    var right = [testing.ZERO_KILOBYTE];
+    var values: vec.Vec<i32, Region> = vec.Vec.new_in(
+        Region.new(&raw mut left[0][0] as raw<u8>, 1024),
+    );
+    values.try_push(3).unwrap();
+    values.try_push(4).unwrap();
+    values.try_push(5).unwrap();
+
+    var text: string.String<Region> = string.String.new_in(
+        Region.new(&raw mut right[0][0] as raw<u8>, 1024),
+    );
+    text.try_push_str("hi").unwrap();
+
+    let handle: thread.JoinHandle<i32> = thread
+        .spawn() move {
+            var sum: i32 = 0;
+            var index: usize = 0;
+            while index < values.len() {
+                sum += *values.get(index).unwrap();
+                index += 1;
+            }
+            print(text.len() as i32);
+            sum
+        }
+        .unwrap();
+    print(handle.join());
+}
