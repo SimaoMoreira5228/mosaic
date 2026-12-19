@@ -23,10 +23,11 @@
       "libc": "glibc-stubs",
       "version": "2.17",
       "generator": "tools/toolchain/glibc_stubs.py",
+      "abi_source": "toolchain/glibc.json",
       "license": "LGPL-2.1-or-later (glibc ABI metadata only; no glibc runtime bundled)",
-      "size": 12564594,
-      "files": 54,
-      "sha256": "8a8efb586c3082283c0ebc85627b0148735c9a99ad15e6497ebd5739e9ad4994"
+      "size": 25254934,
+      "files": 1546,
+      "sha256": "7ea5466fd73bb2d1cc434831d874056b05411b7dc3145547d8bc30c7dbef8791"
     },
     "aarch64-darwin.13.0": {
       "libc": "darwin-link-stubs",
@@ -47,6 +48,26 @@
       "size": 27776548,
       "files": 3088,
       "sha256": "4bbb65fa3024bcd1a77b113304bdbe04f45f4dfae813ef1fbfdf9bd210215fe9"
+    },
+    "aarch64-linux-gnu.2.17": {
+      "libc": "glibc-stubs",
+      "version": "2.17",
+      "generator": "tools/toolchain/glibc_stubs.py",
+      "abi_source": "toolchain/glibc.json",
+      "license": "LGPL-2.1-or-later (glibc ABI metadata only; no glibc runtime bundled)",
+      "size": 10020581,
+      "files": 1546,
+      "sha256": "26952851344fd0710b75afb47c4873f776c6f9105740a604d6961ebda5451c65"
+    },
+    "riscv64-linux-gnu.2.27": {
+      "libc": "glibc-stubs",
+      "version": "2.27",
+      "generator": "tools/toolchain/glibc_stubs.py",
+      "abi_source": "toolchain/glibc.json",
+      "license": "LGPL-2.1-or-later (glibc ABI metadata only; no glibc runtime bundled)",
+      "size": 10030495,
+      "files": 1551,
+      "sha256": "aee3aee1d0a22112c8fd22a63b82e25d6db4223cbb051fb2719d0219fa01425b"
     }
   }
 }

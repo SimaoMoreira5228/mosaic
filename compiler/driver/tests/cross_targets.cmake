@@ -160,3 +160,37 @@ if(EXISTS "${SYSROOT_ROOT}/aarch64-darwin.13.0/usr/lib/libSystem.tbd")
         expect_audit("${darwin_output}" "\"min_os\": \"13\\.0\\.0\"")
     endforeach()
 endif()
+if(EXISTS "${SYSROOT_ROOT}/aarch64-linux-gnu.2.17/include/stdio.h")
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" -E env
+            "MOSAIC_SYSROOT_ROOT=${SYSROOT_ROOT}"
+            "MOSAIC_CACHE=off"
+            "${MOSAIC}" build "${WORK_DIR}/main.mos"
+            --target aarch64-linux-gnu.2.17 -o "${WORK_DIR}/glibc-aarch64"
+        OUTPUT_VARIABLE glibc_arm_out
+        ERROR_VARIABLE glibc_arm_err
+        RESULT_VARIABLE glibc_arm_code
+    )
+    if(NOT glibc_arm_code EQUAL 0)
+        message(FATAL_ERROR "aarch64 glibc build failed:\n${glibc_arm_out}${glibc_arm_err}")
+    endif()
+    expect_audit("${WORK_DIR}/glibc-aarch64" "\"arch\": \"aarch64\"")
+    expect_audit("${WORK_DIR}/glibc-aarch64" "GLIBC_2\\.17")
+endif()
+if(EXISTS "${SYSROOT_ROOT}/riscv64-linux-gnu.2.27/include/stdio.h")
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" -E env
+            "MOSAIC_SYSROOT_ROOT=${SYSROOT_ROOT}"
+            "MOSAIC_CACHE=off"
+            "${MOSAIC}" build "${WORK_DIR}/main.mos"
+            --target riscv64-linux-gnu.2.27 -o "${WORK_DIR}/glibc-riscv64"
+        OUTPUT_VARIABLE glibc_rv_out
+        ERROR_VARIABLE glibc_rv_err
+        RESULT_VARIABLE glibc_rv_code
+    )
+    if(NOT glibc_rv_code EQUAL 0)
+        message(FATAL_ERROR "riscv64 glibc build failed:\n${glibc_rv_out}${glibc_rv_err}")
+    endif()
+    expect_audit("${WORK_DIR}/glibc-riscv64" "\"arch\": \"riscv\"")
+    expect_audit("${WORK_DIR}/glibc-riscv64" "GLIBC_2\\.27")
+endif()

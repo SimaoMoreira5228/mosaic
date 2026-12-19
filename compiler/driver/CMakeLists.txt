@@ -88,6 +88,7 @@ install(FILES
     "${CMAKE_SOURCE_DIR}/toolchain/sysroots.json"
     "${CMAKE_SOURCE_DIR}/toolchain/msvc.json"
     "${CMAKE_SOURCE_DIR}/toolchain/darwin.json"
+    "${CMAKE_SOURCE_DIR}/toolchain/glibc.json"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/mosaic"
 )
 set(MOSAIC_SYSROOT_INSTALL_ROOT "" CACHE PATH
@@ -577,6 +578,34 @@ if(MOSAIC_BUILD_TESTS)
                 -DSYSROOT_ROOT=${MOSAIC_DEFAULT_SYSROOT_ROOT}
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cross_targets.cmake
         )
+        find_program(mosaic_test_curl curl)
+        if(mosaic_test_curl)
+            add_test(NAME driver.msvc_sdk
+                COMMAND ${CMAKE_COMMAND}
+                    -DMOSAIC=$<TARGET_FILE:mosaic>
+                    -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_msvc_sdk
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/msvc_sdk.cmake
+            )
+        endif()
+        unset(mosaic_test_curl CACHE)
+        find_program(mosaic_test_python python3)
+        find_program(mosaic_test_tar tar)
+        if(mosaic_test_python AND mosaic_test_tar)
+            add_test(NAME driver.llvm_fetch
+                COMMAND ${CMAKE_COMMAND}
+                    -DREPO=${CMAKE_SOURCE_DIR}
+                    -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_llvm_fetch
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/llvm_fetch.cmake
+            )
+        endif()
+        add_test(NAME driver.install_package
+            COMMAND ${CMAKE_COMMAND}
+                -DBUILD_DIR=${CMAKE_BINARY_DIR}
+                -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_install_package
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/install_package.cmake
+        )
+        unset(mosaic_test_python CACHE)
+        unset(mosaic_test_tar CACHE)
     endif()
 
     add_test(NAME golden.own.cli_check_accepted
