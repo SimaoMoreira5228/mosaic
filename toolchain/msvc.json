@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "license": "Microsoft Software License Terms",
+  "license_url": "https://visualstudio.microsoft.com/licensing/",
+  "channel": {
+    "product": "VisualStudio.17.Release",
+    "manifest": "https://aka.ms/vs/17/release/channel",
+    "sha256": "14ccdd4929aa08b2a381f35cb19b2fd65242db2fa2a7dd387c595b817a7ed99b"
+  },
+  "files": [
+    {
+      "url": "https://aka.ms/vs/17/release/channel",
+      "path": "VisualStudio.17.Release.channel.json",
+      "sha256": "14ccdd4929aa08b2a381f35cb19b2fd65242db2fa2a7dd387c595b817a7ed99b"
+    }
+  ]
+}

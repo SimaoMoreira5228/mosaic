@@ -1,0 +1,7 @@
+{
+  "sdk": "MacOSX26.5",
+  "release": "232a9d8",
+  "url": "https://github.com/tpoechtrager/osxcross-open-sdk/releases/download/232a9d8/MacOSX26.5-open-sdk-232a9d8.tar.xz",
+  "sha256": "e05e37e1f41d77b72fd74ad2ed952439b1f15e2fca50abe3cb943e90348fbff2",
+  "license": "See README.LICENSE.txt in the extracted open SDK"
+}

@@ -18,6 +18,35 @@
       "size": 381822704,
       "files": 4364,
       "sha256": "81d504329b6c41837ebebc507d77726c63b7e76bfe7327a10a5dd7b9bfbe05bb"
+    },
+    "x86_64-linux-gnu.2.17": {
+      "libc": "glibc-stubs",
+      "version": "2.17",
+      "generator": "tools/toolchain/glibc_stubs.py",
+      "license": "LGPL-2.1-or-later (glibc ABI metadata only; no glibc runtime bundled)",
+      "size": 12564594,
+      "files": 54,
+      "sha256": "8a8efb586c3082283c0ebc85627b0148735c9a99ad15e6497ebd5739e9ad4994"
+    },
+    "aarch64-darwin.13.0": {
+      "libc": "darwin-link-stubs",
+      "version": "13.0",
+      "sdk": "MacOSX26.5",
+      "generator": "tools/toolchain/darwin_stubs.py",
+      "license": "See README.LICENSE.txt in open SDK",
+      "size": 27776548,
+      "files": 3088,
+      "sha256": "4bbb65fa3024bcd1a77b113304bdbe04f45f4dfae813ef1fbfdf9bd210215fe9"
+    },
+    "x86_64-darwin.13.0": {
+      "libc": "darwin-link-stubs",
+      "version": "13.0",
+      "sdk": "MacOSX26.5",
+      "generator": "tools/toolchain/darwin_stubs.py",
+      "license": "See README.LICENSE.txt in open SDK",
+      "size": 27776548,
+      "files": 3088,
+      "sha256": "4bbb65fa3024bcd1a77b113304bdbe04f45f4dfae813ef1fbfdf9bd210215fe9"
     }
   }
 }

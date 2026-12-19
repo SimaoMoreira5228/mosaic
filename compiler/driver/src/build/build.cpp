@@ -51,6 +51,9 @@ std::vector<std::string> target_flags(const CArguments& arguments) {
         const auto target = base::Target::parse(arguments.target);
         if (target) {
             flags.push_back("--target=" + target->clang_triple());
+            if (target->os == base::TargetOs::Darwin && target->min_version) {
+                flags.push_back("-mmacosx-version-min=" + target->min_version->text());
+            }
         }
     }
     const std::string sysroot = resolve_sysroot(arguments.target, arguments.sysroot);

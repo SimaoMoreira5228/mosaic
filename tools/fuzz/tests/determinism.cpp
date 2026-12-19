@@ -43,4 +43,19 @@ TEST(Generator, CleanProgramsAreMostOfTheMix) {
     EXPECT_LT(valid, 200);
 }
 
+TEST(Generator, ProgramsExerciseDetachedAndDeterministicJoins) {
+    bool saw_thread = false;
+    for (std::uint64_t seed = 0; seed < 100; ++seed) {
+        const std::string text =
+            mosaic::fuzz::join_lines(generate_program(seed, GeneratorSettings{}).lines);
+        EXPECT_NE(text.find("fn detached_roundtrip<T: Detached>"), std::string::npos);
+        EXPECT_NE(text.find("detached_roundtrip(1)"), std::string::npos);
+        if (text.find("thread.spawn() move {") != std::string::npos) {
+            saw_thread = true;
+            EXPECT_NE(text.find("fuzz_handle.join()"), std::string::npos);
+        }
+    }
+    EXPECT_TRUE(saw_thread);
+}
+
 }

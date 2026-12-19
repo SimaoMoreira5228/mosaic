@@ -117,6 +117,8 @@ GeneratedProgram generate_program(std::uint64_t seed, const GeneratorSettings& s
         misused = emit_pool_function(rng, out, program, "exercise_pool", misuse_percent) || misused;
     }
 
+    const bool use_thread = rng.chance(15);
+
     const int helpers = rng.between(0, 3);
     for (int i = 0; i < helpers; ++i) {
         const FunctionSignature signature = random_signature(rng, i);
@@ -136,13 +138,21 @@ GeneratedProgram generate_program(std::uint64_t seed, const GeneratorSettings& s
     if (use_pool) {
         out.line("exercise_pool();");
     }
+    out.line("print(6900 + detached_roundtrip(1));");
+    if (use_thread) {
+        out.line("let fuzz_handle: thread.JoinHandle<i32> = thread.spawn() move {");
+        out.line("    print(6903);");
+        out.line("    6904");
+        out.line("}.unwrap();");
+        out.line("print(fuzz_handle.join());");
+    }
     builder.build_statements(rng.between(6, 30));
     builder.finish_scope(0);
     misused = builder.misuse_taken() || misused;
     out.close();
 
     GeneratedProgram result;
-    result.lines = prelude_lines(use_vec, use_pool);
+    result.lines = prelude_lines(use_vec, use_pool, use_thread);
     result.prelude_lines = result.lines.size();
     result.lines.insert(result.lines.end(), out.lines().begin(), out.lines().end());
     result.intended_valid = !misused;

@@ -7,7 +7,7 @@
 
 namespace mosaic::fuzz {
 
-std::vector<std::string> prelude_lines(bool with_vec, bool with_pool) {
+std::vector<std::string> prelude_lines(bool with_vec, bool with_pool, bool with_thread) {
     std::vector<std::string> lines = {"module fuzz_program;", ""};
     std::set<std::string> imports;
     if (with_vec) {
@@ -15,6 +15,9 @@ std::vector<std::string> prelude_lines(bool with_vec, bool with_pool) {
     }
     if (with_pool) {
         imports.insert_range(pool_imports());
+    }
+    if (with_thread) {
+        imports.insert("import std.thread;");
     }
 
     for (const std::string& import_line : imports) {
@@ -108,6 +111,10 @@ std::vector<std::string> prelude_lines(bool with_vec, bool with_pool) {
         "",
         "fn consume_once<F: Linear + FnOnce(i32) -> i32>(value: i32, f: F) -> i32 {",
         "    return f(value);",
+        "}",
+        "",
+        "fn detached_roundtrip<T: Detached>(value: T) -> T {",
+        "    return value;",
         "}",
         "",
     };

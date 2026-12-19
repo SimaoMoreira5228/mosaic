@@ -73,7 +73,9 @@ std::optional<std::filesystem::path> bundled_sysroot(const base::Target& target)
     const std::filesystem::path root = toolchain_sysroot_root();
     for (const std::string& name : {target.name(), std::string(target.clang_triple())}) {
         const std::filesystem::path candidate = root / name;
-        if (directory_exists(candidate / "include")) {
+        if (directory_exists(candidate / "include") ||
+            directory_exists(candidate / "usr" / "include") ||
+            directory_exists(candidate / "System" / "Library" / "Frameworks")) {
             return candidate;
         }
     }

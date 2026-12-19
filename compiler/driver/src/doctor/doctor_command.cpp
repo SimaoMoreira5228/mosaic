@@ -177,7 +177,7 @@ int doctor_command(const std::vector<std::string>& arguments, std::ostream& outp
     } else if (target.libc == base::TargetLibc::Glibc) {
         check_files(root, {"include/stdio.h", "lib/libc.so"}, "sysroot", checks);
     } else if (target.os == base::TargetOs::Darwin) {
-        check_files(root, {"lib/libSystem.tbd"}, "sysroot", checks);
+        check_files(root, {"usr/include/stdio.h", "usr/lib/libSystem.tbd"}, "sysroot", checks);
     } else if (target.libc == base::TargetLibc::Msvc) {
         checks.push_back(
             Check{

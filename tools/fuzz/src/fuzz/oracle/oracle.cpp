@@ -132,7 +132,8 @@ Evaluation judge_c(
          c_path,
          "-o",
          exe_path,
-         "-lm"}
+         "-lm",
+         "-pthread"}
     );
     compile_spec.timeout = std::chrono::milliseconds(60000);
     const ProcessResult compiled = run_process(compile_spec);

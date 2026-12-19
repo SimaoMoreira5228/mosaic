@@ -140,10 +140,22 @@ void Machine::release_stack(std::uint64_t mark) {
     }
     const std::uint32_t index = static_cast<std::uint32_t>(mark >> 32U);
     const std::uint32_t offset = static_cast<std::uint32_t>(mark & 0xffffffffU);
-    if (index >= stack_chunks_.size()) {
+    if (index >= stack_chunks_.size() || offset > stack_chunks_[index].size) {
         return;
     }
-    stack_chunks_[index].used = offset;
+
+    for (std::uint32_t i = active_chunks_; i > index + 1; --i) {
+        StackChunk& chunk = stack_chunks_[i - 1];
+        if (options_.paranoid && chunk.used != 0) {
+            memory_.poison(chunk.base, chunk.used);
+        }
+        chunk.used = 0;
+    }
+    StackChunk& chunk = stack_chunks_[index];
+    if (options_.paranoid && chunk.used > offset) {
+        memory_.poison(chunk.base + offset, chunk.used - offset);
+    }
+    chunk.used = offset;
     active_chunks_ = index + 1;
 }
 

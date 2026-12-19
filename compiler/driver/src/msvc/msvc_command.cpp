@@ -16,6 +16,10 @@
 #include "project/package/digest.hpp"
 #include "target.hpp"
 
+#ifndef MOSAIC_TOOLCHAIN_MANIFEST_DIR
+#define MOSAIC_TOOLCHAIN_MANIFEST_DIR ""
+#endif
+
 namespace mosaic::driver {
 
 namespace {
@@ -108,8 +112,30 @@ int msvc_sdk_command(const std::vector<std::string>& arguments, std::ostream& ou
         }
     }
     if (manifest_path.empty()) {
-        std::cerr << "error: set MOSAIC_MSVC_MANIFEST or pass --manifest with a Microsoft "
-                     "SDK file manifest\n";
+        std::error_code error;
+        const std::filesystem::path executable =
+            std::filesystem::read_symlink("/proc/self/exe", error).parent_path();
+        std::vector<std::filesystem::path> candidates;
+        const std::string_view configured_dir = MOSAIC_TOOLCHAIN_MANIFEST_DIR;
+        if (!configured_dir.empty()) {
+            candidates.push_back(std::filesystem::path(configured_dir) / "msvc.json");
+        }
+        for (const std::filesystem::path& candidate :
+             {executable / ".." / "share" / "mosaic" / "msvc.json",
+              executable / ".." / "share" / "mosaic" / "toolchain" / "msvc.json",
+              std::filesystem::current_path(error) / "toolchain" / "msvc.json"}) {
+            candidates.push_back(candidate);
+        }
+        for (const std::filesystem::path& candidate : candidates) {
+            if (std::filesystem::is_regular_file(candidate, error)) {
+                manifest_path = candidate.lexically_normal().string();
+                break;
+            }
+        }
+    }
+    if (manifest_path.empty()) {
+        std::cerr << "error: no Microsoft SDK manifest found; pass --manifest or set "
+                     "MOSAIC_MSVC_MANIFEST\n";
         return 1;
     }
 

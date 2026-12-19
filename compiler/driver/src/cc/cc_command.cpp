@@ -148,6 +148,10 @@ int cc_command(const std::vector<std::string>& arguments) {
         }
         normalized_target = parsed_target->clang_triple();
         compile_flags.push_back("--target=" + normalized_target);
+        if (parsed_target->os == base::TargetOs::Darwin && parsed_target->min_version) {
+            compile_flags.push_back("-mmacosx-version-min=" + parsed_target->min_version->text());
+            link_flags.push_back("-mmacosx-version-min=" + parsed_target->min_version->text());
+        }
     }
 
     const std::string resolved_sysroot = resolve_sysroot(target, sysroot);

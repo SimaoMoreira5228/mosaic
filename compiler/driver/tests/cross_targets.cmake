@@ -112,3 +112,51 @@ if(EXISTS "${SYSROOT_ROOT}/x86_64-windows-gnu/include/stdio.h")
     endif()
     expect_audit("${WORK_DIR}/windows-cc.exe" "\"format\": \"pe\"")
 endif()
+if(EXISTS "${SYSROOT_ROOT}/x86_64-linux-gnu.2.17/include/stdio.h")
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" -E env
+            "MOSAIC_SYSROOT_ROOT=${SYSROOT_ROOT}"
+            "MOSAIC_CACHE=off"
+            "${MOSAIC}" build "${WORK_DIR}/main.mos"
+            --target x86_64-linux-gnu.2.17 -o "${WORK_DIR}/glibc-program"
+        OUTPUT_VARIABLE glibc_out
+        ERROR_VARIABLE glibc_err
+        RESULT_VARIABLE glibc_code
+    )
+    if(NOT glibc_code EQUAL 0)
+        message(FATAL_ERROR "glibc build failed:\n${glibc_out}${glibc_err}")
+    endif()
+
+    execute_process(
+        COMMAND "${WORK_DIR}/glibc-program"
+        OUTPUT_VARIABLE glibc_run
+        RESULT_VARIABLE glibc_run_code
+    )
+    if(NOT glibc_run_code EQUAL 0 OR NOT glibc_run STREQUAL "cross ok\n")
+        message(FATAL_ERROR "glibc program failed: ${glibc_run}")
+    endif()
+    expect_audit("${WORK_DIR}/glibc-program" "\"format\": \"elf-dyn\"")
+    expect_audit("${WORK_DIR}/glibc-program" "GLIBC_2\\.2\\.5")
+    expect_audit("${WORK_DIR}/glibc-program" "\"arch\": \"x86_64\"")
+endif()
+if(EXISTS "${SYSROOT_ROOT}/aarch64-darwin.13.0/usr/lib/libSystem.tbd")
+    foreach(darwin_target IN ITEMS aarch64-apple-darwin.13.0 x86_64-apple-darwin.13.0)
+        string(REPLACE "." "_" darwin_name "${darwin_target}")
+        set(darwin_output "${WORK_DIR}/${darwin_name}")
+        execute_process(
+            COMMAND "${CMAKE_COMMAND}" -E env
+                "MOSAIC_SYSROOT_ROOT=${SYSROOT_ROOT}"
+                "MOSAIC_CACHE=off"
+                "${MOSAIC}" build "${WORK_DIR}/main.mos"
+                --target "${darwin_target}" -o "${darwin_output}"
+            OUTPUT_VARIABLE darwin_out
+            ERROR_VARIABLE darwin_err
+            RESULT_VARIABLE darwin_code
+        )
+        if(NOT darwin_code EQUAL 0)
+            message(FATAL_ERROR "darwin build failed for ${darwin_target}:\n${darwin_out}${darwin_err}")
+        endif()
+        expect_audit("${darwin_output}" "\"format\": \"macho\"")
+        expect_audit("${darwin_output}" "\"min_os\": \"13\\.0\\.0\"")
+    endforeach()
+endif()

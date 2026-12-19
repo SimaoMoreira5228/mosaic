@@ -68,6 +68,7 @@ set(MOSAIC_DEFAULT_SYSROOT_ROOT "${CMAKE_SOURCE_DIR}/toolchain/sysroots" CACHE P
 target_compile_definitions(mosaic PRIVATE
     MOSAIC_VERSION="${PROJECT_VERSION}"
     MOSAIC_DEFAULT_SYSROOT_ROOT="${MOSAIC_DEFAULT_SYSROOT_ROOT}"
+    MOSAIC_TOOLCHAIN_MANIFEST_DIR="${CMAKE_SOURCE_DIR}/toolchain"
 )
 target_link_libraries(mosaic PRIVATE mosaic::front mosaic::fmt mosaic::sema mosaic::mir mosaic::own mosaic::interp mosaic::cgen mosaic::stdlib mosaic::c_import mosaic::toolchain mosaic::audit mosaic::c_analyze)
 if(APPLE)
@@ -81,6 +82,13 @@ include(GNUInstallDirs)
 install(TARGETS mosaic RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 install(DIRECTORY "${MOSAIC_CLANG_RESOURCE_DIR}/"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/mosaic/clang/${LLVM_VERSION_MAJOR}"
+)
+install(FILES
+    "${CMAKE_SOURCE_DIR}/toolchain/llvm.json"
+    "${CMAKE_SOURCE_DIR}/toolchain/sysroots.json"
+    "${CMAKE_SOURCE_DIR}/toolchain/msvc.json"
+    "${CMAKE_SOURCE_DIR}/toolchain/darwin.json"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/mosaic"
 )
 set(MOSAIC_SYSROOT_INSTALL_ROOT "" CACHE PATH
     "Sysroot root to install under share/mosaic/sysroots"
