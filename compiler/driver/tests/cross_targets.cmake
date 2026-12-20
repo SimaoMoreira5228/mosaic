@@ -194,3 +194,42 @@ if(EXISTS "${SYSROOT_ROOT}/riscv64-linux-gnu.2.27/include/stdio.h")
     expect_audit("${WORK_DIR}/glibc-riscv64" "\"arch\": \"riscv\"")
     expect_audit("${WORK_DIR}/glibc-riscv64" "GLIBC_2\\.27")
 endif()
+function(check_glibc_target target expected_arch expected_version)
+    string(REPLACE "." "_" name "${target}")
+    if(NOT EXISTS "${SYSROOT_ROOT}/${target}/include/stdio.h")
+        return()
+    endif()
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" -E env
+            "MOSAIC_SYSROOT_ROOT=${SYSROOT_ROOT}"
+            "MOSAIC_CACHE=off"
+            "${MOSAIC}" build "${WORK_DIR}/main.mos"
+            --target "${target}" -o "${WORK_DIR}/glibc-${name}"
+        OUTPUT_VARIABLE glibc_out
+        ERROR_VARIABLE glibc_err
+        RESULT_VARIABLE glibc_code
+    )
+    if(NOT glibc_code EQUAL 0)
+        message(FATAL_ERROR "${target} glibc build failed:\n${glibc_out}${glibc_err}")
+    endif()
+    expect_audit("${WORK_DIR}/glibc-${name}" "\"arch\": \"${expected_arch}\"")
+    expect_audit("${WORK_DIR}/glibc-${name}" "${expected_version}")
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" -E env
+            "MOSAIC_SYSROOT_ROOT=${SYSROOT_ROOT}"
+            "MOSAIC_CACHE=off"
+            "${MOSAIC}" cc --target=${target}
+            -o "${WORK_DIR}/glibc-cc-${name}" "${WORK_DIR}/main.c"
+        OUTPUT_VARIABLE glibc_cc_out
+        ERROR_VARIABLE glibc_cc_err
+        RESULT_VARIABLE glibc_cc_code
+    )
+    if(NOT glibc_cc_code EQUAL 0)
+        message(FATAL_ERROR "${target} glibc cc failed:\n${glibc_cc_out}${glibc_cc_err}")
+    endif()
+    expect_audit("${WORK_DIR}/glibc-cc-${name}" "\"arch\": \"${expected_arch}\"")
+endfunction()
+
+check_glibc_target(arm-linux-gnu.2.17 arm "GLIBC_2\\.4")
+check_glibc_target(i686-linux-gnu.2.17 x86 "GLIBC_2\\.0")
+check_glibc_target(riscv32-linux-gnu.2.35 riscv "GLIBC_2\\.34")

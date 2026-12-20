@@ -261,12 +261,17 @@ std::string_view Target::libc_name() const {
 
 std::string Target::clang_triple() const {
     switch (os) {
-    case TargetOs::Linux:
-        return std::format(
-            "{}-unknown-linux-{}",
-            arch_name(),
-            libc == TargetLibc::Musl ? "musl" : "gnu"
-        );
+    case TargetOs::Linux: {
+        std::string environment_name = environment;
+        if (environment_name.empty() || environment_name == "gnu" || environment_name == "musl") {
+            if (libc == TargetLibc::Musl) {
+                environment_name = arch == TargetArch::Arm ? "musleabihf" : "musl";
+            } else {
+                environment_name = arch == TargetArch::Arm ? "gnueabihf" : "gnu";
+            }
+        }
+        return std::format("{}-unknown-linux-{}", arch_name(), environment_name);
+    }
     case TargetOs::Windows:
         return std::format(
             "{}-{}-windows-{}",

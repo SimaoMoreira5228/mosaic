@@ -315,14 +315,14 @@ std::expected<ToolResult, std::string> trust_report_tool(const lsp::Json* argume
     }
 
     std::ostringstream json;
-    driver::report_trust_json(compilation.resolved, compilation.typed, compilation.interner, json);
+    driver::report_trust_json(compilation, json);
     const std::expected<lsp::Json, std::string> parsed = lsp::parse_json(json.str());
     if (!parsed) {
         return ToolResult{.is_error = true, .text = "error: invalid trust report"};
     }
 
     std::ostringstream text;
-    driver::report_trust(compilation.resolved, compilation.typed, compilation.interner, text);
+    driver::report_trust(compilation, text);
     lsp::Json result = *parsed;
     result.set("report", lsp::Json::string(text.str()));
     return ToolResult{

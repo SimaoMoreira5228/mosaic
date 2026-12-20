@@ -277,6 +277,29 @@ run_success(trust_inferred_out trust_inferred_err
 require_contains("trust report inferred" "${trust_inferred_out}" "contract sqlite_like [inferred] contracted-safe=no")
 require_not_contains("trust report inferred" "${trust_inferred_out}" "contract sqlite_like [reviewed]")
 
+set(mcp_input "${WORK_DIR}/trust_mcp.ndjson")
+file(WRITE "${mcp_input}" [=[{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"driver-test","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"trust_report","arguments":{"paths":["src/main.mos"]}}}
+]=])
+execute_process(
+    COMMAND "${MOSAIC}" mcp
+    WORKING_DIRECTORY "${project}"
+    INPUT_FILE "${mcp_input}"
+    OUTPUT_VARIABLE mcp_trust_out
+    ERROR_VARIABLE mcp_trust_err
+    RESULT_VARIABLE mcp_trust_code
+)
+if(NOT mcp_trust_code EQUAL 0)
+    message(FATAL_ERROR "mcp trust_report failed: ${mcp_trust_out}\n${mcp_trust_err}")
+endif()
+require_contains("mcp trust report json" "${mcp_trust_out}" "\\\"contracts\\\":[")
+require_contains("mcp trust report json" "${mcp_trust_out}" "\\\"name\\\":\\\"sqlite_like\\\"")
+require_contains("mcp trust report json" "${mcp_trust_out}" "\\\"provenance\\\":\\\"reviewed\\\"")
+require_contains("mcp trust report json" "${mcp_trust_out}" "\\\"contracted_safe\\\":true")
+require_contains("mcp trust report json" "${mcp_trust_out}" "\\\"hash\\\":\\\"${reviewed_hash}\\\"")
+require_contains("mcp trust report json" "${mcp_trust_out}" "\\\"uses\\\":[{\\\"module\\\":\\\"c.h")
+
 set(cache_dir "${WORK_DIR}/cache")
 set(application "${WORK_DIR}/sqlite_like_acceptance")
 run_success(build_first_out build_first_err

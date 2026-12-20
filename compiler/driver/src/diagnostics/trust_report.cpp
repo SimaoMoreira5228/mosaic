@@ -323,12 +323,10 @@ void report_trust(const Compilation& compilation, std::ostream& out) {
     print_contracts(compilation, out);
 }
 
-void report_trust_json(
-    const sema::Resolved& resolved,
-    const sema::Typed& typed,
-    const base::Interner& interner,
-    std::ostream& out
-) {
+void report_trust_json(const Compilation& compilation, std::ostream& out) {
+    const sema::Resolved& resolved = compilation.resolved;
+    const sema::Typed& typed = compilation.typed;
+    const base::Interner& interner = compilation.interner;
     const sema::Package& package = resolved.package;
     const std::vector<ModuleTrust> trust = TrustScanner(resolved, typed, interner).scan();
 
@@ -382,6 +380,65 @@ void report_trust_json(
                 out_text += ",\"count\":" + std::to_string(count) + '}';
             }
             out_text += "]}";
+        }
+        out_text += "]}";
+    }
+    out_text += "],\"contracts\":[";
+    for (std::size_t index = 0; index < compilation.contracts.contracts.size(); ++index) {
+        if (index != 0) {
+            out_text += ',';
+        }
+        const c_contract::LoadedContract& loaded = compilation.contracts.contracts[index];
+        const c_contract::Contract& contract = loaded.contract;
+        const bool reviewed = contract.provenance == c_contract::Provenance::Reviewed;
+        out_text += "{\"name\":";
+        append_json_string(out_text, contract.name);
+        out_text += ",\"provenance\":";
+        append_json_string(out_text, c_contract::provenance_name(contract.provenance));
+        out_text += ",\"contracted_safe\":";
+        out_text += reviewed ? "true" : "false";
+        out_text += ",\"hash\":";
+        append_json_string(out_text, loaded.hash);
+        out_text += ",\"path\":";
+        append_json_string(out_text, loaded.path);
+        out_text += ",\"source\":";
+        append_json_string(out_text, contract.source);
+        out_text += ",\"version\":";
+        append_json_string(out_text, contract.version);
+        out_text += ",\"target\":";
+        append_json_string(out_text, contract.target);
+        out_text += ",\"functions\":[";
+        for (std::size_t function_index = 0; function_index < contract.functions.size();
+             ++function_index) {
+            if (function_index != 0) {
+                out_text += ',';
+            }
+            out_text += "{\"name\":";
+            append_json_string(out_text, contract.functions[function_index].name);
+            out_text += "}";
+        }
+        out_text += "],\"uses\":[";
+        bool first_use = true;
+        for (const CImportUse& use : compilation.set.c_imports) {
+            if (!matches_source(contract.source, use)) {
+                continue;
+            }
+            if (!first_use) {
+                out_text += ',';
+            }
+            first_use = false;
+            out_text += "{\"module\":";
+            append_json_string(out_text, use.module);
+            out_text += ",\"header\":";
+            append_json_string(out_text, use.header);
+            out_text += ",\"site\":";
+            append_json_string(out_text, use.resolved);
+            out_text += "}";
+        }
+        if (first_use) {
+            out_text += "{\"module\":\"<unbound>\",\"header\":\"\",\"site\":";
+            append_json_string(out_text, loaded.path);
+            out_text += "}";
         }
         out_text += "]}";
     }

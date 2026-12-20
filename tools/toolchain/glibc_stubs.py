@@ -142,9 +142,12 @@ def extract_member(archive, name):
 def extract_headers(archive, arch, root):
     include = root / "usr" / "include"
     include.mkdir(parents=True, exist_ok=True)
-    header_arch = {"i686": "x86", "riscv32": "riscv", "riscv64": "riscv"}.get(
-        arch, arch
-    )
+    header_arch = {
+        "i686": "x86",
+        "x86_64": "x86",
+        "riscv32": "riscv",
+        "riscv64": "riscv",
+    }.get(arch, arch)
     generic_prefixes = [
         "zig-0.17.1/lib/libc/include/generic-glibc/",
         "zig-0.17.1/lib/libc/include/any-linux-any/",
@@ -179,9 +182,9 @@ def extract_headers(archive, arch, root):
                 if len(parts) < 3:
                     continue
                 arch_aliases = {arch, "generic", "nptl"}
-                if arch == "x86_64":
+                if arch in ("x86_64", "i686"):
                     arch_aliases.add("x86")
-                if arch == "riscv64":
+                if arch in ("riscv64", "riscv32"):
                     arch_aliases.add("riscv")
                 if parts[1] not in arch_aliases:
                     continue
@@ -196,6 +199,8 @@ def extract_headers(archive, arch, root):
             else:
                 relative = "/".join(parts[1:])
             destination = include / relative
+            if destination.exists():
+                continue
             destination.parent.mkdir(parents=True, exist_ok=True)
             data = bundle.extractfile(member)
             if data is not None:
@@ -254,7 +259,7 @@ def stub_asm(abi, symbols, ptr64):
                         f".size {label}, {max(size, 1)}\n{label}: .zero {max(size, 1)}\n"
                     )
                 else:
-                    lines.append(f"{label}: .quad 0\n")
+                    lines.append(f"{label}: {word} 0\n")
     return "".join(lines), sorted(version_names)
 
 
@@ -327,6 +332,7 @@ _start:
     li a4, 0
     call __libc_start_main
     unimp
+.section .note.GNU-stack,"",%progbits
 """,
         "riscv32": """.text
 .globl _start
@@ -334,13 +340,14 @@ _start:
 _start:
     mv a5, a0
     lw a1, 0(sp)
-    addi a2, sp, 8
+    addi a2, sp, 4
     mv a6, sp
     la a0, main
     li a3, 0
     li a4, 0
     call __libc_start_main
     unimp
+.section .note.GNU-stack,"",%progbits
 """,
         "arm": """.syntax unified
 .text
@@ -349,15 +356,21 @@ _start:
 _start:
     mov r11, #0
     mov r10, #0
-    ldr r0, =main
-    ldr r1, [sp]
-    add r2, sp, #4
+    mov r12, sp
+    ldr r1, [r12]
+    add r2, r12, #4
     mov r3, #0
     mov r4, #0
-    mov r5, #0
-    mov r6, sp
+    str r12, [sp, #-4]!
+    str r4, [sp, #-4]!
+    str r4, [sp, #-4]!
+    ldr r0, .Lmain_delta
+.Lmain_pc:
+    add r0, pc, r0
     bl __libc_start_main
     b .
+.Lmain_delta:
+    .word main - (.Lmain_pc + 8)
 .section .note.GNU-stack,"",%progbits
 """,
         "i686": """.text
@@ -365,19 +378,22 @@ _start:
 .type _start, %function
 _start:
     xorl %ebp, %ebp
-    movl %edx, %ecx
     popl %esi
-    movl %esp, %edx
+    movl %esp, %ecx
+    call .Lget_pc
+.Lget_pc:
+    popl %ebx
+    addl $(main - .Lget_pc), %ebx
     andl $-16, %esp
     pushl %eax
     pushl %esp
     pushl %edx
+    pushl $0
+    pushl $0
     pushl %ecx
-    pushl $0
-    pushl $0
     pushl %esi
-    pushl $main
-    call __libc_start_main
+    pushl %ebx
+    call __libc_start_main@PLT
     hlt
 .section .note.GNU-stack,"",%progbits
 """,
@@ -418,6 +434,7 @@ _start:
         for directory in libs:
             (directory / "crtbeginS.o").write_bytes(out.read_bytes())
             (directory / "crtbegin.o").write_bytes(out.read_bytes())
+            (directory / "crtbeginT.o").write_bytes(out.read_bytes())
         (work / "crtendS.s").write_text('.section .note.GNU-stack,"",%progbits\n')
         subprocess.run(
             [
@@ -433,6 +450,103 @@ _start:
         for directory in libs:
             (directory / "crtendS.o").write_bytes((work / "crtendS.o").read_bytes())
             (directory / "crtend.o").write_bytes((work / "crtendS.o").read_bytes())
+
+
+BUILTINS_SOURCE = """
+typedef unsigned long long u64;
+typedef long long i64;
+typedef unsigned int u32;
+
+static u64 udivmod(u64 n, u64 d, u64* rem) {
+    if (d == 0) {
+        if (rem) *rem = n;
+        return 0;
+    }
+    u64 q = 0;
+    u64 r = 0;
+    for (int i = 0; i < 64; ++i) {
+        r = (r << 1) | (n >> 63);
+        n <<= 1;
+        q <<= 1;
+        if (r >= d) {
+            r -= d;
+            q |= 1;
+        }
+    }
+    if (rem) *rem = r;
+    return q;
+}
+
+u64 __udivdi3(u64 n, u64 d) { return udivmod(n, d, 0); }
+u64 __umoddi3(u64 n, u64 d) { u64 r = 0; (void)udivmod(n, d, &r); return r; }
+
+static u64 shl_small(u64 value, int amount) {
+    while (amount-- > 0) value <<= 1;
+    return value;
+}
+
+static u64 shr_small(u64 value, int amount) {
+    while (amount-- > 0) value >>= 1;
+    return value;
+}
+
+u64 __fixunsdfdi(double value) {
+    union { double d; u64 u; } bits;
+    bits.d = value;
+    u32 hi = (u32)(bits.u >> 32);
+    u32 lo = (u32)bits.u;
+    if ((hi & 0x80000000u) != 0) return 0;
+    int exponent = (int)((hi >> 20) & 0x7ffu) - 1023;
+    if (exponent < 0) return 0;
+    if (exponent >= 64) return ~0ULL;
+    u64 mantissa = (((u64)(hi & 0xfffffu)) << 32) | (u64)lo | (1ULL << 52);
+    if (exponent > 52) return shl_small(mantissa, exponent - 52);
+    return shr_small(mantissa, 52 - exponent);
+}
+
+u64 __aeabi_d2ulz(double value) { return __fixunsdfdi(value); }
+
+typedef struct { u64 quot; u64 rem; } u64pair;
+
+u64pair __aeabi_uldivmod(u64 n, u64 d) {
+    u64pair result;
+    result.rem = 0;
+    result.quot = udivmod(n, d, &result.rem);
+    return result;
+}
+"""
+
+
+def build_builtins(target, work, directory):
+    source = work / "mosaic_builtins.c"
+    obj = work / "mosaic_builtins.o"
+    source.write_text(BUILTINS_SOURCE)
+    subprocess.run(
+        [
+            "clang",
+            f"--target={target}",
+            "-O2",
+            "-ffreestanding",
+            "-fno-builtin",
+            "-fno-stack-protector",
+            "-c",
+            str(source),
+            "-o",
+            str(obj),
+        ],
+        check=True,
+    )
+    archive = directory / "libgcc.a"
+    if archive.exists():
+        archive.unlink()
+    archiver = shutil.which("llvm-ar") or shutil.which("ar")
+    if archiver is None:
+        raise SystemExit("an ar tool is required to build the glibc stub runtime")
+    subprocess.run([archiver, "rcs", str(archive), str(obj)], check=True)
+    eh = directory / "libgcc_eh.a"
+    if eh.exists() or eh.is_symlink():
+        eh.unlink()
+    eh.write_bytes(archive.read_bytes())
 
 
 def main():
@@ -498,6 +612,7 @@ def main():
                 "x86_64": "ld-linux-x86-64.so.2",
                 "riscv64": "ld-linux-riscv64-lp64d.so.1",
                 "arm": "ld-linux-armhf.so.3",
+                "riscv32": "ld-linux-riscv32-ilp32d.so.1",
                 "i686": "ld-linux.so.2",
             }.get(arch, f"ld-linux-{arch}.so.2")
         else:
@@ -523,6 +638,13 @@ def main():
                 link.unlink()
             link.symlink_to(libdir / "libgcc_s.so.1")
     generate_crt(triple, arch, root, work, ptr64)
+    for directory in (root / "lib", root / "usr/lib", libdir):
+        directory.mkdir(parents=True, exist_ok=True)
+        if ptr64:
+            for nm in ("libgcc.a", "libgcc_eh.a"):
+                (directory / nm).write_bytes(b"!<arch>\n")
+        else:
+            build_builtins(triple, work, directory)
     shutil.rmtree(work, ignore_errors=True)
 
 

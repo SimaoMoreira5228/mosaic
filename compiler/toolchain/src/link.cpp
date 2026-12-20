@@ -148,6 +148,10 @@ LinkResult link(const LinkRequest& request) {
     const std::optional<base::Target> parsed_target = request.target.empty()
         ? std::optional<base::Target>{base::Target::host()}
         : base::Target::parse(request.target);
+    if (parsed_target && parsed_target->os == base::TargetOs::Linux &&
+        parsed_target->libc == base::TargetLibc::Glibc && !request.sysroot.empty()) {
+        arguments.push_back("--gcc-toolchain=" + request.sysroot + "/usr");
+    }
     const bool musl = parsed_target && parsed_target->libc == base::TargetLibc::Musl;
     const bool shared = std::ranges::any_of(request.flags, [](const std::string& flag) {
         return flag == "-shared";
