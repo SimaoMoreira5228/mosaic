@@ -68,6 +68,15 @@ void Machine::exec_call(const mir::Call& call) {
         return;
     }
 
+    if (direct) {
+        const sema::FnSig* sig = program_.env().typed.sigs.fn(call.callee.def);
+        const ForeignCall* foreign = find_foreign(call.callee.def);
+        if (sig != nullptr && !sig->has_body && foreign != nullptr) {
+            exec_foreign_call(call, *foreign);
+            return;
+        }
+    }
+
     CallTarget target;
     const bool resolved = direct ? resolve_direct(call, target) : resolve_indirect(call, target);
     if (!resolved) {

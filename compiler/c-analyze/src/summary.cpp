@@ -1,5 +1,6 @@
 #include "summary.hpp"
 
+#include "contract_analysis.hpp"
 #include "ownership.hpp"
 
 #include <algorithm>
@@ -129,7 +130,11 @@ FunctionSummary function_summary(const clang::FunctionDecl& function, clang::AST
     return summary;
 }
 
-void collect_declarations(clang::ASTContext& context, Summary& summary) {
+void collect_declarations(
+    clang::ASTContext& context,
+    Summary& summary,
+    const c_contract::ContractSet* contracts
+) {
     const clang::SourceManager& sources = context.getSourceManager();
     const clang::PrintingPolicy policy = context.getPrintingPolicy();
     std::map<std::string, FunctionSummary> functions;
@@ -145,6 +150,15 @@ void collect_declarations(clang::ASTContext& context, Summary& summary) {
             FunctionSummary candidate = function_summary(*function, context);
             if (candidate.has_body && candidate.tier == Tier::A) {
                 analyze_ownership(*function, context, summary.path, summary.findings);
+            }
+            if (candidate.has_body && contracts != nullptr) {
+                analyze_contract_calls(
+                    *function,
+                    context,
+                    *contracts,
+                    summary.path,
+                    summary.findings
+                );
             }
             const auto found = functions.find(candidate.name);
             if (found == functions.end()) {
@@ -358,28 +372,36 @@ class Diagnostics : public clang::DiagnosticConsumer {
 
 class Consumer : public clang::ASTConsumer {
   public:
-    Consumer(const clang::Preprocessor& preprocessor, Summary& summary) :
-        preprocessor_(preprocessor), summary_(summary) {
+    Consumer(
+        const clang::Preprocessor& preprocessor,
+        Summary& summary,
+        const c_contract::ContractSet* contracts
+    ) : preprocessor_(preprocessor), summary_(summary), contracts_(contracts) {
     }
 
     void HandleTranslationUnit(clang::ASTContext& context) override {
-        collect_declarations(context, summary_);
+        collect_declarations(context, summary_, contracts_);
         collect_macros(preprocessor_, summary_);
+        if (contracts_ != nullptr) {
+            validate_contracts(context, *contracts_, summary_);
+        }
     }
 
   private:
     const clang::Preprocessor& preprocessor_;
     Summary& summary_;
+    const c_contract::ContractSet* contracts_;
 };
 
 class Action : public clang::ASTFrontendAction {
   public:
-    explicit Action(Summary& summary) : summary_(summary) {
+    Action(Summary& summary, const c_contract::ContractSet* contracts) :
+        summary_(summary), contracts_(contracts) {
     }
 
     std::unique_ptr<clang::ASTConsumer>
     CreateASTConsumer(clang::CompilerInstance& instance, llvm::StringRef) override {
-        return std::make_unique<Consumer>(instance.getPreprocessor(), summary_);
+        return std::make_unique<Consumer>(instance.getPreprocessor(), summary_, contracts_);
     }
 
     bool BeginSourceFileAction(clang::CompilerInstance& instance) override {
@@ -389,19 +411,15 @@ class Action : public clang::ASTFrontendAction {
 
   private:
     Summary& summary_;
+    const c_contract::ContractSet* contracts_;
 };
 
 }
 
-Summary summarize(std::string_view source_path, const Options& options) {
+Summary
+summarize_source(std::string_view source_path, std::string_view code, const Options& options) {
     Summary summary;
     summary.path = std::string(source_path);
-
-    std::string code;
-    if (!read_file(summary.path, code)) {
-        summary.error = "cannot read input file";
-        return summary;
-    }
 
     std::vector<std::string> arguments{
         "-x",
@@ -430,8 +448,8 @@ Summary summarize(std::string_view source_path, const Options& options) {
     }
 
     const bool ok = clang::tooling::runToolOnCodeWithArgs(
-        std::make_unique<Action>(summary),
-        code,
+        std::make_unique<Action>(summary, options.contracts),
+        std::string(code),
         arguments,
         summary.path
     );
@@ -439,6 +457,19 @@ Summary summarize(std::string_view source_path, const Options& options) {
         summary.error = "clang could not parse the input";
     }
     return summary;
+}
+
+Summary summarize(std::string_view source_path, const Options& options) {
+    Summary summary;
+    summary.path = std::string(source_path);
+
+    std::string code;
+    if (!read_file(summary.path, code)) {
+        summary.error = "cannot read input file";
+        return summary;
+    }
+
+    return summarize_source(source_path, code, options);
 }
 
 const char* tier_name(Tier tier) {
@@ -491,6 +522,10 @@ const char* evidence_class_name(EvidenceClass evidence) {
         return "potential";
     case EvidenceClass::Unknown:
         return "unknown";
+    case EvidenceClass::Reviewed:
+        return "reviewed";
+    case EvidenceClass::Inferred:
+        return "inferred";
     }
     return "unknown";
 }

@@ -17,7 +17,11 @@ struct ValidationError {
     std::string message;
 };
 
-[[nodiscard]] std::vector<ValidationError>
-validate(const mir::Body& body, const mir::Env& env, const Facts& facts);
+[[nodiscard]] std::vector<ValidationError> validate(
+    const mir::Body& body,
+    const mir::Env& env,
+    const Facts& facts,
+    const ViewStorageSummaries* summaries = nullptr
+);
 
 }

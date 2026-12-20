@@ -1,5 +1,6 @@
 #include "c/import/c_imports.hpp"
 
+#include <algorithm>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -10,6 +11,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
 #include <vector>
 
@@ -32,6 +34,7 @@ struct Request {
     std::vector<std::string> defines;
     std::string standard;
     std::string strip_prefix;
+    std::string resolved;
 };
 
 class ManifestCache {
@@ -246,6 +249,7 @@ void load_c_imports(
                 .strip_prefix = import.strip_prefix
                     ? std::string(interner.resolve(*import.strip_prefix))
                     : std::string{},
+                .resolved = {},
             };
 
             std::set<std::string> dir_seen;
@@ -263,6 +267,7 @@ void load_c_imports(
             }
 
             const std::string resolved = resolve_c_header(header, request.include_dirs);
+            request.resolved = resolved;
             std::string identity = library != nullptr ? config_identity(*library) : "default";
             identity += '\n';
             identity += 'P';
@@ -408,9 +413,28 @@ void load_c_imports(
             }
 
             set.includes.push_back(header);
+            set.c_imports.push_back(
+                CImportUse{.header = header, .resolved = resolved, .module = module}
+            );
             requests.push_back(std::move(request));
         }
     }
+
+    std::ranges::sort(set.c_imports, [](const CImportUse& left, const CImportUse& right) {
+        return std::tie(left.module, left.header, left.resolved) <
+            std::tie(right.module, right.header, right.resolved);
+    });
+    set.c_imports.erase(
+        std::unique(
+            set.c_imports.begin(),
+            set.c_imports.end(),
+            [](const CImportUse& left, const CImportUse& right) {
+                return left.module == right.module && left.header == right.header &&
+                    left.resolved == right.resolved;
+            }
+        ),
+        set.c_imports.end()
+    );
 
     for (const Request& request : requests) {
         std::string error;
@@ -435,6 +459,16 @@ void load_c_imports(
         }
         set.c_accessor_decls += generated->accessor_decls;
         set.c_accessors += generated->accessor_defs;
+        for (const c_import::InterpWrapper& wrapper : generated->interp_wrappers) {
+            set.c_interp_wrappers.push_back(
+                CInterpWrapper{
+                    .module = wrapper.module,
+                    .name = wrapper.name,
+                    .symbol = wrapper.symbol,
+                    .code = wrapper.code,
+                }
+            );
+        }
 
         const std::string path = std::format("c-import/{}", request.module);
         const auto added = sources.add(path, generated->module);

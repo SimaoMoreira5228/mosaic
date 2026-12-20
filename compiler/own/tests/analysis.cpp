@@ -398,6 +398,7 @@ TEST(Ownership, ObligationsMustAgreeAtJoins) {
             .data = mir::ObligationEvent{
                 .action = mir::ObligationAction::Register,
                 .id = mir::ObligationId{0},
+                .point = {},
             },
         },
     };

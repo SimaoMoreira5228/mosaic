@@ -20,6 +20,19 @@ struct CImportUnit {
     std::vector<std::string> sources;
 };
 
+struct CInterpWrapper {
+    std::string module;
+    std::string name;
+    std::string symbol;
+    std::string code;
+};
+
+struct CImportUse {
+    std::string header;
+    std::string resolved;
+    std::string module;
+};
+
 struct SourceSet {
     std::vector<base::FileId> files;
     std::vector<front::Ast> asts;
@@ -28,12 +41,14 @@ struct SourceSet {
     std::vector<std::string> defines;
     std::string c_accessor_decls;
     std::string c_accessors;
+    std::vector<CInterpWrapper> c_interp_wrappers;
     std::string standard = "c11";
     std::string profile = "std";
     std::string edition = "2026";
     std::string target;
     std::string sysroot;
     std::vector<CImportUnit> c_units;
+    std::vector<CImportUse> c_imports;
 };
 
 void load_std_imports(

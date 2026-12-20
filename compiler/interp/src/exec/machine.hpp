@@ -117,6 +117,8 @@ class Machine {
     void exec_switch(const mir::Switch& select);
     void exec_checked(const mir::Checked& checked);
     void exec_call(const mir::Call& call);
+    void exec_foreign_call(const mir::Call& call, const ForeignCall& foreign);
+    [[nodiscard]] const ForeignCall* find_foreign(sema::DefId def) const;
     void exec_bitfield(const mir::Call& call, const CallTarget& target);
     void exec_return();
     void exec_trap(mir::TrapKind kind);
@@ -258,6 +260,7 @@ class Machine {
     std::vector<Frame> frames_;
     std::vector<LocalState> states_;
     std::vector<PendingDrop> pending_drops_;
+    std::vector<std::uint8_t> foreign_input_;
     std::vector<SubstEntry> call_subst_;
 
     const mir::Body* body_ = nullptr;

@@ -7,6 +7,7 @@
 
 #include "c/import/std_imports.hpp"
 #include "check/check.hpp"
+#include "contract.hpp"
 #include "diagnostics.hpp"
 #include "interner.hpp"
 #include "package/resolve.hpp"
@@ -34,6 +35,9 @@ struct Compilation {
     sema::Typed typed;
     std::string target;
     std::string sysroot;
+    std::vector<std::string> contract_paths;
+    std::vector<std::string> input_paths;
+    c_contract::ContractSet contracts;
 };
 
 std::vector<std::string> expand_paths(const std::vector<std::string>& paths);

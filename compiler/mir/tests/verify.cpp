@@ -60,7 +60,7 @@ class Hand {
     Statement event(ObligationAction action, std::uint32_t id) {
         return Statement{
             .span = {},
-            .data = ObligationEvent{.action = action, .id = ObligationId{id}},
+            .data = ObligationEvent{.action = action, .id = ObligationId{id}, .point = {}},
         };
     }
 

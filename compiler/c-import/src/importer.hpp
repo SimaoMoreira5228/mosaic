@@ -8,10 +8,18 @@
 
 namespace mosaic::c_import {
 
+struct InterpWrapper {
+    std::string module;
+    std::string name;
+    std::string symbol;
+    std::string code;
+};
+
 struct Generated {
     std::string module;
     std::string accessor_decls;
     std::string accessor_defs;
+    std::vector<InterpWrapper> interp_wrappers;
     std::vector<std::string> limitations;
 };
 

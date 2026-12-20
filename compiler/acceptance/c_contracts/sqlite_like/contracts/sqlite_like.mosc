@@ -1,0 +1,26 @@
+contract sqlite_like {
+    source "include/sqlite_like.h";
+    version "1.0.0";
+    target "host";
+    provenance reviewed;
+    reviewed_by "acceptance";
+    evidence "sqlite-like ownership and close status contract";
+
+    constant SQLITE_OK = 0;
+    constant SQLITE_BUSY = 5;
+
+    fn sqlite_like_open {
+        arg(0): c_string(utf8, nul_terminated);
+        arg(1): out_nullable_handle(sqlite_like);
+        result: status_code;
+        ensures(result == SQLITE_OK): owns(*arg(1));
+        ensures(result != SQLITE_OK && *arg(1) != null): initializes(*arg(1));
+    }
+
+    fn sqlite_like_close {
+        arg(0): borrowed_exclusive_handle(sqlite_like);
+        result: status_code;
+        ensures(result == SQLITE_OK): closed(arg(0));
+        ensures(result != SQLITE_OK): still_open(arg(0));
+    }
+}

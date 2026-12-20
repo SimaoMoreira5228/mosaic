@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <random>
 #include <sstream>
 #include <string>
@@ -26,6 +27,7 @@
 #include "diagnostics/diagnostics_json.hpp"
 #include "lower/lower.hpp"
 #include "run.hpp"
+#include "run/foreign.hpp"
 #include "run/pipeline.hpp"
 
 #ifndef _WIN32
@@ -410,6 +412,14 @@ int run_interp_tests(
         .interner = compilation.interner,
     };
 
+    std::string foreign_error;
+    std::unique_ptr<ForeignRuntime> foreign =
+        prepare_foreign_calls(compilation, mir, foreign_error);
+    if (!foreign && !foreign_error.empty()) {
+        std::cerr << "error: " << foreign_error << '\n';
+        return exit_failure;
+    }
+
     std::size_t passed = 0;
     std::size_t failed = 0;
     std::string cases;
@@ -425,7 +435,11 @@ int run_interp_tests(
             env,
             compilation.sources,
             test.body,
-            interp::Options{.trace = trace},
+            interp::Options{
+                .trace = trace,
+                .foreign_calls = foreign ? foreign->calls().data() : nullptr,
+                .foreign_call_count = foreign ? foreign->calls().size() : 0,
+            },
             streams
         );
 

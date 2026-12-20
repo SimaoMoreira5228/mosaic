@@ -30,6 +30,8 @@ call_result_origins(const mir::Body& body, const mir::Env& env, const mir::Call&
 
 [[nodiscard]] ReturnOrigin return_origin(const mir::Body& body, const mir::Env& env);
 
+[[nodiscard]] ViewStorageSummaries analysis_view_storage(const mir::Mir& mir, const mir::Env& env);
+
 [[nodiscard]] inline std::uint32_t param_loan_count(const mir::Body& body) {
     return body.kind == mir::BodyKind::Function ? body.arg_count : 0;
 }

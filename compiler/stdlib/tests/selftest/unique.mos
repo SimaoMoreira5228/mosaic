@@ -1,0 +1,67 @@
+module selftest_unique;
+
+import std.alloc.bump;
+import std.alloc.unique;
+import std.alloc.vec;
+import std.core.alloc;
+import std.core.option;
+import std.core.result;
+import std.global;
+import std.testing;
+
+struct Token {
+    id: i32;
+
+    pub fn drop(&mut self) {
+        testing.expect(self.id > 0);
+    }
+}
+
+fn unique_with_bump() {
+    var storage = [
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+    ];
+    let base = &raw mut storage[0] as raw<u8>;
+    var arena = bump.new(base, 64);
+    var value = testing.expect_ok(unique.Unique.try_new_in(arena, 7_i32));
+    testing.expect_eq(*value.get(), 7);
+    *value.get_mut() = 9;
+    testing.expect_eq(*value.get(), 9);
+    let token = value.into_inner();
+    testing.expect_eq(token, 9);
+}
+
+fn unique_with_global() {
+    var value = testing.expect_ok(
+        unique.Unique.try_new_in(global.Global {}, Token { id: 3 }),
+    );
+    testing.expect_eq(value.get().id, 3);
+    testing.expect((value.as_pointer() as usize) % 4 == 0);
+}
+
+fn global_collections() {
+    var values: vec.Vec<i32, global.Global> = vec.Vec.new_in(global.Global {});
+    var index: i32 = 0;
+    while index < 40 {
+        testing.expect(values.try_push(index).is_ok());
+        index += 1;
+    }
+    testing.expect_eq(values.len(), 40);
+    testing.expect_eq(*values.get(39).unwrap(), 39);
+    testing.expect_eq(*values.first().unwrap(), 0);
+    testing.expect_eq(values.pop().unwrap(), 39);
+}
+
+fn main() {
+    unique_with_bump();
+    unique_with_global();
+    global_collections();
+    print("ok");
+}

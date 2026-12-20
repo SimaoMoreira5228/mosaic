@@ -365,6 +365,14 @@ std::string generated_c_key(
         }
     }
 
+    key.field("contracts");
+    key.field(std::to_string(compilation.contracts.contracts.size()));
+    for (const c_contract::LoadedContract& loaded : compilation.contracts.contracts) {
+        key.field(loaded.contract.name);
+        key.field(c_contract::provenance_name(loaded.contract.provenance));
+        key.field(loaded.hash);
+    }
+
     for (const TypeLayoutHash& layout : layout_hashes(compilation)) {
         key.field("layout");
         key.field(layout.module);
@@ -510,6 +518,7 @@ std::string object_key(const ObjectKey& inputs) {
     add_strings(key, inputs.flags);
     add_strings(key, inputs.defines);
     add_strings(key, inputs.include_dirs);
+    add_strings(key, inputs.contracts);
     key.file(inputs.source_path, inputs.source_contents);
     key.field(std::to_string(inputs.headers.size()));
     for (const HeaderFile& header : inputs.headers) {

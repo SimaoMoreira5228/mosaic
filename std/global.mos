@@ -1,0 +1,107 @@
+module std.global;
+
+import c "stdlib.h" as c;
+
+import std.core.alloc;
+import std.core.int;
+import std.core.option;
+import std.core.result;
+
+@derive(Copy)
+pub struct Global {}
+
+fn align_up(value: usize, align: usize) -> Option<usize> {
+    let mask = align - 1;
+    let raised = match value.checked_add(mask) {
+        Some(sum) => sum,
+        None => return None,
+    };
+    return Some(raised & ~mask);
+}
+
+fn allocate(layout: alloc.Layout) -> Result<raw<u8>, alloc.AllocError> {
+    let size = layout.size();
+    let align = layout.align();
+    if size == 0 || align == 0 || (align & (align - 1)) != 0 {
+        return Err(alloc.AllocError.InvalidLayout);
+    }
+
+    let header = size_of<usize>();
+    let overhead = match header.checked_add(align - 1) {
+        Some(value) => value,
+        None => return Err(alloc.AllocError.InvalidLayout),
+    };
+    let total = match size.checked_add(overhead) {
+        Some(value) => value,
+        None => return Err(alloc.AllocError.OutOfMemory),
+    };
+
+    let raw_base = unsafe { c.malloc(total as c.size_t) };
+    if raw_base == null {
+        return Err(alloc.AllocError.OutOfMemory);
+    }
+
+    let base = raw_base as usize;
+    let start = match base.checked_add(header) {
+        Some(value) => value,
+        None => {
+            unsafe { c.free(raw_base); }
+            return Err(alloc.AllocError.OutOfMemory);
+        }
+    };
+    let aligned = match align_up(start, align) {
+        Some(value) => value,
+        None => {
+            unsafe { c.free(raw_base); }
+            return Err(alloc.AllocError.OutOfMemory);
+        }
+    };
+
+    let slot = unsafe { (aligned - header) as raw<usize> };
+    unsafe { ptr_write(slot, base); }
+    let pointer = unsafe { aligned as raw<u8> };
+    return Ok(pointer);
+}
+
+fn release(pointer: raw<u8>) {
+    if pointer == null {
+        return;
+    }
+    let slot = unsafe { (pointer as usize - size_of<usize>()) as raw<usize> };
+    let base = unsafe { ptr_read(slot) };
+    unsafe { c.free((base as usize) as raw<void>); }
+}
+
+extend Global : alloc.Allocator {
+    pub fn alloc(&mut self, layout: alloc.Layout) -> Result<raw<u8>, alloc.AllocError> {
+        return allocate(layout);
+    }
+
+    pub fn realloc(&mut self, pointer: raw<u8>, old: alloc.Layout, new_size: usize) -> Result<
+        raw<u8>,
+        alloc.AllocError,
+    > {
+        if new_size == 0 || old.size() == 0 || old.align() == 0 {
+            return Err(alloc.AllocError.InvalidLayout);
+        }
+
+        let layout = match alloc.Layout.new(new_size, old.align()) {
+            Some(value) => value,
+            None => return Err(alloc.AllocError.InvalidLayout),
+        };
+        let moved = match allocate(layout) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let copy = if old.size() < new_size { old.size() } else { new_size };
+        if copy != 0 {
+            unsafe { ptr_copy(moved, pointer, copy); }
+        }
+        release(pointer);
+        return Ok(moved);
+    }
+
+    pub fn free(&mut self, pointer: raw<u8>, layout: alloc.Layout) {
+        release(pointer);
+    }
+}

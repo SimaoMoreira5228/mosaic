@@ -125,6 +125,12 @@ void Generator::emit_extern_call(const mir::Call& call, sema::DefId def, const V
         }
         used_globals_[def.value] = 1;
         body_ << "mo_global_" << def.value;
+    } else if (is_imported_c_function(def) && c_wrapper_supported(def)) {
+        if (used_c_wrappers_.size() <= def.value) {
+            used_c_wrappers_.resize(def.value + 1, 0);
+        }
+        used_c_wrappers_[def.value] = 1;
+        body_ << c_wrapper_name(def);
     } else if (!sig->c_symbol.empty()) {
         body_ << sig->c_symbol;
     } else {

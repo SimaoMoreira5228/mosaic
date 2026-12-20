@@ -144,6 +144,34 @@ function(code_lens_payload id uri out)
     )
 endfunction()
 
+function(formatting_payload id uri out)
+    set(${out}
+        "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"textDocument/formatting\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"},\"options\":{\"tabSize\":4,\"insertSpaces\":true}}}"
+        PARENT_SCOPE
+    )
+endfunction()
+
+function(call_hierarchy_prepare_payload id uri line character out)
+    set(${out}
+        "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"textDocument/prepareCallHierarchy\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"},\"position\":{\"line\":${line},\"character\":${character}}}}"
+        PARENT_SCOPE
+    )
+endfunction()
+
+function(call_hierarchy_incoming_payload id item out)
+    set(${out}
+        "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"callHierarchy/incomingCalls\",\"params\":{\"item\":${item}}}"
+        PARENT_SCOPE
+    )
+endfunction()
+
+function(call_hierarchy_outgoing_payload id item out)
+    set(${out}
+        "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"callHierarchy/outgoingCalls\",\"params\":{\"item\":${item}}}"
+        PARENT_SCOPE
+    )
+endfunction()
+
 function(count_occurrences haystack needle out)
     set(count 0)
     set(rest "${haystack}")

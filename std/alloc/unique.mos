@@ -1,0 +1,96 @@
+module std.alloc.unique;
+
+import std.core.alloc;
+import std.core.result;
+
+pub struct UniqueError<T, A: alloc.Allocator> {
+    value: T;
+    allocator: A;
+    error: alloc.AllocError;
+}
+
+extend<T, A: alloc.Allocator> UniqueError<T, A> {
+    pub fn into_parts(self) -> (T, A, alloc.AllocError) {
+        let UniqueError { value, allocator, error } = self;
+        return (value, allocator, error);
+    }
+
+    pub fn error(&self) -> alloc.AllocError {
+        return self.error;
+    }
+}
+
+pub struct Unique<T, A: alloc.Allocator> {
+    pointer: raw<T>;
+    allocator: A;
+
+    pub fn drop(&mut self) {
+        unsafe { ptr_drop_in_place(self.pointer); }
+        let size = size_of<T>();
+        let allocated = if size == 0 { 1 } else { size };
+        match alloc.Layout.new(allocated, align_of<T>()) {
+            Some(layout) => self.allocator.free(self.pointer as raw<u8>, layout),
+            None => {}
+        }
+        self.pointer = null;
+    }
+}
+
+extend<T, A: alloc.Allocator> Unique<T, A> {
+    pub static fn try_new_in(
+        allocator: A,
+        value: T,
+    ) -> Result<Unique<T, A>, UniqueError<T, A>> {
+        let size = size_of<T>();
+        let allocated = if size == 0 { 1 } else { size };
+        let layout = match alloc.Layout.new(allocated, align_of<T>()) {
+            Some(found) => found,
+            None => {
+                return Err(
+                    UniqueError {
+                        value: value,
+                        allocator: allocator,
+                        error: alloc.AllocError.InvalidLayout,
+                    },
+                );
+            }
+        };
+
+        var owner = allocator;
+        let pointer = match owner.alloc(layout) {
+            Ok(address) => address as raw<T>,
+            Err(error) => {
+                return Err(
+                    UniqueError { value: value, allocator: owner, error: error },
+                );
+            }
+        };
+        unsafe { ptr_write(pointer, value); }
+        return Ok(Unique { pointer: pointer, allocator: owner });
+    }
+
+    pub fn get(&self) -> &T {
+        return unsafe { &*self.pointer };
+    }
+
+    pub fn get_mut(&mut self) -> &mut T {
+        return unsafe { &mut *self.pointer };
+    }
+
+    pub fn as_pointer(&self) -> raw<T> {
+        return self.pointer;
+    }
+
+    pub fn into_inner(self) -> T {
+        let Unique { pointer, allocator } = self;
+        let value = unsafe { ptr_read(pointer) };
+        let size = size_of<T>();
+        let allocated = if size == 0 { 1 } else { size };
+        var owner = allocator;
+        match alloc.Layout.new(allocated, align_of<T>()) {
+            Some(layout) => owner.free(pointer as raw<u8>, layout),
+            None => {}
+        }
+        return value;
+    }
+}

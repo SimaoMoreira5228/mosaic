@@ -8,10 +8,19 @@
 
 namespace mosaic::lsp {
 
+struct InlayHintSettings {
+    bool types = true;
+    bool parameters = true;
+    bool cleanup = false;
+    bool defers = false;
+    bool try_conversions = false;
+};
+
 [[nodiscard]] Json inlay_hints_result(
-    const driver::Compilation& compilation,
+    driver::Compilation& compilation,
     std::string_view document_uri,
-    Range range
+    Range range,
+    const InlayHintSettings& settings
 );
 
 }

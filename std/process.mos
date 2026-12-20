@@ -1,0 +1,25 @@
+module std.process;
+
+import c "stdlib.h" as c;
+
+import std.core.result;
+
+@derive(Copy, Eq)
+pub enum ProcessError {
+    Failed,
+}
+
+pub fn status(command: c_string_view) -> i32 {
+    return unsafe { c.system(command.as_raw()) as i32 };
+}
+
+pub fn run(command: c_string_view) -> Result<void, ProcessError> {
+    if status(command) != 0 {
+        return Err(ProcessError.Failed);
+    }
+    return Ok();
+}
+
+pub fn exit(code: i32) {
+    unsafe { c.exit(code as c_int); }
+}

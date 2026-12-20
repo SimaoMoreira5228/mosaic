@@ -1,0 +1,36 @@
+module acceptance_unique_global;
+
+import std.alloc.unique;
+import std.alloc.vec;
+import std.core.result;
+import std.global;
+import std.testing;
+
+struct Token {
+    id: i32;
+
+    pub fn drop(&mut self) {
+        print(-self.id);
+    }
+}
+
+fn main() {
+    var unique = match unique.Unique.try_new_in(global.Global {}, Token { id: 4 }) {
+        Ok(value) => value,
+        Err(_) => unreachable(),
+    };
+    print(unique.get().id);
+    unique.get_mut().id = 5;
+    print(unique.get().id);
+    let inner = unique.into_inner();
+    print(inner.id);
+
+    var values: vec.Vec<i32, global.Global> = vec.Vec.new_in(global.Global {});
+    var index: i32 = 0;
+    while index < 10 {
+        testing.expect(values.try_push(index).is_ok());
+        index += 1;
+    }
+    print(values.len());
+    print(*values.last().unwrap());
+}

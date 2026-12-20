@@ -7,6 +7,8 @@ add_executable(mosaic
     src/doctor/doctor_command.cpp
     src/msvc/msvc_command.cpp
     src/build/build.cpp
+    src/c/contract/c_contract_command.cpp
+    src/c/contract/c_contracts.cpp
     src/c/import/c_compdb.cpp
     src/c/import/c_imports.cpp
     src/c/import/c_import_inspect.cpp
@@ -24,17 +26,23 @@ add_executable(mosaic
     src/run/watch.cpp
     src/run/watch_hot.cpp
     src/run/pipeline.cpp
+    src/run/foreign.cpp
     src/run/source_io.cpp
     src/c/import/std_imports.cpp
     src/build/compiler.cpp
     src/diagnostics/trust_report.cpp
+    src/lsp/analysis/c_diagnostics.cpp
+    src/lsp/analysis/contracts.cpp
     src/lsp/analysis/document_analysis.cpp
+    src/lsp/analysis/ownership.cpp
     src/lsp/analysis/pull_diagnostics.cpp
     src/lsp/analysis/semantic.cpp
     src/lsp/features/editing/code_actions.cpp
     src/lsp/features/editing/completion.cpp
+    src/lsp/features/editing/formatting.cpp
     src/lsp/features/editing/inlay_hints.cpp
     src/lsp/features/editing/semantic_tokens.cpp
+    src/lsp/features/navigation/call_hierarchy.cpp
     src/lsp/features/navigation/code_lens.cpp
     src/lsp/features/navigation/document_symbols.cpp
     src/lsp/features/navigation/features.cpp
@@ -70,7 +78,7 @@ target_compile_definitions(mosaic PRIVATE
     MOSAIC_DEFAULT_SYSROOT_ROOT="${MOSAIC_DEFAULT_SYSROOT_ROOT}"
     MOSAIC_TOOLCHAIN_MANIFEST_DIR="${CMAKE_SOURCE_DIR}/toolchain"
 )
-target_link_libraries(mosaic PRIVATE mosaic::front mosaic::fmt mosaic::sema mosaic::mir mosaic::own mosaic::interp mosaic::cgen mosaic::stdlib mosaic::c_import mosaic::toolchain mosaic::audit mosaic::c_analyze)
+target_link_libraries(mosaic PRIVATE ${CMAKE_DL_LIBS} mosaic::front mosaic::fmt mosaic::sema mosaic::mir mosaic::own mosaic::interp mosaic::cgen mosaic::stdlib mosaic::c_import mosaic::c_contract mosaic::toolchain mosaic::audit mosaic::c_analyze)
 if(APPLE)
     target_link_options(mosaic PRIVATE -Wl,-dead_strip)
 elseif(NOT MSVC)
@@ -342,6 +350,14 @@ if(MOSAIC_BUILD_TESTS)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/c_analyze.cmake
     )
 
+    add_test(NAME driver.c_contract
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_c_contract
+            -DFIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/../acceptance/c_contracts/sqlite_like
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/c_contract.cmake
+    )
+
     add_test(NAME driver.tests_runner
         COMMAND ${CMAKE_COMMAND}
             -DMOSAIC=$<TARGET_FILE:mosaic>
@@ -476,6 +492,14 @@ if(MOSAIC_BUILD_TESTS)
                 -DCC_LIST=${std_time_cc_list}
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/std_env.cmake
         )
+
+        add_test(NAME driver.std_fs
+            COMMAND ${CMAKE_COMMAND}
+                -DMOSAIC=$<TARGET_FILE:mosaic>
+                -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_std_fs
+                -DCC_LIST=${std_time_cc_list}
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/std_fs.cmake
+        )
     endif()
 
     set(std_math_compilers)
@@ -510,6 +534,48 @@ if(MOSAIC_BUILD_TESTS)
             -DMOSAIC=$<TARGET_FILE:mosaic>
             -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/lsp_code_lens
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/lsp_code_lens.cmake
+    )
+
+    add_test(NAME lsp.formatting
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/lsp_formatting
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/lsp_formatting.cmake
+    )
+
+    add_test(NAME lsp.call_hierarchy
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/lsp_call_hierarchy
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/lsp_call_hierarchy.cmake
+    )
+
+    add_test(NAME lsp.hover
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/lsp_hover
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/lsp_hover.cmake
+    )
+
+    add_test(NAME lsp.inlay_hints
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/lsp_inlay_hints
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/lsp_inlay.cmake
+    )
+
+    add_test(NAME lsp.c_analyzer
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/lsp_c_analyzer
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/lsp_c_analyze.cmake
+    )
+
+    add_test(NAME lsp.single_function_edit_latency
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/lsp_latency
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/lsp_latency.cmake
     )
 
     add_test(NAME driver.mcp

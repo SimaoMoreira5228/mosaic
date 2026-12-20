@@ -31,7 +31,7 @@ class Server {
     void handle_request(std::string_view method, const Json& id, const Json* params);
     void handle_notification(std::string_view method, const Json* params);
 
-    void initialize(const Json& id);
+    void initialize(const Json& id, const Json* params);
 
     void hover_request(const Json& id, const Json* params);
 
@@ -63,6 +63,14 @@ class Server {
 
     void code_lens_request(const Json& id, const Json* params);
 
+    void formatting_request(const Json& id, const Json* params);
+
+    void prepare_call_hierarchy_request(const Json& id, const Json* params);
+
+    void incoming_calls_request(const Json& id, const Json* params);
+
+    void outgoing_calls_request(const Json& id, const Json* params);
+
     void did_open(const Json* params);
 
     void did_change(const Json* params);
@@ -70,6 +78,10 @@ class Server {
     void did_save(const Json* params);
 
     void did_close(const Json* params);
+
+    void did_change_configuration(const Json* params);
+
+    void update_inlay_settings(const Json* settings);
 
     void analyze_project(const std::string& key);
 
@@ -97,6 +109,7 @@ class Server {
     std::ostream& output_;
     std::unordered_map<std::string, Document> documents_;
     std::unordered_map<std::string, std::vector<std::string>> published_;
+    InlayHintSettings inlay_settings_;
     bool shutting_down_ = false;
     bool exit_requested_ = false;
     int exit_code_ = 0;

@@ -9,6 +9,7 @@
 #include "audit/audit_command.hpp"
 #include "c/analyze/c_analyze.hpp"
 #include "c/backend/c_backend.hpp"
+#include "c/contract/c_contract_command.hpp"
 #include "c/import/c_compdb.hpp"
 #include "c/import/c_import_inspect.hpp"
 #include "cc/cc_command.hpp"
@@ -91,6 +92,10 @@ int main(int argc, char** argv) {
                 mode.bce_report = true;
             } else if (argument == "--trust-report") {
                 mode.trust_report = true;
+            } else if (argument == "--contract" && i + 1 < argc) {
+                mode.contracts.emplace_back(argv[++i]);
+            } else if (argument.starts_with("--contract=")) {
+                mode.contracts.emplace_back(argument.substr(11));
             } else if (argument == "--watch") {
                 watch = true;
             } else if (argument == "--watch-interval-ms" && i + 1 < argc) {
@@ -187,6 +192,12 @@ int main(int argc, char** argv) {
     }
     if (command == "c-analyze") {
         return mosaic::driver::c_analyze_command(
+            std::vector<std::string>(argv + 2, argv + argc),
+            std::cout
+        );
+    }
+    if (command == "c-contract") {
+        return mosaic::driver::c_contract_command(
             std::vector<std::string>(argv + 2, argv + argc),
             std::cout
         );

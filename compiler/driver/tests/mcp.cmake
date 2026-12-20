@@ -25,6 +25,41 @@ int simple(int value) {
 ]=]
 )
 
+set(symbol_source "${WORK_DIR}/symbol.mos")
+file(
+    WRITE "${symbol_source}"
+    [=[
+module symbols;
+
+struct Point {
+    x: i32;
+    y: i32;
+}
+
+fn answer(value: i32) -> i32 {
+    let point = Point { x: value, y: 1 };
+    return point.x + point.y;
+}
+]=]
+)
+
+set(trust_source "${WORK_DIR}/trust.mos")
+file(
+    WRITE "${trust_source}"
+    [=[
+module trust;
+
+import c "stdlib.h" as libc;
+
+fn alloc(value: i32) -> raw<i32> {
+    let pointer = unsafe { libc.malloc(4 as c_ulong) } as raw<i32>;
+    unsafe { ptr_write(pointer, value); }
+    unsafe { libc.free(pointer as raw<void>); }
+    return pointer;
+}
+]=]
+)
+
 function(escape_json value out)
     string(REPLACE "\\" "\\\\" escaped "${value}")
     string(REPLACE "\"" "\\\"" escaped "${escaped}")
@@ -40,6 +75,8 @@ endfunction()
 
 escape_json("${source}" escaped_source)
 escape_json("${c_source}" escaped_c_source)
+escape_json("${symbol_source}" escaped_symbol_source)
+escape_json("${trust_source}" escaped_trust_source)
 
 set(initialize [=[{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"driver-test","version":"1"}}}]=])
 set(initialized [=[{"jsonrpc":"2.0","method":"notifications/initialized"}]=])
@@ -48,6 +85,8 @@ set(check_call "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params
 set(explain_call [=[{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"explain","arguments":{"code":"E-CLEANUP-PENDING-MOVE"}}}]=])
 set(unknown_call [=[{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"delete_everything","arguments":{}}}]=])
 set(c_analyze_call "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"tools/call\",\"params\":{\"name\":\"c_analyze\",\"arguments\":{\"paths\":[\"${escaped_c_source}\"]}}}")
+set(symbol_call "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"tools/call\",\"params\":{\"name\":\"symbol\",\"arguments\":{\"paths\":[\"${escaped_symbol_source}\"],\"query\":\"answer\"}}}")
+set(trust_call "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"tools/call\",\"params\":{\"name\":\"trust_report\",\"arguments\":{\"paths\":[\"${escaped_trust_source}\"]}}}")
 set(ping [=[{"jsonrpc":"2.0","id":7,"method":"ping"}]=])
 
 set(input "{\"jsonrpc\":\n")
@@ -60,6 +99,8 @@ string(APPEND input "${explain_call}\n")
 string(APPEND input "${unknown_call}\n")
 string(APPEND input "${c_analyze_call}\n")
 string(APPEND input "${ping}\n")
+string(APPEND input "${symbol_call}\n")
+string(APPEND input "${trust_call}\n")
 
 file(WRITE "${WORK_DIR}/input.ndjson" "${input}")
 
@@ -91,6 +132,9 @@ foreach(needle IN ITEMS
     "\"name\":\"check\""
     "\"name\":\"explain\""
     "\"name\":\"c_analyze\""
+    "\"name\":\"symbol\""
+    "\"name\":\"trust_report\""
+    "\"required\":[\"query\",\"paths\"]"
     "\"id\":3"
     "E-TYPE-MISMATCH"
     "\"id\":4"
@@ -102,6 +146,15 @@ foreach(needle IN ITEMS
     "\"id\":6"
     "functions"
     "\"id\":7"
+    "\"id\":8"
+    "\\\"name\\\":\\\"answer\\\""
+    "\"id\":9"
+    "\\\"path\\\":\\\"trust\\\""
+    "\\\"trust\\\":\\\"strict\\\""
+    "\\\"unsafe_blocks\\\":3"
+    "c-call:malloc"
+    "unsafe-blocks=3"
+    "module trust [strict]"
 )
     expect_contains("${output}" "${needle}")
 endforeach()

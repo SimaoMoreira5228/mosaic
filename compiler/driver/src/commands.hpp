@@ -15,6 +15,7 @@ struct MirMode {
     bool ownership = false;
     bool bce_report = false;
     bool trust_report = false;
+    std::vector<std::string> contracts = {};
 };
 
 int usage();

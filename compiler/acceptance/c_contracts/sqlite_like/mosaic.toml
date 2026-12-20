@@ -1,0 +1,10 @@
+[package]
+name = "sqlite_like_contract"
+version = "0.1.0"
+sources = ["src"]
+
+[c.sqlite_like]
+headers = ["include/sqlite_like.h"]
+sources = ["src/sqlite_like.c"]
+include_dirs = ["include"]
+standard = "c11"

@@ -226,7 +226,15 @@ bool Validator::adt_can_own_storage(sema::TypeRef type, int depth) const {
     );
 }
 
-void Validator::release_non_owning_loans(const mir::Place& dest) {
+bool Validator::callee_borrows_storage(const mir::Call& call) const {
+    if (summaries_ == nullptr || call.callee.kind != mir::CalleeKind::Direct) {
+        return true;
+    }
+    const auto found = summaries_->find(call.callee.def.value);
+    return found == summaries_->end() || found->second;
+}
+
+void Validator::release_non_owning_loans(const mir::Call& call, const mir::Place& dest) {
     const sema::TypeRef dest_type = place_type(dest);
     if (sema::view_shape(typed_, body_.types, dest_type) == sema::ViewShape::None) {
         return;
@@ -242,7 +250,7 @@ void Validator::release_non_owning_loans(const mir::Place& dest) {
             continue;
         }
         const sema::TypeRef borrowed_type = place_type(*borrowed);
-        if (can_own_storage(borrowed_type, 0)) {
+        if (can_own_storage(borrowed_type, 0) && callee_borrows_storage(call)) {
             continue;
         }
         const sema::TypeKind borrowed_kind = body_.types.kind(borrowed_type);

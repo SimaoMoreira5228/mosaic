@@ -8,7 +8,9 @@
 #include <variant>
 
 #include "ast/ast.hpp"
+#include "check.hpp"
 #include "def/def.hpp"
+#include "lsp/analysis/ownership.hpp"
 #include "lsp/analysis/semantic.hpp"
 #include "lsp/features/navigation/symbols.hpp"
 #include "lsp/protocol/uri.hpp"
@@ -21,7 +23,7 @@ namespace mosaic::lsp {
 namespace {
 
 std::optional<std::string> hover_local(
-    const driver::Compilation& compilation,
+    driver::Compilation& compilation,
     const UnitContext& context,
     const Node& node,
     const sema::Resolution& resolution
@@ -42,6 +44,12 @@ std::optional<std::string> hover_local(
     text += compilation.interner.resolve(local.name);
     text += ": ";
     text += show_type(compilation, type);
+
+    if (const std::optional<own::OwnershipState> state =
+            ownership_state_at(compilation, context, *index, node.span.start)) {
+        text += "\n// ownership: ";
+        text += own::ownership_state_name(*state);
+    }
     return text;
 }
 
@@ -138,7 +146,7 @@ std::optional<std::string> hover_field(
 }
 
 std::optional<std::string>
-hover_node(const driver::Compilation& compilation, const UnitContext& context, const Node& node) {
+hover_node(driver::Compilation& compilation, const UnitContext& context, const Node& node) {
     const sema::Resolution& resolution = resolution_of(context, node);
 
     if (resolution.kind == sema::ResKind::Local) {
@@ -148,7 +156,21 @@ hover_node(const driver::Compilation& compilation, const UnitContext& context, c
         return hover_field(compilation, context, node, resolution);
     }
     if (resolution.kind == sema::ResKind::Item || resolution.kind == sema::ResKind::Builtin) {
-        return describe_def(compilation, sema::DefId{resolution.id});
+        const sema::DefId def_id{resolution.id};
+        std::string text = describe_def(compilation, def_id);
+        if (text.empty()) {
+            return std::nullopt;
+        }
+        if (const std::optional<SymbolSafety> safety = symbol_safety(compilation, def_id)) {
+            if (safety->imported_c) {
+                text += "\n// trust: ";
+                text += safety->trust;
+            }
+            if (safety->is_unsafe) {
+                text += "\n// safety: requires `unsafe`";
+            }
+        }
+        return text;
     }
     if (resolution.kind == sema::ResKind::SelfType) {
         return std::string("Self");
@@ -291,7 +313,7 @@ std::optional<Definition> definition_node(
 }
 
 std::optional<Hover>
-hover(const driver::Compilation& compilation, std::string_view document_uri, Position position) {
+hover(driver::Compilation& compilation, std::string_view document_uri, Position position) {
     const std::optional<UnitContext> context = find_unit(compilation, document_uri);
     if (!context) {
         return std::nullopt;
@@ -308,8 +330,15 @@ hover(const driver::Compilation& compilation, std::string_view document_uri, Pos
         return std::nullopt;
     }
 
+    std::string doc;
+    const sema::Resolution& resolution = resolution_of(*context, *node);
+    if (resolution.kind == sema::ResKind::Item || resolution.kind == sema::ResKind::Builtin) {
+        doc = doc_comment(compilation, sema::DefId{resolution.id});
+    }
+
     return Hover{
         .code = *code,
+        .doc = std::move(doc),
         .range = range_of(file, node->span),
     };
 }

@@ -21,7 +21,7 @@ void FunctionLowerer::push_entry(CleanupEntry entry) {
     );
     builder_.emit(
         entry.span,
-        ObligationEvent{.action = ObligationAction::Register, .id = entry.id}
+        ObligationEvent{.action = ObligationAction::Register, .id = entry.id, .point = {}}
     );
     cleanup_.push_back(entry);
 }
@@ -97,7 +97,7 @@ void FunctionLowerer::emit_release(
         builder_.emit(span, RequireConsumed{.place = place, .exit = exit});
         return;
     }
-    builder_.emit(span, DropIfAvailable{.place = place});
+    builder_.emit(span, DropIfAvailable{.place = place, .point = exit});
 }
 
 void FunctionLowerer::emit_forget(const Place& place, sema::TypeRef type, base::Span span) {
@@ -105,7 +105,7 @@ void FunctionLowerer::emit_forget(const Place& place, sema::TypeRef type, base::
         builder_.emit(span, MarkConsumed{.place = place});
         return;
     }
-    builder_.emit(span, DropIfAvailable{.place = place, .run_glue = false});
+    builder_.emit(span, DropIfAvailable{.place = place, .run_glue = false, .point = {}});
 }
 
 void FunctionLowerer::emit_overwrite_release(
@@ -117,7 +117,7 @@ void FunctionLowerer::emit_overwrite_release(
         builder_.emit(span, RequireConsumed{.place = place, .exit = span, .overwrite = true});
         return;
     }
-    builder_.emit(span, DropIfAvailable{.place = place});
+    builder_.emit(span, DropIfAvailable{.place = place, .point = {}});
 }
 
 void FunctionLowerer::emit_cleanups(
@@ -146,6 +146,7 @@ void FunctionLowerer::emit_cleanups(
             ObligationEvent{
                 .action = skipped ? ObligationAction::Discharge : ObligationAction::Run,
                 .id = entry.id,
+                .point = exit,
             }
         );
         if (skipped) {

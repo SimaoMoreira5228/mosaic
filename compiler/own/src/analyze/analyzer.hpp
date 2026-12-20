@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 
+#include "check.hpp"
 #include "diagnostics.hpp"
 #include "facts.hpp"
 #include "interner.hpp"
@@ -72,7 +73,13 @@ struct State {
 
 class Analyzer {
   public:
-    Analyzer(const mir::Env& env, base::Diagnostics& diagnostics);
+    Analyzer(
+        const mir::Env& env,
+        base::Diagnostics& diagnostics,
+        const ViewStorageSummaries* summaries = nullptr
+    );
+
+    void set_report(OwnershipReport* report, std::uint32_t body_index);
 
     [[nodiscard]] bool run(const mir::Body& body);
 
@@ -153,7 +160,8 @@ class Analyzer {
     void apply_stores();
     [[nodiscard]] bool may_own_storage(sema::TypeRef type, std::size_t depth) const;
     [[nodiscard]] bool adt_may_own_storage(sema::TypeRef type, std::size_t depth) const;
-    void release_non_owning_loans(const mir::Place& dest);
+    void release_non_owning_loans(const mir::Call& call, const mir::Place& dest);
+    [[nodiscard]] bool callee_borrows_storage(const mir::Call& call) const;
     void check_stored_loans_outlive();
     void report_stored_escape(std::uint32_t loan, mir::LocalId target);
     void transfer_return();
@@ -206,9 +214,14 @@ class Analyzer {
     [[nodiscard]] bool terminator_uses(const mir::Terminator& terminator, mir::LocalId local) const;
     [[nodiscard]] bool paths_overlap(std::uint32_t lhs, std::uint32_t rhs) const;
 
+    void record_point(base::Span span);
+
     mir::Env env_;
     base::Diagnostics& diagnostics_;
+    const ViewStorageSummaries* summaries_ = nullptr;
     std::optional<base::Symbol> drop_symbol_;
+    OwnershipReport* ownership_report_ = nullptr;
+    BodyOwnership* report_body_ = nullptr;
 
     const mir::Body* body_ = nullptr;
     base::FileId file_;

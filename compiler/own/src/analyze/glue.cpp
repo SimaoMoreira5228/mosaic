@@ -98,7 +98,8 @@ void Analyzer::check_drop_complete(
         return;
     }
 
-    if (!drop.run_glue || (state_.paths[resolved.path] & place_state::available) == 0) {
+    if (!drop.run_glue || (state_.paths[resolved.path] & place_state::available) == 0 ||
+        (state_.paths[resolved.path] & place_state::moved) != 0) {
         return;
     }
 

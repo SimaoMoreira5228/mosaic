@@ -29,6 +29,8 @@ validator_call_origin(const mir::Body& body, const mir::Env& env, const mir::Cal
 [[nodiscard]] ValidatorReturnOrigin
 validator_return_origin(const mir::Body& body, const mir::Env& env);
 
+[[nodiscard]] ViewStorageSummaries validator_view_storage(const mir::Mir& mir, const mir::Env& env);
+
 [[nodiscard]] inline std::uint32_t validator_parameter_loan_count(const mir::Body& body) {
     return body.kind == mir::BodyKind::Function ? body.arg_count : 0;
 }

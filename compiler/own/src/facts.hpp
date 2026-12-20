@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <unordered_map>
 #include <vector>
 
 #include "ir/mir_ids.hpp"
@@ -9,6 +10,8 @@
 #include "types/core/type.hpp"
 
 namespace mosaic::own {
+
+using ViewStorageSummaries = std::unordered_map<std::uint32_t, bool>;
 
 inline constexpr std::uint32_t none = ~std::uint32_t{0};
 

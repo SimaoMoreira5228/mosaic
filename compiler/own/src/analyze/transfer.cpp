@@ -336,7 +336,7 @@ void Analyzer::transfer_call(const mir::Call& call) {
     for (std::uint32_t i = 0; i < args.size(); ++i) {
         use_operand(args[i], origins.includes_argument(i));
     }
-    release_non_owning_loans(call.dest);
+    release_non_owning_loans(call, call.dest);
     assign_dest(call.dest, !call.dest.projections.empty());
     apply_stores();
 }

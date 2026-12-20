@@ -1,0 +1,61 @@
+module sqlite_like_probe;
+
+import c "include/sqlite_like.h" as sqlite_like;
+import std.core.result;
+import std.core.str;
+
+enum DbError {
+    OpenFailed,
+    Busy,
+}
+
+@linear
+struct Database {
+    handle: raw<sqlite_like.sqlite_like>;
+}
+
+extend Database {
+    pub static fn open(path: c_string_view) -> Result<Database, DbError> {
+        var handle: raw<sqlite_like.sqlite_like> = null;
+        let status = unsafe { sqlite_like.sqlite_like_open(path.as_raw(), &raw mut handle) };
+        if status != sqlite_like.SQLITE_OK {
+            if handle != null {
+                let close_status = unsafe { sqlite_like.sqlite_like_close(handle) };
+                if close_status != sqlite_like.SQLITE_OK {
+                    return Err(DbError.Busy);
+                }
+            }
+            return Err(DbError.OpenFailed);
+        }
+        return Ok(Database { handle: handle });
+    }
+
+    pub fn close(self) -> Result<void, DbError> {
+        let Database { handle } = self;
+        let status = unsafe { sqlite_like.sqlite_like_close(handle) };
+        if status != sqlite_like.SQLITE_OK {
+            return Err(DbError.Busy);
+        }
+        return Ok();
+    }
+}
+
+fn main() {
+    match Database.open(c"ok") {
+        Ok(db) => match db.close() {
+            Ok(_) => print(1),
+            Err(_) => print(0),
+        },
+        Err(_) => print(0),
+    }
+    match Database.open(c"busy") {
+        Ok(db) => match db.close() {
+            Ok(_) => print(0),
+            Err(_) => print(0),
+        },
+        Err(error) => match error {
+            DbError.OpenFailed => print(2),
+            DbError.Busy => print(3),
+        },
+    }
+}

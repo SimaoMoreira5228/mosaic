@@ -1,4 +1,4 @@
-module known_gap_interpreter_c_call;
+module acceptance_interpreter_c_call;
 
 import c "math.h" as math;
 

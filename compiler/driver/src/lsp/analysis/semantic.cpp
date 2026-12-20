@@ -1,9 +1,11 @@
 #include "lsp/analysis/semantic.hpp"
 
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
+#include <vector>
 
 #include "def/def.hpp"
 #include "lsp/protocol/uri.hpp"
@@ -163,6 +165,95 @@ std::string describe_def(const driver::Compilation& compilation, sema::DefId def
     text += ' ';
     text += compilation.interner.resolve(def.name);
     return text;
+}
+
+std::optional<SymbolSafety>
+symbol_safety(const driver::Compilation& compilation, sema::DefId def_id) {
+    const sema::Package& package = compilation.resolved.package;
+    if (!def_id.valid() || def_id.value >= package.defs.size()) {
+        return std::nullopt;
+    }
+
+    const sema::Def& def = package.defs[def_id];
+    if (def.unit >= package.units.size() || def.unit >= package.unit_modules.size()) {
+        return std::nullopt;
+    }
+
+    const sema::ModuleId module = package.unit_modules[def.unit];
+    const std::string_view path = compilation.interner.resolve(package.modules[module].path);
+    const sema::FnSig* sig = compilation.typed.sigs.fn(def_id);
+    const bool imported_c = path.starts_with("c.h") || (sig != nullptr && sig->is_extern_c);
+
+    SymbolSafety safety;
+    safety.imported_c = imported_c;
+    safety.is_unsafe = sig != nullptr ? sig->is_unsafe : imported_c;
+    if (imported_c) {
+        safety.trust = "raw C";
+    }
+    return safety;
+}
+
+std::string doc_comment(const driver::Compilation& compilation, sema::DefId def_id) {
+    const sema::Package& package = compilation.resolved.package;
+    if (!def_id.valid() || def_id.value >= package.defs.size()) {
+        return {};
+    }
+
+    const sema::Def& def = package.defs[def_id];
+    if (def.unit >= package.units.size() || def.span.empty()) {
+        return {};
+    }
+
+    const base::SourceFile& file = compilation.sources.file(package.units[def.unit].file);
+    const std::string_view text = file.text();
+    if (def.span.start > text.size()) {
+        return {};
+    }
+
+    std::vector<std::string> lines;
+    const std::size_t previous_newline =
+        text.rfind('\n', def.span.start == 0 ? 0 : def.span.start - 1);
+    std::size_t line_start =
+        previous_newline == std::string_view::npos || previous_newline >= def.span.start
+        ? 0
+        : previous_newline + 1;
+    while (line_start > 0) {
+        const std::size_t previous_end = line_start - 1;
+        const std::size_t before =
+            previous_end == 0 ? std::string_view::npos : text.rfind('\n', previous_end - 1);
+        const std::size_t begin = before == std::string_view::npos ? 0 : before + 1;
+        std::string_view line = text.substr(begin, previous_end - begin);
+        while (!line.empty() &&
+               (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) {
+            line.remove_suffix(1);
+        }
+        std::size_t first = 0;
+        while (first < line.size() && (line[first] == ' ' || line[first] == '\t')) {
+            ++first;
+        }
+        line.remove_prefix(first);
+        if (!line.starts_with("///")) {
+            break;
+        }
+        line.remove_prefix(3);
+        if (!line.empty() && line.front() == ' ') {
+            line.remove_prefix(1);
+        }
+        lines.emplace_back(line);
+        if (begin == 0) {
+            break;
+        }
+        line_start = begin;
+    }
+
+    std::string result;
+    for (auto it = lines.rbegin(); it != lines.rend(); ++it) {
+        if (!result.empty()) {
+            result += '\n';
+        }
+        result += *it;
+    }
+    return result;
 }
 
 sema::TypeRef peel_references(const sema::TypeTable& types, sema::TypeRef type) {

@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "diagnostics.hpp"
+#include "lsp/analysis/contracts.hpp"
 #include "lsp/analysis/semantic.hpp"
 #include "lsp/protocol/uri.hpp"
 
@@ -22,9 +23,14 @@ bool intersects(base::Span span, std::uint32_t start, std::uint32_t end) {
 
 }
 
-std::vector<CodeAction>
-code_actions(const driver::Compilation& compilation, std::string_view document_uri, Range range) {
-    std::vector<CodeAction> actions;
+std::vector<CodeAction> code_actions(
+    const driver::Compilation& compilation,
+    const std::vector<Document>& documents,
+    std::string_view document_uri,
+    Range range
+) {
+    std::vector<CodeAction> actions =
+        contract_code_actions(compilation, documents, document_uri, range);
 
     const std::optional<UnitContext> context = find_unit(compilation, document_uri);
     if (!context) {

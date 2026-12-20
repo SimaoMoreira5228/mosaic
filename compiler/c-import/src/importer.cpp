@@ -25,13 +25,15 @@ class Consumer : public clang::ASTConsumer {
         std::string& out,
         std::string& accessor_decls,
         std::string& accessor_defs,
+        std::vector<InterpWrapper>& interp_wrappers,
+        std::string_view module,
         std::string_view header,
         std::string_view strip_prefix,
         std::vector<std::string>& limitations
     ) :
         preprocessor_(preprocessor), out_(out), accessor_decls_(accessor_decls),
-        accessor_defs_(accessor_defs), header_(header), strip_prefix_(strip_prefix),
-        limitations_(limitations) {
+        accessor_defs_(accessor_defs), interp_wrappers_(interp_wrappers), module_(module),
+        header_(header), strip_prefix_(strip_prefix), limitations_(limitations) {
     }
 
     void HandleTranslationUnit(clang::ASTContext& context) override {
@@ -41,6 +43,8 @@ class Consumer : public clang::ASTConsumer {
             out_,
             accessor_decls_,
             accessor_defs_,
+            interp_wrappers_,
+            module_,
             header_,
             strip_prefix_
         );
@@ -55,6 +59,8 @@ class Consumer : public clang::ASTConsumer {
     std::string& out_;
     std::string& accessor_decls_;
     std::string& accessor_defs_;
+    std::vector<InterpWrapper>& interp_wrappers_;
+    std::string module_;
     std::string_view header_;
     std::string_view strip_prefix_;
     std::vector<std::string>& limitations_;
@@ -66,11 +72,14 @@ class Action : public clang::ASTFrontendAction {
         std::string& out,
         std::string& accessor_decls,
         std::string& accessor_defs,
+        std::vector<InterpWrapper>& interp_wrappers,
+        std::string_view module,
         std::string_view header,
         std::string_view strip_prefix,
         std::vector<std::string>& limitations
     ) :
-        out_(out), accessor_decls_(accessor_decls), accessor_defs_(accessor_defs), header_(header),
+        out_(out), accessor_decls_(accessor_decls), accessor_defs_(accessor_defs),
+        interp_wrappers_(interp_wrappers), module_(module), header_(header),
         strip_prefix_(strip_prefix), limitations_(limitations) {
     }
 
@@ -81,6 +90,8 @@ class Action : public clang::ASTFrontendAction {
             out_,
             accessor_decls_,
             accessor_defs_,
+            interp_wrappers_,
+            module_,
             header_,
             strip_prefix_,
             limitations_
@@ -91,6 +102,8 @@ class Action : public clang::ASTFrontendAction {
     std::string& out_;
     std::string& accessor_decls_;
     std::string& accessor_defs_;
+    std::vector<InterpWrapper>& interp_wrappers_;
+    std::string module_;
     std::string_view header_;
     std::string_view strip_prefix_;
     std::vector<std::string>& limitations_;
@@ -139,10 +152,19 @@ std::optional<Generated> generate(
     std::string declarations;
     std::string accessor_decls;
     std::string accessor_defs;
+    std::vector<InterpWrapper> interp_wrappers;
     std::vector<std::string> limitations;
     const bool ok = clang::tooling::runToolOnCodeWithArgs(
-        std::make_unique<
-            Action>(declarations, accessor_decls, accessor_defs, header, strip_prefix, limitations),
+        std::make_unique<Action>(
+            declarations,
+            accessor_decls,
+            accessor_defs,
+            interp_wrappers,
+            module,
+            header,
+            strip_prefix,
+            limitations
+        ),
         code,
         arguments,
         "mosaic_import.c"
@@ -161,6 +183,7 @@ std::optional<Generated> generate(
         .module = std::format("module {};\n\n{}", module, declarations),
         .accessor_decls = std::move(accessor_decls),
         .accessor_defs = std::move(accessor_defs),
+        .interp_wrappers = std::move(interp_wrappers),
         .limitations = std::move(limitations),
     };
 }

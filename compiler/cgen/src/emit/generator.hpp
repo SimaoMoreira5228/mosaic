@@ -114,6 +114,11 @@ class Generator {
     void bind_extend_generics(sema::DefId method, RType receiver);
     [[nodiscard]] std::uint32_t resolve_method(sema::DefId def, RType receiver);
     [[nodiscard]] bool is_c_function(sema::DefId def) const;
+    [[nodiscard]] bool is_imported_c_function(sema::DefId def) const;
+    [[nodiscard]] bool c_wrapper_supported(sema::DefId def);
+    [[nodiscard]] std::string c_wrapper_name(sema::DefId def) const;
+    [[nodiscard]] std::string_view wrapper_type(RType type);
+    void emit_c_wrappers();
     void write_global(Buffer& out, sema::DefId def);
     void emit_extern_call(const mir::Call& call, sema::DefId def, const Val& dest);
     [[nodiscard]] std::uint32_t drop_body(RType type) const;
@@ -232,6 +237,7 @@ class Generator {
     std::vector<std::uint32_t> accessor_of_;
     std::uint32_t accessors_ = 0;
     std::vector<std::uint8_t> used_globals_;
+    std::vector<std::uint8_t> used_c_wrappers_;
     std::vector<std::uint32_t> string_of_;
     std::uint32_t strings_ = 0;
     struct TestCase {

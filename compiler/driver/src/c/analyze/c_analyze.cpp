@@ -1,11 +1,13 @@
 #include "c/analyze/c_analyze.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <filesystem>
 #include <iostream>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -13,7 +15,9 @@
 
 #include "c/analyze/c_analyze_compdb.hpp"
 #include "c/analyze/c_analyze_sarif.hpp"
+#include "contract.hpp"
 #include "diagnostics/diagnostics_json.hpp"
+#include "project/deps/resolve.hpp"
 #include "run/pipeline.hpp"
 #include "summary.hpp"
 
@@ -42,16 +46,48 @@ std::optional<std::string> option_value(
     if (argument.starts_with(long_prefix)) {
         return std::string(argument.substr(long_prefix.size()));
     }
-    if (short_name == '\0' || argument.empty() || argument.front() != short_name) {
+    if (short_name == '\0' || argument.size() < 2 || argument[0] != '-' ||
+        argument[1] != short_name) {
         return std::nullopt;
     }
-    if (argument.size() == 1) {
+    if (argument.size() == 2) {
         if (index + 1 < arguments.size()) {
             return arguments[++index];
         }
         return std::nullopt;
     }
-    return std::string(argument.substr(1));
+    return std::string(argument.substr(2));
+}
+
+void append_supporting_locations(
+    std::string& out,
+    const std::vector<c_analyze::SupportingLocation>& locations
+) {
+    out += "      \"supporting_locations\": [";
+    if (!locations.empty()) {
+        out += '\n';
+    }
+    for (std::size_t index = 0; index < locations.size(); ++index) {
+        const c_analyze::SupportingLocation& location = locations[index];
+        out += "        {\n";
+        out += "          \"file\": ";
+        append_json_string(out, location.file);
+        out += ",\n";
+        out += "          \"line\": ";
+        out += std::to_string(location.line);
+        out += ",\n";
+        out += "          \"column\": ";
+        out += std::to_string(location.column);
+        out += ",\n";
+        out += "          \"role\": ";
+        append_json_string(out, location.role);
+        out += ",\n";
+        out += "          \"detail\": ";
+        append_json_string(out, location.detail);
+        out += "\n        }";
+        out += index + 1 == locations.size() ? "\n" : ",\n";
+    }
+    out += "      ]";
 }
 
 std::string standard_name(std::string value) {
@@ -248,6 +284,14 @@ void append_findings(std::string& out, const std::vector<c_analyze::Finding>& fi
         out += ",\n";
         out += "      \"evidence\": ";
         append_json_string(out, c_analyze::evidence_class_name(finding.evidence));
+        out += ",\n";
+        out += "      \"contract\": ";
+        append_json_string(out, finding.contract);
+        out += ",\n";
+        out += "      \"contract_hash\": ";
+        append_json_string(out, finding.contract_hash);
+        out += ",\n";
+        append_supporting_locations(out, finding.supporting_locations);
         out += "\n";
         out += "    }";
         out += index + 1 == findings.size() ? "\n" : ",\n";
@@ -344,6 +388,17 @@ void print_finding_human(std::ostream& output, const c_analyze::Finding& finding
     output << "  " << finding.code << ' ' << c_analyze::finding_severity_name(finding.severity)
            << ' ' << finding.file << ':' << finding.line << ':' << finding.column << ": "
            << finding.message << " [" << c_analyze::evidence_class_name(finding.evidence) << "]\n";
+    if (!finding.contract.empty()) {
+        output << "    contract " << finding.contract << " hash=" << finding.contract_hash << '\n';
+    }
+    for (const c_analyze::SupportingLocation& location : finding.supporting_locations) {
+        output << "    support " << location.role << ' ' << location.file << ':' << location.line
+               << ':' << location.column;
+        if (!location.detail.empty()) {
+            output << ' ' << location.detail;
+        }
+        output << '\n';
+    }
 }
 
 void print_human(std::ostream& output, const std::vector<const c_analyze::Summary*>& summaries) {
@@ -370,12 +425,79 @@ void print_human(std::ostream& output, const std::vector<const c_analyze::Summar
     }
 }
 
+void collect_mosc_tree(const std::filesystem::path& root, std::vector<std::string>& out) {
+    std::error_code error;
+    if (!std::filesystem::is_directory(root, error)) {
+        return;
+    }
+    for (auto iterator = std::filesystem::recursive_directory_iterator(
+             root,
+             std::filesystem::directory_options::skip_permission_denied,
+             error
+         );
+         iterator != std::filesystem::recursive_directory_iterator();
+         ++iterator) {
+        if (iterator->is_directory(error)) {
+            const std::string name = iterator->path().filename().string();
+            if (name == ".git" || name == "build" || name == "target") {
+                iterator.disable_recursion_pending();
+            }
+            continue;
+        }
+        if (iterator->is_regular_file(error) && iterator->path().extension() == ".mosc") {
+            out.push_back(iterator->path().string());
+        }
+    }
+}
+
+std::vector<std::string> discover_contracts_for(const std::string& source_path) {
+    std::vector<std::string> paths;
+    std::set<std::string> seen;
+    auto add = [&](const std::string& path) {
+        if (path.empty()) {
+            return;
+        }
+        std::error_code error;
+        if (!std::filesystem::is_regular_file(path, error)) {
+            return;
+        }
+        const std::filesystem::path canonical = std::filesystem::weakly_canonical(path, error);
+        const std::string key = (error ? std::filesystem::path(path) : canonical).string();
+        if (seen.insert(key).second) {
+            paths.push_back(key);
+        }
+    };
+    const std::filesystem::path source(source_path);
+    std::filesystem::path stem = source;
+    stem.replace_extension(".mosc");
+    add(stem.string());
+    add(source_path + ".mosc");
+    if (const auto manifest = find_project_manifest(source)) {
+        std::vector<std::string> tree;
+        collect_mosc_tree(manifest->parent_path(), tree);
+        for (const std::string& path : tree) {
+            add(path);
+        }
+    }
+    std::ranges::sort(paths);
+    return paths;
+}
+
+void print_contract_diagnostics(const c_contract::ContractSet& set) {
+    for (const c_contract::Diagnostic& diagnostic : set.diagnostics) {
+        std::cerr << c_contract::severity_name(diagnostic.severity) << '[' << diagnostic.code
+                  << "]: " << diagnostic.file << ':' << diagnostic.line << ':' << diagnostic.column
+                  << ": " << diagnostic.message << '\n';
+    }
+}
+
 }
 
 int c_analyze_command(const std::vector<std::string>& arguments, std::ostream& output) {
     OutputFormat format = OutputFormat::Human;
     c_analyze::Options options;
     std::vector<std::string> paths;
+    std::vector<std::string> contract_paths;
     std::optional<std::string> compdb_path;
 
     for (std::size_t index = 0; index < arguments.size(); ++index) {
@@ -392,6 +514,10 @@ int c_analyze_command(const std::vector<std::string>& arguments, std::ostream& o
                           << "'; supported formats: human, json, sarif\n";
                 return exit_usage;
             }
+        } else if (
+            auto contract_value = option_value(argument, "--contract", '\0', arguments, index)
+        ) {
+            contract_paths.push_back(std::move(*contract_value));
         } else if (auto compdb_value = option_value(argument, "--compdb", '\0', arguments, index)) {
             if (compdb_path) {
                 std::cerr << "error: --compdb may only be given once\n";
@@ -466,6 +592,33 @@ int c_analyze_command(const std::vector<std::string>& arguments, std::ostream& o
     }
 
     bool failed = false;
+    c_contract::ContractSet shared_contracts;
+    if (!contract_paths.empty()) {
+        shared_contracts = c_contract::load_contract_files(contract_paths);
+        print_contract_diagnostics(shared_contracts);
+        if (shared_contracts.has_errors()) {
+            failed = true;
+        }
+    }
+    std::vector<c_contract::ContractSet> discovered_sets(inputs.size());
+    for (std::size_t index = 0; index < inputs.size(); ++index) {
+        if (!contract_paths.empty()) {
+            inputs[index].options.contracts =
+                shared_contracts.has_errors() ? nullptr : &shared_contracts;
+            continue;
+        }
+        const std::vector<std::string> found = discover_contracts_for(inputs[index].path);
+        if (found.empty()) {
+            continue;
+        }
+        discovered_sets[index] = c_contract::load_contract_files(found);
+        print_contract_diagnostics(discovered_sets[index]);
+        if (discovered_sets[index].has_errors()) {
+            failed = true;
+            continue;
+        }
+        inputs[index].options.contracts = &discovered_sets[index];
+    }
     std::vector<c_analyze::Summary> summaries;
     summaries.reserve(inputs.size());
     for (const AnalysisInput& input : inputs) {
@@ -475,6 +628,9 @@ int c_analyze_command(const std::vector<std::string>& arguments, std::ostream& o
         }
         if (!summary.error.empty()) {
             std::cerr << "error: " << input.path << ": " << summary.error << '\n';
+            failed = true;
+        }
+        if (summary.contract_error) {
             failed = true;
         }
         summaries.push_back(std::move(summary));

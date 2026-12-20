@@ -25,6 +25,22 @@ namespace mosaic::driver {
 
 namespace {
 
+std::vector<std::string> contract_identity(const Compilation& compilation) {
+    std::vector<std::string> identity;
+    identity.reserve(compilation.contracts.contracts.size());
+    for (const c_contract::LoadedContract& loaded : compilation.contracts.contracts) {
+        identity.push_back(
+            std::format(
+                "{}:{}:{}",
+                loaded.contract.name,
+                c_contract::provenance_name(loaded.contract.provenance),
+                loaded.hash
+            )
+        );
+    }
+    return identity;
+}
+
 bool lower_and_check(Compilation& compilation, mir::Mir& mir) {
     const mir::Env env{
         .package = compilation.resolved.package,
@@ -204,6 +220,7 @@ std::optional<GeneratedC> generate_c(
                     .standard = compilation.set.standard,
                     .units = compilation.set.c_units,
                     .layouts = {},
+                    .contracts = contract_identity(compilation),
                 };
             }
         }
@@ -260,6 +277,7 @@ std::optional<GeneratedC> generate_c(
         .standard = compilation.set.standard,
         .units = compilation.set.c_units,
         .layouts = std::move(layouts),
+        .contracts = contract_identity(compilation),
     };
 }
 
@@ -354,6 +372,7 @@ std::optional<GeneratedSplit> generate_c_modules(
         .includes = compilation.set.includes,
         .units = compilation.set.c_units,
         .layouts = layouts,
+        .contracts = contract_identity(compilation),
     };
 }
 

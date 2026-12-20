@@ -37,6 +37,7 @@ struct GeneratedC {
     std::string standard;
     std::vector<CImportUnit> units;
     std::vector<TypeLayoutHash> layouts;
+    std::vector<std::string> contracts;
 };
 
 struct GeneratedSplit {
@@ -47,6 +48,7 @@ struct GeneratedSplit {
     std::vector<std::string> includes;
     std::vector<CImportUnit> units;
     std::vector<TypeLayoutHash> layouts;
+    std::vector<std::string> contracts;
 };
 
 std::optional<GeneratedC> generate_c(

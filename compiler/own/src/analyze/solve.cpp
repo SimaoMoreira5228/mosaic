@@ -7,8 +7,20 @@
 
 namespace mosaic::own {
 
-Analyzer::Analyzer(const mir::Env& env, base::Diagnostics& diagnostics) :
-    env_(env), diagnostics_(diagnostics), drop_symbol_(env.interner.find("drop")) {
+Analyzer::Analyzer(
+    const mir::Env& env,
+    base::Diagnostics& diagnostics,
+    const ViewStorageSummaries* summaries
+) :
+    env_(env), diagnostics_(diagnostics), summaries_(summaries),
+    drop_symbol_(env.interner.find("drop")) {
+}
+
+void Analyzer::set_report(OwnershipReport* report, std::uint32_t body_index) {
+    ownership_report_ = report;
+    report_body_ = report != nullptr && body_index < report->bodies.size()
+        ? &report->bodies[body_index]
+        : nullptr;
 }
 
 bool Analyzer::run(const mir::Body& body) {
@@ -120,6 +132,52 @@ void Analyzer::merge_into(std::uint32_t target) {
     }
 }
 
+void Analyzer::record_point(base::Span span) {
+    if (!report_ || report_body_ == nullptr) {
+        return;
+    }
+
+    std::vector<OwnershipState> locals(facts_.root_of.size(), OwnershipState::Unknown);
+    for (std::size_t local = 0; local < facts_.root_of.size(); ++local) {
+        const std::uint32_t root = facts_.root_of[local];
+        if (root == none) {
+            continue;
+        }
+
+        std::uint8_t combined = 0;
+        bool tracked = false;
+        for (std::uint32_t i = root; i < facts_.paths[root].end; ++i) {
+            if (!facts_.paths[i].tracked) {
+                continue;
+            }
+            tracked = true;
+            combined |= state_.paths[i];
+        }
+        if (!tracked) {
+            continue;
+        }
+
+        const bool available = (combined & place_state::available) != 0;
+        const bool moved = (combined & place_state::moved) != 0;
+        const bool consumed = (combined & place_state::consumed) != 0;
+        const bool uninitialized = (combined & place_state::uninitialized) != 0;
+
+        if (available && (moved || consumed)) {
+            locals[local] = OwnershipState::MaybeMoved;
+        } else if (moved) {
+            locals[local] = OwnershipState::Moved;
+        } else if (consumed) {
+            locals[local] = OwnershipState::Consumed;
+        } else if (available) {
+            locals[local] = OwnershipState::Available;
+        } else if (uninitialized) {
+            locals[local] = OwnershipState::Uninitialized;
+        }
+    }
+
+    report_body_->points.push_back(OwnershipPoint{.span = span, .locals = std::move(locals)});
+}
+
 void Analyzer::run_block(std::uint32_t block_id) {
     const mir::BasicBlock& block = body_->blocks[block_id];
     const std::span<const mir::Statement> statements = body_->statements_of(block);
@@ -132,6 +190,7 @@ void Analyzer::run_block(std::uint32_t block_id) {
         if (report_ && words != 0) {
             after_ = live_after_.data() + (i * words);
         }
+        record_point(statements[i].span);
         transfer(statements[i], block.statements.start + i);
     }
 
@@ -140,6 +199,7 @@ void Analyzer::run_block(std::uint32_t block_id) {
     if (report_ && words != 0) {
         after_ = live_after_.data() + (statements.size() * words);
     }
+    record_point(block.terminator.span);
     transfer(block.terminator);
 }
 

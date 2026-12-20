@@ -207,7 +207,8 @@ void Validator::check_glue_precondition(
         return;
     }
 
-    if (!dropped.run_glue || (path_state_[path] & place_state::available) == 0) {
+    if (!dropped.run_glue || (path_state_[path] & place_state::available) == 0 ||
+        (path_state_[path] & place_state::moved) != 0) {
         return;
     }
 
@@ -440,7 +441,7 @@ void Validator::step_terminator(const mir::Terminator& terminator) {
     }
 
     if (dest != nullptr && std::holds_alternative<mir::Call>(terminator.data)) {
-        release_non_owning_loans(*dest);
+        release_non_owning_loans(std::get<mir::Call>(terminator.data), *dest);
     }
     if (dest != nullptr) {
         write(*dest, dest->projections.empty(), !dest->projections.empty());

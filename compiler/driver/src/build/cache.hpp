@@ -97,6 +97,7 @@ struct ObjectKey {
     std::string source_path;
     std::string source_contents;
     std::vector<HeaderFile> headers;
+    std::vector<std::string> contracts;
     bool debug = false;
 };
 

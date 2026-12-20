@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <ostream>
 
@@ -15,11 +16,18 @@ inline constexpr int exit_main_error = 1;
 
 inline constexpr std::uint64_t default_stack_limit = std::uint64_t{64} << 20U;
 
+struct ForeignCall {
+    std::uint32_t def = 0;
+    void (*invoke)(std::uint8_t* out, const std::uint8_t* in) = nullptr;
+};
+
 struct Options {
     bool trace = false;
     bool paranoid = false;
     std::uint64_t step_limit = 0;
     std::uint64_t stack_limit = default_stack_limit;
+    const ForeignCall* foreign_calls = nullptr;
+    std::size_t foreign_call_count = 0;
 };
 
 struct Streams {

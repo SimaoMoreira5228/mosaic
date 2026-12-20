@@ -42,11 +42,13 @@ struct Assign {
 struct ObligationEvent {
     ObligationAction action = ObligationAction::Register;
     ObligationId id;
+    base::Span point;
 };
 
 struct DropIfAvailable {
     Place place;
     bool run_glue = true;
+    base::Span point;
 };
 
 struct RequireConsumed {

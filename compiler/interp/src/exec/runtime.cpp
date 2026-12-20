@@ -12,9 +12,13 @@ Runtime::Runtime(
     const Options& options_value,
     const Streams& streams_value
 ) :
-    memory(options_value.stack_limit, options_value.paranoid), program(mir, env, sources, memory),
-    layouts(types, env.typed), drops(types, layouts, env), plans(program, types, layouts),
-    options(options_value), streams(streams_value) {
+    memory(
+        options_value.stack_limit,
+        options_value.paranoid,
+        options_value.foreign_calls != nullptr
+    ),
+    program(mir, env, sources, memory), layouts(types, env.typed), drops(types, layouts, env),
+    plans(program, types, layouts), options(options_value), streams(streams_value) {
     const_values.assign(program.body_count(), 0);
     const_done.assign(program.body_count(), 0);
 

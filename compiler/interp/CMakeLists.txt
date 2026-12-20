@@ -5,6 +5,7 @@ add_library(mosaic_interp
     src/exec/call/builtin.cpp
     src/exec/call/callback.cpp
     src/exec/call/call.cpp
+    src/exec/call/foreign.cpp
     src/exec/place/bitfield.cpp
     src/exec/place/cast.cpp
     src/exec/place/channel.cpp

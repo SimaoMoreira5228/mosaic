@@ -1,4 +1,4 @@
-module known_gap_view_ast_from_mut_self_parser;
+module acceptance_view_ast_from_mut_self_parser;
 
 import std.core.option;
 

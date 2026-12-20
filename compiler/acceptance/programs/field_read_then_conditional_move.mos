@@ -1,4 +1,4 @@
-module known_gap_field_read_then_conditional_move;
+module acceptance_field_read_then_conditional_move;
 
 struct Token {
     id: i32;

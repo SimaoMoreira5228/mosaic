@@ -8,6 +8,8 @@
 #include <utility>
 
 #include "diagnostics.hpp"
+#include "lsp/analysis/c_diagnostics.hpp"
+#include "lsp/analysis/contracts.hpp"
 #include "lsp/protocol/position.hpp"
 #include "lsp/protocol/uri.hpp"
 #include "project/deps/resolve.hpp"
@@ -18,6 +20,12 @@
 namespace mosaic::lsp {
 
 namespace {
+
+bool is_c_document(const Document& document) {
+    const std::filesystem::path path(uri_to_path(document.uri));
+    const std::string extension = path.extension().string();
+    return extension == ".c" || extension == ".h";
+}
 
 std::string canonical_path(std::string_view path) {
     std::error_code error;
@@ -185,16 +193,25 @@ AnalysisSnapshot analyze_snapshot(const std::vector<Document>& documents) {
         }
     }
 
+    std::vector<Document> mosaic;
+    mosaic.reserve(documents.size());
     for (const Document& document : documents) {
+        if (is_c_document(document)) {
+            continue;
+        }
         if (!base::is_valid_utf8(document.text)) {
             result.error = "a document is not valid UTF-8";
             return result;
         }
+        mosaic.push_back(document);
+    }
+    if (mosaic.empty()) {
+        return result;
     }
 
     std::vector<driver::SourceOverride> overrides;
-    overrides.reserve(documents.size());
-    for (const Document& document : documents) {
+    overrides.reserve(mosaic.size());
+    for (const Document& document : mosaic) {
         overrides.push_back(
             driver::SourceOverride{.path = uri_to_path(document.uri), .text = document.text}
         );
@@ -210,11 +227,11 @@ AnalysisSnapshot analyze_snapshot(const std::vector<Document>& documents) {
     }
 
     if (checked.status == driver::ProjectStatus::NoProject) {
-        if (documents.size() != 1) {
+        if (mosaic.size() != 1) {
             result.error = "out-of-project documents must be analyzed separately";
             return result;
         }
-        if (!driver::analyze_text(result.compilation, first_path, documents.front().text)) {
+        if (!driver::analyze_text(result.compilation, first_path, mosaic.front().text)) {
             result.error = "the document is too large to analyze";
             return result;
         }
@@ -234,8 +251,12 @@ DocumentAnalysis analyze_documents(const std::vector<Document>& documents) {
         return result;
     }
 
-    driver::check_ownership(snapshot.compilation);
-    result.files = collect(snapshot.compilation, documents);
+    if (!snapshot.compilation.set.files.empty()) {
+        driver::check_ownership(snapshot.compilation);
+        result.files = collect(snapshot.compilation, documents);
+    }
+    collect_c_diagnostics(documents, result.files);
+    append_contract_diagnostics(snapshot.compilation, documents, result.files);
     return result;
 }
 

@@ -39,6 +39,17 @@ local_index(const UnitContext& context, base::Span span, const sema::Resolution&
 
 [[nodiscard]] std::string describe_def(const driver::Compilation& compilation, sema::DefId def_id);
 
+struct SymbolSafety {
+    bool imported_c = false;
+    bool is_unsafe = false;
+    std::string trust;
+};
+
+[[nodiscard]] std::optional<SymbolSafety>
+symbol_safety(const driver::Compilation& compilation, sema::DefId def_id);
+
+[[nodiscard]] std::string doc_comment(const driver::Compilation& compilation, sema::DefId def_id);
+
 [[nodiscard]] sema::TypeRef peel_references(const sema::TypeTable& types, sema::TypeRef type);
 
 }

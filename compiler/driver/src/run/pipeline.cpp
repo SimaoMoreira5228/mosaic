@@ -6,11 +6,13 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
 
+#include "c/contract/c_contracts.hpp"
 #include "c/import/c_imports.hpp"
 #include "check.hpp"
 #include "check/check.hpp"
@@ -22,6 +24,7 @@
 #include "project/deps/resolve.hpp"
 #include "project/package/manifest.hpp"
 #include "run.hpp"
+#include "run/foreign.hpp"
 #include "run/source_io.hpp"
 #include "target.hpp"
 #include "toolchain/paths.hpp"
@@ -70,6 +73,7 @@ std::string canonical_path(std::string_view path) {
 }
 
 void add_parsed(Compilation& compilation, base::FileId file) {
+    compilation.input_paths.push_back(std::string(compilation.sources.file(file).path()));
     compilation.set.files.push_back(file);
     compilation.set.asts.push_back(
         mosaic::front::parse(
@@ -161,6 +165,11 @@ void finish_analysis(Compilation& compilation) {
         compilation.interner,
         compilation.diagnostics
     );
+    if (compilation.diagnostics.has_errors()) {
+        return;
+    }
+
+    load_c_contracts(compilation);
     if (compilation.diagnostics.has_errors()) {
         return;
     }
@@ -331,7 +340,20 @@ int run_program(Compilation& compilation, bool trace, bool paranoid) {
         return exit_failure;
     }
 
-    const mosaic::interp::Options options{.trace = trace, .paranoid = paranoid};
+    std::string foreign_error;
+    std::unique_ptr<ForeignRuntime> foreign =
+        prepare_foreign_calls(compilation, mir, foreign_error);
+    if (!foreign && !foreign_error.empty()) {
+        std::cerr << "error: " << foreign_error << '\n';
+        return exit_failure;
+    }
+
+    const mosaic::interp::Options options{
+        .trace = trace,
+        .paranoid = paranoid,
+        .foreign_calls = foreign ? foreign->calls().data() : nullptr,
+        .foreign_call_count = foreign ? foreign->calls().size() : 0,
+    };
     const mosaic::interp::Streams streams{.out = std::cout, .err = std::cerr};
     const mosaic::interp::Outcome outcome =
         mosaic::interp::run_main(mir, env, compilation.sources, options, streams);

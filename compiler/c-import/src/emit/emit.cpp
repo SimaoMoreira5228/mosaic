@@ -197,6 +197,7 @@ void Translation::emit_functions() {
             out_ += result;
         }
         out_ += ";\n";
+        emit_interp_function(function, symbol, function->getNameAsString());
     }
     if (!functions_.empty()) {
         out_ += '\n';
@@ -225,6 +226,7 @@ void Translation::emit_variables() {
         out_ += "() -> raw<";
         out_ += type;
         out_ += ">;\n";
+        emit_interp_variable(variable, symbol);
     }
     if (!variables_.empty()) {
         out_ += '\n';

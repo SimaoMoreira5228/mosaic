@@ -93,15 +93,31 @@ void Memory::copy(std::uint64_t dest, std::uint64_t source, std::uint64_t size) 
         return;
     }
 
-    if (!contains(dest, size) || !contains(source, size)) {
+    const bool dest_internal = is_internal(dest, size);
+    const bool source_internal = is_internal(source, size);
+    const bool dest_external = !dest_internal && is_external(dest, size);
+    const bool source_external = !source_internal && is_external(source, size);
+    if ((!dest_internal && !dest_external) || (!source_internal && !source_external)) {
         faulted_ = true;
         return;
     }
 
-    if (paranoid_) [[unlikely]] {
-        std::memmove(dead_.data() + dest, dead_.data() + source, size);
+    if (dest_internal && source_internal) {
+        if (paranoid_) [[unlikely]] {
+            std::memmove(dead_.data() + dest, dead_.data() + source, size);
+        }
+        std::memmove(bytes_.data() + dest, bytes_.data() + source, size);
+        return;
     }
-    std::memmove(bytes_.data() + dest, bytes_.data() + source, size);
+
+    void* dest_pointer =
+        dest_internal ? static_cast<void*>(bytes_.data() + dest) : reinterpret_cast<void*>(dest);
+    const void* source_pointer = source_internal ? static_cast<const void*>(bytes_.data() + source)
+                                                 : reinterpret_cast<const void*>(source);
+    if (dest_internal && paranoid_) [[unlikely]] {
+        clear_dead(dest, size);
+    }
+    std::memmove(dest_pointer, source_pointer, size);
 }
 
 void Memory::zero(std::uint64_t address, std::uint64_t size) {
@@ -109,14 +125,36 @@ void Memory::zero(std::uint64_t address, std::uint64_t size) {
         return;
     }
 
-    if (!contains(address, size)) {
-        faulted_ = true;
+    if (is_internal(address, size)) {
+        if (paranoid_) [[unlikely]] {
+            clear_dead(address, size);
+        }
+        std::memset(bytes_.data() + address, 0, size);
         return;
     }
-    if (paranoid_) [[unlikely]] {
-        clear_dead(address, size);
+    if (is_external(address, size)) {
+        std::memset(reinterpret_cast<void*>(address), 0, size);
+        return;
     }
-    std::memset(bytes_.data() + address, 0, size);
+    faulted_ = true;
+}
+
+void Memory::store_bytes(std::uint64_t address, std::span<const std::byte> data) {
+    if (data.empty()) {
+        return;
+    }
+    if (is_internal(address, data.size())) {
+        if (paranoid_) [[unlikely]] {
+            clear_dead(address, data.size());
+        }
+        std::memcpy(bytes_.data() + address, data.data(), data.size());
+        return;
+    }
+    if (is_external(address, data.size())) {
+        std::memcpy(reinterpret_cast<void*>(address), data.data(), data.size());
+        return;
+    }
+    faulted_ = true;
 }
 
 std::span<const std::byte> Memory::view(std::uint64_t address, std::uint64_t size) {
@@ -124,19 +162,22 @@ std::span<const std::byte> Memory::view(std::uint64_t address, std::uint64_t siz
         return {};
     }
 
-    if (!contains(address, size)) {
-        faulted_ = true;
-        return {};
+    if (is_internal(address, size)) {
+        if (paranoid_ && is_dead(address, size)) [[unlikely]] {
+            dead_read_ = true;
+            return {};
+        }
+        return std::span<const std::byte>(bytes_).subspan(address, size);
     }
-    if (paranoid_ && is_dead(address, size)) [[unlikely]] {
-        dead_read_ = true;
-        return {};
+    if (is_external(address, size)) {
+        return std::span<const std::byte>(reinterpret_cast<const std::byte*>(address), size);
     }
-    return std::span<const std::byte>(bytes_).subspan(address, size);
+    faulted_ = true;
+    return {};
 }
 
 void Memory::poison(std::uint64_t address, std::uint64_t size) {
-    if (size == 0 || !contains(address, size)) {
+    if (size == 0 || !is_internal(address, size)) {
         return;
     }
 

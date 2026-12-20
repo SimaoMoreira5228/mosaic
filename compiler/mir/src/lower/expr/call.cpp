@@ -669,7 +669,7 @@ void FunctionLowerer::lower_intrinsic(
             Projection{.kind = ProjectionKind::Deref, .type = element}
         );
         if (copy_.needs_drop(element)) {
-            builder_.emit(span, DropIfAvailable{.place = target});
+            builder_.emit(span, DropIfAvailable{.place = target, .point = {}});
         }
         assign_unit(dest, dest_type, span);
         return;

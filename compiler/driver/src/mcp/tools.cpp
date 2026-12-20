@@ -8,6 +8,9 @@
 #include "c/analyze/c_analyze.hpp"
 #include "commands.hpp"
 #include "diagnostics/explain.hpp"
+#include "diagnostics/trust_report.hpp"
+#include "lsp/features/navigation/workspace_symbols.hpp"
+#include "lsp/protocol/json.hpp"
 #include "run/pipeline.hpp"
 
 namespace mosaic::mcp {
@@ -76,6 +79,39 @@ lsp::Json c_analyze_schema() {
     return schema;
 }
 
+lsp::Json symbol_schema() {
+    lsp::Json properties = lsp::Json::object();
+    properties.set("query", string_schema());
+    properties.set("paths", paths_schema());
+    properties.set("target", string_schema());
+    properties.set("sysroot", string_schema());
+
+    lsp::Json required = lsp::Json::array();
+    required.push(lsp::Json::string("query"));
+    required.push(lsp::Json::string("paths"));
+
+    lsp::Json schema = lsp::Json::object();
+    schema.set("type", lsp::Json::string("object"));
+    schema.set("properties", std::move(properties));
+    schema.set("required", std::move(required));
+    schema.set("additionalProperties", lsp::Json::boolean(false));
+    return schema;
+}
+
+lsp::Json trust_report_schema() {
+    lsp::Json properties = lsp::Json::object();
+    properties.set("paths", paths_schema());
+    properties.set("target", string_schema());
+    properties.set("sysroot", string_schema());
+
+    lsp::Json schema = lsp::Json::object();
+    schema.set("type", lsp::Json::string("object"));
+    schema.set("properties", std::move(properties));
+    schema.set("required", paths_required());
+    schema.set("additionalProperties", lsp::Json::boolean(false));
+    return schema;
+}
+
 lsp::Json make_tool(std::string name, std::string description, lsp::Json schema) {
     lsp::Json tool = lsp::Json::object();
     tool.set("name", lsp::Json::string(std::move(name)));
@@ -100,6 +136,16 @@ lsp::Json make_tools() {
         "c_analyze",
         "Run the C analyzer over C sources or a compilation database and return its JSON summary.",
         c_analyze_schema()
+    ));
+    tools.push(make_tool(
+        "symbol",
+        "Look up named Mosaic symbols in checked sources and return their definitions as JSON.",
+        symbol_schema()
+    ));
+    tools.push(make_tool(
+        "trust_report",
+        "Return the per-module unsafe-primitive trust report for checked Mosaic sources as JSON.",
+        trust_report_schema()
     ));
     return tools;
 }
@@ -184,6 +230,107 @@ std::expected<ToolResult, std::string> explain_tool(const lsp::Json* arguments) 
     return ToolResult{.text = std::move(*text)};
 }
 
+std::expected<ToolResult, std::string> symbol_tool(const lsp::Json* arguments) {
+    if (arguments == nullptr || !arguments->is_object()) {
+        return std::unexpected("symbol needs a 'query' string and 'paths' array");
+    }
+
+    std::string query;
+    if (const lsp::Json* value = arguments->find("query"); value != nullptr && value->is_string()) {
+        query = value->as_string();
+    } else if (
+        const lsp::Json* name = arguments->find("name"); name != nullptr && name->is_string()
+    ) {
+        query = name->as_string();
+    }
+    if (query.empty()) {
+        return std::unexpected("'query' must be a non-empty string");
+    }
+
+    std::vector<std::string> paths;
+    if (const lsp::Json* value = arguments->find("path");
+        value != nullptr && value->is_string() && !value->as_string().empty()) {
+        paths.push_back(value->as_string());
+    } else {
+        const std::expected<std::vector<std::string>, std::string> parsed =
+            paths_argument(arguments);
+        if (!parsed) {
+            return std::unexpected(parsed.error());
+        }
+        paths = *parsed;
+    }
+
+    const std::expected<std::string, std::string> target =
+        optional_string_argument(arguments, "target");
+    if (!target) {
+        return std::unexpected(target.error());
+    }
+    const std::expected<std::string, std::string> sysroot =
+        optional_string_argument(arguments, "sysroot");
+    if (!sysroot) {
+        return std::unexpected(sysroot.error());
+    }
+
+    driver::Compilation compilation;
+    compilation.target = *target;
+    compilation.sysroot = *sysroot;
+    if (!driver::analyze(compilation, paths)) {
+        return ToolResult{.is_error = true, .text = "error: could not analyze inputs"};
+    }
+
+    lsp::Json result = lsp::Json::object();
+    result.set("query", lsp::Json::string(query));
+    result.set("symbols", lsp::workspace_symbols_result(compilation, query));
+    result.set(
+        "errors",
+        lsp::Json::integer(static_cast<std::int64_t>(compilation.diagnostics.error_count()))
+    );
+    return ToolResult{
+        .is_error = compilation.diagnostics.has_errors(),
+        .text = lsp::serialize_json(result) + "\n",
+    };
+}
+
+std::expected<ToolResult, std::string> trust_report_tool(const lsp::Json* arguments) {
+    const std::expected<std::vector<std::string>, std::string> paths = paths_argument(arguments);
+    if (!paths) {
+        return std::unexpected(paths.error());
+    }
+    const std::expected<std::string, std::string> target =
+        optional_string_argument(arguments, "target");
+    if (!target) {
+        return std::unexpected(target.error());
+    }
+    const std::expected<std::string, std::string> sysroot =
+        optional_string_argument(arguments, "sysroot");
+    if (!sysroot) {
+        return std::unexpected(sysroot.error());
+    }
+
+    driver::Compilation compilation;
+    compilation.target = *target;
+    compilation.sysroot = *sysroot;
+    if (!driver::analyze(compilation, *paths)) {
+        return ToolResult{.is_error = true, .text = "error: could not analyze inputs"};
+    }
+
+    std::ostringstream json;
+    driver::report_trust_json(compilation.resolved, compilation.typed, compilation.interner, json);
+    const std::expected<lsp::Json, std::string> parsed = lsp::parse_json(json.str());
+    if (!parsed) {
+        return ToolResult{.is_error = true, .text = "error: invalid trust report"};
+    }
+
+    std::ostringstream text;
+    driver::report_trust(compilation.resolved, compilation.typed, compilation.interner, text);
+    lsp::Json result = *parsed;
+    result.set("report", lsp::Json::string(text.str()));
+    return ToolResult{
+        .is_error = compilation.diagnostics.has_errors(),
+        .text = lsp::serialize_json(result) + "\n",
+    };
+}
+
 std::expected<ToolResult, std::string> c_analyze_tool(const lsp::Json* arguments) {
     std::vector<std::string> command;
     command.emplace_back("--format=json");
@@ -242,6 +389,12 @@ call_tool(std::string_view name, const lsp::Json* arguments) {
     }
     if (name == "c_analyze") {
         return c_analyze_tool(arguments);
+    }
+    if (name == "symbol") {
+        return symbol_tool(arguments);
+    }
+    if (name == "trust_report") {
+        return trust_report_tool(arguments);
     }
     return std::unexpected("unknown tool '" + std::string(name) + "'");
 }

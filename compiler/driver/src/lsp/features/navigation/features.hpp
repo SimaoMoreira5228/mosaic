@@ -11,6 +11,7 @@ namespace mosaic::lsp {
 
 struct Hover {
     std::string code;
+    std::string doc;
     Range range;
 };
 
@@ -20,7 +21,7 @@ struct Definition {
 };
 
 [[nodiscard]] std::optional<Hover>
-hover(const driver::Compilation& compilation, std::string_view document_uri, Position position);
+hover(driver::Compilation& compilation, std::string_view document_uri, Position position);
 
 [[nodiscard]] std::optional<Definition> definition(
     const driver::Compilation& compilation,

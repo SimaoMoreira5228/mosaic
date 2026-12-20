@@ -162,6 +162,7 @@ bool Generator::enqueue_roots() {
 bool Generator::prepare() {
     index_bodies();
     used_globals_.assign(env_.package.defs.size(), 0);
+    used_c_wrappers_.assign(env_.package.defs.size(), 0);
 
     if (!enqueue_roots()) {
         return false;
@@ -169,6 +170,10 @@ bool Generator::prepare() {
 
     for (std::uint32_t id = 0; id < instances_.size() && !failed_; ++id) {
         emit_instance(id);
+    }
+
+    if (!failed_) {
+        emit_c_wrappers();
     }
 
     if (!failed_) {

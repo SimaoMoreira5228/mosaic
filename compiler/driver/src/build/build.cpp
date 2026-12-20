@@ -500,6 +500,7 @@ int build_command(const CArguments& arguments) {
                 .source_path = unit.name,
                 .source_contents = std::string(unit.text),
                 .headers = headers,
+                .contracts = generated->contracts,
                 .debug = arguments.debug,
             }
         );
@@ -616,6 +617,7 @@ int build_command(const CArguments& arguments) {
                     .source_path = input,
                     .source_contents = std::move(contents),
                     .headers = std::move(unit_headers),
+                    .contracts = generated->contracts,
                     .debug = arguments.debug,
                 }
             );

@@ -4,6 +4,7 @@
 #include <string_view>
 #include <vector>
 
+#include "lsp/analysis/document_analysis.hpp"
 #include "lsp/features/navigation/references.hpp"
 #include "lsp/protocol/position.hpp"
 #include "run/pipeline.hpp"
@@ -15,7 +16,11 @@ struct CodeAction {
     WorkspaceEdit edit;
 };
 
-[[nodiscard]] std::vector<CodeAction>
-code_actions(const driver::Compilation& compilation, std::string_view document_uri, Range range);
+[[nodiscard]] std::vector<CodeAction> code_actions(
+    const driver::Compilation& compilation,
+    const std::vector<Document>& documents,
+    std::string_view document_uri,
+    Range range
+);
 
 }

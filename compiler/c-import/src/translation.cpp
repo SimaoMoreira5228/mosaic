@@ -47,11 +47,14 @@ Translation::Translation(
     std::string& out,
     std::string& accessor_decls,
     std::string& accessor_defs,
+    std::vector<InterpWrapper>& interp_wrappers,
+    std::string_view module,
     std::string_view header,
     std::string_view strip_prefix
 ) :
     context_(context), preprocessor_(preprocessor), out_(out), accessor_decls_(accessor_decls),
-    accessor_defs_(accessor_defs), header_(header), strip_prefix_(strip_prefix) {
+    accessor_defs_(accessor_defs), interp_wrappers_(interp_wrappers), module_(module),
+    header_(header), strip_prefix_(strip_prefix) {
 }
 
 std::string_view Translation::mapped_name(std::string_view name) const {
@@ -216,6 +219,15 @@ void Translation::register_macros() {
             );
         }
     }
+    std::ranges::sort(macros_, [](const MacroEntry& left, const MacroEntry& right) {
+        return left.name < right.name;
+    });
+    std::ranges::sort(
+        function_macros_,
+        [](const FunctionMacroEntry& left, const FunctionMacroEntry& right) {
+            return left.name < right.name;
+        }
+    );
 }
 
 void Translation::assign_names() {
@@ -309,6 +321,140 @@ void Translation::assign_aliases() {
         alias.name = std::move(name);
         alias.emit = true;
     }
+}
+
+bool Translation::has_function_type(clang::QualType type, int depth) const {
+    if (type.isNull() || depth > 8) {
+        return true;
+    }
+    const clang::QualType canonical = type.getCanonicalType();
+    const clang::Type* raw = canonical.getTypePtr();
+    if (raw == nullptr) {
+        return true;
+    }
+    if (llvm::isa<clang::FunctionProtoType>(raw) || llvm::isa<clang::FunctionNoProtoType>(raw)) {
+        return true;
+    }
+    if (const auto* pointer = raw->getAs<clang::PointerType>()) {
+        return has_function_type(pointer->getPointeeType(), depth + 1);
+    }
+    if (const auto* adjusted = raw->getAs<clang::AdjustedType>()) {
+        return has_function_type(adjusted->getAdjustedType(), depth + 1);
+    }
+    if (const auto* array = raw->getAsArrayTypeUnsafe()) {
+        return has_function_type(array->getElementType(), depth + 1);
+    }
+    return false;
+}
+
+std::string Translation::c_type(clang::QualType type) const {
+    std::string written = type.getAsString(context_.getPrintingPolicy());
+    const std::string canonical = type.getCanonicalType().getAsString(context_.getPrintingPolicy());
+    if (canonical.find("(unnamed") != std::string::npos ||
+        canonical.find("(anonymous") != std::string::npos) {
+        return written;
+    }
+    return canonical;
+}
+
+std::string Translation::wrapper_symbol(std::string_view name) const {
+    return std::format("__mosaic_ci_{}_{}", sanitized(module_), name);
+}
+
+bool Translation::interp_wrapper_supported(const clang::FunctionDecl* decl) const {
+    if (decl->isVariadic()) {
+        return false;
+    }
+    const clang::Type* type = decl->getType().getTypePtr();
+    if (type == nullptr || llvm::dyn_cast<clang::FunctionProtoType>(type) == nullptr) {
+        return false;
+    }
+    if (has_function_type(decl->getReturnType(), 0)) {
+        return false;
+    }
+    for (const clang::ParmVarDecl* param : decl->parameters()) {
+        if (has_function_type(param->getType(), 0)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void Translation::emit_interp_function(
+    const clang::FunctionDecl* function,
+    std::string_view name,
+    std::string_view symbol
+) {
+    static_cast<void>(symbol);
+    if (!interp_wrapper_supported(function)) {
+        return;
+    }
+
+    const std::string wrapper = wrapper_symbol(function->getNameAsString());
+    const std::string exported = wrapper + "__invoke";
+    const std::size_t param_count = function->getNumParams();
+    std::string code =
+        std::format("MO_FOREIGN_EXPORT void {}(uint8_t* out, const uint8_t* in) {{\n", exported);
+    if (param_count == 0) {
+        code += "    (void)in;\n";
+    }
+
+    for (std::size_t i = 0; i < param_count; ++i) {
+        const clang::QualType param = function->getParamDecl(static_cast<unsigned>(i))->getType();
+        const std::string type = c_type(param);
+        code += std::format("    {} a{};\n", type, i);
+        code += std::format("    memcpy(&a{}, in + {}, sizeof a{});\n", i, i * 8, i);
+    }
+
+    std::string arguments;
+    for (std::size_t i = 0; i < param_count; ++i) {
+        if (i > 0) {
+            arguments += ", ";
+        }
+        arguments += std::format("a{}", i);
+    }
+
+    const clang::QualType result = function->getReturnType();
+    if (result->isVoidType()) {
+        code += "    (void)out;\n";
+        code += std::format("    {}({});\n", function->getNameAsString(), arguments);
+    } else {
+        code += std::format("    {} result;\n", c_type(result));
+        code += std::format("    result = {}({});\n", function->getNameAsString(), arguments);
+        code += "    memcpy(out, &result, sizeof result);\n";
+    }
+    code += "}\n";
+
+    interp_wrappers_.push_back(
+        InterpWrapper{
+            .module = module_,
+            .name = std::string(name),
+            .symbol = exported,
+            .code = std::move(code),
+        }
+    );
+}
+
+void Translation::emit_interp_variable(const clang::VarDecl* variable, std::string_view name) {
+    const std::string wrapper = wrapper_symbol(variable->getNameAsString());
+    const std::string exported = wrapper + "__invoke";
+    const std::string code = std::format(
+        "MO_FOREIGN_EXPORT void {}(uint8_t* out, const uint8_t* in) {{\n"
+        "    (void)in;\n"
+        "    uint64_t value = (uint64_t)(uintptr_t)&{};\n"
+        "    memcpy(out, &value, sizeof value);\n"
+        "}}\n",
+        exported,
+        variable->getNameAsString()
+    );
+    interp_wrappers_.push_back(
+        InterpWrapper{
+            .module = module_,
+            .name = std::string(name),
+            .symbol = exported,
+            .code = code,
+        }
+    );
 }
 
 }

@@ -5,6 +5,8 @@
 #include <iostream>
 #include <utility>
 
+#include "lsp/features/editing/formatting.hpp"
+#include "lsp/features/navigation/call_hierarchy.hpp"
 #include "lsp/protocol/framing.hpp"
 #include "lsp/protocol/params.hpp"
 
@@ -75,7 +77,7 @@ void Server::handle_message(const Json& message) {
 
 void Server::handle_request(std::string_view method, const Json& id, const Json* params) {
     if (method == "initialize") {
-        initialize(id);
+        initialize(id, params);
         return;
     }
     if (method == "textDocument/hover") {
@@ -138,6 +140,22 @@ void Server::handle_request(std::string_view method, const Json& id, const Json*
         code_lens_request(id, params);
         return;
     }
+    if (method == "textDocument/formatting") {
+        formatting_request(id, params);
+        return;
+    }
+    if (method == "textDocument/prepareCallHierarchy") {
+        prepare_call_hierarchy_request(id, params);
+        return;
+    }
+    if (method == "callHierarchy/incomingCalls") {
+        incoming_calls_request(id, params);
+        return;
+    }
+    if (method == "callHierarchy/outgoingCalls") {
+        outgoing_calls_request(id, params);
+        return;
+    }
     if (method == "shutdown") {
         shutting_down_ = true;
         respond(id, Json::null());
@@ -172,9 +190,15 @@ void Server::handle_notification(std::string_view method, const Json* params) {
         did_close(params);
         return;
     }
+    if (method == "workspace/didChangeConfiguration") {
+        did_change_configuration(params);
+        return;
+    }
 }
 
-void Server::initialize(const Json& id) {
+void Server::initialize(const Json& id, const Json* params) {
+    update_inlay_settings(field(params, "initializationOptions"));
+
     Json sync = Json::object();
     sync.set("openClose", Json::boolean(true));
     sync.set("change", Json::integer(1));
@@ -192,6 +216,8 @@ void Server::initialize(const Json& id) {
     capabilities.set("workspaceSymbolProvider", Json::boolean(true));
     capabilities.set("foldingRangeProvider", Json::boolean(true));
     capabilities.set("documentHighlightProvider", Json::boolean(true));
+    capabilities.set("documentFormattingProvider", Json::boolean(true));
+    capabilities.set("callHierarchyProvider", Json::boolean(true));
 
     Json diagnostic_provider = Json::object();
     diagnostic_provider.set("interFileDependencies", Json::boolean(false));
@@ -274,6 +300,10 @@ void Server::hover_request(const Json& id, const Json* params) {
     std::string value = "```mosaic\n";
     value += hovered->code;
     value += "\n```";
+    if (!hovered->doc.empty()) {
+        value += "\n\n";
+        value += hovered->doc;
+    }
 
     Json contents = Json::object();
     contents.set("kind", Json::string("markdown"));
@@ -383,7 +413,10 @@ void Server::inlay_hint_request(const Json& id, const Json* params) {
         return;
     }
 
-    respond(id, inlay_hints_result(snapshot.compilation, uri, range_field(params)));
+    respond(
+        id,
+        inlay_hints_result(snapshot.compilation, uri, range_field(params), inlay_settings_)
+    );
 }
 
 void Server::references_request(const Json& id, const Json* params) {
@@ -472,7 +505,7 @@ void Server::code_action_request(const Json& id, const Json* params) {
 
     driver::check_ownership(snapshot.compilation);
     const std::vector<CodeAction> actions =
-        code_actions(snapshot.compilation, uri, range_field(params));
+        code_actions(snapshot.compilation, documents, uri, range_field(params));
 
     Json result = Json::array();
     for (const CodeAction& action : actions) {
@@ -599,7 +632,18 @@ void Server::publish_project(
     const std::vector<FileDiagnostics>& files
 ) {
     std::vector<std::string> sent;
-    sent.reserve(documents.size());
+    sent.reserve(documents.size() + files.size());
+
+    const auto publish_group =
+        [&](const std::string& uri, const Json& items, const Document* document) {
+            Json copy = items;
+            publish_diagnostics(
+                uri,
+                std::move(copy),
+                document != nullptr ? &document->version : nullptr
+            );
+            sent.push_back(uri);
+        };
 
     for (const Document& document : documents) {
         Json items = Json::array();
@@ -609,8 +653,17 @@ void Server::publish_project(
                 break;
             }
         }
-        publish_diagnostics(document.uri, std::move(items), &document.version);
-        sent.push_back(document.uri);
+        publish_group(document.uri, items, &document);
+    }
+
+    for (const FileDiagnostics& file : files) {
+        if (std::ranges::find(sent, file.uri) != sent.end()) {
+            continue;
+        }
+        if (!file.items.is_array() || file.items.elements().empty()) {
+            continue;
+        }
+        publish_group(file.uri, file.items, nullptr);
     }
 
     const auto previous = published_.find(key);

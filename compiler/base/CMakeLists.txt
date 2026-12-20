@@ -1,6 +1,7 @@
 add_library(mosaic_base
     src/diagnostics.cpp
     src/interner.cpp
+    src/sha256.cpp
     src/source_map.cpp
     src/target.cpp
     src/utf8.cpp

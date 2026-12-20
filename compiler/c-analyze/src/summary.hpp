@@ -6,6 +6,10 @@
 
 #include <cstdint>
 
+namespace mosaic::c_contract {
+struct ContractSet;
+}
+
 namespace mosaic::c_analyze {
 
 enum class StorageClass : std::uint8_t {
@@ -60,6 +64,7 @@ struct Options {
     std::string standard = "c11";
     std::string target;
     std::string sysroot;
+    const c_contract::ContractSet* contracts = nullptr;
 };
 
 enum class DiagnosticSeverity : std::uint8_t {
@@ -88,6 +93,16 @@ enum class EvidenceClass : std::uint8_t {
     Proved,
     Potential,
     Unknown,
+    Reviewed,
+    Inferred,
+};
+
+struct SupportingLocation {
+    std::string file;
+    std::uint32_t line = 0;
+    std::uint32_t column = 0;
+    std::string role;
+    std::string detail;
 };
 
 struct Finding {
@@ -99,6 +114,9 @@ struct Finding {
     std::uint32_t column = 0;
     FindingSeverity severity = FindingSeverity::Warning;
     EvidenceClass evidence = EvidenceClass::Unknown;
+    std::string contract;
+    std::string contract_hash;
+    std::vector<SupportingLocation> supporting_locations;
 };
 
 struct Summary {
@@ -108,6 +126,7 @@ struct Summary {
     std::vector<std::string> diagnostics;
     std::vector<Diagnostic> structured;
     std::vector<Finding> findings;
+    bool contract_error = false;
     std::vector<FunctionSummary> functions;
     std::vector<GlobalSummary> globals;
     std::vector<RecordSummary> records;
@@ -116,6 +135,9 @@ struct Summary {
 };
 
 [[nodiscard]] Summary summarize(std::string_view source_path, const Options& options);
+
+[[nodiscard]] Summary
+summarize_source(std::string_view source_path, std::string_view code, const Options& options);
 
 [[nodiscard]] const char* tier_name(Tier tier);
 [[nodiscard]] const char* storage_class_name(StorageClass storage_class);

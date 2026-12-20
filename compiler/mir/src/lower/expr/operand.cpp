@@ -20,7 +20,7 @@ LocalId FunctionLowerer::new_temp(sema::TypeRef type) {
     }
 
     if (!copy_.is_linear(type)) {
-        builder_.emit({}, DropIfAvailable{.place = builder_.place(temp)});
+        builder_.emit({}, DropIfAvailable{.place = builder_.place(temp), .point = {}});
     }
     register_drop(temp, statement_span_);
     return temp;

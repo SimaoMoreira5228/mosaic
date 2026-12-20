@@ -7,6 +7,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "importer.hpp"
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/Decl.h"
 #include "clang/Lex/Preprocessor.h"
@@ -30,6 +31,8 @@ class Translation {
         std::string& out,
         std::string& accessor_decls,
         std::string& accessor_defs,
+        std::vector<InterpWrapper>& interp_wrappers,
+        std::string_view module,
         std::string_view header,
         std::string_view strip_prefix
     );
@@ -135,6 +138,12 @@ class Translation {
     void emit_variables();
     void emit_macros();
     void emit_function_macros();
+    void emit_interp_function(
+        const clang::FunctionDecl* function,
+        std::string_view name,
+        std::string_view symbol
+    );
+    void emit_interp_variable(const clang::VarDecl* variable, std::string_view name);
 
     [[nodiscard]] bool map_type(clang::QualType type, std::string& out) const;
     [[nodiscard]] bool map_global(clang::QualType type, std::string& out) const;
@@ -147,6 +156,10 @@ class Translation {
     [[nodiscard]] std::string
     bitfield_unique(std::string_view c_type, std::string_view field) const;
     [[nodiscard]] bool function_supported(const clang::FunctionDecl* decl) const;
+    [[nodiscard]] bool interp_wrapper_supported(const clang::FunctionDecl* decl) const;
+    [[nodiscard]] bool has_function_type(clang::QualType type, int depth) const;
+    [[nodiscard]] std::string c_type(clang::QualType type) const;
+    [[nodiscard]] std::string wrapper_symbol(std::string_view name) const;
     [[nodiscard]] bool boundary_supported(clang::QualType type) const;
     [[nodiscard]] std::string record_name(const clang::RecordDecl* decl) const;
     [[nodiscard]] std::string field_name(const clang::FieldDecl* field) const;
@@ -159,6 +172,8 @@ class Translation {
     std::string& out_;
     std::string& accessor_decls_;
     std::string& accessor_defs_;
+    std::vector<InterpWrapper>& interp_wrappers_;
+    std::string module_;
     std::string_view header_;
     std::string_view strip_prefix_;
     std::vector<std::string> limitations_;

@@ -8,6 +8,7 @@ add_library(mosaic_cgen
     src/emit/expr/cast.cpp
     src/emit/expr/concurrency.cpp
     src/emit/expr/equality.cpp
+    src/emit/expr/foreign.cpp
     src/emit/expr/glue.cpp
     src/emit/expr/place.cpp
     src/emit/expr/rvalue.cpp

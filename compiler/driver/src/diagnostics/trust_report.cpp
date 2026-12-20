@@ -2,10 +2,16 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <filesystem>
+#include <format>
 #include <map>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
+
+#include "diagnostics/diagnostics_json.hpp"
+#include "run/pipeline.hpp"
 
 namespace mosaic::driver {
 
@@ -206,12 +212,87 @@ void print_primitive(
 
 }
 
-void report_trust(
-    const sema::Resolved& resolved,
-    const sema::Typed& typed,
-    const base::Interner& interner,
-    std::ostream& out
-) {
+std::string quoted(std::string_view text) {
+    std::string out = "\"";
+    for (const char character : text) {
+        switch (character) {
+        case '\\':
+            out += "\\\\";
+            break;
+        case '"':
+            out += "\\\"";
+            break;
+        case '\n':
+            out += "\\n";
+            break;
+        case '\r':
+            out += "\\r";
+            break;
+        case '\t':
+            out += "\\t";
+            break;
+        default:
+            out.push_back(character);
+            break;
+        }
+    }
+    out += '"';
+    return out;
+}
+
+bool matches_source(std::string_view source, const CImportUse& use) {
+    if (source.empty()) {
+        return false;
+    }
+    if (use.header == source || use.resolved == source) {
+        return true;
+    }
+    const std::filesystem::path source_path(source);
+    const std::filesystem::path resolved(use.resolved);
+    if (source_path.filename() == use.header || source_path.filename() == resolved.filename()) {
+        return true;
+    }
+    return use.resolved.ends_with(source);
+}
+
+void print_contracts(const Compilation& compilation, std::ostream& out) {
+    if (compilation.contracts.contracts.empty()) {
+        return;
+    }
+    out << "contracts:\n";
+    for (const c_contract::LoadedContract& loaded : compilation.contracts.contracts) {
+        const c_contract::Contract& contract = loaded.contract;
+        const bool reviewed = contract.provenance == c_contract::Provenance::Reviewed;
+        out << "contract " << contract.name << " ["
+            << c_contract::provenance_name(contract.provenance)
+            << "] contracted-safe=" << (reviewed ? "yes" : "no") << " hash=" << loaded.hash
+            << " functions=" << contract.functions.size() << " source=" << quoted(contract.source)
+            << " version=" << quoted(contract.version) << " target=" << quoted(contract.target)
+            << " path=" << loaded.path << '\n';
+        for (const c_contract::FunctionContract& function : contract.functions) {
+            out << "  fn " << function.name << " args=" << function.args.size()
+                << " requires=" << function.preconditions.size()
+                << " ensures=" << function.ensures.size() << '\n';
+        }
+        bool used = false;
+        for (const CImportUse& use : compilation.set.c_imports) {
+            if (!matches_source(contract.source, use)) {
+                continue;
+            }
+            used = true;
+            out << "  use module " << use.module << " header=" << use.header
+                << " site=" << use.resolved << '\n';
+        }
+        if (!used) {
+            out << "  use module <unbound> site=" << loaded.path << '\n';
+        }
+    }
+}
+
+void report_trust(const Compilation& compilation, std::ostream& out) {
+    const sema::Resolved& resolved = compilation.resolved;
+    const sema::Typed& typed = compilation.typed;
+    const base::Interner& interner = compilation.interner;
     const sema::Package& package = resolved.package;
     const std::vector<ModuleTrust> trust = TrustScanner(resolved, typed, interner).scan();
 
@@ -238,6 +319,74 @@ void report_trust(
             print_primitive(out, primitive, functions);
         }
     }
+
+    print_contracts(compilation, out);
+}
+
+void report_trust_json(
+    const sema::Resolved& resolved,
+    const sema::Typed& typed,
+    const base::Interner& interner,
+    std::ostream& out
+) {
+    const sema::Package& package = resolved.package;
+    const std::vector<ModuleTrust> trust = TrustScanner(resolved, typed, interner).scan();
+
+    std::vector<sema::ModuleId> order;
+    order.reserve(package.modules.size());
+    for (std::uint32_t i = 0; i < package.modules.size(); ++i) {
+        order.push_back(sema::ModuleId{i});
+    }
+    std::ranges::sort(order, [&](sema::ModuleId lhs, sema::ModuleId rhs) {
+        return interner.resolve(package.modules[lhs].path) <
+            interner.resolve(package.modules[rhs].path);
+    });
+
+    std::string out_text = "{\"modules\":[";
+    for (std::size_t index = 0; index < order.size(); ++index) {
+        if (index != 0) {
+            out_text += ',';
+        }
+        const sema::ModuleId id = order[index];
+        const sema::ModuleInfo& module = package.modules[id];
+        const ModuleTrust& entry = trust[id.value];
+
+        out_text += "{\"path\":";
+        append_json_string(out_text, interner.resolve(module.path));
+        out_text += ",\"trust\":";
+        append_json_string(out_text, module.permissive ? "permissive" : "strict");
+        out_text += ",\"unsafe_blocks\":" + std::to_string(entry.unsafe_blocks);
+        out_text += ",\"primitives\":[";
+        bool first_primitive = true;
+        for (const auto& [primitive, functions] : entry.primitives) {
+            if (!first_primitive) {
+                out_text += ',';
+            }
+            first_primitive = false;
+            std::size_t total = 0;
+            for (const auto& [name, count] : functions) {
+                static_cast<void>(name);
+                total += count;
+            }
+            out_text += "{\"name\":";
+            append_json_string(out_text, primitive);
+            out_text += ",\"count\":" + std::to_string(total) + ",\"functions\":[";
+            bool first_function = true;
+            for (const auto& [name, count] : functions) {
+                if (!first_function) {
+                    out_text += ',';
+                }
+                first_function = false;
+                out_text += "{\"name\":";
+                append_json_string(out_text, name);
+                out_text += ",\"count\":" + std::to_string(count) + '}';
+            }
+            out_text += "]}";
+        }
+        out_text += "]}";
+    }
+    out_text += "]}\n";
+    out << out_text;
 }
 
 }

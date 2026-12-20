@@ -1,5 +1,7 @@
 #include "borrow_origin.hpp"
+#include "analyze/walk.hpp"
 
+#include <algorithm>
 #include <span>
 
 #include "types/adt/view_shape.hpp"
@@ -152,6 +154,157 @@ ReturnOrigin return_origin(const mir::Body& body, const mir::Env& env) {
         return {};
     }
     return ReturnOrigin{.constrained = true, .designated = mir::LocalId{found}};
+}
+
+namespace {
+
+sema::TypeRef place_type(const mir::Body& body, const mir::Place& place) {
+    const auto projections = body.projections_of(place);
+    if (projections.empty()) {
+        return body.locals[place.local.value].type;
+    }
+    return projections.back().type;
+}
+
+bool view_handle(const mir::Body& body, sema::TypeRef type) {
+    const sema::TypeKind kind = body.types.kind(type);
+    return sema::is_slice(kind) || kind == sema::TypeKind::StringView ||
+        kind == sema::TypeKind::CStringView || kind == sema::TypeKind::ByteView;
+}
+
+bool summary_owns_storage(
+    const mir::Body& body,
+    const mir::Env& env,
+    sema::TypeRef type,
+    std::size_t depth
+) {
+    if (depth >= 8) {
+        return true;
+    }
+    const sema::TypeTable& types = body.types;
+    const sema::TypeKind kind = types.kind(type);
+    if (sema::is_primitive(kind) && kind != sema::TypeKind::String) {
+        return false;
+    }
+    switch (kind) {
+    case sema::TypeKind::Ref:
+    case sema::TypeKind::RefMut:
+    case sema::TypeKind::Slice:
+    case sema::TypeKind::SliceMut:
+        return false;
+    case sema::TypeKind::Param: {
+        const sema::TypeNode node = types.node(type);
+        if (node.b >= env.typed.units.size()) {
+            return true;
+        }
+        const std::vector<std::uint8_t>& bounds = env.typed.units[node.b].view_bounds;
+        return node.a >= bounds.size() || bounds[node.a] != 0;
+    }
+    case sema::TypeKind::Distinct:
+        return summary_owns_storage(body, env, types.underlying(type), depth + 1);
+    case sema::TypeKind::Adt: {
+        for (const sema::TypeRef arg : types.args(type)) {
+            if (summary_owns_storage(body, env, arg, depth + 1)) {
+                return true;
+            }
+        }
+        const sema::AdtInfo* info = env.typed.adts.find(types.adt_def(type));
+        if (info == nullptr || info->is_union) {
+            return true;
+        }
+        const auto any_payload = [&](std::span<const sema::Payload> payloads) {
+            return std::ranges::any_of(payloads, [&](const sema::Payload& payload) {
+                return summary_owns_storage(body, env, payload.type, depth + 1);
+            });
+        };
+        if (!info->is_enum) {
+            return any_payload(env.typed.adts.fields(*info));
+        }
+        return std::ranges::any_of(
+            env.typed.adts.variants_of(*info),
+            [&](const sema::VariantInfo& variant) {
+                return any_payload(env.typed.adts.payload(variant));
+            }
+        );
+    }
+    default:
+        return true;
+    }
+}
+
+bool placed_owns_storage(const mir::Body& body, const mir::Env& env, const mir::Place& place) {
+    const auto projections = body.projections_of(place);
+    const sema::TypeRef type =
+        projections.empty() ? body.locals[place.local.value].type : projections.back().type;
+    return summary_owns_storage(body, env, type, 0);
+}
+
+bool body_borrows_storage(const mir::Body& body, const mir::Env& env, mir::LocalId designated) {
+    const auto owns_place = [&](const mir::Place& place) {
+        if (place.local != designated) {
+            return false;
+        }
+        return placed_owns_storage(body, env, place);
+    };
+    for (const mir::BasicBlock& block : body.blocks) {
+        for (const mir::Statement& statement : body.statements_of(block)) {
+            const auto* assign = std::get_if<mir::Assign>(&statement.data);
+            if (assign == nullptr) {
+                continue;
+            }
+
+            if (const auto* borrow = std::get_if<mir::Borrow>(&assign->value)) {
+                if (borrow->kind != mir::BorrowKind::Raw && borrow->place.local == designated) {
+                    return true;
+                }
+            }
+
+            if (const auto* slice = std::get_if<mir::Subslice>(&assign->value)) {
+                if (slice->place.local == designated &&
+                    !view_handle(body, place_type(body, slice->place))) {
+                    return true;
+                }
+            }
+
+            bool owned = false;
+            each_rvalue_operand(body, assign->value, [&](const mir::Operand& operand) {
+                if (operand.kind != mir::OperandKind::Constant && owns_place(operand.place)) {
+                    owned = true;
+                }
+            });
+            if (owned) {
+                return true;
+            }
+        }
+
+        bool owned = false;
+        each_terminator_operand(body, block.terminator, [&](const mir::Operand& operand) {
+            if (operand.kind != mir::OperandKind::Constant && owns_place(operand.place)) {
+                owned = true;
+            }
+        });
+        if (owned) {
+            return true;
+        }
+    }
+    return false;
+}
+
+}
+
+ViewStorageSummaries analysis_view_storage(const mir::Mir& mir, const mir::Env& env) {
+    ViewStorageSummaries summaries;
+    for (const mir::Body& body : mir.bodies) {
+        if (body.kind != mir::BodyKind::Function || !body.def.valid() || body.has_errors) {
+            continue;
+        }
+        const ReturnOrigin origin = return_origin(body, env);
+        if (!origin.constrained) {
+            continue;
+        }
+        summaries.emplace(body.def.value, body_borrows_storage(body, env, origin.designated));
+    }
+    return summaries;
 }
 
 }

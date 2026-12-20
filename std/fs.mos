@@ -1,0 +1,126 @@
+module std.fs;
+
+import c "stdio.h" as c;
+
+import std.core.result;
+import std.core.slices;
+import std.core.str;
+import std.io;
+
+@linear
+pub struct File {
+    handle: raw<c._IO_FILE>;
+}
+
+extend File : io.Reader, io.Writer {
+    pub static fn open(path: c_string_view) -> Result<File, io.IoError> {
+        let handle = unsafe { c.fopen(path.as_raw(), c"r") };
+        if handle == null {
+            return Err(io.IoError.Other);
+        }
+        return Ok(File { handle: handle });
+    }
+
+    pub static fn create(path: c_string_view) -> Result<File, io.IoError> {
+        let handle = unsafe { c.fopen(path.as_raw(), c"w") };
+        if handle == null {
+            return Err(io.IoError.Other);
+        }
+        return Ok(File { handle: handle });
+    }
+
+    pub static fn temporary() -> Result<File, io.IoError> {
+        let handle = unsafe { c.tmpfile() };
+        if handle == null {
+            return Err(io.IoError.Other);
+        }
+        return Ok(File { handle: handle });
+    }
+
+    pub fn read(&mut self, buffer: slice_mut<u8>) -> Result<usize, io.IoError> {
+        if buffer.len() == 0 {
+            return Ok(0);
+        }
+        let pointer = &raw mut buffer[0] as raw<void>;
+        let count = unsafe {
+            c.fread(pointer, 1 as c.size_t, buffer.len() as c.size_t, self.handle)
+        };
+        if count == 0 {
+            let failed = unsafe { c.ferror(self.handle) };
+            if failed != 0 {
+                return Err(io.IoError.Other);
+            }
+        }
+        return Ok(count as usize);
+    }
+
+    pub fn write(&mut self, bytes: slice<u8>) -> Result<usize, io.IoError> {
+        if bytes.len() == 0 {
+            return Ok(0);
+        }
+        let pointer = &bytes[0] as raw<u8> as raw<void>;
+        let count = unsafe {
+            c.fwrite(pointer, 1 as c.size_t, bytes.len() as c.size_t, self.handle)
+        };
+        if count == 0 {
+            let failed = unsafe { c.ferror(self.handle) };
+            if failed != 0 {
+                return Err(io.IoError.Other);
+            }
+        }
+        return Ok(count as usize);
+    }
+
+    pub fn seek_start(&mut self, offset: i64) -> Result<void, io.IoError> {
+        let status = unsafe { c.fseek(self.handle, offset as c_long, c.SEEK_SET) };
+        if status != 0 {
+            return Err(io.IoError.Other);
+        }
+        return Ok();
+    }
+
+    pub fn tell(&mut self) -> Result<i64, io.IoError> {
+        let position = unsafe { c.ftell(self.handle) };
+        if position < 0 {
+            return Err(io.IoError.Other);
+        }
+        return Ok(position as i64);
+    }
+
+    pub fn flush(&mut self) -> Result<void, io.IoError> {
+        let status = unsafe { c.fflush(self.handle) };
+        if status != 0 {
+            return Err(io.IoError.Other);
+        }
+        return Ok();
+    }
+
+    pub fn close(self) -> Result<void, io.IoError> {
+        let File { handle } = self;
+        let flushed = unsafe { c.fflush(handle) };
+        let closed = unsafe { c.fclose(handle) };
+        if flushed != 0 || closed != 0 {
+            return Err(io.IoError.Other);
+        }
+        return Ok();
+    }
+
+    pub fn abandon(self) {
+        let File { handle } = self;
+        unsafe { c.fclose(handle); }
+    }
+}
+
+pub fn remove(path: c_string_view) -> Result<void, io.IoError> {
+    if unsafe { c.remove(path.as_raw()) } != 0 {
+        return Err(io.IoError.Other);
+    }
+    return Ok();
+}
+
+pub fn rename(old_path: c_string_view, new_path: c_string_view) -> Result<void, io.IoError> {
+    if unsafe { c.rename(old_path.as_raw(), new_path.as_raw()) } != 0 {
+        return Err(io.IoError.Other);
+    }
+    return Ok();
+}

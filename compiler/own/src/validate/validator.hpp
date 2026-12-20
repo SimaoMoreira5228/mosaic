@@ -45,8 +45,12 @@ struct StagedStore {
 
 class Validator {
   public:
-    Validator(const mir::Body& body, const mir::Env& env, const Facts& facts) :
-        body_(body), env_(env), typed_(env.typed), facts_(facts) {
+    Validator(
+        const mir::Body& body,
+        const mir::Env& env,
+        const Facts& facts,
+        const ViewStorageSummaries* summaries = nullptr
+    ) : body_(body), env_(env), typed_(env.typed), facts_(facts), summaries_(summaries) {
     }
 
     std::vector<ValidationError> run();
@@ -122,13 +126,15 @@ class Validator {
     void commit_stores();
     [[nodiscard]] bool can_own_storage(sema::TypeRef type, int depth) const;
     [[nodiscard]] bool adt_can_own_storage(sema::TypeRef type, int depth) const;
-    void release_non_owning_loans(const mir::Place& dest);
+    void release_non_owning_loans(const mir::Call& call, const mir::Place& dest);
+    [[nodiscard]] bool callee_borrows_storage(const mir::Call& call) const;
     void check_stored_loans_outlive();
 
     const mir::Body& body_;
     const mir::Env& env_;
     const sema::Typed& typed_;
     const Facts& facts_;
+    const ViewStorageSummaries* summaries_ = nullptr;
     std::vector<ValidationError> errors_;
     std::size_t paths_ = 0;
     std::size_t obligations_ = 0;
