@@ -155,6 +155,57 @@ Operand FunctionLowerer::receiver_operand(front::ExprId receiver, const sema::Fn
 }
 
 List<TypeArg>
+FunctionLowerer::interface_generic_args(sema::TypeRef receiver, sema::DefId interface) {
+    std::vector<TypeArg> args;
+    if (!receiver.valid() || !interface.valid()) {
+        return {};
+    }
+
+    const sema::TypeNode node = body_.types.node(receiver);
+    if (node.kind != sema::TypeKind::Param || node.b == sema::builtin_unit) {
+        return {};
+    }
+
+    const front::Ast& owner = package_.ast(node.b);
+    const front::List<front::GenericParam> one{.start = node.a, .count = 1};
+    const front::GenericParam& generic = owner.generic_params[one][0];
+
+    const sema::Def& interface_def = package_.defs[interface];
+    const front::Ast& interface_ast = package_.ast(interface_def.unit);
+    const auto& decl = std::get<front::InterfaceItem>(interface_ast.items[interface_def.item].data);
+
+    for (const front::TypeId bound : owner.type_lists[generic.bounds]) {
+        const sema::Resolution& resolution = ctx_.resolved.units[node.b].of(bound);
+        if (resolution.kind != sema::ResKind::Item && resolution.kind != sema::ResKind::Builtin) {
+            continue;
+        }
+        const sema::DefId candidate{resolution.id};
+        if (candidate != interface) {
+            continue;
+        }
+
+        const auto* path = std::get_if<front::PathType>(&owner.types[bound].data);
+        if (path == nullptr) {
+            return {};
+        }
+
+        const auto bound_args = owner.type_lists[path->generics];
+        const std::size_t count =
+            bound_args.size() < decl.generics.count ? bound_args.size() : decl.generics.count;
+        for (std::size_t i = 0; i < count; ++i) {
+            const sema::TypeRef actual = ctx_.typed.units[node.b].ast_types[bound_args[i].value];
+            const sema::TypeRef param = body_.types.param(
+                interface_def.unit,
+                decl.generics.start + static_cast<std::uint32_t>(i)
+            );
+            args.push_back(TypeArg{.param = param, .type = actual});
+        }
+        break;
+    }
+    return body_.type_args.add(args);
+}
+
+List<TypeArg>
 FunctionLowerer::explicit_type_args(const sema::FnSig& sig, front::List<front::TypeId> generics) {
     if (generics.empty() || sig.generics.empty()) {
         return {};
@@ -190,7 +241,8 @@ bool FunctionLowerer::build_direct_call(
     std::span<const front::ExprId> args,
     front::ExprId block,
     front::List<front::TypeId> generics,
-    PreparedCall& out
+    PreparedCall& out,
+    sema::TypeRef static_self
 ) {
     const base::Span span = span_of(id);
     const std::size_t mark = operands_.size();
@@ -257,7 +309,26 @@ bool FunctionLowerer::build_direct_call(
         }
     }
 
-    out.callee = Callee{.kind = CalleeKind::Direct, .def = def, .type_args = type_args};
+    if (static_self.valid() && sig.owner.valid() &&
+        package_.defs[sig.owner].kind == sema::DefKind::Interface) {
+        const List<TypeArg> interface_args = interface_generic_args(static_self, sig.owner);
+        if (!interface_args.empty()) {
+            std::vector<TypeArg> merged(
+                body_.type_args[type_args].begin(),
+                body_.type_args[type_args].end()
+            );
+            for (const TypeArg& arg : body_.type_args[interface_args]) {
+                merged.push_back(arg);
+            }
+            type_args = body_.type_args.add(merged);
+        }
+    }
+    out.callee = Callee{
+        .kind = CalleeKind::Direct,
+        .def = def,
+        .type_args = type_args,
+        .self_type = static_self,
+    };
     out.args = builder_.add_operands(
         std::span<const Operand>(operands_).subspan(mark, operands_.size() - mark)
     );
@@ -321,10 +392,22 @@ void FunctionLowerer::lower_direct_call(
     std::optional<front::ExprId> receiver,
     std::span<const front::ExprId> args,
     front::ExprId block,
-    front::List<front::TypeId> generics
+    front::List<front::TypeId> generics,
+    sema::TypeRef static_self
 ) {
     PreparedCall call;
-    if (!build_direct_call(id, def, sig, callee_type, receiver, args, block, generics, call)) {
+    if (!build_direct_call(
+            id,
+            def,
+            sig,
+            callee_type,
+            receiver,
+            args,
+            block,
+            generics,
+            call,
+            static_self
+        )) {
         assign_unsupported(dest, dest_type, id, "this call");
         return;
     }
@@ -470,6 +553,8 @@ void FunctionLowerer::lower_instance_call(
     const sema::FnSig* sig = def.valid() ? typed_.sigs.fn(def) : nullptr;
 
     if (sig != nullptr) {
+        const bool interface_static = sig->is_static && sig->owner.valid() &&
+            package_.defs[sig->owner].kind == sema::DefKind::Interface;
         lower_direct_call(
             dest,
             dest_type,
@@ -477,10 +562,11 @@ void FunctionLowerer::lower_instance_call(
             def,
             *sig,
             sema::TypeRef{},
-            expr.receiver,
+            interface_static ? std::nullopt : std::optional(expr.receiver),
             ast_.expr_lists[expr.args],
             expr.block,
-            expr.generics
+            expr.generics,
+            interface_static ? type_of(expr.receiver) : sema::TypeRef{}
         );
         return;
     }
@@ -533,16 +619,19 @@ bool FunctionLowerer::prepare_call(front::ExprId id, PreparedCall& out) {
         const sema::FnSig* sig = def.valid() ? typed_.sigs.fn(def) : nullptr;
 
         if (sig != nullptr && !method->block.valid() && !ctor_of(resolution).is_ctor) {
+            const bool interface_static = sig->is_static && sig->owner.valid() &&
+                package_.defs[sig->owner].kind == sema::DefKind::Interface;
             built = build_direct_call(
                 id,
                 def,
                 *sig,
                 sema::TypeRef{},
-                resolved ? std::nullopt : std::optional(method->receiver),
+                resolved || interface_static ? std::nullopt : std::optional(method->receiver),
                 ast_.expr_lists[method->args],
                 front::ExprId{},
                 method->generics,
-                out
+                out,
+                interface_static ? type_of(method->receiver) : sema::TypeRef{}
             );
         }
     }

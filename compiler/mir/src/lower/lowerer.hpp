@@ -555,7 +555,8 @@ class FunctionLowerer {
         std::optional<front::ExprId> receiver,
         std::span<const front::ExprId> args,
         front::ExprId block,
-        front::List<front::TypeId> generics
+        front::List<front::TypeId> generics,
+        sema::TypeRef static_self = {}
     );
     [[nodiscard]] bool build_direct_call(
         front::ExprId id,
@@ -566,8 +567,11 @@ class FunctionLowerer {
         std::span<const front::ExprId> args,
         front::ExprId block,
         front::List<front::TypeId> generics,
-        PreparedCall& out
+        PreparedCall& out,
+        sema::TypeRef static_self = {}
     );
+    [[nodiscard]] List<TypeArg>
+    interface_generic_args(sema::TypeRef receiver, sema::DefId interface);
     [[nodiscard]] List<TypeArg>
     explicit_type_args(const sema::FnSig& sig, front::List<front::TypeId> generics);
     [[nodiscard]] Operand receiver_operand(front::ExprId receiver, const sema::FnSig& sig);

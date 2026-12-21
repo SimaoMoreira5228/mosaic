@@ -1,0 +1,62 @@
+module acceptance_generic_static_interface;
+
+import std.alloc.string;
+import std.core.alloc;
+import std.core.result;
+import std.global;
+
+@derive(Copy, Eq)
+enum DecodeError {
+    Bad,
+}
+
+interface Deserializer<A: alloc.Allocator + Copy> {
+    fn allocator(&self) -> A;
+    fn read_text(&mut self) -> string.String<A>;
+}
+
+interface Decode<A: alloc.Allocator + Copy> {
+    static fn decode<D: Deserializer<A>>(deserializer: &mut D) -> Result<Self, DecodeError>;
+}
+
+struct Wrapped<A: alloc.Allocator + Copy> {
+    text: string.String<A>;
+}
+
+extend<A: alloc.Allocator + Copy> Wrapped<A> : Decode<A> {
+    pub static fn decode<D: Deserializer<A>>(
+        deserializer: &mut D,
+    ) -> Result<Wrapped<A>, DecodeError> {
+        let text = deserializer.read_text();
+        return Ok(Wrapped { text: text });
+    }
+}
+
+struct TestDeserializer {
+    allocator: global.Global;
+}
+
+extend TestDeserializer : Deserializer<global.Global> {
+    pub fn allocator(&self) -> global.Global {
+        return self.allocator;
+    }
+
+    pub fn read_text(&mut self) -> string.String<global.Global> {
+        return match string.String.from_str_in("mosaic", self.allocator) {
+            Ok(text) => text,
+            Err(_) => unreachable(),
+        };
+    }
+}
+
+fn decode_value<T: Decode<global.Global>, D: Deserializer<global.Global>>(
+    deserializer: &mut D,
+) -> Result<T, DecodeError> {
+    return T.decode(deserializer);
+}
+
+fn main() {
+    var deserializer = TestDeserializer { allocator: global.Global {} };
+    let wrapped: Wrapped<global.Global> = decode_value(&mut deserializer).unwrap();
+    print(wrapped.text.as_str());
+}

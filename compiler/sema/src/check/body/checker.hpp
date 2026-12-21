@@ -250,6 +250,8 @@ class BodyChecker {
     [[nodiscard]] TypeRef check_method_call(front::ExprId id, const front::MethodCallExpr& expr);
     [[nodiscard]] TypeRef check_path_call(front::ExprId id, const front::MethodCallExpr& expr);
     [[nodiscard]] TypeRef check_instance_call(front::ExprId id, const front::MethodCallExpr& expr);
+    [[nodiscard]] TypeRef
+    check_type_param_call(front::ExprId id, const front::MethodCallExpr& expr);
     [[nodiscard]] TypeRef check_pointer_memory(
         std::string_view name,
         base::Span span,

@@ -1,4 +1,6 @@
+#include <algorithm>
 #include <format>
+#include <variant>
 
 #include "def/builtin.hpp"
 #include "exec/machine.hpp"
@@ -129,31 +131,102 @@ bool Machine::resolve_method(const mir::Call& call, CallTarget& target) {
     const sema::Package& package = program_.env().package;
     const std::span<const mir::Operand> args = body_->operands_of(call.args);
 
-    if (!args.empty() && args[0].kind != mir::OperandKind::Constant) {
-        const Loc receiver = place_loc(args[0].place);
-        RType type = receiver.type;
+    const auto bind_interface_generics = [&](sema::DefId declared,
+                                             sema::DefId found,
+                                             sema::DefId head) {
+        const sema::FnSig* declared_sig = program_.env().typed.sigs.fn(declared);
+        if (declared_sig == nullptr || !declared_sig->owner.valid()) {
+            return;
+        }
+        const sema::Def& owner_def = package.defs[declared_sig->owner];
+        if (owner_def.kind != sema::DefKind::Interface) {
+            return;
+        }
 
-        while (receiver.ok &&
-               (types_.kind(type) == sema::TypeKind::Ref ||
-                types_.kind(type) == sema::TypeKind::RefMut)) {
+        const auto& decl =
+            std::get<front::InterfaceItem>(package.ast(owner_def.unit).items[owner_def.item].data);
+        const auto conformance =
+            program_.env().typed.sigs.conformance_args(head, declared_sig->owner);
+        bool changed = false;
+        for (std::uint32_t i = 0; i < decl.generics.count && i < conformance.size(); ++i) {
+            const std::uint32_t interface_unit = owner_def.unit;
+            const std::uint32_t interface_index = decl.generics.start + i;
+            RType concrete;
+            bool known = false;
+            for (const SubstEntry& entry : call_subst_) {
+                if (entry.unit == interface_unit && entry.index == interface_index) {
+                    concrete = entry.type;
+                    known = true;
+                    break;
+                }
+            }
+            if (!known) {
+                continue;
+            }
+
+            const sema::TypeNode bind_target = program_.env().typed.types.node(conformance[i]);
+            if (bind_target.kind != sema::TypeKind::Param) {
+                continue;
+            }
+            bool replaced = false;
+            for (SubstEntry& entry : call_subst_) {
+                if (entry.unit == bind_target.b && entry.index == bind_target.a) {
+                    entry.type = concrete;
+                    replaced = true;
+                    changed = true;
+                    break;
+                }
+            }
+            if (!replaced) {
+                call_subst_.push_back(
+                    SubstEntry{.unit = bind_target.b, .index = bind_target.a, .type = concrete}
+                );
+                changed = true;
+            }
+        }
+        if (changed) {
+            std::ranges::sort(call_subst_);
+        }
+        static_cast<void>(found);
+    };
+
+    const auto resolve_for_type = [&](RType receiver_type) {
+        RType type = receiver_type;
+        while (types_.kind(type) == sema::TypeKind::Ref ||
+               types_.kind(type) == sema::TypeKind::RefMut) {
             type = types_.inner(type);
         }
 
+        const sema::TypeKind kind = types_.kind(type);
+        const sema::DefId head = kind == sema::TypeKind::Adt
+            ? sema::DefId{types_.node(type).a}
+            : program_.env().typed.prelude.def_of(kind);
+        if (!head.valid()) {
+            return;
+        }
+
+        const sema::Def& method = package.defs[target.def];
+        const sema::DefId found = package.members.find(head, method.name);
+        target.body = program_.body_of(found);
+        if (target.body == no_body) {
+            return;
+        }
+        remap_method_subst(target.def, found);
+        bind_extend_generics(found, type);
+        bind_interface_generics(target.def, found, head);
+        target.def = found;
+    };
+
+    if (call.callee.self_type.valid()) {
+        const RType self_type =
+            types_.convert(body_->types, call.callee.self_type, plans_.subst_of(plan()));
+        if (self_type.valid()) {
+            resolve_for_type(self_type);
+        }
+    } else if (!args.empty() && args[0].kind != mir::OperandKind::Constant) {
+        const Loc receiver = place_loc(args[0].place);
         if (receiver.ok) {
-            const sema::TypeKind kind = types_.kind(type);
-            const sema::DefId head = kind == sema::TypeKind::Adt
-                ? sema::DefId{types_.node(type).a}
-                : program_.env().typed.prelude.def_of(kind);
-            if (head.valid()) {
-                const sema::Def& method = package.defs[target.def];
-                const sema::DefId found = package.members.find(head, method.name);
-                target.body = program_.body_of(found);
-                if (target.body != no_body) {
-                    remap_method_subst(target.def, found);
-                    bind_extend_generics(found, type);
-                    target.def = found;
-                }
-            }
+            resolve_for_type(receiver.type);
         }
     }
 

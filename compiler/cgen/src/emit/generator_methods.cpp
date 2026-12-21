@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <utility>
+#include <variant>
 
 namespace mosaic::cgen {
 
@@ -117,6 +118,57 @@ std::uint32_t Generator::resolve_method(sema::DefId def, RType receiver) {
 
     remap_method_subst(def, found);
     bind_extend_generics(found, type);
+
+    const sema::FnSig* declared = env_.typed.sigs.fn(def);
+    if (declared != nullptr && declared->owner.valid()) {
+        const sema::Def& owner_def = env_.package.defs[declared->owner];
+        if (owner_def.kind == sema::DefKind::Interface) {
+            const auto& decl = std::get<front::InterfaceItem>(
+                env_.package.ast(owner_def.unit).items[owner_def.item].data
+            );
+            const auto conformance = env_.typed.sigs.conformance_args(head, declared->owner);
+            bool changed = false;
+            for (std::uint32_t i = 0; i < decl.generics.count && i < conformance.size(); ++i) {
+                const std::uint32_t interface_unit = owner_def.unit;
+                const std::uint32_t interface_index = decl.generics.start + i;
+                RType concrete;
+                bool known = false;
+                for (const SubstEntry& entry : call_subst_) {
+                    if (entry.unit == interface_unit && entry.index == interface_index) {
+                        concrete = entry.type;
+                        known = true;
+                        break;
+                    }
+                }
+                if (!known) {
+                    continue;
+                }
+
+                const sema::TypeNode target = env_.typed.types.node(conformance[i]);
+                if (target.kind != sema::TypeKind::Param) {
+                    continue;
+                }
+                bool replaced = false;
+                for (SubstEntry& entry : call_subst_) {
+                    if (entry.unit == target.b && entry.index == target.a) {
+                        entry.type = concrete;
+                        replaced = true;
+                        changed = true;
+                        break;
+                    }
+                }
+                if (!replaced) {
+                    call_subst_.push_back(
+                        SubstEntry{.unit = target.b, .index = target.a, .type = concrete}
+                    );
+                    changed = true;
+                }
+            }
+            if (changed) {
+                std::ranges::sort(call_subst_);
+            }
+        }
+    }
     return by_def_[found.value];
 }
 

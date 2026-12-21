@@ -33,6 +33,7 @@ struct Callee {
     sema::DefId def = {};
     List<TypeArg> type_args = {};
     Operand value = {};
+    sema::TypeRef self_type = {};
 };
 
 struct Unterminated {};

@@ -180,7 +180,14 @@ void Generator::emit_direct_call(const mir::Call& call, const Val& dest) {
     std::uint32_t body = def.value < by_def_.size() ? by_def_[def.value] : no_body;
 
     const std::span<const mir::Operand> args = frame_.body->operands_of(call.args);
-    if (body == no_body && !args.empty() && args[0].kind != mir::OperandKind::Constant) {
+    if (body == no_body && call.callee.self_type.valid()) {
+        const RType self_type = convert(*frame_.body, call.callee.self_type, frame_.subst);
+        if (self_type.valid()) {
+            body = resolve_method(def, self_type);
+        }
+    }
+    if (body == no_body && !call.callee.self_type.valid() && !args.empty() &&
+        args[0].kind != mir::OperandKind::Constant) {
         body = resolve_method(def, vals_[0].type);
     }
 

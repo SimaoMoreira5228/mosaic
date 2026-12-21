@@ -350,6 +350,24 @@ TEST(Interfaces, MultipleInterfaces) {
     );
 }
 
+TEST(Interfaces, StaticMethodsThroughTypeParameterBounds) {
+    const Checked checked(
+        "interface Zero { static fn zero() -> Self; }\n"
+        "struct A : Zero { n: i32; static fn zero() -> A { return A { n: 0 }; } }\n"
+        "fn make<T: Zero>() -> T { return T.zero(); }"
+    );
+
+    expect_ok(checked);
+}
+
+TEST(Interfaces, InstanceMethodsCannotBeCalledOnTypeParameterName) {
+    expect_errors(
+        "interface Named { fn name(&self) -> u32; }\n"
+        "fn ask<T: Named>() -> u32 { return T.name(); }",
+        {"E-TYPE-STATIC-CALL"}
+    );
+}
+
 TEST(Interfaces, MethodCallsThroughBounds) {
     const Checked checked(
         drawable() + "fn render<T: Drawable>(item: &T, c: &mut Canvas) { item.draw(c); }"

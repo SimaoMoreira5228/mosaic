@@ -224,7 +224,53 @@ TypeRef BodyChecker::check_method_call(front::ExprId id, const front::MethodCall
         return check_path_call(id, expr);
     }
 
+    if (res_.of(expr.receiver).kind == ResKind::GenericParam) {
+        return check_type_param_call(id, expr);
+    }
+
     return check_instance_call(id, expr);
+}
+
+TypeRef BodyChecker::check_type_param_call(front::ExprId id, const front::MethodCallExpr& expr) {
+    const auto args = ast().expr_lists[expr.args];
+    const base::Span span = span_of(id);
+    const TypeRef param = types_.param(unit_, res_.of(expr.receiver).id);
+    record(expr.receiver, param);
+
+    const MethodHit hit = find_bound_method(param, expr.name, span);
+    if (hit.opaque || hit.sig == nullptr) {
+        check_args_only(args);
+        check_block_unhinted(expr.block);
+        return primitive(TypeKind::Error);
+    }
+
+    const FnSig& sig = *hit.sig;
+    const Def& def = package_.defs[hit.def];
+    if (!sig.is_static) {
+        error(
+            type_error::static_call,
+            span,
+            std::format(
+                "`{}` is an instance method; call it on a value of type `{}`",
+                text(expr.name),
+                show(param)
+            )
+        );
+    }
+    if (!def.is_pub && def.module != package_.unit_modules[unit_]) {
+        error(
+            type_error::private_member,
+            span,
+            std::format("method `{}` is private to its module", text(expr.name))
+        );
+    }
+    if (sig.is_unsafe) {
+        require_unsafe(span, "call to an unsafe method");
+    }
+
+    out_.methods[id.value] = hit.def;
+    const TypeRef fn_type = instantiate(sig, expr.generics, span, param);
+    return apply_fn(fn_type, span, args, expr.block, false, nullptr, {});
 }
 
 TypeRef BodyChecker::check_path_call(front::ExprId id, const front::MethodCallExpr& expr) {
