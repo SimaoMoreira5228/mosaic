@@ -1,0 +1,239 @@
+module selftest_path;
+
+import std.core.bytes;
+import std.core.result;
+import std.core.str;
+import std.path;
+import std.testing;
+
+const ZERO_128: u8[128] = [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+];
+
+fn expect_bytes(actual: byte_view, expected: string_view) {
+    let other = expected.as_bytes();
+    testing.expect_eq(actual.len(), other.len());
+    var index: usize = 0;
+    while index < actual.len() {
+        testing.expect_eq(actual[index], other[index]);
+        index += 1;
+    }
+}
+
+fn expect_view(actual: string_view, expected: string_view) {
+    expect_bytes(actual.as_bytes(), expected);
+}
+
+fn expect_join(base: string_view, child: string_view, expected: string_view) {
+    var buffer = ZERO_128;
+    let sink = &mut buffer;
+    let length = testing.expect_ok(path.join(base, child, sink[:]));
+    let result = unsafe { string_view.from_parts(&buffer[0] as raw<u8>, length) };
+    expect_view(result, expected);
+}
+
+fn expect_normalize(input: string_view, expected: string_view) {
+    var buffer = ZERO_128;
+    let sink = &mut buffer;
+    let length = testing.expect_ok(path.normalize(input, sink[:]));
+    let result = unsafe { string_view.from_parts(&buffer[0] as raw<u8>, length) };
+    expect_view(result, expected);
+}
+
+fn names() {
+    expect_view(path.file_name("/a/b.txt").unwrap(), "b.txt");
+    expect_view(path.file_name("a/b/").unwrap(), "b");
+    testing.expect(path.file_name("/").is_none());
+    testing.expect(path.file_name("").is_none());
+    expect_view(path.extension("a/b.tar.gz").unwrap(), "gz");
+    testing.expect(path.extension(".gitignore").is_none());
+    testing.expect(path.extension("a/file.").is_none());
+    testing.expect(path.extension("a.b/file").is_none());
+    expect_view(path.stem("a/b.tar.gz").unwrap(), "b.tar");
+    expect_view(path.stem(".gitignore").unwrap(), ".gitignore");
+    expect_view(path.stem("plain").unwrap(), "plain");
+    expect_view(path.parent("/a/b").unwrap(), "/a");
+    expect_view(path.parent("a/b").unwrap(), "a");
+    expect_view(path.parent("/a").unwrap(), "/");
+    expect_view(path.parent("a/b/").unwrap(), "a");
+    testing.expect(path.parent("a").is_none());
+    testing.expect(path.parent("/").is_none());
+    testing.expect(path.parent("").is_none());
+}
+
+fn joining() {
+    expect_join("a", "b", "a/b");
+    expect_join("a/", "b", "a/b");
+    expect_join("", "b", "b");
+    expect_join("a", "", "a");
+    if target_os() == "windows" {
+        testing.expect(path.is_absolute("C:/a"));
+        testing.expect(path.is_absolute("C:\\a"));
+        testing.expect(path.is_absolute("\\server"));
+        testing.expect(!path.is_absolute("C:a"));
+        expect_view(path.parent("C:/a/b").unwrap(), "C:/");
+        expect_join("a", "/b", "/b");
+    } else {
+        testing.expect(path.is_absolute("/a"));
+        testing.expect(path.is_relative("a/b"));
+        testing.expect(!path.is_absolute(""));
+        testing.expect_eq(path.separator(), 47);
+        expect_join("a", "/b", "/b");
+    }
+    var tiny: u8[2] = [0, 0];
+    let tiny_sink = &mut tiny;
+    testing.expect(path.join("abc", "d", tiny_sink[:]).is_err());
+}
+
+fn normalizing() {
+    expect_normalize("a/./b/../c", "a/c");
+    expect_normalize("/a/../../b", "/b");
+    expect_normalize("../a", "../a");
+    expect_normalize("a/../../b", "../b");
+    expect_normalize("", "");
+    expect_normalize(".", ".");
+    expect_normalize("a/..", ".");
+    expect_normalize("/", "/");
+    expect_normalize("//a///b", "/a/b");
+    expect_normalize("a/b/", "a/b");
+    expect_normalize("a//b/./c/..", "a/b");
+    expect_normalize("../../x/../y", "../../y");
+    if target_os() == "windows" {
+        expect_normalize("C:/a/../b", "C:/b");
+        expect_normalize("C:foo/./bar", "C:foo/bar");
+    }
+}
+
+fn main() {
+    names();
+    joining();
+    normalizing();
+    print("ok");
+}

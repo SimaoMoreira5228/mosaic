@@ -1,0 +1,344 @@
+module std.path;
+
+import std.core.option;
+import std.core.result;
+
+pub enum PathError : Copy, Eq {
+    NoSpace,
+    Invalid,
+}
+
+fn windows() -> bool {
+    return target_os() == "windows";
+}
+
+pub fn separator() -> u8 {
+    if windows() {
+        return 92;
+    }
+    return 47;
+}
+
+pub fn is_separator(byte: u8) -> bool {
+    if byte == 47 {
+        return true;
+    }
+    if windows() {
+        return byte == 92;
+    }
+    return false;
+}
+
+fn is_alpha(byte: u8) -> bool {
+    return (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122);
+}
+
+fn contains_nul(text: string_view) -> bool {
+    var index: usize = 0;
+    while index < text.len() {
+        if text[index] == 0 {
+            return true;
+        }
+        index += 1;
+    }
+    return false;
+}
+
+pub fn is_absolute(path: string_view) -> bool {
+    if path.len() == 0 {
+        return false;
+    }
+    if is_separator(path[0]) {
+        return true;
+    }
+    if windows() && path.len() >= 3 && is_alpha(path[0]) && path[1] == 58 && is_separator(path[2]) {
+        return true;
+    }
+    return false;
+}
+
+pub fn is_relative(path: string_view) -> bool {
+    return !is_absolute(path);
+}
+
+fn trim_end(path: string_view) -> usize {
+    var end = path.len();
+    while end > 0 && is_separator(path[end - 1]) {
+        end -= 1;
+    }
+    return end;
+}
+
+pub fn parent(path: string_view) -> Option<string_view> {
+    if path.len() == 0 {
+        return None;
+    }
+    var end = trim_end(path);
+    if end == 0 {
+        return None;
+    }
+    if windows() && end == 2 && is_alpha(path[0]) && path[1] == 58 {
+        return None;
+    }
+    var cut = end;
+    while cut > 0 && !is_separator(path[cut - 1]) {
+        cut -= 1;
+    }
+    if cut == 0 {
+        return None;
+    }
+    var parent_end = cut;
+    while parent_end > 0 && is_separator(path[parent_end - 1]) {
+        parent_end -= 1;
+    }
+    if parent_end == 0 && is_separator(path[0]) {
+        return Some(path[:1]);
+    }
+    if windows() && parent_end == 2 && is_alpha(path[0]) && path[1] == 58 {
+        if cut >= 3 && is_separator(path[2]) {
+            return Some(path[:3]);
+        }
+        return Some(path[:2]);
+    }
+    if parent_end == 0 {
+        return None;
+    }
+    return Some(path[:parent_end]);
+}
+
+pub fn file_name(path: string_view) -> Option<string_view> {
+    let end = trim_end(path);
+    if end == 0 {
+        return None;
+    }
+    if windows() && end == 2 && is_alpha(path[0]) && path[1] == 58 {
+        return None;
+    }
+    var start = end;
+    while start > 0 && !is_separator(path[start - 1]) {
+        start -= 1;
+    }
+    if start == end {
+        return None;
+    }
+    return Some(path[start:end]);
+}
+
+fn extension_dot(name: string_view) -> Option<usize> {
+    var index = name.len();
+    while index > 0 {
+        index -= 1;
+        if name[index] == 46 {
+            if index == 0 || index + 1 == name.len() {
+                return None;
+            }
+            return Some(index);
+        }
+    }
+    return None;
+}
+
+pub fn extension(path: string_view) -> Option<string_view> {
+    let name = match file_name(path) {
+        Some(value) => value,
+        None => return None,
+    };
+    let dot = match extension_dot(name) {
+        Some(value) => value,
+        None => return None,
+    };
+    return Some(name[dot + 1:name.len()]);
+}
+
+pub fn stem(path: string_view) -> Option<string_view> {
+    let name = match file_name(path) {
+        Some(value) => value,
+        None => return None,
+    };
+    let dot = match extension_dot(name) {
+        Some(value) => value,
+        None => return Some(name),
+    };
+    return Some(name[:dot]);
+}
+
+fn copy_range(
+    source: string_view,
+    start: usize,
+    end: usize,
+    out: slice_mut<u8>,
+    length: usize,
+) -> Result<usize, PathError> {
+    var output = length;
+    if end - start > out.len() - output {
+        return Err(PathError.NoSpace);
+    }
+    var index = start;
+    while index < end {
+        out[output] = source[index];
+        output += 1;
+        index += 1;
+    }
+    return Ok(output);
+}
+
+pub fn join(base: string_view, child: string_view, out: slice_mut<u8>) -> Result<usize, PathError> {
+    if contains_nul(base) || contains_nul(child) {
+        return Err(PathError.Invalid);
+    }
+    if child.len() == 0 {
+        return copy_range(base, 0, base.len(), out, 0);
+    }
+    if base.len() == 0 || is_absolute(child) {
+        return copy_range(child, 0, child.len(), out, 0);
+    }
+    let base_length = match copy_range(base, 0, base.len(), out, 0) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    var length = base_length;
+    if !is_separator(base[base.len() - 1]) {
+        if length >= out.len() {
+            return Err(PathError.NoSpace);
+        }
+        out[length] = separator();
+        length += 1;
+    }
+    return copy_range(child, 0, child.len(), out, length);
+}
+
+fn drive_prefix(path: string_view) -> Option<usize> {
+    if !windows() || path.len() < 2 || !is_alpha(path[0]) || path[1] != 58 {
+        return None;
+    }
+    if path.len() >= 3 && is_separator(path[2]) {
+        return Some(3);
+    }
+    return Some(2);
+}
+
+fn append_separator(out: slice_mut<u8>, length: usize) -> Result<usize, PathError> {
+    if length >= out.len() {
+        return Err(PathError.NoSpace);
+    }
+    out[length] = separator();
+    return Ok(length + 1);
+}
+
+fn last_component_is_parent(out: slice_mut<u8>, length: usize, floor: usize) -> bool {
+    if length < floor + 2 {
+        return false;
+    }
+    if out[length - 1] != 46 || out[length - 2] != 46 {
+        return false;
+    }
+    if length == floor + 2 {
+        return true;
+    }
+    return is_separator(out[length - 3]);
+}
+
+fn pop_component(out: slice_mut<u8>, length: usize, floor: usize) -> usize {
+    var end = length;
+    if end > floor {
+        end -= 1;
+    }
+    while end > floor && !is_separator(out[end - 1]) {
+        end -= 1;
+    }
+    if end > floor && is_separator(out[end - 1]) {
+        end -= 1;
+    }
+    return end;
+}
+
+pub fn normalize(path: string_view, out: slice_mut<u8>) -> Result<usize, PathError> {
+    if contains_nul(path) {
+        return Err(PathError.Invalid);
+    }
+    var length: usize = 0;
+    var source: usize = 0;
+    var floor: usize = 0;
+    var rooted = false;
+    if path.len() == 0 {
+        return Ok(0);
+    }
+
+    let drive = match drive_prefix(path) {
+        Some(value) => value,
+        None => 0,
+    };
+    if drive != 0 {
+        length = match copy_range(path, 0, drive, out, length) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        source = drive;
+        floor = length;
+        rooted = drive == 3;
+    } else if is_separator(path[0]) {
+        length = match append_separator(out, length) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        floor = length;
+        rooted = true;
+        source = 1;
+    }
+
+    while source < path.len() {
+        while source < path.len() && is_separator(path[source]) {
+            source += 1;
+        }
+        if source >= path.len() {
+            break;
+        }
+        let start = source;
+        while source < path.len() && !is_separator(path[source]) {
+            source += 1;
+        }
+        let end = source;
+        if end - start == 1 && path[start] == 46 {
+            continue;
+        }
+        if end - start == 2 && path[start] == 46 && path[start + 1] == 46 {
+            if length > floor && !last_component_is_parent(out, length, floor) {
+                length = pop_component(out, length, floor);
+            } else if !rooted && (length == floor || last_component_is_parent(out, length, floor)) {
+                if length > floor {
+                    length = match append_separator(out, length) {
+                        Ok(value) => value,
+                        Err(error) => return Err(error),
+                    };
+                }
+                length = match copy_range(path, start, end, out, length) {
+                    Ok(value) => value,
+                    Err(error) => return Err(error),
+                };
+            }
+            continue;
+        }
+        if length > floor {
+            let last = out[length - 1];
+            if !is_separator(last) {
+                length = match append_separator(out, length) {
+                    Ok(value) => value,
+                    Err(error) => return Err(error),
+                };
+            }
+        }
+        length = match copy_range(path, start, end, out, length) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+    }
+
+    if length == 0 && !rooted {
+        if out.len() < 1 {
+            return Err(PathError.NoSpace);
+        }
+        out[0] = 46;
+        return Ok(1);
+    }
+    return Ok(length);
+}
