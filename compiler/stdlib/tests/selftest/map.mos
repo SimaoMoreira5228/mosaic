@@ -108,11 +108,92 @@ fn hashes_agree_with_equality() {
     testing.expect(hash.fnv1a("abc".as_bytes()) != hash.fnv1a("abd".as_bytes()));
 }
 
+fn iteration_checksum(numbers: &Numbers) -> u64 {
+    var checksum: u64 = 0;
+    var count: u64 = 0;
+    numbers.each() { key, value =>
+        checksum = wrapping_add(
+            wrapping_mul(checksum, 257),
+            wrapping_add(wrapping_mul(*key as u64, 131), *value as u64),
+        );
+        count += 1;
+    };
+    return checksum + count * 1000003;
+}
+
+fn iteration_visits_entries_deterministically() {
+    var first_storage = [
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+    ];
+    var second_storage = [
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+        testing.ZERO_KILOBYTE,
+    ];
+    var first_tracker = tracking.Tracking.wrap(
+        bump.new(&raw mut first_storage[0][0] as raw<u8>, 4096),
+    );
+    var second_tracker = tracking.Tracking.wrap(
+        bump.new(&raw mut second_storage[0][0] as raw<u8>, 4096),
+    );
+    {
+        var first: Numbers = map.Map.new_in(tracking.share(&first_tracker));
+        var second: Numbers = map.Map.new_in(tracking.share(&second_tracker));
+        var key: u32 = 0;
+        while key < 30 {
+            testing.expect(first.try_insert(key, key * 7).unwrap().is_none());
+            testing.expect(second.try_insert(key, key * 7).unwrap().is_none());
+            key += 1;
+        }
+        key = 0;
+        while key < 30 {
+            if key % 4 == 1 {
+                testing.expect_eq(first.remove(&key).unwrap(), key * 7);
+                testing.expect_eq(second.remove(&key).unwrap(), key * 7);
+            }
+            key += 1;
+        }
+        key = 1;
+        while key < 30 {
+            if key % 4 == 1 {
+                testing.expect(first.try_insert(key, key * 13).unwrap().is_none());
+                testing.expect(second.try_insert(key, key * 13).unwrap().is_none());
+            }
+            key += 1;
+        }
+        testing.expect_eq(iteration_checksum(&first), iteration_checksum(&second));
+
+        var count: usize = 0;
+        var total: u64 = 0;
+        first.each() { key, value =>
+            count += 1;
+            total += *key as u64 + *value as u64;
+        };
+        testing.expect_eq(count, first.len());
+        testing.expect_eq(count, 30);
+        testing.expect(total > 0);
+
+        first.clear();
+        var after_clear: usize = 0;
+        first.each() { key, value => after_clear += 1; };
+        testing.expect_eq(after_clear, 0);
+        testing.expect_eq(first.len(), 0);
+        testing.expect_eq(iteration_checksum(&first), 0);
+    }
+    testing.expect_eq(first_tracker.live_blocks(), 0);
+    testing.expect_eq(second_tracker.live_blocks(), 0);
+}
+
 fn main() {
     insert_get_remove();
     tombstones_are_reused();
     failed_growth_changes_nothing();
     replace_swaps_values();
     hashes_agree_with_equality();
+    iteration_visits_entries_deterministically();
     print("ok");
 }

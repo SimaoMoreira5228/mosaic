@@ -161,6 +161,17 @@ extend<K: hash.Hash, V, A: alloc.Allocator> Map<K, V, A> {
         self.tombstones = 0;
     }
 
+    pub fn each<F: Fn(&K, &V)>(&self, f: F) {
+        var index: usize = 0;
+        while index < self.slots.len() {
+            match self.slots.get(index).unwrap() {
+                Slot.Full(&entry) => f(&entry.key, &entry.value),
+                _ => {}
+            }
+            index += 1;
+        }
+    }
+
     fn find(&self, key: &K, key_hash: u64) -> Option<usize> {
         let size = self.slots.len();
         if size == 0 {
