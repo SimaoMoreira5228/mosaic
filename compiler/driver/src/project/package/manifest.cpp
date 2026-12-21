@@ -289,8 +289,7 @@ bool assign_c(std::string_view key, std::string_view value, std::string& error, 
     constexpr std::string_view target_link_prefix = "link_flags_";
     if (key.starts_with(target_link_prefix)) {
         const std::string_view target = key.substr(target_link_prefix.size());
-        if (target != "linux" && target != "windows" && target != "darwin" &&
-            target != "freebsd") {
+        if (target != "linux" && target != "windows" && target != "darwin" && target != "freebsd") {
             error = std::format("unknown target in `{}`", key);
             return false;
         }

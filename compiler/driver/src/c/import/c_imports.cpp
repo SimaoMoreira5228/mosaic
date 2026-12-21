@@ -282,7 +282,8 @@ void load_c_imports(
 
             const std::string resolved = resolve_c_header(header, request.include_dirs);
             request.resolved = resolved;
-            std::string identity = library != nullptr ? config_identity(*library, target_os) : "default";
+            std::string identity =
+                library != nullptr ? config_identity(*library, target_os) : "default";
             identity += '\n';
             identity += 'P';
             identity += manifest != nullptr ? manifest->name : source.parent_path().string();

@@ -432,8 +432,7 @@ TypeRef BodyChecker::check_intrinsic(
     if (name == "unreachable") {
         return primitive(TypeKind::Never);
     }
-    if (name == "src_file" || name == "src_func" ||
-        name == "target_os" || name == "target_arch" ||
+    if (name == "src_file" || name == "src_func" || name == "target_os" || name == "target_arch" ||
         name == "target_libc" || name == "target_triple") {
         return primitive(TypeKind::StringView);
     }
