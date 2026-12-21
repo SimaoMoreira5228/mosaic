@@ -1,0 +1,82 @@
+module selftest_time;
+
+import std.core.result;
+import std.testing;
+import std.time;
+
+fn expect_utc(
+    seconds: i64,
+    year: i32,
+    month: u32,
+    day: u32,
+    hour: u32,
+    minute: u32,
+    second: u32,
+    weekday: u32,
+    year_day: u32,
+) {
+    let value = time.DateTime.from_unix(seconds);
+    testing.expect_eq(value.year, year);
+    testing.expect_eq(value.month, month);
+    testing.expect_eq(value.day, day);
+    testing.expect_eq(value.hour, hour);
+    testing.expect_eq(value.minute, minute);
+    testing.expect_eq(value.second, second);
+    testing.expect_eq(value.weekday, weekday);
+    testing.expect_eq(value.year_day, year_day);
+    testing.expect(value.valid());
+    testing.expect_eq(value.to_unix(), seconds);
+}
+
+fn main() {
+    expect_utc(0, 1970, 1, 1, 0, 0, 0, 4, 0);
+    expect_utc(-1, 1969, 12, 31, 23, 59, 59, 3, 364);
+    expect_utc(951782400, 2000, 2, 29, 0, 0, 0, 2, 59);
+    expect_utc(1709210096, 2024, 2, 29, 12, 34, 56, 4, 59);
+    expect_utc(1709251200, 2024, 3, 1, 0, 0, 0, 5, 60);
+    expect_utc(-2208988800, 1900, 1, 1, 0, 0, 0, 1, 0);
+
+    testing.expect(time.is_leap_year(2000));
+    testing.expect(time.is_leap_year(2024));
+    testing.expect(!time.is_leap_year(1900));
+    testing.expect(!time.is_leap_year(2023));
+    testing.expect_eq(time.days_in_month(2024, 2), 29);
+    testing.expect_eq(time.days_in_month(2023, 2), 28);
+    testing.expect_eq(time.days_in_month(2024, 4), 30);
+    testing.expect_eq(time.days_in_month(2024, 12), 31);
+    testing.expect_eq(time.days_in_month(2024, 13), 0);
+
+    let seconds = time.Duration.from_seconds(2);
+    let milliseconds = time.Duration.from_millis(2500);
+    testing.expect_eq(seconds.nanos(), 2000000000);
+    testing.expect_eq(milliseconds.millis(), 2500);
+    testing.expect_eq(milliseconds.seconds(), 2);
+    testing.expect_eq(time.Duration.from_micros(1500).micros(), 1500);
+    testing.expect_eq(time.Duration.from_nanos(42).nanos(), 42);
+    testing.expect(seconds.lt(&milliseconds));
+    testing.expect(milliseconds.le(&milliseconds));
+
+    let start = testing.expect_ok(time.Instant.now());
+    let ticks = testing.expect_ok(time.monotonic_nanoseconds());
+    testing.expect(ticks >= 0);
+    testing.expect(start.duration_since(start).nanos() == 0);
+    let later = testing.expect_ok(time.Instant.now());
+    testing.expect(later.duration_since(start).nanos() >= 0);
+    testing.expect(start.le(&later));
+
+    let now = time.now_utc();
+    testing.expect(now.valid());
+    testing.expect(now.year >= 2024);
+    let copy = time.DateTime {
+        year: 2024,
+        month: 2,
+        day: 30,
+        hour: 0,
+        minute: 0,
+        second: 0,
+        weekday: 0,
+        year_day: 0,
+    };
+    testing.expect(!copy.valid());
+    print("ok");
+}
