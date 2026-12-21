@@ -12,6 +12,12 @@
 
 namespace mosaic::driver {
 
+enum class CUnitMode : std::uint8_t {
+    Function,
+    Batch,
+    Whole,
+};
+
 struct CArguments {
     std::string output;
     std::string compiler;
@@ -28,6 +34,9 @@ struct CArguments {
     bool timings = false;
     bool debug = false;
     int jobs = 0;
+    int c_batch_size = 16;
+    CUnitMode c_units = CUnitMode::Function;
+    bool c_units_set = false;
     bool valid = true;
     cgen::CProfile profile = cgen::CProfile::Portable;
 };

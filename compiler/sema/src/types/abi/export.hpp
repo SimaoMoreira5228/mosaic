@@ -26,7 +26,8 @@ void validate_exports(
     const Typed& typed,
     const base::Interner& interner,
     base::Diagnostics& diagnostics,
-    std::span<const ExportSite> sites
+    std::span<const ExportSite> sites,
+    bool aggregate_abi_conformant = true
 );
 
 [[nodiscard]] std::optional<std::string> export_symbol(

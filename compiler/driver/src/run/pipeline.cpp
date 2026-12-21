@@ -391,11 +391,14 @@ void finish_analysis(Compilation& compilation) {
         }
     }
 
+    const bool aggregate_abi_conformant = compilation.set.target.empty() ||
+        compilation.set.target == base::Target::host().clang_triple();
     compilation.typed = sema::check_package(
         compilation.resolved,
         compilation.interner,
         compilation.diagnostics,
-        compilation.jobs
+        compilation.jobs,
+        aggregate_abi_conformant
     );
 
     refresh_and_save_summaries(compilation);

@@ -182,10 +182,11 @@ Typed check_package(
     const Resolved& resolved,
     const base::Interner& interner,
     base::Diagnostics& diagnostics,
-    int jobs
+    int jobs,
+    bool aggregate_abi_conformant
 ) {
     Typed typed;
-    collect_types(resolved, interner, diagnostics, typed);
+    collect_types(resolved, interner, diagnostics, typed, aggregate_abi_conformant);
 
     const TypeLowerer lowerer(resolved, interner, diagnostics, typed);
     CheckContext prototype{

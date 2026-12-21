@@ -12,7 +12,8 @@ void collect_types(
     const Resolved& resolved,
     const base::Interner& interner,
     base::Diagnostics& diagnostics,
-    Typed& typed
+    Typed& typed,
+    bool aggregate_abi_conformant = true
 );
 
 }

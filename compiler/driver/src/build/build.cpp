@@ -170,7 +170,7 @@ void append_headers(std::vector<HeaderFile>& headers, std::vector<HeaderFile> ex
 struct TranslationUnit {
     std::string name;
     std::string module;
-    std::string_view text;
+    std::string text;
     bool function = false;
 };
 
@@ -193,26 +193,84 @@ std::string function_file_name(std::string_view path) {
     return name;
 }
 
-std::vector<TranslationUnit> split_translation_units(const GeneratedSplit& generated) {
+constexpr std::string_view shared_include = "#include \"shared.h\"\n\n";
+
+std::string_view without_shared_include(std::string_view text) {
+    if (text.starts_with(shared_include)) {
+        return text.substr(shared_include.size());
+    }
+    return text;
+}
+
+std::vector<TranslationUnit>
+split_translation_units(const GeneratedSplit& generated, CUnitMode mode, int batch_size) {
+    if (mode == CUnitMode::Whole) {
+        std::string text = generated.split.shared;
+        for (const cgen::ModuleC& module : generated.split.modules) {
+            text += without_shared_include(module.text);
+        }
+        if (!generated.split.exports.empty()) {
+            text += without_shared_include(generated.split.exports);
+        }
+        return {TranslationUnit{
+            .name = "program.c",
+            .module = {},
+            .text = std::move(text),
+        }};
+    }
+
     std::vector<TranslationUnit> units;
     units.push_back(
-        TranslationUnit{.name = "shared.c", .module = {}, .text = generated.split.shared}
+        TranslationUnit{
+            .name = "shared.c",
+            .module = {},
+            .text = generated.split.shared,
+        }
     );
 
-    for (const cgen::ModuleC& function : generated.split.functions) {
-        units.push_back(
-            TranslationUnit{
-                .name = function_file_name(function.path) + ".c",
-                .module = function.module,
-                .text = function.text,
-                .function = true,
+    if (mode == CUnitMode::Batch) {
+        const int limit = batch_size > 0 ? batch_size : 1;
+        std::size_t index = 0;
+        std::size_t batch_index = 0;
+        while (index < generated.split.functions.size()) {
+            const std::string module = generated.split.functions[index].module;
+            std::string text(shared_include);
+            int count = 0;
+            while (index < generated.split.functions.size() &&
+                   generated.split.functions[index].module == module && count < limit) {
+                text += without_shared_include(generated.split.functions[index].text);
+                ++index;
+                ++count;
             }
-        );
+            units.push_back(
+                TranslationUnit{
+                    .name = std::format("batch_{}.c", batch_index++),
+                    .module = module,
+                    .text = std::move(text),
+                    .function = true,
+                }
+            );
+        }
+    } else {
+        for (const cgen::ModuleC& function : generated.split.functions) {
+            units.push_back(
+                TranslationUnit{
+                    .name = function_file_name(function.path) + ".c",
+                    .module = function.module,
+                    .text = function.text,
+                    .function = true,
+                }
+            );
+        }
     }
 
     if (!generated.split.exports.empty()) {
         units.push_back(
-            TranslationUnit{.name = "exports.c", .module = {}, .text = generated.split.exports}
+            TranslationUnit{
+                .name = "exports.c",
+                .module = {},
+                .text = generated.split.exports,
+            }
         );
     }
     return units;
@@ -428,7 +486,8 @@ int build_command(const CArguments& arguments) {
     }
     append_unique(key_flags, compile_options);
 
-    const std::vector<TranslationUnit> translation_units = split_translation_units(*generated);
+    const std::vector<TranslationUnit> translation_units =
+        split_translation_units(*generated, arguments.c_units, arguments.c_batch_size);
     std::vector<std::string> objects;
     objects.reserve(translation_units.size());
 
@@ -725,6 +784,7 @@ int build_command(const CArguments& arguments) {
                   << "  generated-functions: " << generated->split.functions.size() << " total, "
                   << generated->functions_reused << " reused, " << generated->functions_rebuilt
                   << " rebuilt\n"
+                  << "  c-units: " << translation_units.size() << "\n"
                   << "  functions: " << function_total << " total, " << function_reused
                   << " reused, " << function_rebuilt << " rebuilt\n";
         if (generated->summary_corrupt != 0) {

@@ -11,7 +11,8 @@ namespace mosaic::sema {
     const Resolved& resolved,
     const base::Interner& interner,
     base::Diagnostics& diagnostics,
-    int jobs = 1
+    int jobs = 1,
+    bool aggregate_abi_conformant = true
 );
 
 }

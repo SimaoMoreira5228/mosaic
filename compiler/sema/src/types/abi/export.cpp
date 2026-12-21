@@ -541,6 +541,35 @@ bool exportable_value(
     return false;
 }
 
+bool needs_aggregate_conformance(const Typed& typed, TypeRef type) {
+    if (!type.valid()) {
+        return false;
+    }
+    const TypeKind kind = typed.types.kind(type);
+    switch (kind) {
+    case TypeKind::StringView:
+    case TypeKind::ByteView:
+    case TypeKind::Slice:
+    case TypeKind::SliceMut:
+        return true;
+    case TypeKind::Ref:
+    case TypeKind::RefMut:
+    case TypeKind::Raw:
+        return false;
+    case TypeKind::Adt: {
+        const DefId def = typed.types.adt_def(type);
+        const std::span<const TypeRef> args = typed.types.args(type);
+        if (def == typed.prelude.option && args.size() == 1) {
+            const TypeKind payload = typed.types.kind(args[0]);
+            return payload != TypeKind::Ref && payload != TypeKind::RefMut;
+        }
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
 bool exportable_type(
     const Typed& typed,
     const Package& package,
@@ -586,7 +615,8 @@ void validate_exports(
     const Typed& typed,
     const base::Interner& interner,
     base::Diagnostics& diagnostics,
-    std::span<const ExportSite> sites
+    std::span<const ExportSite> sites,
+    bool aggregate_abi_conformant
 ) {
     std::vector<ExportName> export_names;
 
@@ -614,6 +644,23 @@ void validate_exports(
         for (std::size_t param = 0; param < params.size(); ++param) {
             ExportProblem problem;
             if (exportable_type(typed, package, interner, params[param], false, problem)) {
+                if (!aggregate_abi_conformant &&
+                    needs_aggregate_conformance(typed, params[param])) {
+                    diagnostics.error(
+                        type_error::export_abi,
+                        file,
+                        span,
+                        std::format(
+                            "cannot export `{}`: parameter {} has aggregate by-value type `{}` and "
+                            "this target has no ABI conformance test; pass a pointer or opaque "
+                            "handle instead",
+                            sig->export_name,
+                            param + 1,
+                            type_name(typed, package, interner, params[param])
+                        )
+                    );
+                    ok = false;
+                }
                 continue;
             }
 
@@ -648,6 +695,23 @@ void validate_exports(
                     ret_problem.why
                 ),
                 repr_fix(package, ret_problem)
+            );
+            ok = false;
+        } else if (
+            typed.types.kind(ret) != TypeKind::Void && !aggregate_abi_conformant &&
+            needs_aggregate_conformance(typed, ret)
+        ) {
+            diagnostics.error(
+                type_error::export_abi,
+                file,
+                span,
+                std::format(
+                    "cannot export `{}`: the return type `{}` is an aggregate passed by value and "
+                    "this target has no ABI conformance test; return a pointer or opaque handle "
+                    "instead",
+                    sig->export_name,
+                    type_name(typed, package, interner, ret)
+                )
             );
             ok = false;
         }

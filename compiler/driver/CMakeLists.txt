@@ -339,6 +339,13 @@ if(MOSAIC_BUILD_TESTS)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/meta_capabilities.cmake
     )
 
+    add_test(NAME driver.export_abi_target
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_export_abi_target
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/export_abi_target.cmake
+    )
+
     add_test(NAME driver.permissive
         COMMAND ${CMAKE_COMMAND}
             -DMOSAIC=$<TARGET_FILE:mosaic>
@@ -458,6 +465,13 @@ if(MOSAIC_BUILD_TESTS)
             -DCC=${CMAKE_C_COMPILER}
             -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_split_c
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/split_c.cmake
+    )
+
+    add_test(NAME driver.c_units
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_c_units
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/c_units.cmake
     )
 
     add_test(NAME driver.source_maps

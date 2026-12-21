@@ -38,9 +38,11 @@ class Collector {
         const Resolved& resolved,
         const base::Interner& interner,
         base::Diagnostics& diagnostics,
-        Typed& typed
+        Typed& typed,
+        bool aggregate_abi_conformant
     ) :
         resolved_(resolved), interner_(interner), diagnostics_(diagnostics), typed_(typed),
+        aggregate_abi_conformant_(aggregate_abi_conformant),
         lowerer_(resolved, interner, diagnostics, typed) {
     }
 
@@ -68,7 +70,14 @@ class Collector {
             collect_def(DefId{i});
         }
         collect_builtin_adts(typed_, resolved_.package, interner_);
-        validate_exports(resolved_.package, typed_, interner_, diagnostics_, export_sites_);
+        validate_exports(
+            resolved_.package,
+            typed_,
+            interner_,
+            diagnostics_,
+            export_sites_,
+            aggregate_abi_conformant_
+        );
         validate_state_structs(resolved_.package, diagnostics_, typed_.adts);
         mark_generic_view_bounds(resolved_.package, lowerer_, typed_);
         validate_linear_types(resolved_.package, interner_, diagnostics_, typed_);
@@ -762,6 +771,7 @@ class Collector {
     const base::Interner& interner_;
     base::Diagnostics& diagnostics_;
     Typed& typed_;
+    bool aggregate_abi_conformant_ = true;
     TypeLowerer lowerer_;
     std::vector<TypeRef> scratch_;
     std::vector<ExportSite> export_sites_;
@@ -786,9 +796,10 @@ void collect_types(
     const Resolved& resolved,
     const base::Interner& interner,
     base::Diagnostics& diagnostics,
-    Typed& typed
+    Typed& typed,
+    bool aggregate_abi_conformant
 ) {
-    Collector collector(resolved, interner, diagnostics, typed);
+    Collector collector(resolved, interner, diagnostics, typed, aggregate_abi_conformant);
     collector.run();
 }
 

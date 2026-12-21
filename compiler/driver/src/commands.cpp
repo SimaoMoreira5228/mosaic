@@ -156,6 +156,7 @@ int usage() {
         << "       mosaic run [--watch] [--watch-interval-ms <n>] [--jobs <n>] [--trace] "
            "[--paranoid] [--debug] [--via-c] "
            "[--cc <compiler>] [--c-profile portable|extensions] [--cflag <flag>] "
+           "[--c-units whole|batch|function] [--c-batch-size <n>] "
            "[--target <triple>] [--sysroot <dir>] [file.mos|directory...]\n"
         << "       mosaic emit-c [--library] [--jobs <n>] [--target <triple>] [--sysroot <dir>] "
            "[--c-profile portable|extensions] [--split <dir>] [file.mos|directory...] "
@@ -163,7 +164,8 @@ int usage() {
         << "       mosaic emit-header [--c-profile portable|extensions] [--target <triple>] "
            "[--sysroot <dir>] [file.mos|directory...] [-o out.h]\n"
         << "       mosaic build [file.mos|directory...] [-o <exe>] [--shared] [--cc <compiler>] "
-           "[--cflag <flag>] [--c-profile portable|extensions] [--debug] [--jobs <n>] "
+           "[--cflag <flag>] [--c-profile portable|extensions] "
+           "[--c-units whole|batch|function] [--c-batch-size <n>] [--debug] [--jobs <n>] "
            "[--target <triple>] [--sysroot <dir>] [--timings]\n"
         << "       mosaic tree\n"
         << "       mosaic vendor\n"
@@ -461,6 +463,48 @@ mosaic::driver::CArguments parse_c_arguments(int argc, char** argv) {
                 parsed.valid = false;
             } else {
                 parsed.jobs = jobs;
+            }
+        } else if (argument == "--c-units" || argument.starts_with("--c-units=")) {
+            std::string_view value;
+            if (argument == "--c-units") {
+                if (!has_value) {
+                    parsed.valid = false;
+                    continue;
+                }
+                value = argv[++i];
+            } else {
+                value = argument.substr(10);
+            }
+            if (value == "function") {
+                parsed.c_units = mosaic::driver::CUnitMode::Function;
+            } else if (value == "batch") {
+                parsed.c_units = mosaic::driver::CUnitMode::Batch;
+            } else if (value == "whole") {
+                parsed.c_units = mosaic::driver::CUnitMode::Whole;
+            } else {
+                parsed.valid = false;
+                continue;
+            }
+            parsed.c_units_set = true;
+        } else if (argument == "--c-batch-size" || argument.starts_with("--c-batch-size=")) {
+            std::string_view value;
+            if (argument == "--c-batch-size") {
+                if (!has_value) {
+                    parsed.valid = false;
+                    continue;
+                }
+                value = argv[++i];
+            } else {
+                value = argument.substr(15);
+            }
+            int batch = 0;
+            const auto parsed_value =
+                std::from_chars(value.data(), value.data() + value.size(), batch);
+            if (parsed_value.ec != std::errc{} || parsed_value.ptr != value.data() + value.size() ||
+                batch < 1) {
+                parsed.valid = false;
+            } else {
+                parsed.c_batch_size = batch;
             }
         } else if (argument == "--split" && has_value) {
             parsed.split = argv[++i];
