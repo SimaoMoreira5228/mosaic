@@ -154,6 +154,54 @@ int mosaic_fs_create_directory(const char* path) {
     return mkdir(path, 0777) == 0 ? 0 : -1;
 }
 
+int mosaic_fs_ownership(
+    const char* path,
+    int follow_links,
+    unsigned int* user,
+    unsigned int* group
+) {
+    if (path == NULL) {
+        return -1;
+    }
+    struct stat info;
+    int status = follow_links ? stat(path, &info) : lstat(path, &info);
+    if (status != 0) {
+        return -1;
+    }
+    if (user != NULL) {
+        *user = (unsigned int)info.st_uid;
+    }
+    if (group != NULL) {
+        *group = (unsigned int)info.st_gid;
+    }
+    return 0;
+}
+
+int mosaic_fs_set_ownership(
+    const char* path,
+    int follow_links,
+    unsigned int user,
+    unsigned int group
+) {
+    if (path == NULL) {
+        return -1;
+    }
+    uid_t user_id = (uid_t)user;
+    gid_t group_id = (gid_t)group;
+    if ((unsigned int)user_id != user || (unsigned int)group_id != group) {
+        return -1;
+    }
+    int status = follow_links ? chown(path, user_id, group_id) : lchown(path, user_id, group_id);
+    return status == 0 ? 0 : -1;
+}
+
+int mosaic_fs_set_permissions(const char* path, unsigned int mode) {
+    if (path == NULL || (mode & ~07777U) != 0) {
+        return -1;
+    }
+    return chmod(path, (mode_t)mode) == 0 ? 0 : -1;
+}
+
 int mosaic_fs_remove(const char* path) {
     return remove(path) == 0 ? 0 : -1;
 }

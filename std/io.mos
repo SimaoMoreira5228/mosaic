@@ -39,6 +39,7 @@ extend Stdout {
 pub enum IoError : Copy, Eq {
     NoSpace,
     InvalidInput,
+    Unsupported,
     Other,
 }
 

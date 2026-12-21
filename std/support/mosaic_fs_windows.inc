@@ -207,6 +207,55 @@ int mosaic_fs_create_directory(const char* path) {
     return created ? 0 : -1;
 }
 
+int mosaic_fs_ownership(
+    const char* path,
+    int follow_links,
+    unsigned int* user,
+    unsigned int* group
+) {
+    (void)path;
+    (void)follow_links;
+    (void)user;
+    (void)group;
+    return -2;
+}
+
+int mosaic_fs_set_ownership(
+    const char* path,
+    int follow_links,
+    unsigned int user,
+    unsigned int group
+) {
+    (void)path;
+    (void)follow_links;
+    (void)user;
+    (void)group;
+    return -2;
+}
+
+int mosaic_fs_set_permissions(const char* path, unsigned int mode) {
+    if (path == NULL || (mode & ~07777U) != 0) {
+        return -1;
+    }
+    wchar_t* wide = utf8_text_to_wide(path);
+    if (wide == NULL) {
+        return -1;
+    }
+    DWORD attributes = GetFileAttributesW(wide);
+    if (attributes == INVALID_FILE_ATTRIBUTES) {
+        free(wide);
+        return -1;
+    }
+    if ((mode & 0222U) != 0) {
+        attributes &= ~FILE_ATTRIBUTE_READONLY;
+    } else {
+        attributes |= FILE_ATTRIBUTE_READONLY;
+    }
+    BOOL updated = SetFileAttributesW(wide, attributes);
+    free(wide);
+    return updated ? 0 : -1;
+}
+
 int mosaic_fs_remove(const char* path) {
     wchar_t* wide = utf8_text_to_wide(path);
     if (wide == NULL) {

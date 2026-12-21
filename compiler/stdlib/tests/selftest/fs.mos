@@ -4,6 +4,7 @@ import std.core.bytes;
 import std.core.result;
 import std.core.str;
 import std.fs;
+import std.io;
 import std.testing;
 
 const ZERO_128: u8[128] = [
@@ -422,8 +423,85 @@ fn links_and_canonical() {
     testing.expect_ok(fs.remove(dir_path));
 }
 
+fn permissions_and_ownership() {
+    var directory = ZERO_128;
+    var dir_length: usize = 0;
+    {
+        let sink = &mut directory;
+        dir_length = testing.expect_ok(fs.temporary_directory("mosaic-perm-", sink[:]));
+    }
+    let dir_path = unsafe {
+        c_string_view.from_raw(&mut directory[0] as raw<u8> as raw<c_char>)
+    };
+    var file_buffer = ZERO_128;
+    let file_sink = &mut file_buffer;
+    let file_length = join_path(directory[:dir_length], "mode.txt", file_sink[:]);
+    let file_path = unsafe {
+        c_string_view.from_raw(&mut file_buffer[0] as raw<u8> as raw<c_char>)
+    };
+    var file = fs.File.create(file_path).unwrap();
+    testing.expect_ok(file.close());
+
+    let invalid = fs.set_permissions(file_path, 4096).unwrap_err();
+    testing.expect_eq(invalid, io.IoError.InvalidInput);
+    if target_os() == "windows" {
+        testing.expect_ok(fs.set_permissions(file_path, 292));
+        let read_only = testing.expect_ok(fs.metadata(file_path));
+        testing.expect_eq(read_only.mode & 146, 0);
+        testing.expect_ok(fs.set_permissions(file_path, 420));
+        let writable = testing.expect_ok(fs.metadata(file_path));
+        testing.expect((writable.mode & 146) != 0);
+        let refused = fs.ownership(file_path).unwrap_err();
+        testing.expect_eq(refused, io.IoError.Unsupported);
+        let nobody = fs.Ownership {
+            user: 0,
+            group: 0,
+        };
+        let denied = fs.set_ownership(file_path, nobody).unwrap_err();
+        testing.expect_eq(denied, io.IoError.Unsupported);
+    } else {
+        testing.expect_ok(fs.set_permissions(file_path, 384));
+        let private = testing.expect_ok(fs.metadata(file_path));
+        testing.expect_eq(private.mode, 384);
+        testing.expect(!private.is_executable());
+        testing.expect_ok(fs.set_permissions(file_path, 292));
+        let read_only = testing.expect_ok(fs.metadata(file_path));
+        testing.expect_eq(read_only.mode, 292);
+        testing.expect_ok(fs.set_permissions(file_path, 493));
+        let executable = testing.expect_ok(fs.metadata(file_path));
+        testing.expect_eq(executable.mode, 493);
+        testing.expect(executable.is_executable());
+
+        let owner = testing.expect_ok(fs.ownership(file_path));
+        let same_owner = testing.expect_ok(fs.symlink_ownership(file_path));
+        testing.expect_eq(owner.user, same_owner.user);
+        testing.expect_eq(owner.group, same_owner.group);
+        testing.expect_ok(fs.set_ownership(file_path, owner));
+        testing.expect_ok(fs.set_symlink_ownership(file_path, same_owner));
+
+        var link_buffer = ZERO_128;
+        let link_sink = &mut link_buffer;
+        let link_length = join_path(directory[:dir_length], "mode-link.txt", link_sink[:]);
+        let link_path = unsafe {
+            c_string_view.from_raw(&mut link_buffer[0] as raw<u8> as raw<c_char>)
+        };
+        testing.expect_ok(fs.symlink_file(file_path, link_path));
+        let symlink_owner = testing.expect_ok(fs.symlink_ownership(link_path));
+        testing.expect_eq(symlink_owner.user, owner.user);
+        testing.expect_eq(symlink_owner.group, owner.group);
+        let target_owner = testing.expect_ok(fs.ownership(link_path));
+        testing.expect_eq(target_owner.user, owner.user);
+        testing.expect_eq(target_owner.group, owner.group);
+        testing.expect_ok(fs.set_symlink_ownership(link_path, symlink_owner));
+        testing.expect_ok(fs.remove(link_path));
+    }
+    testing.expect_ok(fs.remove(file_path));
+    testing.expect_ok(fs.remove(dir_path));
+}
+
 fn main() {
     filesystem_roundtrip();
     links_and_canonical();
+    permissions_and_ownership();
     print("ok");
 }

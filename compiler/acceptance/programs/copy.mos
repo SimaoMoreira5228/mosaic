@@ -70,6 +70,7 @@ fn io_code(error: &io.IoError) -> i32 {
         io.IoError.NoSpace => 1,
         io.IoError.InvalidInput => 2,
         io.IoError.Other => 3,
+        io.IoError.Unsupported => 4,
     };
 }
 

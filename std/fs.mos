@@ -133,6 +133,11 @@ pub struct Metadata : Copy, Eq {
     pub kind: FileKind;
 }
 
+pub struct Ownership : Copy, Eq {
+    pub user: u32;
+    pub group: u32;
+}
+
 extend Metadata {
     pub fn is_file(&self) -> bool {
         return self.kind == FileKind.File;
@@ -202,6 +207,82 @@ pub fn metadata(path: c_string_view) -> Result<Metadata, io.IoError> {
 
 pub fn symlink_metadata(path: c_string_view) -> Result<Metadata, io.IoError> {
     return read_metadata(path, false);
+}
+
+fn read_ownership(path: c_string_view, follow_links: bool) -> Result<Ownership, io.IoError> {
+    var user: c_uint = 0;
+    var group: c_uint = 0;
+    let follow = if follow_links { 1 } else { 0 };
+    let status = unsafe {
+        native.mosaic_fs_ownership(
+            path.as_raw(),
+            follow,
+            &raw mut user,
+            &raw mut group,
+        )
+    };
+    if status == -2 {
+        return Err(io.IoError.Unsupported);
+    }
+    if status != 0 {
+        return Err(io.IoError.Other);
+    }
+    return Ok(Ownership { user: user as u32, group: group as u32 });
+}
+
+pub fn ownership(path: c_string_view) -> Result<Ownership, io.IoError> {
+    return read_ownership(path, true);
+}
+
+pub fn symlink_ownership(path: c_string_view) -> Result<Ownership, io.IoError> {
+    return read_ownership(path, false);
+}
+
+fn write_ownership(
+    path: c_string_view,
+    follow_links: bool,
+    owner: Ownership,
+) -> Result<void, io.IoError> {
+    let follow = if follow_links { 1 } else { 0 };
+    let status = unsafe {
+        native.mosaic_fs_set_ownership(
+            path.as_raw(),
+            follow,
+            owner.user as c_uint,
+            owner.group as c_uint,
+        )
+    };
+    if status == -2 {
+        return Err(io.IoError.Unsupported);
+    }
+    if status != 0 {
+        return Err(io.IoError.Other);
+    }
+    return Ok();
+}
+
+pub fn set_ownership(path: c_string_view, owner: Ownership) -> Result<void, io.IoError> {
+    return write_ownership(path, true, owner);
+}
+
+pub fn set_symlink_ownership(path: c_string_view, owner: Ownership) -> Result<void, io.IoError> {
+    return write_ownership(path, false, owner);
+}
+
+pub fn set_permissions(path: c_string_view, mode: u32) -> Result<void, io.IoError> {
+    if mode > 4095 {
+        return Err(io.IoError.InvalidInput);
+    }
+    let status = unsafe {
+        native.mosaic_fs_set_permissions(path.as_raw(), mode as c_uint)
+    };
+    if status == -2 {
+        return Err(io.IoError.Unsupported);
+    }
+    if status != 0 {
+        return Err(io.IoError.Other);
+    }
+    return Ok();
 }
 
 pub fn create_directory(path: c_string_view) -> Result<void, io.IoError> {
