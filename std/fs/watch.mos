@@ -1,0 +1,98 @@
+module std.fs.watch;
+
+import c "mosaic_watch.h" with "mosaic_watch.c" as native;
+
+import std.core.result;
+import std.core.str;
+import std.io;
+
+pub enum WatchEventKind : Copy, Eq {
+    Created,
+    Modified,
+    Removed,
+    Renamed,
+    Other,
+}
+
+pub struct WatchEvent : Copy, Eq {
+    pub kind: WatchEventKind;
+    pub name_length: usize;
+}
+
+@linear
+pub struct Watcher {
+    handle: native.mosaic_watch_handle;
+}
+
+fn kind_from_int(value: c_int) -> WatchEventKind {
+    if value == 1 {
+        return WatchEventKind.Modified;
+    }
+    if value == 2 {
+        return WatchEventKind.Removed;
+    }
+    if value == 3 {
+        return WatchEventKind.Renamed;
+    }
+    if value == 4 {
+        return WatchEventKind.Other;
+    }
+    return WatchEventKind.Created;
+}
+
+extend Watcher {
+    pub static fn open(path: c_string_view) -> Result<Watcher, io.IoError> {
+        let handle = unsafe { native.mosaic_watch_open(path.as_raw()) };
+        if handle < 0 {
+            return Err(io.IoError.Other);
+        }
+        return Ok(Watcher { handle: handle });
+    }
+
+    pub fn poll(
+        &mut self,
+        timeout_ms: i32,
+        name: slice_mut<u8>,
+    ) -> Result<Option<WatchEvent>, io.IoError> {
+        if name.len() == 0 {
+            return Err(io.IoError.NoSpace);
+        }
+        var length: native.size_t = 0;
+        var kind: c_int = 0;
+        let status = unsafe {
+            native.mosaic_watch_poll(
+                self.handle,
+                timeout_ms as c_int,
+                &raw mut name[0] as raw<c_char>,
+                name.len() as native.size_t,
+                &raw mut length,
+                &raw mut kind,
+            )
+        };
+        if status == 1 {
+            return Ok(
+                Some(
+                    WatchEvent {
+                        kind: kind_from_int(kind),
+                        name_length: length as usize,
+                    },
+                ),
+            );
+        }
+        if status == 0 {
+            return Ok(None);
+        }
+        if status == -2 {
+            return Err(io.IoError.NoSpace);
+        }
+        return Err(io.IoError.Other);
+    }
+
+    pub fn close(self) -> Result<void, io.IoError> {
+        let Watcher { handle } = self;
+        if unsafe { native.mosaic_watch_close(handle) } != 0 {
+            return Err(io.IoError.Other);
+        }
+        return Ok();
+    }
+}

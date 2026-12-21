@@ -1,0 +1,259 @@
+module selftest_watch;
+
+import std.core.bytes;
+import std.core.result;
+import std.core.str;
+import std.fs;
+import std.fs.watch;
+import std.testing;
+
+const ZERO_128: u8[128] = [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+];
+
+fn name_is(buffer: slice_mut<u8>, length: usize, expected: string_view) -> bool {
+    let other = expected.as_bytes();
+    if length != other.len() {
+        return false;
+    }
+    var index: usize = 0;
+    while index < length {
+        if buffer[index] != other[index] {
+            return false;
+        }
+        index += 1;
+    }
+    return true;
+}
+
+fn join_path(base: slice<u8>, name: string_view, out: slice_mut<u8>) -> usize {
+    let other = name.as_bytes();
+    if base.len() + 1 + other.len() + 1 > out.len() {
+        unreachable();
+    }
+    var index: usize = 0;
+    while index < base.len() {
+        out[index] = base[index];
+        index += 1;
+    }
+    out[index] = 47;
+    index += 1;
+    var offset: usize = 0;
+    while offset < other.len() {
+        out[index] = other[offset];
+        index += 1;
+        offset += 1;
+    }
+    out[index] = 0;
+    return index;
+}
+
+fn watch_roundtrip() {
+    var directory = ZERO_128;
+    var dir_length: usize = 0;
+    {
+        let sink = &mut directory;
+        dir_length = testing.expect_ok(fs.temporary_directory("mosaic-watch-", sink[:]));
+    };
+    testing.expect(dir_length > 0);
+    let dir_path = unsafe {
+        c_string_view.from_raw(&mut directory[0] as raw<u8> as raw<c_char>)
+    };
+    var file_buffer = ZERO_128;
+    let file_sink = &mut file_buffer;
+    join_path(directory[:dir_length], "event.txt", file_sink[:]);
+    let file_path = unsafe {
+        c_string_view.from_raw(&mut file_buffer[0] as raw<u8> as raw<c_char>)
+    };
+
+    var watcher = watch.Watcher.open(dir_path).unwrap();
+    var file = fs.File.create(file_path).unwrap();
+    let payload = [112u8, 105, 110, 103];
+    testing.expect_eq(testing.expect_ok(file.write(payload[:])), 4);
+    testing.expect_ok(file.close());
+
+    var names = ZERO_128;
+    let names_sink = &mut names;
+    var created = false;
+    var attempts: usize = 0;
+    while attempts < 16 {
+        attempts += 1;
+        let pending = testing.expect_ok(watcher.poll(1000, names_sink[:]));
+        let event = match pending {
+            Some(value) => value,
+            None => break,
+        };
+        if event.kind == watch.WatchEventKind.Created
+            && name_is(names_sink[:], event.name_length, "event.txt")
+        {
+            created = true;
+            break;
+        }
+    }
+    testing.expect(created);
+
+    testing.expect_ok(fs.remove(file_path));
+    var removed = false;
+    attempts = 0;
+    while attempts < 16 {
+        attempts += 1;
+        let pending = testing.expect_ok(watcher.poll(1000, names_sink[:]));
+        let event = match pending {
+            Some(value) => value,
+            None => break,
+        };
+        if event.kind == watch.WatchEventKind.Removed
+            && name_is(names_sink[:], event.name_length, "event.txt")
+        {
+            removed = true;
+            break;
+        }
+    }
+    testing.expect(removed);
+
+    var drained = false;
+    while !drained {
+        let pending = testing.expect_ok(watcher.poll(0, names_sink[:]));
+        match pending {
+            Some(_) => {}
+            None => {
+                drained = true;
+            }
+        }
+    }
+    testing.expect(testing.expect_ok(watcher.poll(0, names_sink[:])).is_none());
+    testing.expect_ok(watcher.close());
+    testing.expect_ok(fs.remove(dir_path));
+}
+
+fn main() {
+    watch_roundtrip();
+    print("ok");
+}
