@@ -1,0 +1,11 @@
+module reject_semantic_meta_enum_target;
+
+import std.equality;
+
+@equality.generate
+enum Mode {
+    A,
+    B,
+}
+
+fn main() {}
