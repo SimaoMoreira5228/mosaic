@@ -238,7 +238,8 @@ class Collector {
                 }
                 full_path += interner_.resolve(segment);
             }
-            if (full_path == "c.layout" || full_path == "c.qualifier") {
+            if (full_path == "c.layout" || full_path == "c.qualifier" ||
+                full_path == "c.enumeration" || full_path == "c.param_qualifier") {
                 return true;
             }
             const std::string prefix = segments.size() > 1 ? [&] {

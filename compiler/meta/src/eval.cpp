@@ -49,13 +49,30 @@ void Expander::bind_pattern(std::uint32_t unit, front::PatternId pattern, const 
 }
 
 Expander::Flow Expander::eval_expr(std::uint32_t unit, front::ExprId id, std::size_t depth) {
-    if (failed_ || !id.valid() || depth > 256) {
+    if (failed_ || !id.valid()) {
         return Flow{};
     }
 
     const front::Ast& ast = asts_[unit];
     const front::ExprData& data = ast.exprs[id].data;
     const base::Span span = ast.exprs[id].span;
+    if (depth > max_generator_depth) {
+        budget_error(
+            unit,
+            span,
+            std::format("generator recursion budget exceeded (limit {})", max_generator_depth)
+        );
+        return Flow{};
+    }
+    if (steps_ >= max_generator_steps) {
+        budget_error(
+            unit,
+            span,
+            std::format("generator instruction budget exceeded (limit {})", max_generator_steps)
+        );
+        return Flow{};
+    }
+    ++steps_;
 
     if (const auto* literal = std::get_if<front::LiteralExpr>(&data)) {
         switch (literal->literal.kind) {
@@ -204,6 +221,17 @@ Expander::Flow Expander::eval_expr(std::uint32_t unit, front::ExprId id, std::si
                 return Flow{.kind = Flow::Kind::Value, .value = int_value(l.integer + r.integer)};
             }
             if (l.kind == Value::Kind::String && r.kind == Value::Kind::String) {
+                if (l.text.size() + r.text.size() > max_generator_string_bytes) {
+                    budget_error(
+                        unit,
+                        span,
+                        std::format(
+                            "generator string budget exceeded (limit {} bytes)",
+                            max_generator_string_bytes
+                        )
+                    );
+                    return Flow{};
+                }
                 return Flow{
                     .kind = Flow::Kind::Value,
                     .value = string_value(l.text + r.text),
@@ -225,6 +253,46 @@ Expander::Flow Expander::eval_expr(std::uint32_t unit, front::ExprId id, std::si
         }
         const std::string_view name = interner_.resolve(field->name);
         const Value& value = base.value;
+        if (value.kind == Value::Kind::CTypeInfo && value.c_enum) {
+            if (name == "is_c_enum") {
+                return Flow{.kind = Flow::Kind::Value, .value = bool_value(true)};
+            }
+            if (name == "is_c_imported") {
+                return Flow{.kind = Flow::Kind::Value, .value = bool_value(true)};
+            }
+            if (name == "name") {
+                return Flow{.kind = Flow::Kind::Value, .value = string_value(value.c_enum->name)};
+            }
+            if (name == "size") {
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = int_value(static_cast<std::int64_t>(value.c_enum->size)),
+                };
+            }
+            if (name == "is_signed") {
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = bool_value(value.c_enum->is_signed),
+                };
+            }
+            if (name == "members") {
+                auto out = std::make_shared<std::vector<Value>>();
+                for (const CEnumMemberHandle& member : value.c_enum->members) {
+                    out->push_back(
+                        Value{
+                            .kind = Value::Kind::CEnumMemberInfo,
+                            .c_enum_member = std::make_shared<CEnumMemberHandle>(member),
+                        }
+                    );
+                }
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = Value{.kind = Value::Kind::List, .list = std::move(out)},
+                };
+            }
+            failed_ = true;
+            return Flow{};
+        }
         if ((value.kind == Value::Kind::TypeInfo || value.kind == Value::Kind::CTypeInfo) &&
             value.type) {
             if (name == "name") {
@@ -262,6 +330,9 @@ Expander::Flow Expander::eval_expr(std::uint32_t unit, front::ExprId id, std::si
                     kind == sema::TypeKind::CULongLong || kind == sema::TypeKind::CFloat ||
                     kind == sema::TypeKind::CDouble || kind == sema::TypeKind::CSize;
                 return Flow{.kind = Flow::Kind::Value, .value = bool_value(c_type)};
+            }
+            if (name == "is_c_enum") {
+                return Flow{.kind = Flow::Kind::Value, .value = bool_value(false)};
             }
             if (name == "is_c_scalar" && value.type->kind == TypeHandle::Kind::Sema) {
                 const sema::TypeKind kind = typed_.types.kind(value.type->type);
@@ -710,6 +781,43 @@ Expander::Flow Expander::eval_expr(std::uint32_t unit, front::ExprId id, std::si
                     .value = bool_value(value.function.is_extern_c),
                 };
             }
+            if (name == "parameters") {
+                auto out = std::make_shared<std::vector<Value>>();
+                const sema::FnSig* sig = typed_.sigs.fn(value.function.def);
+                if (sig != nullptr) {
+                    const auto params = typed_.types.args(sig->type);
+                    const auto qualifiers_found =
+                        metadata_.find(MetadataKey{.def = value.function.def.value, .field = -1});
+                    for (std::size_t index = 0; index < params.size(); ++index) {
+                        std::string qualifiers;
+                        if (qualifiers_found != metadata_.end()) {
+                            for (const MetadataEntry& entry : qualifiers_found->second) {
+                                if (entry.name == "c.param_qualifier" && entry.values.size() == 2 &&
+                                    entry.values[0].has_integer &&
+                                    entry.values[0].integer == static_cast<std::int64_t>(index) &&
+                                    entry.values[1].has_text) {
+                                    qualifiers = entry.values[1].text;
+                                    break;
+                                }
+                            }
+                        }
+                        out->push_back(
+                            Value{
+                                .kind = Value::Kind::ParamInfo,
+                                .param = ParamHandle{
+                                    .index = static_cast<std::uint32_t>(index),
+                                    .qualifiers = qualifiers,
+                                    .type = params[index],
+                                },
+                            }
+                        );
+                    }
+                }
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = Value{.kind = Value::Kind::List, .list = std::move(out)},
+                };
+            }
         }
         if (value.kind == Value::Kind::BitfieldInfo) {
             if (name == "name") {
@@ -745,6 +853,45 @@ Expander::Flow Expander::eval_expr(std::uint32_t unit, front::ExprId id, std::si
                 return Flow{
                     .kind = Flow::Kind::Value,
                     .value = Value{.kind = Value::Kind::TypeInfo, .type = type},
+                };
+            }
+        }
+        if (value.kind == Value::Kind::ParamInfo) {
+            if (name == "index") {
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = int_value(static_cast<std::int64_t>(value.param.index)),
+                };
+            }
+            if (name == "qualifiers") {
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = string_value(value.param.qualifiers),
+                };
+            }
+            if (name == "ty") {
+                const TypeHandlePtr type = type_from_ref(value.param.type);
+                if (!type) {
+                    failed_ = true;
+                    return Flow{};
+                }
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = Value{.kind = Value::Kind::TypeInfo, .type = type},
+                };
+            }
+        }
+        if (value.kind == Value::Kind::CEnumMemberInfo && value.c_enum_member) {
+            if (name == "name") {
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = string_value(value.c_enum_member->name),
+                };
+            }
+            if (name == "value") {
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = int_value(value.c_enum_member->value),
                 };
             }
         }

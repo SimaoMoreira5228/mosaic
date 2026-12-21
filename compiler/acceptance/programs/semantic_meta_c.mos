@@ -113,6 +113,64 @@ pub generator report(target: meta.StructInfo) {
         }
     }
 
+    let mode = meta.c_enum("c_mode");
+    if mode.is_c_enum {
+        text = text + " enum";
+    } else {
+        text = text + " not_enum";
+    }
+    if mode.size == 4 {
+        text = text + " enum_size=4";
+    } else {
+        text = text + " enum_size=other";
+    }
+    if mode.is_signed {
+        text = text + " enum_signed";
+    } else {
+        text = text + " enum_unsigned";
+    }
+    let members = mode.members;
+    if members.len == 2 {
+        text = text + " members=2";
+    } else {
+        text = text + " members=other";
+    }
+    for member in members {
+        text = text + " " + member.name + "=";
+        if member.value == 4 {
+            text = text + "4";
+        } else {
+            text = text + "0";
+        }
+    }
+    let color = meta.c_enum("c_color");
+    if color.is_c_imported {
+        text = text + " color";
+    }
+
+    let read = meta.function("c_point_read");
+    let parameters = read.parameters;
+    if parameters.len == 2 {
+        text = text + " params=2";
+    } else {
+        text = text + " params=other";
+    }
+    for parameter in parameters {
+        text = text + " p";
+        if parameter.index == 0 {
+            text = text + "0";
+        } else {
+            text = text + "1";
+        }
+        text = text + ":" + parameter.qualifiers;
+        if parameter.ty.is_c_type {
+            text = text + "/c";
+        } else {
+            text = text + "/m";
+        }
+    }
+
+    let method = meta.method("c_report");
     let method = meta.method("c_report");
     method.receiver_shared_self();
     method.returns(meta.type_of<string_view>());

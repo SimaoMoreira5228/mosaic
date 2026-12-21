@@ -217,6 +217,38 @@ int main(int argc, char** argv) {
             sysroot
         );
     }
+    if (command == "expand") {
+        std::string type_name;
+        std::string target;
+        std::string sysroot;
+        std::vector<std::string> paths;
+        for (int i = 2; i < argc; ++i) {
+            const std::string_view argument = argv[i];
+            if (argument == "--target" && i + 1 < argc) {
+                target = argv[++i];
+            } else if (argument.starts_with("--target=")) {
+                target = std::string(argument.substr(9));
+            } else if (argument == "--sysroot" && i + 1 < argc) {
+                sysroot = argv[++i];
+            } else if (argument.starts_with("--sysroot=")) {
+                sysroot = std::string(argument.substr(10));
+            } else if (type_name.empty()) {
+                type_name = std::string(argument);
+            } else {
+                paths.emplace_back(argument);
+            }
+        }
+        if (type_name.empty()) {
+            return usage();
+        }
+        if (paths.empty()) {
+            paths = project_paths();
+            if (paths.empty()) {
+                return exit_failure;
+            }
+        }
+        return mosaic::driver::expand_command(type_name, paths, target, sysroot);
+    }
     if (command == "c-analyze") {
         return mosaic::driver::c_analyze_command(
             std::vector<std::string>(argv + 2, argv + argc),

@@ -708,6 +708,16 @@ bool Expander::materialize_shape_hook(const ShapeHookRequest& hook) {
         }
     );
     append_item(ast, extend_item);
+    record_generated(
+        unit,
+        hook.target,
+        hook.generator,
+        hook.application_unit,
+        hook.application_span,
+        hook.generator_unit,
+        hook.generator_span,
+        render_item(unit, extend_item)
+    );
     changed_ = true;
     return true;
 }

@@ -210,6 +210,141 @@ Expander::Flow Expander::eval_meta_call(
         return Flow{};
     };
 
+    if (name == "generator_info") {
+        if (args.size() != 1 || args[0].kind != Value::Kind::String) {
+            return error("meta.generator expects a generator name");
+        }
+        const base::Symbol wanted = interner_.intern(args[0].text);
+        const sema::Package& package = resolved_.package;
+        for (std::uint32_t index = 0; index < package.defs.size(); ++index) {
+            const sema::DefId def{index};
+            const sema::Def& data = package.defs[def];
+            if (data.kind != sema::DefKind::Fn || data.name != wanted || !data.item.valid()) {
+                continue;
+            }
+            const front::Item& item = package.ast(data.unit).items[data.item];
+            const auto* fn = std::get_if<front::FnItem>(&item.data);
+            if (fn == nullptr || !fn->is_generator) {
+                continue;
+            }
+            return Flow{
+                .kind = Flow::Kind::Value,
+                .value = Value{
+                    .kind = Value::Kind::FunctionInfo,
+                    .function = FunctionHandle{
+                        .def = def,
+                        .name = data.name,
+                        .is_public = data.is_pub,
+                    },
+                },
+            };
+        }
+        return error(std::format("unknown generator `{}`", args[0].text));
+    }
+    if (name == "apply") {
+        if (args.size() != 2 || args[0].kind != Value::Kind::FunctionInfo ||
+            !args[0].function.def.valid() || args[1].kind != Value::Kind::TypeInfo ||
+            !args[1].type) {
+            return error("meta.apply expects a generator and a target type");
+        }
+        const sema::DefId generator = args[0].function.def;
+        const sema::Def& generator_data = resolved_.package.defs[generator];
+        if (generator_data.kind != sema::DefKind::Fn || !generator_data.item.valid() ||
+            !std::holds_alternative<front::FnItem>(
+                resolved_.package.ast(generator_data.unit).items[generator_data.item].data
+            ) ||
+            !std::get<front::FnItem>(
+                 resolved_.package.ast(generator_data.unit).items[generator_data.item].data
+            )
+                 .is_generator) {
+            return error("meta.apply expects a generator function");
+        }
+        if (std::ranges::find(generator_stack_, generator) != generator_stack_.end()) {
+            diagnostics_.error(
+                meta_cycle_error,
+                files_[unit],
+                ast.exprs[call.receiver].span,
+                std::format(
+                    "generator cycle: `{}` is already active",
+                    interner_.resolve(generator_data.name)
+                )
+            );
+            failed_ = true;
+            return Flow{};
+        }
+        const TypeHandlePtr& target_type = args[1].type;
+        if (target_type->kind != TypeHandle::Kind::Sema || !target_type->def.valid()) {
+            return error("meta.apply target must be a declared type");
+        }
+        const sema::DefId target_def = target_type->def;
+        const sema::AdtInfo* target_info = typed_.adts.find(target_def);
+        if (target_info == nullptr) {
+            return error("meta.apply target must be a struct or enum");
+        }
+        if (applications_.size() >= max_generator_applications) {
+            budget_error(
+                unit,
+                ast.exprs[call.receiver].span,
+                std::format(
+                    "generator application budget exceeded (limit {})",
+                    max_generator_applications
+                )
+            );
+            return Flow{};
+        }
+        const sema::Def& target_data = resolved_.package.defs[target_def];
+        if (!target_data.item.valid()) {
+            return error("meta.apply target has no declaration item");
+        }
+        applications_.push_back(
+            GeneratorApplication{
+                .generator = generator,
+                .unit = target_data.unit,
+                .target_item = target_data.item,
+                .span = application_span_,
+                .ancestors = generator_stack_,
+            }
+        );
+        return Flow{.kind = Flow::Kind::Value, .value = none_value()};
+    }
+    if (name == "c_enum") {
+        if (args.size() != 1 || args[0].kind != Value::Kind::String) {
+            return error("meta.c_enum expects an enum name");
+        }
+        for (const auto& [key, entries] : metadata_) {
+            static_cast<void>(key);
+            for (const MetadataEntry& entry : entries) {
+                if (entry.name != "c.enumeration" || entry.values.size() < 3 ||
+                    !entry.values[0].has_text || entry.values[0].text != args[0].text ||
+                    !entry.values[1].has_integer || !entry.values[2].has_integer) {
+                    continue;
+                }
+                auto handle = std::make_shared<CEnumHandle>();
+                handle->name = entry.values[0].text;
+                handle->size = static_cast<std::uint32_t>(entry.values[1].integer);
+                handle->is_signed = entry.values[2].integer != 0;
+                for (std::size_t i = 3; i + 1 < entry.values.size(); i += 2) {
+                    if (!entry.values[i].has_text || !entry.values[i + 1].has_integer) {
+                        continue;
+                    }
+                    handle->members.push_back(
+                        CEnumMemberHandle{
+                            .name = entry.values[i].text,
+                            .value = entry.values[i + 1].integer,
+                        }
+                    );
+                }
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = Value{
+                        .kind = Value::Kind::CTypeInfo,
+                        .c_enum = std::move(handle),
+                    },
+                };
+            }
+        }
+        return error(std::format("unknown C enum `{}`", args[0].text));
+    }
     if (name == "c_info") {
         if (args.size() != 1 || args[0].kind != Value::Kind::TypeInfo || !args[0].type) {
             return error("meta.c_info expects a type");
@@ -366,6 +501,17 @@ Expander::Flow Expander::eval_meta_call(
         if (args.size() != 1 || args[0].kind != Value::Kind::String) {
             return error("meta.string_value expects a string");
         }
+        if (args[0].text.size() > max_generator_string_bytes) {
+            budget_error(
+                unit,
+                ast.exprs[call.receiver].span,
+                std::format(
+                    "generator string budget exceeded (limit {} bytes)",
+                    max_generator_string_bytes
+                )
+            );
+            return Flow{};
+        }
         auto spec = std::make_shared<ExprSpec>();
         spec->kind = ExprSpec::Kind::StringLiteral;
         spec->text = args[0].text;
@@ -378,6 +524,17 @@ Expander::Flow Expander::eval_meta_call(
         if (args.size() != 3 || args[0].kind != Value::Kind::String ||
             args[1].kind != Value::Kind::Int || args[2].kind != Value::Kind::String) {
             return error("meta.shape_value expects a name, count and fields");
+        }
+        if (args[0].text.size() + args[2].text.size() > max_generator_string_bytes) {
+            budget_error(
+                unit,
+                ast.exprs[call.receiver].span,
+                std::format(
+                    "generator string budget exceeded (limit {} bytes)",
+                    max_generator_string_bytes
+                )
+            );
+            return Flow{};
         }
         auto spec = std::make_shared<ExprSpec>();
         spec->kind = ExprSpec::Kind::ShapeLiteral;
@@ -549,6 +706,9 @@ Expander::Flow Expander::eval_meta_call(
             failed_ = true;
             return Flow{};
         }
+        if (!reserve_declaration(unit, ast.exprs[call.receiver].span)) {
+            return Flow{};
+        }
         ShapeHookKind kind = ShapeHookKind::Read;
         if (name == "emit_shape_mutate") {
             kind = ShapeHookKind::Mutate;
@@ -556,7 +716,16 @@ Expander::Flow Expander::eval_meta_call(
             kind = ShapeHookKind::Construct;
         }
         shape_hooks_.push_back(
-            ShapeHookRequest{.target = target, .kind = kind, .span = application_span_}
+            ShapeHookRequest{
+                .target = target,
+                .kind = kind,
+                .span = application_span_,
+                .generator = current_generator_,
+                .application_unit = application_unit_,
+                .application_span = application_span_,
+                .generator_unit = current_generator_unit_,
+                .generator_span = current_generator_span_,
+            }
         );
         return Flow{.kind = Flow::Kind::Value, .value = none_value()};
     }
@@ -571,12 +740,20 @@ Expander::Flow Expander::eval_meta_call(
         if (args[1].type->kind != TypeHandle::Kind::Interface) {
             return error("meta.emit_conformance interface must be an interface type");
         }
+        if (!reserve_declaration(unit, ast.exprs[call.receiver].span)) {
+            return Flow{};
+        }
         emitted_.push_back(
             EmittedImpl{
                 .target = args[0].type->def,
                 .interface = args[1].type->def,
                 .method = nullptr,
                 .span = application_span_,
+                .generator = current_generator_,
+                .application_unit = application_unit_,
+                .application_span = application_span_,
+                .generator_unit = current_generator_unit_,
+                .generator_span = current_generator_span_,
             }
         );
         return Flow{.kind = Flow::Kind::Value, .value = none_value()};
@@ -595,12 +772,20 @@ Expander::Flow Expander::eval_meta_call(
         if (iface->kind != TypeHandle::Kind::Interface) {
             return error("meta.emit_impl interface must be an interface type");
         }
+        if (!reserve_declaration(unit, ast.exprs[call.receiver].span)) {
+            return Flow{};
+        }
         emitted_.push_back(
             EmittedImpl{
                 .target = target->def,
                 .interface = iface->def,
                 .method = args[2].method,
                 .span = application_span_,
+                .generator = current_generator_,
+                .application_unit = application_unit_,
+                .application_span = application_span_,
+                .generator_unit = current_generator_unit_,
+                .generator_span = current_generator_span_,
             }
         );
         return Flow{.kind = Flow::Kind::Value, .value = none_value()};

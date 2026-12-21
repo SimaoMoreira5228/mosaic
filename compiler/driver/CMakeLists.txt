@@ -353,6 +353,13 @@ if(MOSAIC_BUILD_TESTS)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/meta_cache.cmake
     )
 
+    add_test(NAME driver.meta_expand
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_meta_expand
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/meta_expand.cmake
+    )
+
     add_test(NAME driver.permissive
         COMMAND ${CMAKE_COMMAND}
             -DMOSAIC=$<TARGET_FILE:mosaic>

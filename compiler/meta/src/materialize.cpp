@@ -449,6 +449,16 @@ bool Expander::materialize_impl(const EmittedImpl& emitted) {
             }
         );
         append_item(ast, extend_item);
+        record_generated(
+            unit,
+            emitted.target,
+            emitted.generator,
+            emitted.application_unit,
+            emitted.application_span,
+            emitted.generator_unit,
+            emitted.generator_span,
+            render_item(unit, extend_item)
+        );
         changed_ = true;
         return true;
     }
@@ -507,6 +517,16 @@ bool Expander::materialize_impl(const EmittedImpl& emitted) {
         }
     );
     append_item(ast, extend_item);
+    record_generated(
+        unit,
+        emitted.target,
+        emitted.generator,
+        emitted.application_unit,
+        emitted.application_span,
+        emitted.generator_unit,
+        emitted.generator_span,
+        render_item(unit, extend_item)
+    );
     changed_ = true;
     return true;
 }

@@ -138,6 +138,38 @@ void Translation::register_record(const clang::RecordDecl* decl, std::string pre
 }
 
 void Translation::register_enum(const clang::EnumDecl* decl) {
+    std::string enum_name = decl->getNameAsString();
+    if (enum_name.empty()) {
+        if (const clang::TypedefNameDecl* named = decl->getTypedefNameForAnonDecl()) {
+            enum_name = named->getNameAsString();
+        }
+    }
+    std::string metadata;
+    if (!enum_name.empty()) {
+        const clang::QualType underlying = decl->getIntegerType();
+        const std::uint64_t size = underlying.isNull() ? 4 : context_.getTypeSize(underlying) / 8;
+        const bool is_signed = !underlying.isNull() && underlying->isSignedIntegerType();
+        std::string descriptor = std::format(
+            "@c.enumeration(\"{}\", {}, {}",
+            sanitized(mapped_name(enum_name)),
+            size,
+            is_signed ? 1 : 0
+        );
+        for (const clang::EnumConstantDecl* constant : decl->enumerators()) {
+            const llvm::APSInt& value = constant->getInitVal();
+            const std::int64_t number = value.isSigned()
+                ? value.getSExtValue()
+                : static_cast<std::int64_t>(value.getZExtValue());
+            descriptor += std::format(
+                ", \"{}\", {}",
+                sanitized(mapped_name(constant->getNameAsString())),
+                number
+            );
+        }
+        descriptor += ")\n";
+        metadata = std::move(descriptor);
+    }
+
     for (const clang::EnumConstantDecl* item : decl->enumerators()) {
         const std::string name = item->getNameAsString();
         if (name.empty() || constant_index_.contains(name)) {
@@ -147,6 +179,7 @@ void Translation::register_enum(const clang::EnumDecl* decl) {
         const llvm::APSInt& value = item->getInitVal();
         ConstantEntry entry;
         entry.name = name;
+        entry.metadata = metadata;
         entry.bits = value.isSigned() ? static_cast<std::uint64_t>(value.getSExtValue())
                                       : value.getZExtValue();
         entry.type = enum_type(value);

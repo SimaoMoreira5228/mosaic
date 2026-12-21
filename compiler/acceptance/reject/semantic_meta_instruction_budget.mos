@@ -1,0 +1,40 @@
+module reject_semantic_meta_instruction_budget;
+
+import std.meta;
+
+pub generator spin(target: meta.StructInfo) {
+    var total: i64 = 0;
+    for first in target.fields {
+        for second in target.fields {
+            for third in target.fields {
+                total = total + 1;
+            }
+        }
+    }
+}
+
+@spin
+struct Big {
+    f0: i32;
+    f1: i32;
+    f2: i32;
+    f3: i32;
+    f4: i32;
+    f5: i32;
+    f6: i32;
+    f7: i32;
+    f8: i32;
+    f9: i32;
+    f10: i32;
+    f11: i32;
+    f12: i32;
+    f13: i32;
+    f14: i32;
+    f15: i32;
+    f16: i32;
+    f17: i32;
+    f18: i32;
+    f19: i32;
+}
+
+fn main() {}

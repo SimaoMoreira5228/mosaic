@@ -17,6 +17,14 @@
 
 namespace mosaic::meta {
 
+inline constexpr std::size_t max_generator_steps = 20000;
+inline constexpr std::size_t max_generator_depth = 128;
+inline constexpr std::size_t max_generator_declarations = 256;
+inline constexpr std::size_t max_generator_applications = 256;
+inline constexpr std::size_t max_generator_string_bytes = 1u << 20;
+inline constexpr std::string_view meta_budget_error = "E-META-BUDGET";
+inline constexpr std::string_view meta_cycle_error = "E-META-CYCLE";
+
 struct TypeHandle {
     enum class Kind : std::uint8_t {
         Sema,
@@ -61,6 +69,24 @@ struct BitfieldHandle {
     std::uint32_t width = 0;
     bool is_signed = false;
     sema::TypeRef type = {};
+};
+
+struct ParamHandle {
+    std::uint32_t index = 0;
+    std::string qualifiers;
+    sema::TypeRef type = {};
+};
+
+struct CEnumMemberHandle {
+    std::string name;
+    std::int64_t value = 0;
+};
+
+struct CEnumHandle {
+    std::string name;
+    std::uint32_t size = 0;
+    bool is_signed = false;
+    std::vector<CEnumMemberHandle> members;
 };
 
 struct VariantHandle {
@@ -146,6 +172,8 @@ struct Value {
         FunctionInfo,
         BitfieldInfo,
         CTypeInfo,
+        ParamInfo,
+        CEnumMemberInfo,
     };
 
     Kind kind = Kind::None;
@@ -157,6 +185,9 @@ struct Value {
     VariantHandle variant;
     FunctionHandle function;
     BitfieldHandle bitfield;
+    ParamHandle param;
+    std::shared_ptr<CEnumHandle> c_enum;
+    std::shared_ptr<CEnumMemberHandle> c_enum_member;
     std::shared_ptr<std::vector<Value>> list;
     MethodSpecPtr method;
     std::shared_ptr<std::vector<ExprSpecPtr>> block;
@@ -176,6 +207,7 @@ struct GeneratorApplication {
     std::uint32_t unit = 0;
     front::ItemId target_item = {};
     base::Span span = {};
+    std::vector<sema::DefId> ancestors;
 };
 
 struct EmittedImpl {
@@ -183,6 +215,11 @@ struct EmittedImpl {
     sema::DefId interface;
     MethodSpecPtr method;
     base::Span span;
+    sema::DefId generator = {};
+    std::uint32_t application_unit = 0;
+    base::Span application_span = {};
+    std::uint32_t generator_unit = 0;
+    base::Span generator_span = {};
 };
 
 enum class ShapeHookKind : std::uint8_t {
@@ -195,6 +232,24 @@ struct ShapeHookRequest {
     sema::DefId target = {};
     ShapeHookKind kind = ShapeHookKind::Read;
     base::Span span = {};
+    sema::DefId generator = {};
+    std::uint32_t application_unit = 0;
+    base::Span application_span = {};
+    std::uint32_t generator_unit = 0;
+    base::Span generator_span = {};
+};
+
+struct GeneratedDeclaration {
+    std::uint32_t target_unit = 0;
+    sema::DefId target = {};
+    sema::DefId generator = {};
+    std::string target_name;
+    std::string generator_name;
+    std::uint32_t application_unit = 0;
+    base::Span application_span = {};
+    std::uint32_t generator_unit = 0;
+    base::Span generator_span = {};
+    std::string text;
 };
 
 struct MetaDependency {
@@ -205,6 +260,7 @@ struct MetaDependency {
 struct ExpansionResult {
     bool changed = false;
     std::vector<MetaDependency> dependencies;
+    std::vector<GeneratedDeclaration> declarations;
 };
 
 class Expander {
@@ -256,6 +312,19 @@ class Expander {
     [[nodiscard]] std::string
     describe_type_dependency(const TypeHandlePtr& type, std::size_t depth) const;
     [[nodiscard]] std::string describe_function_dependency(sema::DefId def) const;
+    void budget_error(std::uint32_t unit, base::Span span, std::string message);
+    [[nodiscard]] bool reserve_declaration(std::uint32_t unit, base::Span span);
+    [[nodiscard]] std::string render_item(std::uint32_t unit, front::ItemId item) const;
+    void record_generated(
+        std::uint32_t unit,
+        sema::DefId target,
+        sema::DefId generator,
+        std::uint32_t application_unit,
+        base::Span application_span,
+        std::uint32_t generator_unit,
+        base::Span generator_span,
+        std::string text
+    );
     [[nodiscard]] sema::DefId meta_interface_def(std::string_view name) const;
     [[nodiscard]] TypeHandlePtr meta_interface(std::string_view name) const;
 
@@ -334,7 +403,16 @@ class Expander {
     std::vector<EmittedImpl> emitted_;
     std::vector<ShapeHookRequest> shape_hooks_;
     std::vector<MetaDependency> dependencies_;
+    std::vector<GeneratedDeclaration> declarations_;
     std::vector<std::string> reflection_log_;
+    std::vector<sema::DefId> generator_stack_;
+    sema::DefId current_generator_ = {};
+    std::uint32_t current_generator_unit_ = 0;
+    base::Span current_generator_span_ = {};
+    std::string current_generator_name_;
+    std::string current_target_name_;
+    std::size_t steps_ = 0;
+    std::size_t declarations_used_ = 0;
     std::map<MetadataKey, std::vector<MetadataEntry>> metadata_;
     std::unordered_map<std::uint32_t, std::uint8_t> grants_;
     std::unordered_map<std::uint32_t, Value> locals_;

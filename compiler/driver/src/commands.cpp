@@ -148,6 +148,8 @@ int usage() {
         << "       mosaic demangle <symbol>\n"
         << "       mosaic emit-mir [--verify] [--target <triple>] [--sysroot <dir>] "
            "[file.mos...]\n"
+        << "       mosaic expand <Type> [--target <triple>] [--sysroot <dir>] "
+           "[file.mos|directory...]\n"
         << "       mosaic check [--verify-each] [--bce-report] [--trust-report] [--watch] "
            "[--watch-interval-ms <n>] [--jobs <n>] [--format=json|sarif] "
            "[--target <triple>] [--sysroot <dir>] [file.mos...]\n"
@@ -320,6 +322,81 @@ int check_command(
 
     mosaic::driver::print_diagnostics(compilation, format);
     return status;
+}
+
+int expand_command(
+    const std::string& type_name,
+    const std::vector<std::string>& paths,
+    std::string_view target,
+    std::string_view sysroot
+) {
+    Compilation compilation;
+    compilation.target = std::string(target);
+    compilation.sysroot = std::string(sysroot);
+    if (!mosaic::driver::analyze(compilation, paths)) {
+        return exit_failure;
+    }
+
+    if (!compilation.diagnostics.has_errors()) {
+        run_mir(
+            compilation.resolved,
+            compilation.typed,
+            compilation.interner,
+            compilation.diagnostics,
+            compilation.sources,
+            MirMode{.ownership = true}
+        );
+    }
+
+    mosaic::driver::print_diagnostics(compilation);
+    if (compilation.diagnostics.has_errors()) {
+        return exit_failure;
+    }
+
+    std::vector<const ExpandedDeclaration*> matches;
+    for (const ExpandedDeclaration& declaration : compilation.expansions) {
+        const std::size_t dot = declaration.target.rfind('.');
+        const std::string_view short_name = dot == std::string::npos
+            ? std::string_view(declaration.target)
+            : std::string_view(declaration.target).substr(dot + 1);
+        if (declaration.target == type_name || short_name == type_name) {
+            matches.push_back(&declaration);
+        }
+    }
+    if (matches.empty()) {
+        std::cerr << "error: no generated declarations for `" << type_name << "`\n";
+        return exit_failure;
+    }
+
+    for (std::size_t index = 0; index < matches.size(); ++index) {
+        const ExpandedDeclaration& declaration = *matches[index];
+        std::cout << "// target: " << declaration.target << '\n';
+        std::cout << "// generator: " << declaration.generator;
+        if (!declaration.generator_path.empty()) {
+            std::cout << " at " << declaration.generator_path;
+            if (declaration.generator_line != 0) {
+                std::cout << ':' << declaration.generator_line << ':'
+                          << declaration.generator_column;
+            }
+        }
+        std::cout << '\n';
+        if (!declaration.application_path.empty()) {
+            std::cout << "// applied at " << declaration.application_path;
+            if (declaration.application_line != 0) {
+                std::cout << ':' << declaration.application_line << ':'
+                          << declaration.application_column;
+            }
+            std::cout << '\n';
+        }
+        std::cout << declaration.text;
+        if (declaration.text.empty() || declaration.text.back() != '\n') {
+            std::cout << '\n';
+        }
+        if (index + 1 < matches.size()) {
+            std::cout << '\n';
+        }
+    }
+    return exit_ok;
 }
 
 CheckReport check_report(

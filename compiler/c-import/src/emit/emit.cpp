@@ -9,7 +9,41 @@
 
 namespace mosaic::c_import {
 
-namespace {}
+namespace {
+
+std::string parameter_qualifiers(clang::QualType type) {
+    std::string qualifiers;
+    const auto append = [&](std::string_view part) {
+        if (!qualifiers.empty()) {
+            qualifiers += " ";
+        }
+        qualifiers += part;
+    };
+    if (type.isConstQualified()) {
+        append("const");
+    }
+    if (type.isVolatileQualified()) {
+        append("volatile");
+    }
+    if (type.isRestrictQualified()) {
+        append("restrict");
+    }
+    if (const auto* pointer = type->getAs<clang::PointerType>()) {
+        const clang::QualType pointee = pointer->getPointeeType();
+        if (pointee.isConstQualified()) {
+            append("pointee-const");
+        }
+        if (pointee.isVolatileQualified()) {
+            append("pointee-volatile");
+        }
+        if (pointee.isRestrictQualified()) {
+            append("pointee-restrict");
+        }
+    }
+    return qualifiers;
+}
+
+}
 
 std::string_view Translation::constant_type_name(ConstantType type) {
     switch (type) {
@@ -181,6 +215,9 @@ void Translation::emit_constants() {
             continue;
         }
 
+        if (!entry.metadata.empty()) {
+            out_ += entry.metadata;
+        }
         out_ += "pub const ";
         out_ += entry.output_name;
         out_ += ": ";
@@ -210,6 +247,13 @@ void Translation::emit_functions() {
             out_ += "\")\n";
         }
 
+        for (unsigned i = 0; i < function->getNumParams(); ++i) {
+            const clang::QualType param_type = function->getParamDecl(i)->getType();
+            const std::string qualifiers = parameter_qualifiers(param_type);
+            if (!qualifiers.empty()) {
+                out_ += std::format("@c.param_qualifier({}, \"{}\")\n", i, qualifiers);
+            }
+        }
         if (function->isVariadic()) {
             out_ += "@c_variadic\npub unsafe fn ";
         } else {

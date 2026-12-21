@@ -76,6 +76,7 @@ class Translation {
     struct ConstantEntry {
         std::string name;
         std::string output_name;
+        std::string metadata;
         std::uint64_t bits = 0;
         ConstantType type = ConstantType::Int;
         bool emit = false;

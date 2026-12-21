@@ -59,7 +59,8 @@ ExpansionResult Expander::expand() {
         return {};
     }
 
-    for (const GeneratorApplication& application : applications_) {
+    for (std::size_t index = 0; index < applications_.size(); ++index) {
+        const GeneratorApplication application = applications_[index];
         if (!execute_generator(application)) {
             return {};
         }
@@ -72,7 +73,11 @@ ExpansionResult Expander::expand() {
             return {};
         }
     }
-    return ExpansionResult{.changed = changed_, .dependencies = dependencies_};
+    return ExpansionResult{
+        .changed = changed_,
+        .dependencies = dependencies_,
+        .declarations = declarations_,
+    };
 }
 
 bool Expander::resolve_meta_declaration(
@@ -258,6 +263,69 @@ void Expander::scan_attributes() {
 
             for (const front::Attr& attr : ast.attrs[item.attrs]) {
                 const std::string joined = join_segments(interner_, ast.symbol_lists[attr.path]);
+                if (joined == "c.param_qualifier") {
+                    const auto args = ast.expr_lists[attr.args];
+                    if (args.size() == 2) {
+                        const auto* index_lit =
+                            std::get_if<front::LiteralExpr>(&ast.exprs[args[0]].data);
+                        const auto* text_lit =
+                            std::get_if<front::LiteralExpr>(&ast.exprs[args[1]].data);
+                        if (index_lit != nullptr && text_lit != nullptr &&
+                            index_lit->literal.kind == front::LiteralKind::Integer &&
+                            text_lit->literal.kind == front::LiteralKind::String) {
+                            AttributeValue index_value;
+                            index_value.has_integer = true;
+                            index_value.integer =
+                                static_cast<std::int64_t>(index_lit->literal.integer());
+                            AttributeValue text_value;
+                            text_value.has_text = true;
+                            text_value.text = std::string(ast.strings[text_lit->literal.bytes()]);
+                            metadata_[MetadataKey{.def = target_def.value, .field = -1}].push_back(
+                                MetadataEntry{
+                                    .name = "c.param_qualifier",
+                                    .values = {index_value, text_value},
+                                }
+                            );
+                        }
+                    }
+                    continue;
+                }
+                if (joined == "c.enumeration") {
+                    const auto args = ast.expr_lists[attr.args];
+                    std::vector<AttributeValue> values;
+                    bool ok = args.size() >= 3 && (args.size() - 3) % 2 == 0;
+                    for (std::size_t i = 0; ok && i < args.size(); ++i) {
+                        const auto* literal =
+                            std::get_if<front::LiteralExpr>(&ast.exprs[args[i]].data);
+                        if (literal == nullptr) {
+                            ok = false;
+                            break;
+                        }
+                        AttributeValue value;
+                        if (i == 0 || (i >= 3 && (i - 3) % 2 == 0)) {
+                            if (literal->literal.kind != front::LiteralKind::String) {
+                                ok = false;
+                                break;
+                            }
+                            value.has_text = true;
+                            value.text = std::string(ast.strings[literal->literal.bytes()]);
+                        } else {
+                            if (literal->literal.kind != front::LiteralKind::Integer) {
+                                ok = false;
+                                break;
+                            }
+                            value.has_integer = true;
+                            value.integer = static_cast<std::int64_t>(literal->literal.integer());
+                        }
+                        values.push_back(std::move(value));
+                    }
+                    if (ok) {
+                        metadata_[MetadataKey{.def = target_def.value, .field = -1}].push_back(
+                            MetadataEntry{.name = "c.enumeration", .values = std::move(values)}
+                        );
+                    }
+                    continue;
+                }
                 if (joined == "c.layout") {
                     const auto args = ast.expr_lists[attr.args];
                     if (args.size() == 2) {
@@ -473,9 +541,32 @@ bool Expander::execute_generator(const GeneratorApplication& application) {
     const std::size_t dependency_mark = dependencies_.size();
     const std::vector<std::string> previous_log = std::move(reflection_log_);
     reflection_log_.clear();
+    const sema::DefId previous_generator = current_generator_;
+    const std::uint32_t previous_generator_unit = current_generator_unit_;
+    const base::Span previous_generator_span = current_generator_span_;
+    std::string previous_generator_name = std::move(current_generator_name_);
+    std::string previous_target_name = std::move(current_target_name_);
+    std::vector<sema::DefId> previous_stack = std::move(generator_stack_);
+    generator_stack_ = application.ancestors;
+    generator_stack_.push_back(application.generator);
     application_span_ = application.span;
     application_unit_ = application.unit;
     current_target_ = target_def;
+    current_generator_ = application.generator;
+    current_generator_unit_ = generator_def.unit;
+    current_generator_span_ = generator_item.span;
+    current_generator_name_ = std::format(
+        "{}.{}",
+        interner_.resolve(package.modules[generator_def.module].path),
+        interner_.resolve(generator_def.name)
+    );
+    current_target_name_ = std::format(
+        "{}.{}",
+        interner_.resolve(package.modules[target_data.module].path),
+        interner_.resolve(target_data.name)
+    );
+    steps_ = 0;
+    declarations_used_ = 0;
     locals_.clear();
     locals_[0] = Value{.kind = Value::Kind::TypeInfo, .type = target};
     const std::uint32_t previous_unit = current_unit_;
@@ -542,6 +633,12 @@ bool Expander::execute_generator(const GeneratorApplication& application) {
         shape_hooks_.resize(hook_mark);
         dependencies_.resize(dependency_mark);
         reflection_log_ = previous_log;
+        generator_stack_ = std::move(previous_stack);
+        current_generator_ = previous_generator;
+        current_generator_unit_ = previous_generator_unit;
+        current_generator_span_ = previous_generator_span;
+        current_generator_name_ = std::move(previous_generator_name);
+        current_target_name_ = std::move(previous_target_name);
         if (!failed_) {
             diagnostics_.error(
                 meta_generator_error,
@@ -568,6 +665,12 @@ bool Expander::execute_generator(const GeneratorApplication& application) {
         MetaDependency{.unit = target_data.unit, .material = std::move(material)}
     );
     reflection_log_ = previous_log;
+    generator_stack_ = std::move(previous_stack);
+    current_generator_ = previous_generator;
+    current_generator_unit_ = previous_generator_unit;
+    current_generator_span_ = previous_generator_span;
+    current_generator_name_ = std::move(previous_generator_name);
+    current_target_name_ = std::move(previous_target_name);
     return true;
 }
 
@@ -740,6 +843,63 @@ bool Expander::require_interface(const TypeHandlePtr& type, sema::DefId iface, b
     );
     failed_ = true;
     return false;
+}
+
+void Expander::budget_error(std::uint32_t unit, base::Span span, std::string message) {
+    diagnostics_.error(meta_budget_error, files_[unit], span, std::move(message));
+    failed_ = true;
+}
+
+bool Expander::reserve_declaration(std::uint32_t unit, base::Span span) {
+    if (declarations_used_ >= max_generator_declarations) {
+        budget_error(
+            unit,
+            span,
+            std::format(
+                "generator declaration budget exceeded (limit {})",
+                max_generator_declarations
+            )
+        );
+        return false;
+    }
+    ++declarations_used_;
+    return true;
+}
+
+void Expander::record_generated(
+    std::uint32_t unit,
+    sema::DefId target,
+    sema::DefId generator,
+    std::uint32_t application_unit,
+    base::Span application_span,
+    std::uint32_t generator_unit,
+    base::Span generator_span,
+    std::string text
+) {
+    const auto qualified = [&](sema::DefId def) -> std::string {
+        if (!def.valid() || def.value >= resolved_.package.defs.size()) {
+            return {};
+        }
+        const sema::Def& data = resolved_.package.defs[def];
+        const std::string module = data.module.value < resolved_.package.modules.size()
+            ? std::string(interner_.resolve(resolved_.package.modules[data.module].path))
+            : std::string("builtin");
+        return module + "." + std::string(interner_.resolve(data.name));
+    };
+    declarations_.push_back(
+        GeneratedDeclaration{
+            .target_unit = unit,
+            .target = target,
+            .generator = generator,
+            .target_name = qualified(target),
+            .generator_name = qualified(generator),
+            .application_unit = application_unit,
+            .application_span = application_span,
+            .generator_unit = generator_unit,
+            .generator_span = generator_span,
+            .text = std::move(text),
+        }
+    );
 }
 
 std::string Expander::source_slice(std::uint32_t unit, base::Span span) const {

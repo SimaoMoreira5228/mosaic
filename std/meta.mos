@@ -20,6 +20,8 @@ pub struct CTypeInfo {}
 
 pub struct BitfieldInfo {}
 
+pub struct CEnumMemberInfo {}
+
 pub attribute grant_inspect {}
 
 pub attribute grant_construct {}
@@ -203,7 +205,13 @@ pub fn shape_value(name: string_view, field_count: usize, fields: string_view) -
 
 pub fn function(name: string_view) -> FunctionInfo;
 
+pub fn generator_info(name: string_view) -> FunctionInfo;
+
+pub fn apply(generator_fn: FunctionInfo, target: TypeInfo);
+
 pub fn c_info(ty: TypeInfo) -> CTypeInfo;
+
+pub fn c_enum(name: string_view) -> CTypeInfo;
 
 pub fn require_inspect(ty: TypeInfo);
 

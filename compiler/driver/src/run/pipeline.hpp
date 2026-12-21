@@ -27,6 +27,22 @@ enum class DiagnosticFormat : std::uint8_t {
     Sarif,
 };
 
+struct ExpandedDeclaration {
+    std::string target;
+    std::string generator;
+    std::optional<base::FileId> generator_file;
+    base::Span generator_span = {};
+    std::string generator_path;
+    std::uint32_t generator_line = 0;
+    std::uint32_t generator_column = 0;
+    std::optional<base::FileId> application_file;
+    base::Span application_span = {};
+    std::string application_path;
+    std::uint32_t application_line = 0;
+    std::uint32_t application_column = 0;
+    std::string text;
+};
+
 struct Compilation {
     base::SourceMap sources;
     base::Diagnostics diagnostics;
@@ -45,6 +61,7 @@ struct Compilation {
     std::vector<ModuleSummary> initial_summaries;
     std::vector<bool> initial_parse_clean;
     ModuleSummaryStats summary_stats;
+    std::vector<ExpandedDeclaration> expansions;
 };
 
 std::vector<std::string> expand_paths(const std::vector<std::string>& paths);

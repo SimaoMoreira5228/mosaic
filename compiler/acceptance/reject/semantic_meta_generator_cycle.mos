@@ -1,0 +1,20 @@
+module reject_semantic_meta_generator_cycle;
+
+import std.meta;
+
+pub generator first(target: meta.StructInfo) {
+    let other = meta.generator_info("second");
+    meta.apply(other, target.ty);
+}
+
+pub generator second(target: meta.StructInfo) {
+    let other = meta.generator_info("first");
+    meta.apply(other, target.ty);
+}
+
+@first
+struct Thing {
+    value: i32;
+}
+
+fn main() {}

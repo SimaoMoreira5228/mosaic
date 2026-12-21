@@ -1,0 +1,3 @@
+@stderr error[E-META-BUDGET]
+@stderr generator declaration budget exceeded
+@exit 1

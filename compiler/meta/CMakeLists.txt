@@ -4,6 +4,7 @@ add_library(mosaic_meta
     src/calls.cpp
     src/materialize.cpp
     src/shape.cpp
+    src/render.cpp
 )
 add_library(mosaic::meta ALIAS mosaic_meta)
 target_include_directories(mosaic_meta PUBLIC src)

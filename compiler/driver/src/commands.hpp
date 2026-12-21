@@ -66,6 +66,13 @@ int run_command(
 
 int fmt_command(const std::vector<std::string>& arguments);
 
+int expand_command(
+    const std::string& type_name,
+    const std::vector<std::string>& paths,
+    std::string_view target,
+    std::string_view sysroot
+);
+
 int demangle_command(std::string_view symbol);
 
 CArguments parse_c_arguments(int argc, char** argv);
