@@ -314,6 +314,122 @@ fn timeout_and_signal_checks() {
     killed.close();
 }
 
+fn start_grouped_sleeper() -> process.Child {
+    var command = process.Command.new("sh").unwrap();
+    testing.expect_ok(command.process_group());
+    testing.expect_ok(command.arg("-c"));
+    testing.expect_ok(command.arg("printf ready; sleep 1; printf late"));
+    let child = command.spawn().unwrap();
+    command.close();
+    return child;
+}
+
+fn expect_group_ready(child: &mut process.Child) {
+    var buffer = ZERO_128;
+    let sink = &mut buffer;
+    let count = testing.expect_ok(child.read_stdout(sink[:]));
+    testing.expect_eq(count, 5);
+    testing.expect(testing.expect_ok(child.wait_timeout(50)).is_none());
+}
+
+fn expect_group_stopped(child: process.Child, expected_signal: i32) {
+    var owned = child;
+    var buffer = ZERO_128;
+    let sink = &mut buffer;
+    let closed = testing.expect_some(
+        testing.expect_ok(
+            owned.read_stdout_timeout(sink[:], 500),
+        ),
+    );
+    testing.expect_eq(closed, 0);
+    let status = testing.expect_ok(owned.wait());
+    testing.expect_eq(status.signal, expected_signal);
+}
+
+fn group_checks() {
+    var plain = process.Command.new("sleep").unwrap();
+    testing.expect_ok(plain.arg("5"));
+    var plain_child = plain.spawn().unwrap();
+    testing.expect(plain_child.terminate_group().is_err());
+    testing.expect(plain_child.signal_group(15).is_err());
+    testing.expect(plain_child.kill_group().is_err());
+    testing.expect_ok(plain_child.kill());
+    let plain_status = testing.expect_ok(plain_child.wait());
+    testing.expect_eq(plain_status.signal, 9);
+    plain.close();
+
+    var terminated = start_grouped_sleeper();
+    expect_group_ready(&mut terminated);
+    testing.expect_ok(terminated.terminate_group());
+    expect_group_stopped(terminated, 15);
+
+    var signaled = start_grouped_sleeper();
+    expect_group_ready(&mut signaled);
+    testing.expect_ok(signaled.signal_group(15));
+    expect_group_stopped(signaled, 15);
+
+    var killed = start_grouped_sleeper();
+    expect_group_ready(&mut killed);
+    testing.expect_ok(killed.kill_group());
+    expect_group_stopped(killed, 9);
+}
+
+fn stdin_timeout_checks() {
+    var command = process.Command.new("sleep").unwrap();
+    testing.expect_ok(command.arg("5"));
+    var child = command.spawn().unwrap();
+    var chunk = ZERO_128;
+    var full = false;
+    var total: usize = 0;
+    while total < 4 * 1024 * 1024 {
+        let step = {
+            let sink = unsafe { byte_view.from_parts(&raw mut chunk[0] as raw<u8>, 128) };
+            testing.expect_ok(child.write_stdin_timeout(sink, 0))
+        };
+        match step {
+            Some(count) => {
+                if count == 0 {
+                    break;
+                }
+                total += count;
+            }
+            None => {
+                full = true;
+                break;
+            }
+        }
+    }
+    testing.expect(full);
+    testing.expect(total > 0);
+    let timed = {
+        let sink = unsafe { byte_view.from_parts(&raw mut chunk[0] as raw<u8>, 128) };
+        testing.expect_ok(child.write_stdin_timeout(sink, 20))
+    };
+    testing.expect(timed.is_none());
+    testing.expect_ok(child.kill());
+    let status = testing.expect_ok(child.wait());
+    testing.expect_eq(status.signal, 9);
+    command.close();
+
+    var echo = process.Command.new("cat").unwrap();
+    var echo_child = echo.spawn().unwrap();
+    let sent = testing.expect_some(
+        testing.expect_ok(
+            echo_child.write_stdin_timeout("ping".as_bytes(), 500),
+        ),
+    );
+    testing.expect_eq(sent, 4);
+    testing.expect_ok(echo_child.close_stdin());
+    var echoed = ZERO_128;
+    let echo_sink = &mut echoed;
+    let echoed_count = testing.expect_ok(echo_child.read_stdout(echo_sink[:]));
+    testing.expect_eq(echoed_count, 4);
+    let echoed_view = unsafe { byte_view.from_parts(&echoed[0] as raw<u8>, echoed_count) };
+    expect_bytes(echoed_view, "ping");
+    testing.expect(testing.expect_ok(echo_child.wait()).success());
+    echo.close();
+}
+
 fn windows_checks() {
     var command = process.Command.new("cmd.exe").unwrap();
     testing.expect_ok(command.arg("/C"));
@@ -347,6 +463,14 @@ fn windows_checks() {
     };
     testing.expect(refused);
     missing.close();
+
+    var grouped = process.Command.new("cmd.exe").unwrap();
+    testing.expect_ok(grouped.arg("/C"));
+    testing.expect_ok(grouped.arg("exit 4"));
+    testing.expect_ok(grouped.process_group());
+    let grouped_status = testing.expect_ok(grouped.run());
+    testing.expect_eq(grouped_status.code, 4);
+    grouped.close();
 }
 
 fn main() {
@@ -356,6 +480,8 @@ fn main() {
         unix_checks();
         streaming_checks();
         timeout_and_signal_checks();
+        group_checks();
+        stdin_timeout_checks();
     }
     testing.expect_ok(process.run(c"exit 0"));
     testing.expect(process.run(c"exit 1").is_err());

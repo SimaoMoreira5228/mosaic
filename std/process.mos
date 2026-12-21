@@ -50,7 +50,7 @@ pub fn exit(code: i32) {
     unsafe { c.exit(code as c_int); }
 }
 
-fn read_timeout_result(count: c_longlong) -> Result<Option<usize>, ProcessError> {
+fn timeout_result(count: c_longlong) -> Result<Option<usize>, ProcessError> {
     if count == -2 {
         return Ok(None);
     }
@@ -58,6 +58,16 @@ fn read_timeout_result(count: c_longlong) -> Result<Option<usize>, ProcessError>
         return Err(ProcessError.IoError);
     }
     return Ok(Some(count as usize));
+}
+
+fn group_result(status: c_int) -> Result<void, ProcessError> {
+    if status == -2 {
+        return Err(ProcessError.Unsupported);
+    }
+    if status != 0 {
+        return Err(ProcessError.Failed);
+    }
+    return Ok();
 }
 
 @linear
@@ -123,6 +133,13 @@ extend Command {
         return Ok();
     }
 
+    pub fn process_group(&mut self) -> Result<void, ProcessError> {
+        let status = unsafe {
+            native.mosaic_process_command_process_group(self.handle)
+        };
+        return group_result(status);
+    }
+
     pub fn spawn(&mut self) -> Result<Child, ProcessError> {
         let handle = unsafe { native.mosaic_process_command_spawn(self.handle) };
         if handle == 0 {
@@ -183,6 +200,25 @@ extend Child {
         return Ok();
     }
 
+    pub fn write_stdin_timeout(
+        &mut self,
+        bytes: byte_view,
+        timeout_ms: i32,
+    ) -> Result<Option<usize>, ProcessError> {
+        if bytes.len() == 0 {
+            return Ok(Some(0));
+        }
+        let written = unsafe {
+            native.mosaic_process_write_timeout(
+                self.handle,
+                &bytes[0] as raw<u8>,
+                bytes.len() as native.size_t,
+                timeout_ms as c_int,
+            )
+        };
+        return timeout_result(written);
+    }
+
     pub fn close_stdin(&mut self) -> Result<void, ProcessError> {
         if unsafe { native.mosaic_process_close_stdin(self.handle) } != 0 {
             return Err(ProcessError.IoError);
@@ -240,7 +276,7 @@ extend Child {
                 timeout_ms as c_int,
             )
         };
-        return read_timeout_result(count);
+        return timeout_result(count);
     }
 
     pub fn read_stderr_timeout(
@@ -259,7 +295,7 @@ extend Child {
                 timeout_ms as c_int,
             )
         };
-        return read_timeout_result(count);
+        return timeout_result(count);
     }
 
     pub fn terminate(&mut self) -> Result<void, ProcessError> {
@@ -273,13 +309,14 @@ extend Child {
         let status = unsafe {
             native.mosaic_process_signal(self.handle, signal_number as c_int)
         };
-        if status == -2 {
-            return Err(ProcessError.Unsupported);
-        }
-        if status != 0 {
-            return Err(ProcessError.Failed);
-        }
-        return Ok();
+        return group_result(status);
+    }
+
+    pub fn signal_group(&mut self, signal_number: i32) -> Result<void, ProcessError> {
+        let status = unsafe {
+            native.mosaic_process_signal_group(self.handle, signal_number as c_int)
+        };
+        return group_result(status);
     }
 
     pub fn wait_timeout(
@@ -317,6 +354,18 @@ extend Child {
             return Err(ProcessError.Failed);
         }
         return Ok();
+    }
+
+    pub fn terminate_group(&mut self) -> Result<void, ProcessError> {
+        let status = unsafe {
+            native.mosaic_process_terminate_group(self.handle)
+        };
+        return group_result(status);
+    }
+
+    pub fn kill_group(&mut self) -> Result<void, ProcessError> {
+        let status = unsafe { native.mosaic_process_kill_group(self.handle) };
+        return group_result(status);
     }
 
     pub fn wait(self) -> Result<ExitStatus, ProcessError> {
