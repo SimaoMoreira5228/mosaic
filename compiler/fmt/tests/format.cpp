@@ -127,8 +127,8 @@ TEST(Format, FunctionModifiersKeepTheirOrder) {
 
 TEST(Format, AttributesGoOnTheirOwnLines) {
     EXPECT_EQ(
-        format_text("@repr(C)  @derive(Copy,Eq) pub struct S{x:i32;}"),
-        "@repr(C)\n@derive(Copy, Eq)\npub struct S { x: i32; }\n"
+        format_text("@repr(C)  @deprecated(\"old\") pub struct S{x:i32;}"),
+        "@repr(C)\n@deprecated(\"old\")\npub struct S { x: i32; }\n"
     );
 }
 

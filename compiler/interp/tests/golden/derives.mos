@@ -1,13 +1,11 @@
 module derives;
 
-@derive(Copy, Eq)
-struct Point {
+struct Point : Copy, Eq {
     x: i32;
     y: i32;
 }
 
-@derive(Copy, Eq)
-enum Mode {
+enum Mode : Copy, Eq {
     Off,
     On,
 }

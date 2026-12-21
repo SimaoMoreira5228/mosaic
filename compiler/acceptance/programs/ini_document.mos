@@ -16,8 +16,7 @@ type Entries = map.Map<Text, Value, tracking.Shared>;
 
 type Sections = vec.Vec<Section, tracking.Shared>;
 
-@derive(Copy, Eq)
-enum IniError {
+enum IniError : Copy, Eq {
     UnclosedSection(usize),
     EmptySectionName(usize),
     MissingEquals(usize),

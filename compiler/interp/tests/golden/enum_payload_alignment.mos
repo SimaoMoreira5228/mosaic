@@ -7,8 +7,7 @@ import std.core.option;
 import std.core.result;
 import std.testing;
 
-@derive(Copy)
-struct Samples { bytes: slice<u8>; }
+struct Samples : Copy { bytes: slice<u8>; }
 
 enum Message {
     Ping(u32),

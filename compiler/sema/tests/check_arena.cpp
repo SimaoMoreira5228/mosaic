@@ -19,9 +19,9 @@ constexpr std::string_view prelude =
     "    }\n"
     "}\n"
     "struct Token { id: i32; fn drop(&mut self) {} }\n"
-    "@derive(Copy) struct Plain { id: i32; }\n"
+    "struct Plain : Copy { id: i32; }\n"
     "struct Boxed { token: Token; }\n"
-    "@derive(Copy) struct Pair<T> { first: T; second: T; }\n";
+    "struct Pair<T: Copy> : Copy { first: T; second: T; }\n";
 
 std::string program(std::string_view body) {
     return std::string(prelude) + std::string(body);

@@ -8,7 +8,7 @@ import c "stdio.h" as stdio strip_prefix("mos_");
 import c.math;
 import std.core.option;
 
-@derive(Copy, Eq)
+@deprecated("old")
 distinct type Id = u32;
 
 @repr(C)

@@ -16,6 +16,7 @@
 #include "types/adt/arena.hpp"
 #include "types/adt/bitfield.hpp"
 #include "types/adt/borrow_signature.hpp"
+#include "types/adt/copy.hpp"
 #include "types/adt/detached.hpp"
 #include "types/adt/linear.hpp"
 #include "types/adt/member_attrs.hpp"
@@ -71,6 +72,7 @@ class Collector {
         validate_state_structs(resolved_.package, diagnostics_, typed_.adts);
         mark_generic_view_bounds(resolved_.package, lowerer_, typed_);
         validate_linear_types(resolved_.package, interner_, diagnostics_, typed_);
+        validate_copy_types(resolved_, interner_, diagnostics_, typed_);
         validate_borrow_signatures(resolved_.package, interner_, diagnostics_, typed_);
     }
 
@@ -203,11 +205,11 @@ class Collector {
                     name == "checkfree" || name == "used";
             }
             if (std::holds_alternative<front::StructItem>(data)) {
-                return name == "repr" || name == "derive" || name == "state" || name == "linear" ||
+                return name == "repr" || name == "state" || name == "linear" ||
                     name == "confined" || name == "arena" || name == "deprecated";
             }
             if (std::holds_alternative<front::EnumItem>(data)) {
-                return name == "repr" || name == "derive" || name == "state" || name == "linear" ||
+                return name == "repr" || name == "state" || name == "linear" ||
                     name == "confined" || name == "deprecated";
             }
             if (std::holds_alternative<front::ConstItem>(data) ||
@@ -258,49 +260,6 @@ class Collector {
         }
     }
 
-    void apply_derives(DefId id, const Def& def) {
-        const front::Ast& ast = resolved_.package.ast(def.unit);
-        const front::Item& item = item_of(def);
-
-        for (const front::Attr& attr : ast.attrs[item.attrs]) {
-            if (interner_.resolve(attr.name) != "derive") {
-                continue;
-            }
-
-            for (const front::ExprId arg : ast.expr_lists[attr.args]) {
-                const auto* name = std::get_if<front::NameExpr>(&ast.exprs[arg].data);
-                if (name == nullptr) {
-                    diagnostics_.error(
-                        type_error::derive,
-                        resolved_.package.units[def.unit].file,
-                        ast.exprs[arg].span,
-                        "a derive name must be a plain type name"
-                    );
-                    continue;
-                }
-
-                const std::string_view text = interner_.resolve(name->name);
-                if (text != "Copy" && text != "Eq") {
-                    diagnostics_.error(
-                        type_error::derive,
-                        resolved_.package.units[def.unit].file,
-                        ast.exprs[arg].span,
-                        std::format(
-                            "unknown derive `{}`; supported derives are `Copy` and `Eq`",
-                            text
-                        )
-                    );
-                    continue;
-                }
-
-                const DefId interface = resolved_.package.builtins.find(name->name);
-                if (interface.valid()) {
-                    typed_.sigs.add_conformance(id, interface);
-                }
-            }
-        }
-    }
-
     void collect_struct(DefId id, const Def& def) {
         const auto& decl = std::get<front::StructItem>(item_of(def).data);
         const front::Ast& ast = resolved_.package.ast(def.unit);
@@ -343,15 +302,13 @@ class Collector {
             record_conformance(def, id, conform);
         }
 
-        apply_derives(id, def);
-
         if (info->is_union) {
             for (const DefId eq : typed_.prelude.defs_of(InterfaceClass::Eq)) {
                 if (!typed_.sigs.conforms(id, eq)) {
                     continue;
                 }
                 diagnostics_.error(
-                    type_error::derive,
+                    type_error::interface_mismatch,
                     resolved_.package.units[def.unit].file,
                     item_of(def).span,
                     "a union cannot implement `Eq`: the active field is not tracked"
@@ -374,6 +331,10 @@ class Collector {
         apply_confined_attribute(resolved_.package, interner_, diagnostics_, def, info);
         info->first = static_cast<std::uint32_t>(typed_.adts.variants.size());
         info->count = decl.variants.count;
+
+        for (const front::TypeId conform : ast.type_lists[decl.conforms]) {
+            record_conformance(def, id, conform);
+        }
 
         const base::FileId file = resolved_.package.units[def.unit].file;
 
@@ -416,7 +377,6 @@ class Collector {
         }
 
         repr::validate_tag_range(info, resolved_.package, diagnostics_, def);
-        apply_derives(id, def);
     }
 
     void collect_builtin_method(DefId id, const Def& def) {

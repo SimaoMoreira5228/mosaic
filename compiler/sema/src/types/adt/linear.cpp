@@ -267,6 +267,10 @@ bool is_linear_type(const Typed& typed, const TypeTable& types, TypeRef type) {
     return Classifier(typed, types).type_is_linear(type, nullptr, 0);
 }
 
+bool adt_definition_is_linear(const Typed& typed, const AdtInfo& info) {
+    return Classifier(typed, typed.types).definition_is_linear(info, 0);
+}
+
 bool has_linear_types(const Typed& typed) {
     const auto is_marked = [](std::uint8_t flag) {
         return flag != 0;

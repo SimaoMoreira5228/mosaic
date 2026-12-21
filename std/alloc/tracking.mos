@@ -122,8 +122,7 @@ extend Lent : alloc.Allocator {
     }
 }
 
-@derive(Copy)
-pub struct Shared {
+pub struct Shared : Copy {
     target: &Tracking;
 }
 

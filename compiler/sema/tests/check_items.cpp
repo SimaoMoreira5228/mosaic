@@ -505,7 +505,7 @@ TEST(Generics, GenericEnums) {
 
 TEST(Derives, CopySatisfiesCopyBounds) {
     expect_ok(
-        "@derive(Copy) struct P { x: i32; }\n"
+        "struct P : Copy { x: i32; }\n"
         "fn copy<T: Copy>(value: T) -> T { return value; }\n"
         "fn f(p: P) -> P { return copy(p); }"
     );
@@ -513,7 +513,7 @@ TEST(Derives, CopySatisfiesCopyBounds) {
 
 TEST(Derives, EqAllowsStructuralEquality) {
     expect_ok(
-        "@derive(Eq) struct P { x: i32; }\n"
+        "struct P : Eq { x: i32; }\n"
         "fn f(a: P, b: P) -> bool { return a == b; }\n"
         "fn same<T: Eq>(a: T, b: T) -> bool { return a == b; }\n"
         "fn g(a: P, b: P) -> bool { return same(a, b); }"
@@ -522,19 +522,26 @@ TEST(Derives, EqAllowsStructuralEquality) {
 
 TEST(Derives, DerivesWorkOnEnums) {
     expect_ok(
-        "@derive(Copy, Eq) enum Color { Red, Green }\n"
+        "enum Color : Copy, Eq { Red, Green }\n"
         "fn same<T: Eq>(a: T, b: T) -> bool { return a == b; }\n"
         "fn f(a: Color, b: Color) -> bool { return same(a, b); }"
     );
 }
 
-TEST(Derives, UnknownDeriveIsRejected) {
-    expect_errors("@derive(Ordered) struct P { x: i32; }", {"E-TYPE-DERIVE"});
+TEST(Derives, DeriveAttributeIsRejected) {
+    expect_errors("@derive(Copy) struct P { x: i32; }", {"E-TYPE-ATTR"});
 }
 
-TEST(Derives, EqIsRejectedOnUnions) {
-    expect_errors("@repr(union) @derive(Eq) struct U { x: i32; y: f64; }", {"E-TYPE-DERIVE"});
-    expect_errors("@repr(union) struct U: Eq { x: i32; y: f64; }", {"E-TYPE-DERIVE"});
+TEST(CopyConformance, NonCopyFieldsAreRejected) {
+    expect_errors("struct P : Copy { name: string; }", {"E-TYPE-COPY"});
+    expect_errors("struct Holder<T> : Copy { value: T; }", {"E-TYPE-COPY"});
+    expect_ok("struct Holder<T: Copy> : Copy { value: T; }");
+    expect_errors("struct P : Copy { x: i32; fn drop(&mut self) {} }", {"E-TYPE-COPY"});
+}
+
+TEST(EqConformance, EqIsRejectedOnUnions) {
+    expect_errors("@repr(union) struct U : Eq { x: i32; y: f64; }", {"E-TYPE-INTERFACE-MISMATCH"});
+    expect_errors("@repr(union) struct U: Eq { x: i32; y: f64; }", {"E-TYPE-INTERFACE-MISMATCH"});
 }
 
 TEST(Unions, InitializerSetsOneField) {

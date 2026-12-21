@@ -7,8 +7,7 @@ import std.core.hash;
 import std.core.result;
 import std.core.str;
 
-@derive(Copy, Eq)
-pub enum Utf8Error {
+pub enum Utf8Error : Copy, Eq {
     Invalid,
     OutOfMemory,
 }

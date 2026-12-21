@@ -7,8 +7,7 @@ import std.core.option;
 import std.core.result;
 import std.testing;
 
-@derive(Copy, Eq)
-struct Point {
+struct Point : Copy, Eq {
     x: i32;
     y: i32;
 }

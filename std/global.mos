@@ -7,8 +7,7 @@ import std.core.int;
 import std.core.option;
 import std.core.result;
 
-@derive(Copy)
-pub struct Global {}
+pub struct Global : Copy {}
 
 fn align_up(value: usize, align: usize) -> Option<usize> {
     let mask = align - 1;

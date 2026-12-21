@@ -224,6 +224,7 @@ ItemData Parser::parse_enum() {
     item.name = expect_identifier();
     item.name_span = span_from(name_start);
     item.generics = parse_generic_params();
+    item.conforms = parse_conformance();
     expect(TokenKind::LeftBrace);
 
     Scratch<Variant> variants(buffers_.variants);

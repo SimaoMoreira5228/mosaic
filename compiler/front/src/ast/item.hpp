@@ -88,6 +88,7 @@ struct Variant {
 struct EnumItem {
     base::Symbol name;
     List<GenericParam> generics;
+    List<TypeId> conforms;
     List<Variant> variants;
     base::Span name_span{};
 };

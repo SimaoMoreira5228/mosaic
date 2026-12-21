@@ -10,8 +10,7 @@ import std.core.slices;
 import std.core.str;
 import std.testing;
 
-@derive(Copy, Eq)
-enum CalcError {
+enum CalcError : Copy, Eq {
     UnexpectedCharacter(usize),
     UnexpectedToken(usize),
     UnexpectedEnd,
@@ -20,8 +19,7 @@ enum CalcError {
     OutOfMemory,
 }
 
-@derive(Copy, Eq)
-enum TokenKind {
+enum TokenKind : Copy, Eq {
     Number,
     Name,
     Plus,
@@ -33,15 +31,13 @@ enum TokenKind {
     CloseParen,
 }
 
-@derive(Copy)
-struct Token {
+struct Token : Copy {
     kind: TokenKind;
     text: string_view;
     position: usize;
 }
 
-@derive(Copy, Eq)
-enum Operator {
+enum Operator : Copy, Eq {
     Add,
     Subtract,
     Multiply,
@@ -49,8 +45,7 @@ enum Operator {
     Remainder,
 }
 
-@derive(Copy)
-struct Binding {
+struct Binding : Copy {
     name: string_view;
     value: i64;
 }
@@ -352,16 +347,14 @@ fn evaluate_source(source: string_view, env: slice<Binding>, allocator: tracking
     return evaluate_tree(&tree, env);
 }
 
-@derive(Copy)
-enum Shape {
+enum Shape : Copy {
     Number,
     Variable,
     Negate,
     Binary,
 }
 
-@derive(Copy)
-struct Node {
+struct Node : Copy {
     shape: Shape;
     op: Operator;
     value: i64;

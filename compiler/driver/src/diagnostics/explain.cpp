@@ -578,9 +578,10 @@ fn first(xs: slice<i32>) -> i32 {
         .detail =
             "Attributes are item-specific. Functions accept `@inline`, `@noinline`, `@checkfree`, "
             "`@must_use`, `@deprecated`, `@export`, `@c_global`, `@c_variadic`, `@c_symbol`, "
-            "`@bitfield` and `@used`. Structs accept `@repr`, `@derive`, `@state` and `@linear`; "
-            "enums accept `@repr`, `@derive` and `@linear`. Struct fields and enum variants accept "
-            "`@deprecated`. A typo is an error instead of being ignored.",
+            "`@bitfield` and `@used`. Structs accept `@repr`, `@state`, `@linear`, `@arena` and "
+            "`@confined`; enums accept `@repr`, `@linear`, `@confined` and `@deprecated`. Struct "
+            "fields and enum variants accept `@deprecated`. A typo is an error instead of being "
+            "ignored.",
         .accepted = R"(
 @inline
 fn square(x: u32) -> u32 {

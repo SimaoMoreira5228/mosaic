@@ -550,7 +550,7 @@ TEST(Ownership, ReborrowThroughAReferenceOutlivesTheReferenceLocal) {
 
 TEST(Ownership, CopyViewStructSurvivesSliceGetThroughReference) {
     const Program program(
-        "@derive(Copy) struct Token { text: string_view; }"
+        "struct Token : Copy { text: string_view; }"
         "extend<T> slice<T> { fn at(&self, index: usize) -> Option<&T> { return "
         "Some(&self[index]); } }"
         "fn token_at(tokens: slice<Token>, position: usize) -> Option<Token> {"

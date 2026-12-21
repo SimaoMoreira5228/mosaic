@@ -5,8 +5,7 @@ import std.core.alloc;
 import std.core.result;
 import std.global;
 
-@derive(Copy, Eq)
-enum DecodeError {
+enum DecodeError : Copy, Eq {
     Bad,
 }
 

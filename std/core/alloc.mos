@@ -1,7 +1,6 @@
 module std.core.alloc;
 
-@derive(Copy, Eq)
-pub struct Layout {
+pub struct Layout : Copy, Eq {
     size: usize;
     align: usize;
 }
@@ -26,8 +25,7 @@ extend Layout {
     }
 }
 
-@derive(Copy, Eq)
-pub enum AllocError {
+pub enum AllocError : Copy, Eq {
     OutOfMemory,
     InvalidLayout,
 }

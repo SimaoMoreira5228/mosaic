@@ -2,8 +2,7 @@ module std.thread;
 
 import std.core.result;
 
-@derive(Copy, Eq)
-pub enum ThreadError {
+pub enum ThreadError : Copy, Eq {
     SpawnFailed,
 }
 

@@ -29,8 +29,7 @@ const CLOSE_BRACKET: u8 = 93;
 
 const MINUS: u8 = 45;
 
-@derive(Copy, Eq)
-enum JsonError {
+enum JsonError : Copy, Eq {
     UnexpectedEnd,
     UnexpectedByte(usize),
     BadNumber(usize),
@@ -52,8 +51,7 @@ enum Json<A: alloc.Allocator + Copy> {
     Object(vec.Vec<Member<A>, A>),
 }
 
-@derive(Copy)
-struct Cursor {
+struct Cursor : Copy {
     source: string_view;
     position: usize;
 }

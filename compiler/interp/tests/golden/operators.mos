@@ -2,8 +2,7 @@ module operators;
 
 import std.core.slices;
 
-@derive(Copy)
-struct Vec2 {
+struct Vec2 : Copy {
     x: i32;
     y: i32;
 }

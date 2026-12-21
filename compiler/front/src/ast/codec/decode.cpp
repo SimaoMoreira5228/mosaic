@@ -460,8 +460,8 @@ bool read_item_data(Reader& in, base::Interner& interner, ItemData& data) {
     }
     case 2: {
         EnumItem node;
-        if (!in.symbol(interner, node.name) || !in.list(node.generics) || !in.list(node.variants) ||
-            !read_span(in, node.name_span)) {
+        if (!in.symbol(interner, node.name) || !in.list(node.generics) || !in.list(node.conforms) ||
+            !in.list(node.variants) || !read_span(in, node.name_span)) {
             return false;
         }
         data = node;

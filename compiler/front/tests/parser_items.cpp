@@ -100,8 +100,8 @@ TEST(ParserItems, Attributes) {
     EXPECT_EQ(item_dump("@inline fn f() {}"), "(fn @inline f () (block))\n");
     EXPECT_EQ(item_dump("@export(\"c_name\") pub fn f();"), "(fn @export(\"c_name\") pub f ())\n");
     EXPECT_EQ(
-        item_dump("@repr(C) @derive(Copy, Eq) struct P { x: i32; }"),
-        "(struct @repr(C) @derive(Copy,Eq) P\n  (field x:i32))\n"
+        item_dump("@repr(C) @deprecated(\"old\") struct P : Copy, Eq { x: i32; }"),
+        "(struct @repr(C) @deprecated(\"old\") P : Copy Eq\n  (field x:i32))\n"
     );
 }
 

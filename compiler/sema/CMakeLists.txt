@@ -42,6 +42,7 @@ add_library(mosaic_sema
     src/types/adt/bitfield.cpp
     src/types/adt/arena.cpp
     src/types/adt/borrow_signature.cpp
+    src/types/adt/copy.cpp
     src/types/adt/detached.cpp
     src/types/adt/linear.cpp
     src/types/adt/member_attrs.cpp

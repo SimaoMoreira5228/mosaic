@@ -4,8 +4,7 @@ import std.alloc.pool;
 import std.core.option;
 import std.testing;
 
-@derive(Copy, Eq)
-struct Pair {
+struct Pair : Copy, Eq {
     x: i32;
     y: i32;
 }

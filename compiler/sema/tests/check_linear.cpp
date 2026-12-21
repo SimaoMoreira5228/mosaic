@@ -19,7 +19,7 @@ TEST(Linear, AttributeTakesNoArguments) {
 }
 
 TEST(Linear, CannotBeCopy) {
-    expect_errors("@linear @derive(Copy) struct Handle { fd: i32; }", {"E-TYPE-LINEAR"});
+    expect_errors("@linear struct Handle : Copy { fd: i32; }", {"E-TYPE-LINEAR"});
 }
 
 TEST(Linear, CannotDeclareDrop) {
@@ -29,7 +29,7 @@ TEST(Linear, CannotDeclareDrop) {
 TEST(Linear, StructContainingALinearFieldCannotBeCopy) {
     expect_errors(
         "@linear struct Handle { fd: i32; }\n"
-        "@derive(Copy) struct Session { handle: Handle; }",
+        "struct Session : Copy { handle: Handle; }",
         {"E-TYPE-LINEAR"}
     );
 }

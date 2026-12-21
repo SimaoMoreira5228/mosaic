@@ -1,8 +1,7 @@
 module enum_repr;
 
 @repr(u8)
-@derive(Copy, Eq)
-enum Tiny {
+enum Tiny : Copy, Eq {
     A,
     B,
     C,
@@ -10,16 +9,14 @@ enum Tiny {
 }
 
 @repr(u8)
-@derive(Copy, Eq)
-enum Small {
+enum Small : Copy, Eq {
     Empty,
     Number(u32),
     Pair { x: u16, y: u16 },
 }
 
 @repr(i16)
-@derive(Copy, Eq)
-enum Signed {
+enum Signed : Copy, Eq {
     Zero,
     Value(i64),
 }

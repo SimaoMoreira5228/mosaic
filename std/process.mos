@@ -4,8 +4,7 @@ import c "stdlib.h" as c;
 
 import std.core.result;
 
-@derive(Copy, Eq)
-pub enum ProcessError {
+pub enum ProcessError : Copy, Eq {
     Failed,
 }
 

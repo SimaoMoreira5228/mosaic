@@ -235,6 +235,7 @@ void Resolver::resolve_enum(front::ItemId id, const front::EnumItem& decl) {
     begin_body();
     declare_generics(decl.generics);
     resolve_bounds(decl.generics);
+    resolve_types(decl.conforms);
 
     for (const front::Variant& variant : ast().variants[decl.variants]) {
         resolve_types(variant.elements);

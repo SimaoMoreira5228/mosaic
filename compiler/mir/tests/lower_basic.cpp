@@ -67,7 +67,7 @@ TEST(LowerBasic, MoveVersusCopyFollowsCopyness) {
 
 TEST(LowerBasic, DerivedCopyAggregatesCopy) {
     const Lowered lowered(
-        "@derive(Copy) struct P { x: i32; }\n"
+        "struct P : Copy { x: i32; }\n"
         "fn use_it(p: P) {}\n"
         "fn f(p: P) { use_it(p); use_it(p); }"
     );

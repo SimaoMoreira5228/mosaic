@@ -8,8 +8,7 @@ import std.core.result;
 import std.core.str;
 import std.testing;
 
-@derive(Copy, Eq)
-enum LineError {
+enum LineError : Copy, Eq {
     OpenFailed,
     ReadFailed,
     CloseFailed,

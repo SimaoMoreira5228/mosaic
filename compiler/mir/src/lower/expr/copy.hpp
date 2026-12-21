@@ -30,7 +30,6 @@ class CopyOracle {
     [[nodiscard]] bool adt_needs_drop(sema::TypeRef type, std::size_t depth);
     [[nodiscard]] bool closure_needs_drop(std::uint32_t id, std::size_t depth);
     [[nodiscard]] bool closure_is_copy(std::uint32_t id, std::size_t depth);
-    [[nodiscard]] bool derives_copy(sema::DefId def) const;
 
     const LowerContext& context_;
     sema::TypeTable& types_;

@@ -18,8 +18,7 @@ const COLON: u8 = 58;
 
 const MAX_HEADERS: usize = 8;
 
-@derive(Copy, Eq)
-enum HttpError {
+enum HttpError : Copy, Eq {
     Incomplete,
     BadRequestLine,
     BadVersion,
@@ -29,8 +28,7 @@ enum HttpError {
     OutOfMemory,
 }
 
-@derive(Copy, Eq)
-enum Method {
+enum Method : Copy, Eq {
     Get,
     Head,
     Post,
@@ -39,8 +37,7 @@ enum Method {
     Other,
 }
 
-@derive(Copy)
-struct Header {
+struct Header : Copy {
     name: string_view;
     value: string_view;
 }
@@ -54,14 +51,12 @@ struct Request<A: alloc.Allocator + Copy> {
     consumed: usize;
 }
 
-@derive(Copy)
-struct Line {
+struct Line : Copy {
     content: string_view;
     rest: string_view;
 }
 
-@derive(Copy)
-struct Target {
+struct Target : Copy {
     path: string_view;
     query: string_view;
 }

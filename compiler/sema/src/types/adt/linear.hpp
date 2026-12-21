@@ -35,6 +35,8 @@ void validate_linear_types(
 
 [[nodiscard]] bool is_linear_type(const Typed& typed, const TypeTable& types, TypeRef type);
 
+[[nodiscard]] bool adt_definition_is_linear(const Typed& typed, const AdtInfo& info);
+
 [[nodiscard]] bool has_linear_types(const Typed& typed);
 
 }

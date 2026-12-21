@@ -220,7 +220,7 @@ bool CopyOracle::adt_is_copy(sema::TypeRef type, std::size_t depth) {
         return false;
     }
 
-    bool declared = derives_copy(def);
+    bool declared = false;
     for (const sema::DefId interface : typed.prelude.defs_of(sema::InterfaceClass::Copy)) {
         declared = declared || typed.sigs.conforms(def, interface);
     }
@@ -286,28 +286,6 @@ bool CopyOracle::param_is_copy(const sema::TypeNode& node) const {
         const auto segments = ast.symbol_lists[path->segments];
         if (context_.interner.resolve(segments.back()) == "Copy") {
             return true;
-        }
-    }
-    return false;
-}
-
-bool CopyOracle::derives_copy(sema::DefId def) const {
-    const sema::Def& data = context_.resolved.package.defs[def];
-    if (!data.item.valid()) {
-        return false;
-    }
-
-    const front::Ast& ast = context_.resolved.package.ast(data.unit);
-    for (const front::Attr& attr : ast.attrs[ast.items[data.item].attrs]) {
-        if (context_.interner.resolve(attr.name) != "derive") {
-            continue;
-        }
-
-        for (const front::ExprId arg : ast.expr_lists[attr.args]) {
-            const auto* name = std::get_if<front::NameExpr>(&ast.exprs[arg].data);
-            if (name != nullptr && context_.interner.resolve(name->name) == "Copy") {
-                return true;
-            }
         }
     }
     return false;

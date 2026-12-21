@@ -3,8 +3,7 @@ module acceptance_copy_of_view_struct_through_slice_get;
 import std.core.option;
 import std.core.slices;
 
-@derive(Copy)
-struct Token {
+struct Token : Copy {
     text: string_view;
 }
 

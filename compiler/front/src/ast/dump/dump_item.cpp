@@ -360,6 +360,7 @@ void Dumper::emit(const EnumItem& node, const Item& owner, int) {
     space();
     name(node.name);
     generics(node.generics);
+    conformance(node.conforms);
 
     for (const Variant& variant : ast_.variants[node.variants]) {
         space();

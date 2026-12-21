@@ -314,6 +314,7 @@ void write_item_data(Writer& out, const base::Interner& interner, const ItemData
             } else if constexpr (std::is_same_v<Node, EnumItem>) {
                 out.symbol(interner, node.name);
                 out.list(node.generics);
+                out.list(node.conforms);
                 out.list(node.variants);
                 write_span(out, node.name_span);
             } else if constexpr (std::is_same_v<Node, InterfaceItem>) {

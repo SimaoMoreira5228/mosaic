@@ -334,6 +334,7 @@ DocId Printer::print_enum(const front::EnumItem& node) {
     arena_.push(space());
     arena_.push(cursor_.take(TokenKind::Identifier));
     arena_.push(print_generic_params(node.generics));
+    arena_.push(print_conformance(node.conforms));
     arena_.push(space());
     arena_.push(print_list(
         ListSpec{
