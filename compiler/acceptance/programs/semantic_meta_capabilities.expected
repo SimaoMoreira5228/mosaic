@@ -1,0 +1,5 @@
+inspect=true construct=true mutate=false
+inspect=true construct=false mutate=false
+inspect=true construct=false mutate=true
+granted
+helper pub unsafe instance arity=2 methods=2 describe:instance tag:static c_int=true i32=false Idle Tick:0=i32 Pair:left=i32:right=bool

@@ -1,0 +1,2 @@
+@stderr error[E-META-TYPE]
+@exit 1

@@ -277,7 +277,7 @@ class Collector {
             if (intrinsic && allowed(name)) {
                 continue;
             }
-            if (!intrinsic && library_attribute(def_ast, attr)) {
+            if (library_attribute(def_ast, attr)) {
                 continue;
             }
             diagnostics_.error(

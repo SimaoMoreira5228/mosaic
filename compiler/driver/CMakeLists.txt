@@ -332,6 +332,13 @@ if(MOSAIC_BUILD_TESTS)
         unset(c_compiler_path CACHE)
     endforeach()
 
+    add_test(NAME driver.meta_capabilities
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_meta_capabilities
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/meta_capabilities.cmake
+    )
+
     add_test(NAME driver.permissive
         COMMAND ${CMAKE_COMMAND}
             -DMOSAIC=$<TARGET_FILE:mosaic>

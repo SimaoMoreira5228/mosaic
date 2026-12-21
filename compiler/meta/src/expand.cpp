@@ -292,6 +292,13 @@ void Expander::scan_attributes() {
                         MetadataEntry entry;
                         entry.name = canonical_meta_name(resolved_.package, interner_, declaration);
                         entry.values = std::move(values);
+                        if (entry.name == "std.meta.grant_inspect") {
+                            grants_[target_def.value] |= 1U;
+                        } else if (entry.name == "std.meta.grant_construct") {
+                            grants_[target_def.value] |= 2U;
+                        } else if (entry.name == "std.meta.grant_mutate") {
+                            grants_[target_def.value] |= 4U;
+                        }
                         metadata_[MetadataKey{.def = target_def.value, .field = -1}].push_back(
                             std::move(entry)
                         );

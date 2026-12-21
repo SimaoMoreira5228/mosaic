@@ -42,6 +42,16 @@ struct FieldHandle {
     base::Span span = {};
 };
 
+struct FunctionHandle {
+    sema::DefId def = {};
+    base::Symbol name = {};
+    bool is_public = false;
+    bool is_static = false;
+    bool is_const = false;
+    bool is_unsafe = false;
+    std::uint32_t parameter_count = 0;
+};
+
 struct VariantHandle {
     sema::DefId adt = {};
     std::uint32_t index = 0;
@@ -122,6 +132,7 @@ struct Value {
         ExprBuilder,
         AttributeInfo,
         VariantInfo,
+        FunctionInfo,
     };
 
     Kind kind = Kind::None;
@@ -131,6 +142,7 @@ struct Value {
     TypeHandlePtr type;
     FieldHandle field;
     VariantHandle variant;
+    FunctionHandle function;
     std::shared_ptr<std::vector<Value>> list;
     MethodSpecPtr method;
     std::shared_ptr<std::vector<ExprSpecPtr>> block;
@@ -277,6 +289,7 @@ class Expander {
     std::vector<GeneratorApplication> applications_;
     std::vector<EmittedImpl> emitted_;
     std::map<MetadataKey, std::vector<MetadataEntry>> metadata_;
+    std::unordered_map<std::uint32_t, std::uint8_t> grants_;
     std::unordered_map<std::uint32_t, Value> locals_;
     std::uint32_t current_unit_ = 0;
     front::ItemId current_item_ = {};

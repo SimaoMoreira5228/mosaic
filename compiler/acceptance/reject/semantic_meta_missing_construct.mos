@@ -1,0 +1,14 @@
+module reject_semantic_meta_missing_construct;
+
+import std.meta;
+
+pub generator needs_construct(target: meta.StructInfo) {
+    meta.require_construct(target.ty);
+}
+
+@needs_construct
+struct Plain {
+    value: i32;
+}
+
+fn main() {}

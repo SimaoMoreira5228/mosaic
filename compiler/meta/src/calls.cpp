@@ -9,6 +9,7 @@ namespace mosaic::meta {
 namespace {
 
 constexpr std::string_view meta_eval_error = "E-META-EVAL";
+constexpr std::string_view meta_type_error = "E-META-TYPE";
 
 Value none_value() {
     return Value{.kind = Value::Kind::None};
@@ -418,6 +419,79 @@ Expander::Flow Expander::eval_meta_call(
         const base::Symbol symbol = interner_.intern(interface_name);
         const sema::DefId iface = resolved_.package.builtins.find(symbol);
         if (!iface.valid() || !require_interface(args[0].type, iface, application_span_)) {
+            failed_ = true;
+            return Flow{};
+        }
+        return Flow{.kind = Flow::Kind::Value, .value = none_value()};
+    }
+    if (name == "function") {
+        if (args.size() != 1 || args[0].kind != Value::Kind::String) {
+            return error("meta.function expects a function name");
+        }
+        const base::Symbol wanted = interner_.intern(args[0].text);
+        const sema::Package& package = resolved_.package;
+        for (std::uint32_t index = 0; index < package.defs.size(); ++index) {
+            const sema::DefId def{index};
+            const sema::Def& data = package.defs[def];
+            if (data.kind != sema::DefKind::Fn || data.name != wanted || !data.item.valid()) {
+                continue;
+            }
+            const front::Item& item = package.ast(data.unit).items[data.item];
+            const auto* fn = std::get_if<front::FnItem>(&item.data);
+            if (fn == nullptr || fn->is_generator) {
+                continue;
+            }
+            const sema::FnSig* sig = typed_.sigs.fn(def);
+            if (sig == nullptr) {
+                continue;
+            }
+            return Flow{
+                .kind = Flow::Kind::Value,
+                .value = Value{
+                    .kind = Value::Kind::FunctionInfo,
+                    .function = FunctionHandle{
+                        .def = def,
+                        .name = data.name,
+                        .is_public = data.is_pub,
+                        .is_static = sig->is_static,
+                        .is_const = fn->is_const,
+                        .is_unsafe = sig->is_unsafe,
+                        .parameter_count =
+                            static_cast<std::uint32_t>(typed_.types.args(sig->type).size()),
+                    },
+                },
+            };
+        }
+        return error("meta.function could not find that function");
+    }
+    if (name == "require_inspect" || name == "require_construct" || name == "require_mutate") {
+        if (args.size() != 1 || args[0].kind != Value::Kind::TypeInfo || !args[0].type) {
+            return error("require_construct/require_mutate expect a type");
+        }
+        const TypeHandlePtr& type = args[0].type;
+        if (type->kind != TypeHandle::Kind::Sema || !type->def.valid()) {
+            return error("capability grants apply to declared types");
+        }
+        const std::uint8_t needed =
+            name == "require_inspect" ? 1U : (name == "require_construct" ? 2U : 4U);
+        const auto found = grants_.find(type->def.value);
+        const bool attached = name == "require_inspect" &&
+            (type->def == current_target_ ||
+             resolved_.package.defs[type->def].module ==
+                 resolved_.package.unit_modules[current_unit_]);
+        if (!attached && (found == grants_.end() || (found->second & needed) == 0)) {
+            diagnostics_.error(
+                meta_type_error,
+                files_[application_unit_],
+                application_span_,
+                std::format(
+                    "type `{}` lacks the `@meta.{}` grant",
+                    type_label(type),
+                    name == "require_inspect"
+                        ? "grant_inspect"
+                        : (name == "require_construct" ? "grant_construct" : "grant_mutate")
+                )
+            );
             failed_ = true;
             return Flow{};
         }

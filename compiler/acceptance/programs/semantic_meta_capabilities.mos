@@ -1,0 +1,171 @@
+module acceptance_semantic_meta_capabilities;
+
+import std.meta;
+
+pub interface CapabilityText {
+    fn capability_text(&self) -> string_view;
+}
+
+pub interface InspectionText {
+    fn inspection_text(&self) -> string_view;
+}
+
+pub interface Named {
+    fn describe(&self) -> string_view;
+    static fn tag() -> i32;
+}
+
+enum Event : Copy {
+    Idle,
+    Tick(i32),
+    Pair { left: i32, right: bool },
+}
+
+pub unsafe fn helper(left: i32, right: i32) -> i32 {
+    return left + right;
+}
+
+pub generator capabilities(target: meta.StructInfo) {
+    var text = "";
+    if target.can_inspect {
+        text = text + "inspect=true";
+    } else {
+        text = text + "inspect=false";
+    }
+    if target.can_construct {
+        text = text + " construct=true";
+    } else {
+        text = text + " construct=false";
+    }
+    if target.can_mutate {
+        text = text + " mutate=true";
+    } else {
+        text = text + " mutate=false";
+    }
+
+    let method = meta.method("capability_text");
+    method.receiver_shared_self();
+    method.returns(meta.type_of<string_view>());
+    let body = meta.block();
+    meta.append(body, meta.return_value(meta.string_value(text)));
+    method.body(body);
+    meta.emit_impl(target.ty, meta.type_of<CapabilityText>(), method);
+}
+
+pub generator inspect_all(target: meta.StructInfo) {
+    var text = "";
+    let function = meta.function("helper");
+    text = text + function.name;
+    if function.is_public {
+        text = text + " pub";
+    }
+    if function.is_unsafe {
+        text = text + " unsafe";
+    }
+    if function.is_static {
+        text = text + " static";
+    } else {
+        text = text + " instance";
+    }
+    if function.parameter_count == 2 {
+        text = text + " arity=2";
+    } else {
+        text = text + " arity=other";
+    }
+
+    let named = meta.type_of<Named>();
+    if named.methods.len == 2 {
+        text = text + " methods=2";
+    } else {
+        text = text + " methods=other";
+    }
+    for method in named.methods {
+        text = text + " " + method.name;
+        if method.is_static {
+            text = text + ":static";
+        } else {
+            text = text + ":instance";
+        }
+    }
+
+    if meta.type_of<c_int>().is_c_type {
+        text = text + " c_int=true";
+    }
+    if meta.type_of<i32>().is_c_type {
+        text = text + " i32=true";
+    } else {
+        text = text + " i32=false";
+    }
+
+    let event = meta.type_of<Event>();
+    for variant in event.variants {
+        text = text + " " + variant.name;
+        for field in variant.fields {
+            text = text + ":" + field.name + "=" + field.ty.name;
+        }
+    }
+
+    let method = meta.method("inspection_text");
+    method.receiver_shared_self();
+    method.returns(meta.type_of<string_view>());
+    let body = meta.block();
+    meta.append(body, meta.return_value(meta.string_value(text)));
+    method.body(body);
+    meta.emit_impl(target.ty, meta.type_of<InspectionText>(), method);
+}
+
+pub generator require_both(target: meta.StructInfo) {
+    meta.require_construct(target.ty);
+    meta.require_mutate(target.ty);
+    let method = meta.method("capability_text");
+    method.receiver_shared_self();
+    method.returns(meta.type_of<string_view>());
+    let body = meta.block();
+    meta.append(body, meta.return_value(meta.string_value("granted")));
+    method.body(body);
+    meta.emit_impl(target.ty, meta.type_of<CapabilityText>(), method);
+}
+
+@capabilities
+@meta.grant_inspect
+@meta.grant_construct
+struct Constructible {
+    secret: i32;
+}
+
+@capabilities
+struct Locked {
+    value: i32;
+}
+
+@capabilities
+@meta.grant_mutate
+struct Mutable {
+    value: i32;
+}
+
+@require_both
+@meta.grant_construct
+@meta.grant_mutate
+struct FullyGranted {
+    value: i32;
+}
+
+@inspect_all
+struct Inspector {
+    tag: i32;
+}
+
+fn main() {
+    let constructible = Constructible { secret: 1 };
+    let locked = Locked { value: 2 };
+    let mutable = Mutable { value: 3 };
+    let granted = FullyGranted { value: 4 };
+    let inspector = Inspector { tag: 5 };
+
+    print(constructible.capability_text());
+    print(locked.capability_text());
+    print(mutable.capability_text());
+    print(granted.capability_text());
+    print(inspector.inspection_text());
+}

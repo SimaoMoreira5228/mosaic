@@ -232,6 +232,73 @@ Expander::Flow Expander::eval_expr(std::uint32_t unit, front::ExprId id, std::si
             if (name == "ty") {
                 return Flow{.kind = Flow::Kind::Value, .value = value};
             }
+            if ((name == "can_inspect" || name == "can_construct" || name == "can_mutate") &&
+                value.type->kind == TypeHandle::Kind::Sema && value.type->def.valid()) {
+                const auto found = grants_.find(value.type->def.value);
+                const bool attached = value.type->def == current_target_ ||
+                    resolved_.package.defs[value.type->def].module ==
+                        resolved_.package.unit_modules[current_unit_];
+                bool allowed = false;
+                if (name == "can_inspect") {
+                    allowed = attached || (found != grants_.end() && (found->second & 1U) != 0);
+                } else if (name == "can_construct") {
+                    allowed = found != grants_.end() && (found->second & 2U) != 0;
+                } else {
+                    allowed = found != grants_.end() && (found->second & 4U) != 0;
+                }
+                return Flow{.kind = Flow::Kind::Value, .value = bool_value(allowed)};
+            }
+            if (name == "is_c_type" && value.type->kind == TypeHandle::Kind::Sema) {
+                const sema::TypeKind kind = typed_.types.kind(value.type->type);
+                const bool c_type = kind == sema::TypeKind::CChar ||
+                    kind == sema::TypeKind::CShort || kind == sema::TypeKind::CInt ||
+                    kind == sema::TypeKind::CLong || kind == sema::TypeKind::CLongLong ||
+                    kind == sema::TypeKind::CUChar || kind == sema::TypeKind::CUShort ||
+                    kind == sema::TypeKind::CUInt || kind == sema::TypeKind::CULong ||
+                    kind == sema::TypeKind::CULongLong || kind == sema::TypeKind::CFloat ||
+                    kind == sema::TypeKind::CDouble || kind == sema::TypeKind::CSize;
+                return Flow{.kind = Flow::Kind::Value, .value = bool_value(c_type)};
+            }
+            if (name == "methods" && value.type->kind == TypeHandle::Kind::Interface &&
+                value.type->def.valid()) {
+                auto out = std::make_shared<std::vector<Value>>();
+                const sema::Def& interface_def = resolved_.package.defs[value.type->def];
+                if (interface_def.item.valid()) {
+                    const front::Ast& interface_ast = resolved_.package.ast(interface_def.unit);
+                    const front::Item& interface_item = interface_ast.items[interface_def.item];
+                    if (const auto* decl =
+                            std::get_if<front::InterfaceItem>(&interface_item.data)) {
+                        for (const front::ItemId method_item :
+                             interface_ast.item_lists[decl->methods]) {
+                            const sema::DefId method_def =
+                                resolved_.package.item_def(interface_def.unit, method_item);
+                            const sema::FnSig* sig = typed_.sigs.fn(method_def);
+                            if (!method_def.valid() || sig == nullptr) {
+                                continue;
+                            }
+                            out->push_back(
+                                Value{
+                                    .kind = Value::Kind::FunctionInfo,
+                                    .function = FunctionHandle{
+                                        .def = method_def,
+                                        .name = resolved_.package.defs[method_def].name,
+                                        .is_public = true,
+                                        .is_static = sig->is_static,
+                                        .is_unsafe = sig->is_unsafe,
+                                        .parameter_count = static_cast<std::uint32_t>(
+                                            typed_.types.args(sig->type).size()
+                                        ),
+                                    },
+                                }
+                            );
+                        }
+                    }
+                }
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = Value{.kind = Value::Kind::List, .list = std::move(out)},
+                };
+            }
             if (name == "is_enum" && value.type->kind == TypeHandle::Kind::Sema &&
                 typed_.types.kind(value.type->type) == sema::TypeKind::Adt) {
                 const sema::DefId def = typed_.types.adt_def(value.type->type);
@@ -280,15 +347,33 @@ Expander::Flow Expander::eval_expr(std::uint32_t unit, front::ExprId id, std::si
                     const std::size_t fields = info->count;
                     auto out = std::make_shared<std::vector<Value>>();
                     out->reserve(fields);
-                    const bool owner_grant = def == current_target_ ||
+                    const auto grant = grants_.find(def.value);
+                    const bool type_grant = def == current_target_ ||
                         resolved_.package.defs[def].module ==
-                            resolved_.package.unit_modules[current_unit_];
+                            resolved_.package.unit_modules[current_unit_] ||
+                        (grant != grants_.end() && (grant->second & 1U) != 0);
                     std::size_t index = 0;
                     for (const sema::Payload& payload : typed_.adts.fields(*info)) {
                         const bool is_pub = decl != nullptr && index < decl->fields.count
                             ? target_ast.fields[decl->fields][index].is_pub
                             : false;
-                        if (!is_pub && !owner_grant) {
+                        bool field_grant = false;
+                        if (!is_pub && !type_grant) {
+                            const auto field_found = metadata_.find(
+                                MetadataKey{
+                                    .def = def.value,
+                                    .field = static_cast<std::int32_t>(index),
+                                }
+                            );
+                            if (field_found != metadata_.end()) {
+                                for (const MetadataEntry& entry : field_found->second) {
+                                    if (entry.name == "std.meta.grant_inspect") {
+                                        field_grant = true;
+                                    }
+                                }
+                            }
+                        }
+                        if (!is_pub && !type_grant && !field_grant) {
                             ++index;
                             continue;
                         }
@@ -379,6 +464,44 @@ Expander::Flow Expander::eval_expr(std::uint32_t unit, front::ExprId id, std::si
                 };
             }
         }
+        if (value.kind == Value::Kind::FunctionInfo) {
+            if (name == "name") {
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = string_value(std::string(interner_.resolve(value.function.name))),
+                };
+            }
+            if (name == "parameter_count") {
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = int_value(static_cast<std::int64_t>(value.function.parameter_count)),
+                };
+            }
+            if (name == "is_public") {
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = bool_value(value.function.is_public),
+                };
+            }
+            if (name == "is_static") {
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = bool_value(value.function.is_static),
+                };
+            }
+            if (name == "is_const") {
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = bool_value(value.function.is_const),
+                };
+            }
+            if (name == "is_unsafe") {
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = bool_value(value.function.is_unsafe),
+                };
+            }
+        }
         if (value.kind == Value::Kind::VariantInfo) {
             if (name == "name") {
                 return Flow{
@@ -393,7 +516,12 @@ Expander::Flow Expander::eval_expr(std::uint32_t unit, front::ExprId id, std::si
                     if (info != nullptr && info->is_enum) {
                         const sema::VariantInfo& variant =
                             typed_.adts.variants_of(*info)[value.variant.index];
+                        std::uint32_t payload_index = 0;
                         for (const sema::Payload& payload : typed_.adts.payload(variant)) {
+                            base::Symbol field_name = payload.name;
+                            if (payload.name_span.length() == 0) {
+                                field_name = interner_.intern(std::to_string(payload_index));
+                            }
                             out->push_back(
                                 Value{
                                     .kind = Value::Kind::FieldInfo,
@@ -401,12 +529,13 @@ Expander::Flow Expander::eval_expr(std::uint32_t unit, front::ExprId id, std::si
                                         .adt = value.variant.adt,
                                         .field_index = value.variant.index,
                                         .is_pub = true,
-                                        .name = payload.name,
+                                        .name = field_name,
                                         .type = payload.type,
                                         .span = payload.span,
                                     },
                                 }
                             );
+                            ++payload_index;
                         }
                     }
                 }

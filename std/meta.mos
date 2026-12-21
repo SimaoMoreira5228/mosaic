@@ -14,6 +14,14 @@ pub struct VariantInfo {}
 
 pub struct AttributeInfo {}
 
+pub struct FunctionInfo {}
+
+pub attribute grant_inspect {}
+
+pub attribute grant_construct {}
+
+pub attribute grant_mutate {}
+
 pub struct FieldShape : Copy {
     pub name: string_view;
     pub type_name: string_view;
@@ -121,3 +129,11 @@ pub fn int_value(value: i64) -> ExprBuilder;
 pub fn string_value(value: string_view) -> ExprBuilder;
 
 pub fn shape_value(name: string_view, field_count: usize, fields: string_view) -> ExprBuilder;
+
+pub fn function(name: string_view) -> FunctionInfo;
+
+pub fn require_inspect(ty: TypeInfo);
+
+pub fn require_construct(ty: TypeInfo);
+
+pub fn require_mutate(ty: TypeInfo);
