@@ -333,6 +333,7 @@ int expand_command(
     Compilation compilation;
     compilation.target = std::string(target);
     compilation.sysroot = std::string(sysroot);
+    compilation.force_meta_expansion = true;
     if (!mosaic::driver::analyze(compilation, paths)) {
         return exit_failure;
     }

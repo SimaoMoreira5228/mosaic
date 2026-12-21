@@ -28,7 +28,7 @@ namespace mosaic::driver {
 
 namespace {
 
-constexpr std::string_view summary_magic = "MOSSUM2\n";
+constexpr std::string_view summary_magic = "MOSSUM3\n";
 
 void add_field(std::string& out, std::string_view label, std::string_view value) {
     out += label;
@@ -76,6 +76,15 @@ std::string summary_payload(const ModuleSummary& summary) {
     for (const std::string& dependency : summary.meta_dependencies) {
         add_field(out, "meta", dependency);
     }
+    add_number(out, "meta-inputs", summary.meta_inputs.size());
+    for (const MetaCacheInput& input : summary.meta_inputs) {
+        add_field(
+            out,
+            "meta-input",
+            std::format("{}\x1f{}\x1f{}\x1f{}", input.path, input.start, input.end, input.hash)
+        );
+    }
+    add_hash_field(out, "meta-environment", summary.meta_environment_hash);
     add_number(out, "functions", summary.functions.size());
     for (const FunctionSummary& fn : summary.functions) {
         out += "function ";
@@ -92,6 +101,9 @@ std::string summary_payload(const ModuleSummary& summary) {
     }
     add_number(out, "ast", summary.ast_bytes.size());
     out += summary.ast_bytes;
+    out += "\n";
+    add_number(out, "expanded-ast", summary.expanded_ast_bytes.size());
+    out += summary.expanded_ast_bytes;
     out += "\n";
     return out;
 }
@@ -397,6 +409,46 @@ std::optional<ModuleSummary> deserialize_module_summary(
         summary.meta_dependencies.push_back(std::move(dependency));
     }
 
+    if (!read_number(payload, cursor, "meta-inputs", count)) {
+        corrupt = true;
+        return std::nullopt;
+    }
+    for (std::size_t i = 0; i < count; ++i) {
+        std::string encoded;
+        if (!read_field(payload, cursor, "meta-input", encoded)) {
+            corrupt = true;
+            return std::nullopt;
+        }
+        const std::size_t first = encoded.find('\x1f');
+        const std::size_t second =
+            first == std::string::npos ? first : encoded.find('\x1f', first + 1);
+        const std::size_t third =
+            second == std::string::npos ? second : encoded.find('\x1f', second + 1);
+        if (third == std::string::npos) {
+            corrupt = true;
+            return std::nullopt;
+        }
+        MetaCacheInput input;
+        input.path = encoded.substr(0, first);
+        try {
+            input.start = static_cast<std::uint32_t>(
+                std::stoul(encoded.substr(first + 1, second - first - 1))
+            );
+            input.end = static_cast<std::uint32_t>(
+                std::stoul(encoded.substr(second + 1, third - second - 1))
+            );
+        } catch (...) {
+            corrupt = true;
+            return std::nullopt;
+        }
+        input.hash = encoded.substr(third + 1);
+        summary.meta_inputs.push_back(std::move(input));
+    }
+    if (!read_hash(payload, cursor, "meta-environment", summary.meta_environment_hash)) {
+        corrupt = true;
+        return std::nullopt;
+    }
+
     if (!read_number(payload, cursor, "functions", count)) {
         corrupt = true;
         return std::nullopt;
@@ -449,14 +501,21 @@ std::optional<ModuleSummary> deserialize_module_summary(
         summary.functions.push_back(std::move(fn));
     }
 
-    std::size_t ast_size = 0;
-    if (!read_number(payload, cursor, "ast", ast_size) || ast_size > payload.size() - cursor ||
-        cursor + ast_size >= payload.size() || payload[cursor + ast_size] != '\n') {
+    auto read_blob = [&](std::string_view label, std::string& out) {
+        std::size_t size = 0;
+        if (!read_number(payload, cursor, label, size) || size > payload.size() - cursor ||
+            cursor + size >= payload.size() || payload[cursor + size] != '\n') {
+            return false;
+        }
+        out.assign(payload.substr(cursor, size));
+        cursor += size + 1;
+        return true;
+    };
+    if (!read_blob("ast", summary.ast_bytes) ||
+        !read_blob("expanded-ast", summary.expanded_ast_bytes)) {
         corrupt = true;
         return std::nullopt;
     }
-    summary.ast_bytes.assign(payload.substr(cursor, ast_size));
-    cursor += ast_size + 1;
     if (cursor != payload.size()) {
         corrupt = true;
         return std::nullopt;

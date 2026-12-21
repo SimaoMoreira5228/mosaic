@@ -784,6 +784,7 @@ int build_command(const CArguments& arguments) {
                   << "  generated-functions: " << generated->split.functions.size() << " total, "
                   << generated->functions_reused << " reused, " << generated->functions_rebuilt
                   << " rebuilt\n"
+                  << "  meta-reused: " << generated->meta_reused << "\n"
                   << "  c-units: " << translation_units.size() << "\n"
                   << "  functions: " << function_total << " total, " << function_reused
                   << " reused, " << function_rebuilt << " rebuilt\n";

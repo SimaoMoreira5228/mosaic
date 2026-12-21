@@ -708,6 +708,7 @@ bool Expander::materialize_shape_hook(const ShapeHookRequest& hook) {
         }
     );
     append_item(ast, extend_item);
+    modified_units_[unit] = true;
     record_generated(
         unit,
         hook.target,

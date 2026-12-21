@@ -110,6 +110,7 @@ struct AttributeValue {
 struct MetadataEntry {
     std::string name;
     std::vector<AttributeValue> values;
+    sema::DefId declaration = {};
 };
 
 struct ExprSpec {
@@ -252,15 +253,22 @@ struct GeneratedDeclaration {
     std::string text;
 };
 
+struct DependencyInput {
+    std::uint32_t unit = 0;
+    base::Span span = {};
+};
+
 struct MetaDependency {
     std::uint32_t unit = 0;
     std::string material;
+    std::vector<DependencyInput> inputs;
 };
 
 struct ExpansionResult {
     bool changed = false;
     std::vector<MetaDependency> dependencies;
     std::vector<GeneratedDeclaration> declarations;
+    std::vector<std::uint8_t> modified_units;
 };
 
 class Expander {
@@ -272,7 +280,8 @@ class Expander {
         sema::Typed& typed,
         const base::SourceMap& sources,
         base::Interner& interner,
-        base::Diagnostics& diagnostics
+        base::Diagnostics& diagnostics,
+        std::span<const std::uint8_t> preexpanded
     );
 
     ExpansionResult expand();
@@ -307,11 +316,12 @@ class Expander {
     bool materialize_emitted();
     bool materialize_impl(const EmittedImpl& emitted);
     bool materialize_shape_hook(const ShapeHookRequest& hook);
-    [[nodiscard]] std::string source_slice(std::uint32_t unit, base::Span span) const;
-    [[nodiscard]] std::string describe_metadata_entries(std::uint32_t def) const;
+    [[nodiscard]] std::string source_slice(std::uint32_t unit, base::Span span);
+    [[nodiscard]] std::string describe_metadata_entries(std::uint32_t def);
+    [[nodiscard]] bool unit_preexpanded(std::uint32_t unit) const;
     [[nodiscard]] std::string
-    describe_type_dependency(const TypeHandlePtr& type, std::size_t depth) const;
-    [[nodiscard]] std::string describe_function_dependency(sema::DefId def) const;
+    describe_type_dependency(const TypeHandlePtr& type, std::size_t depth);
+    [[nodiscard]] std::string describe_function_dependency(sema::DefId def);
     void budget_error(std::uint32_t unit, base::Span span, std::string message);
     [[nodiscard]] bool reserve_declaration(std::uint32_t unit, base::Span span);
     [[nodiscard]] std::string render_item(std::uint32_t unit, front::ItemId item) const;
@@ -403,6 +413,9 @@ class Expander {
     std::vector<EmittedImpl> emitted_;
     std::vector<ShapeHookRequest> shape_hooks_;
     std::vector<MetaDependency> dependencies_;
+    std::vector<DependencyInput> active_inputs_;
+    std::vector<std::uint8_t> preexpanded_;
+    std::vector<std::uint8_t> modified_units_;
     std::vector<GeneratedDeclaration> declarations_;
     std::vector<std::string> reflection_log_;
     std::vector<sema::DefId> generator_stack_;
@@ -432,7 +445,8 @@ class Expander {
     sema::Typed& typed,
     const base::SourceMap& sources,
     base::Interner& interner,
-    base::Diagnostics& diagnostics
+    base::Diagnostics& diagnostics,
+    std::span<const std::uint8_t> preexpanded = {}
 );
 
 }

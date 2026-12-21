@@ -449,6 +449,7 @@ bool Expander::materialize_impl(const EmittedImpl& emitted) {
             }
         );
         append_item(ast, extend_item);
+        modified_units_[unit] = true;
         record_generated(
             unit,
             emitted.target,
@@ -517,6 +518,7 @@ bool Expander::materialize_impl(const EmittedImpl& emitted) {
         }
     );
     append_item(ast, extend_item);
+    modified_units_[unit] = true;
     record_generated(
         unit,
         emitted.target,

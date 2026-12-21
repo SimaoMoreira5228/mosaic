@@ -69,6 +69,7 @@ struct GeneratedSplit {
     std::size_t summary_parsed = 0;
     std::size_t summary_saved = 0;
     std::size_t summary_corrupt = 0;
+    std::size_t meta_reused = 0;
     bool generated_cache_hit = false;
 };
 

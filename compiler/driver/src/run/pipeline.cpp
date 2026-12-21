@@ -15,6 +15,7 @@
 
 #include "ast/codec.hpp"
 #include "build/module_store.hpp"
+#include "build/summary_cache.hpp"
 #include "c/contract/c_contracts.hpp"
 #include "c/import/c_imports.hpp"
 #include "check.hpp"
@@ -144,79 +145,6 @@ void establish_summary_context(
         make_module_context(compilation, manifest_hash, contract_fingerprint(contracts_root));
 }
 
-void refresh_and_save_summaries(
-    Compilation& compilation,
-    std::span<const std::vector<std::string>> meta_dependencies,
-    bool meta_ran
-) {
-    const std::size_t count = compilation.initial_summaries.size();
-    compilation.module_summaries.clear();
-    compilation.module_summaries.reserve(compilation.set.asts.size());
-
-    std::optional<ModuleSummaryStore> store = ModuleSummaryStore::open();
-    for (std::size_t unit = 0; unit < compilation.set.asts.size(); ++unit) {
-        const std::span<const std::string> unit_meta = unit < meta_dependencies.size()
-            ? std::span<const std::string>(meta_dependencies[unit])
-            : std::span<const std::string>{};
-        if (unit >= count) {
-            const base::FileId file = compilation.set.files[unit];
-            const std::string path(compilation.sources.file(file).path());
-            const std::string& text = std::string(compilation.sources.file(file).text());
-            compilation.module_summaries.push_back(summarize_module(
-                compilation.summary_context,
-                path,
-                text,
-                compilation.set.asts[unit],
-                compilation.interner,
-                unit_meta
-            ));
-            continue;
-        }
-
-        ModuleSummary summary = std::move(compilation.initial_summaries[unit]);
-        const base::FileId file = compilation.set.files[unit];
-        const std::string path(compilation.sources.file(file).path());
-        const std::string text = std::string(compilation.sources.file(file).text());
-        const front::Ast& ast = compilation.set.asts[unit];
-
-        bool has_c_import = false;
-        for (const front::Import& import : ast.imports[ast.module.imports]) {
-            if (import.is_c) {
-                has_c_import = true;
-                break;
-            }
-        }
-        bool changed = false;
-        if (has_c_import || meta_ran || summary.source_hash != hash_source_text(text)) {
-            changed = refresh_module_summary(
-                compilation.summary_context,
-                summary,
-                path,
-                text,
-                ast,
-                compilation.interner,
-                unit_meta
-            );
-            if (summary.source_hash == hash_source_text(text)) {
-                changed = changed || has_c_import || meta_ran;
-            } else {
-                changed = true;
-            }
-        }
-        if (summary.ast_bytes.empty()) {
-            summary.ast_bytes = front::encode_ast(ast, compilation.interner);
-            changed = true;
-        }
-        const bool was_cached = summary.from_cache;
-        if (store && compilation.initial_parse_clean[unit] && (!was_cached || changed)) {
-            if (store->save(compilation.summary_context, summary, path, text)) {
-                ++compilation.summary_stats.saved;
-            }
-        }
-        compilation.module_summaries.push_back(std::move(summary));
-    }
-}
-
 void check_profile(Compilation& compilation) {
     const auto rank = [](std::string_view profile) {
         if (profile == "core") {
@@ -336,6 +264,10 @@ void finish_analysis(Compilation& compilation) {
         return;
     }
 
+    const std::string meta_environment = generator_environment_hash(compilation);
+    std::vector<std::uint8_t> preexpanded(compilation.set.asts.size(), 0);
+    restore_cached_expansions(compilation, meta_environment, preexpanded);
+
     std::vector<sema::Unit> units;
     units.reserve(compilation.set.asts.size());
     for (std::size_t i = 0; i < compilation.set.asts.size(); ++i) {
@@ -355,6 +287,8 @@ void finish_analysis(Compilation& compilation) {
     }
 
     std::vector<std::vector<std::string>> meta_dependencies;
+    std::vector<std::vector<MetaCacheInput>> meta_inputs;
+    std::vector<std::uint8_t> meta_modified;
     bool meta_ran = false;
     if (needs_meta_expansion(compilation.set)) {
         sema::Typed meta_types;
@@ -373,18 +307,32 @@ void finish_analysis(Compilation& compilation) {
                 meta_types,
                 compilation.sources,
                 compilation.interner,
-                compilation.diagnostics
+                compilation.diagnostics,
+                preexpanded
             );
             if (compilation.diagnostics.has_errors()) {
                 return;
             }
             meta_ran = expansion.changed || !expansion.dependencies.empty();
             meta_dependencies.resize(compilation.set.asts.size());
+            meta_inputs.resize(compilation.set.asts.size());
+            meta_modified.assign(compilation.set.asts.size(), 0);
+            for (std::size_t unit = 0;
+                 unit < expansion.modified_units.size() && unit < meta_modified.size();
+                 ++unit) {
+                meta_modified[unit] = expansion.modified_units[unit];
+            }
             for (const mosaic::meta::MetaDependency& dependency : expansion.dependencies) {
                 if (dependency.unit >= meta_dependencies.size()) {
                     continue;
                 }
                 meta_dependencies[dependency.unit].push_back(hash_source_text(dependency.material));
+                std::vector<MetaCacheInput> inputs = collect_meta_inputs(compilation, dependency);
+                meta_inputs[dependency.unit].insert(
+                    meta_inputs[dependency.unit].end(),
+                    std::make_move_iterator(inputs.begin()),
+                    std::make_move_iterator(inputs.end())
+                );
             }
             compilation.expansions.clear();
             for (const mosaic::meta::GeneratedDeclaration& generated : expansion.declarations) {
@@ -494,7 +442,15 @@ void finish_analysis(Compilation& compilation) {
         }
     }
 
-    refresh_and_save_summaries(compilation, meta_dependencies, meta_ran);
+    refresh_and_save_summaries(
+        compilation,
+        meta_dependencies,
+        meta_inputs,
+        meta_modified,
+        preexpanded,
+        meta_environment,
+        meta_ran
+    );
 }
 
 }

@@ -312,6 +312,7 @@ std::optional<GeneratedSplit> generate_c_modules(
         result.summary_parsed = compilation.summary_stats.parsed;
         result.summary_saved = compilation.summary_stats.saved;
         result.summary_corrupt = compilation.summary_stats.corrupt;
+        result.meta_reused = compilation.summary_stats.meta_reused;
     };
 
     std::optional<DriverCache> cache;

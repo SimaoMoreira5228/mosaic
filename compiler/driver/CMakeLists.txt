@@ -20,6 +20,7 @@ add_executable(mosaic
     src/build/module_store.cpp
     src/build/module_interface.cpp
     src/build/module_summary.cpp
+    src/build/summary_cache.cpp
     src/diagnostics/checkfree.cpp
     src/diagnostics/diagnostics_json.cpp
     src/diagnostics/diagnostics_sarif.cpp

@@ -62,6 +62,7 @@ struct Compilation {
     std::vector<bool> initial_parse_clean;
     ModuleSummaryStats summary_stats;
     std::vector<ExpandedDeclaration> expansions;
+    bool force_meta_expansion = false;
 };
 
 std::vector<std::string> expand_paths(const std::vector<std::string>& paths);

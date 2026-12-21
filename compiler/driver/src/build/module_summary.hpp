@@ -38,6 +38,15 @@ struct FunctionSummary {
     bool has_body = false;
 };
 
+struct MetaCacheInput {
+    std::string path;
+    std::uint32_t start = 0;
+    std::uint32_t end = 0;
+    std::string hash;
+
+    bool operator==(const MetaCacheInput&) const = default;
+};
+
 struct ModuleSummary {
     std::string context_hash;
     std::string module_path;
@@ -50,8 +59,11 @@ struct ModuleSummary {
     std::string line_hash;
     std::vector<std::string> imports;
     std::vector<std::string> meta_dependencies;
+    std::vector<MetaCacheInput> meta_inputs;
+    std::string meta_environment_hash;
     std::vector<FunctionSummary> functions;
     std::string ast_bytes;
+    std::string expanded_ast_bytes;
     bool from_cache = false;
 };
 
@@ -60,6 +72,7 @@ struct ModuleSummaryStats {
     std::size_t parsed = 0;
     std::size_t saved = 0;
     std::size_t corrupt = 0;
+    std::size_t meta_reused = 0;
 };
 
 ModuleContext make_module_context(

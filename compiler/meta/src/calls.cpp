@@ -227,6 +227,7 @@ Expander::Flow Expander::eval_meta_call(
             if (fn == nullptr || !fn->is_generator) {
                 continue;
             }
+            reflection_log_.push_back("reflected-generator " + source_slice(data.unit, item.span));
             return Flow{
                 .kind = Flow::Kind::Value,
                 .value = Value{
@@ -312,7 +313,6 @@ Expander::Flow Expander::eval_meta_call(
             return error("meta.c_enum expects an enum name");
         }
         for (const auto& [key, entries] : metadata_) {
-            static_cast<void>(key);
             for (const MetadataEntry& entry : entries) {
                 if (entry.name != "c.enumeration" || entry.values.size() < 3 ||
                     !entry.values[0].has_text || entry.values[0].text != args[0].text ||
@@ -333,6 +333,21 @@ Expander::Flow Expander::eval_meta_call(
                             .value = entry.values[i + 1].integer,
                         }
                     );
+                }
+                if (key.def < resolved_.package.defs.size()) {
+                    const sema::DefId constant_def{key.def};
+                    const sema::Def& constant_data = resolved_.package.defs[constant_def];
+                    if (constant_data.item.valid()) {
+                        reflection_log_.push_back(
+                            "reflected-c-enum " +
+                            source_slice(
+                                constant_data.unit,
+                                resolved_.package.ast(constant_data.unit)
+                                    .items[constant_data.item]
+                                    .span
+                            )
+                        );
+                    }
                 }
                 return Flow{
                     .kind = Flow::Kind::Value,

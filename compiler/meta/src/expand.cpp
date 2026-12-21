@@ -47,10 +47,16 @@ Expander::Expander(
     sema::Typed& typed,
     const base::SourceMap& sources,
     base::Interner& interner,
-    base::Diagnostics& diagnostics
+    base::Diagnostics& diagnostics,
+    std::span<const std::uint8_t> preexpanded
 ) :
     asts_(asts), files_(files), resolved_(resolved), typed_(typed), sources_(sources),
-    interner_(interner), diagnostics_(diagnostics) {
+    interner_(interner), diagnostics_(diagnostics),
+    preexpanded_(preexpanded.begin(), preexpanded.end()), modified_units_(asts.size(), false) {
+}
+
+bool Expander::unit_preexpanded(std::uint32_t unit) const {
+    return unit < preexpanded_.size() && preexpanded_[unit];
 }
 
 ExpansionResult Expander::expand() {
@@ -61,6 +67,9 @@ ExpansionResult Expander::expand() {
 
     for (std::size_t index = 0; index < applications_.size(); ++index) {
         const GeneratorApplication application = applications_[index];
+        if (unit_preexpanded(application.unit)) {
+            continue;
+        }
         if (!execute_generator(application)) {
             return {};
         }
@@ -77,6 +86,7 @@ ExpansionResult Expander::expand() {
         .changed = changed_,
         .dependencies = dependencies_,
         .declarations = declarations_,
+        .modified_units = modified_units_,
     };
 }
 
@@ -380,20 +390,23 @@ void Expander::scan_attributes() {
                         );
                         continue;
                     }
-                    applications_.push_back(
-                        GeneratorApplication{
-                            .generator = declaration,
-                            .unit = unit,
-                            .target_item = item_id,
-                            .span = attr.span,
-                        }
-                    );
+                    if (!unit_preexpanded(unit)) {
+                        applications_.push_back(
+                            GeneratorApplication{
+                                .generator = declaration,
+                                .unit = unit,
+                                .target_item = item_id,
+                                .span = attr.span,
+                            }
+                        );
+                    }
                 } else {
                     std::vector<AttributeValue> values;
                     if (validate_metadata_arguments(attr, declaration, values)) {
                         MetadataEntry entry;
                         entry.name = canonical_meta_name(resolved_.package, interner_, declaration);
                         entry.values = std::move(values);
+                        entry.declaration = declaration;
                         if (entry.name == "std.meta.grant_inspect") {
                             grants_[target_def.value] |= 1U;
                         } else if (entry.name == "std.meta.grant_construct") {
@@ -470,6 +483,7 @@ void Expander::scan_attributes() {
                             entry.name =
                                 canonical_meta_name(resolved_.package, interner_, declaration);
                             entry.values = std::move(values);
+                            entry.declaration = declaration;
                             metadata_[MetadataKey{
                                           .def = target_def.value,
                                           .field = static_cast<std::int32_t>(field_index),
@@ -567,6 +581,7 @@ bool Expander::execute_generator(const GeneratorApplication& application) {
     );
     steps_ = 0;
     declarations_used_ = 0;
+    active_inputs_.clear();
     locals_.clear();
     locals_[0] = Value{.kind = Value::Kind::TypeInfo, .type = target};
     const std::uint32_t previous_unit = current_unit_;
@@ -588,6 +603,29 @@ bool Expander::execute_generator(const GeneratorApplication& application) {
             source_slice(generator_def.unit, generator_item.span)
         )
     );
+    for (const sema::DefId ancestor : application.ancestors) {
+        if (!ancestor.valid() || ancestor.value >= package.defs.size()) {
+            continue;
+        }
+        const sema::Def& ancestor_def = package.defs[ancestor];
+        if (!ancestor_def.item.valid() || ancestor_def.unit >= asts_.size()) {
+            continue;
+        }
+        const std::string ancestor_module = ancestor_def.module.value < package.modules.size()
+            ? std::string(interner_.resolve(package.modules[ancestor_def.module].path))
+            : std::string("builtin");
+        base_dependencies.push_back(
+            std::format(
+                "ancestor {}.{}\n{}",
+                ancestor_module,
+                interner_.resolve(ancestor_def.name),
+                source_slice(
+                    ancestor_def.unit,
+                    package.ast(ancestor_def.unit).items[ancestor_def.item].span
+                )
+            )
+        );
+    }
     base_dependencies.push_back(
         std::format(
             "target {}.{}\n{}\nmetadata\n{}",
@@ -632,6 +670,7 @@ bool Expander::execute_generator(const GeneratorApplication& application) {
         emitted_.resize(emitted_mark);
         shape_hooks_.resize(hook_mark);
         dependencies_.resize(dependency_mark);
+        active_inputs_.clear();
         reflection_log_ = previous_log;
         generator_stack_ = std::move(previous_stack);
         current_generator_ = previous_generator;
@@ -661,9 +700,37 @@ bool Expander::execute_generator(const GeneratorApplication& application) {
         material += entry;
         material += "\n--\n";
     }
-    dependencies_.push_back(
-        MetaDependency{.unit = target_data.unit, .material = std::move(material)}
+    std::ranges::sort(
+        active_inputs_,
+        [](const DependencyInput& left, const DependencyInput& right) {
+            if (left.unit != right.unit) {
+                return left.unit < right.unit;
+            }
+            if (left.span.start != right.span.start) {
+                return left.span.start < right.span.start;
+            }
+            return left.span.end < right.span.end;
+        }
     );
+    active_inputs_.erase(
+        std::unique(
+            active_inputs_.begin(),
+            active_inputs_.end(),
+            [](const DependencyInput& left, const DependencyInput& right) {
+                return left.unit == right.unit && left.span.start == right.span.start &&
+                    left.span.end == right.span.end;
+            }
+        ),
+        active_inputs_.end()
+    );
+    dependencies_.push_back(
+        MetaDependency{
+            .unit = target_data.unit,
+            .material = std::move(material),
+            .inputs = std::move(active_inputs_),
+        }
+    );
+    active_inputs_.clear();
     reflection_log_ = previous_log;
     generator_stack_ = std::move(previous_stack);
     current_generator_ = previous_generator;
@@ -902,15 +969,19 @@ void Expander::record_generated(
     );
 }
 
-std::string Expander::source_slice(std::uint32_t unit, base::Span span) const {
+std::string Expander::source_slice(std::uint32_t unit, base::Span span) {
     const sema::Package& package = resolved_.package;
     if (unit >= package.units.size()) {
         return {};
     }
-    return std::string(sources_.file(package.units[unit].file).slice(span));
+    const std::string text(sources_.file(package.units[unit].file).slice(span));
+    if (!text.empty()) {
+        active_inputs_.push_back(DependencyInput{.unit = unit, .span = span});
+    }
+    return text;
 }
 
-std::string Expander::describe_metadata_entries(std::uint32_t def) const {
+std::string Expander::describe_metadata_entries(std::uint32_t def) {
     std::string out;
     for (const auto& [key, entries] : metadata_) {
         if (key.def != def) {
@@ -938,12 +1009,24 @@ std::string Expander::describe_metadata_entries(std::uint32_t def) const {
                 }
             }
             out += "\n";
+            if (entry.declaration.valid() &&
+                entry.declaration.value < resolved_.package.defs.size()) {
+                const sema::Def& declaration = resolved_.package.defs[entry.declaration];
+                if (declaration.item.valid() && declaration.unit < asts_.size()) {
+                    out += "declaration\n";
+                    out += source_slice(
+                        declaration.unit,
+                        resolved_.package.ast(declaration.unit).items[declaration.item].span
+                    );
+                    out += "\n";
+                }
+            }
         }
     }
     return out;
 }
 
-std::string Expander::describe_type_dependency(const TypeHandlePtr& type, std::size_t depth) const {
+std::string Expander::describe_type_dependency(const TypeHandlePtr& type, std::size_t depth) {
     if (!type) {
         return "<unknown>";
     }
@@ -998,7 +1081,7 @@ std::string Expander::describe_type_dependency(const TypeHandlePtr& type, std::s
     return out;
 }
 
-std::string Expander::describe_function_dependency(sema::DefId def) const {
+std::string Expander::describe_function_dependency(sema::DefId def) {
     if (!def.valid() || def.value >= resolved_.package.defs.size()) {
         return "function <unknown>";
     }
@@ -1048,9 +1131,10 @@ ExpansionResult expand(
     sema::Typed& typed,
     const base::SourceMap& sources,
     base::Interner& interner,
-    base::Diagnostics& diagnostics
+    base::Diagnostics& diagnostics,
+    std::span<const std::uint8_t> preexpanded
 ) {
-    Expander expander(asts, files, resolved, typed, sources, interner, diagnostics);
+    Expander expander(asts, files, resolved, typed, sources, interner, diagnostics, preexpanded);
     return expander.expand();
 }
 
