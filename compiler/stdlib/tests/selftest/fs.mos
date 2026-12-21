@@ -499,9 +499,175 @@ fn permissions_and_ownership() {
     testing.expect_ok(fs.remove(dir_path));
 }
 
+fn extended_attribute_checks() {
+    var directory = ZERO_128;
+    var dir_length: usize = 0;
+    {
+        let sink = &mut directory;
+        dir_length = testing.expect_ok(fs.temporary_directory("mosaic-xattr-", sink[:]));
+    }
+    let dir_path = unsafe {
+        c_string_view.from_raw(&mut directory[0] as raw<u8> as raw<c_char>)
+    };
+    var file_buffer = ZERO_128;
+    let file_sink = &mut file_buffer;
+    let file_length = join_path(directory[:dir_length], "attrs.txt", file_sink[:]);
+    let file_path = unsafe {
+        c_string_view.from_raw(&mut file_buffer[0] as raw<u8> as raw<c_char>)
+    };
+    var file = fs.File.create(file_path).unwrap();
+    testing.expect_ok(file.close());
+
+    var supported = true;
+    match fs.set_xattr(file_path, "user.mosaic", "value".as_bytes()) {
+        Ok(_) => {}
+        Err(io.IoError.Unsupported) => supported = false,
+        Err(_) => testing.expect(false),
+    };
+    if supported {
+        var stored = ZERO_128;
+        let stored_length = {
+            let sink = &mut stored;
+            testing.expect_some(
+                testing.expect_ok(
+                    fs.get_xattr(file_path, "user.mosaic", sink[:]),
+                ),
+            )
+        };
+        testing.expect_eq(stored_length, 5);
+        let stored_view = unsafe {
+            byte_view.from_parts(&stored[0] as raw<u8>, stored_length)
+        };
+        expect_bytes(stored_view, "value");
+        let missing = {
+            let sink = &mut stored;
+            testing.expect_ok(fs.get_xattr(file_path, "user.missing", sink[:]))
+        };
+        testing.expect(missing.is_none());
+        var tiny: u8[2] = [0, 0];
+        let tiny_error = {
+            let sink = &mut tiny;
+            fs.get_xattr(file_path, "user.mosaic", sink[:]).unwrap_err()
+        };
+        testing.expect_eq(tiny_error, io.IoError.NoSpace);
+        var names = ZERO_128;
+        let names_length = {
+            let sink = &mut names;
+            testing.expect_ok(fs.list_xattrs(file_path, sink[:]))
+        };
+        testing.expect(names_length > 0);
+        let names_view = unsafe {
+            byte_view.from_parts(&names[0] as raw<u8>, names_length)
+        };
+        testing.expect(names_view.find("user.mosaic".as_bytes()).is_some());
+        let tiny_names_error = {
+            let tiny_sink = &mut tiny;
+            fs.list_xattrs(file_path, tiny_sink[:]).unwrap_err()
+        };
+        testing.expect_eq(tiny_names_error, io.IoError.NoSpace);
+        testing.expect_ok(fs.remove_xattr(file_path, "user.mosaic"));
+        let removed = {
+            let sink = &mut stored;
+            testing.expect_ok(fs.get_xattr(file_path, "user.mosaic", sink[:]))
+        };
+        testing.expect(removed.is_none());
+    }
+
+    testing.expect_ok(fs.remove(file_path));
+    testing.expect_ok(fs.remove(dir_path));
+}
+
+fn symlink_policy_checks() {
+    var directory = ZERO_128;
+    var dir_length: usize = 0;
+    {
+        let sink = &mut directory;
+        dir_length = testing.expect_ok(fs.temporary_directory("mosaic-policy-", sink[:]));
+    }
+    let dir_path = unsafe {
+        c_string_view.from_raw(&mut directory[0] as raw<u8> as raw<c_char>)
+    };
+    var target_buffer = ZERO_128;
+    let target_sink = &mut target_buffer;
+    let target_length = join_path(directory[:dir_length], "target.txt", target_sink[:]);
+    let target_path = unsafe {
+        c_string_view.from_raw(&mut target_buffer[0] as raw<u8> as raw<c_char>)
+    };
+    var link_buffer = ZERO_128;
+    let link_sink = &mut link_buffer;
+    let link_length = join_path(directory[:dir_length], "link.txt", link_sink[:]);
+    let link_path = unsafe {
+        c_string_view.from_raw(&mut link_buffer[0] as raw<u8> as raw<c_char>)
+    };
+    var file = fs.File.create(target_path).unwrap();
+    testing.expect_ok(file.close());
+    testing.expect_ok(fs.symlink_file(target_path, link_path));
+
+    var parent = ZERO_128;
+    let parent_length = {
+        let sink = &mut parent;
+        testing.expect_ok(fs.canonicalize(dir_path, sink[:]))
+    };
+    var expected = ZERO_128;
+    let expected_length = {
+        let sink = &mut expected;
+        join_path(parent[:parent_length], "link.txt", sink[:])
+    };
+    var nofollow = ZERO_128;
+    let nofollow_length = {
+        let sink = &mut nofollow;
+        testing.expect_ok(
+            fs.canonicalize_with(link_path, fs.SymlinkPolicy.NoFollow, sink[:]),
+        )
+    };
+    testing.expect_eq(nofollow_length, expected_length);
+    var index: usize = 0;
+    while index < nofollow_length {
+        testing.expect_eq(nofollow[index], expected[index]);
+        index += 1;
+    }
+
+    var loop_a_buffer = ZERO_128;
+    let loop_a_sink = &mut loop_a_buffer;
+    join_path(directory[:dir_length], "loop_a", loop_a_sink[:]);
+    let loop_a_path = unsafe {
+        c_string_view.from_raw(&mut loop_a_buffer[0] as raw<u8> as raw<c_char>)
+    };
+    var loop_b_buffer = ZERO_128;
+    let loop_b_sink = &mut loop_b_buffer;
+    join_path(directory[:dir_length], "loop_b", loop_b_sink[:]);
+    let loop_b_path = unsafe {
+        c_string_view.from_raw(&mut loop_b_buffer[0] as raw<u8> as raw<c_char>)
+    };
+    testing.expect_ok(fs.symlink_file(loop_b_path, loop_a_path));
+    testing.expect_ok(fs.symlink_file(loop_a_path, loop_b_path));
+    let loop_result = {
+        let sink = &mut nofollow;
+        fs.canonicalize(loop_a_path, sink[:])
+    };
+    if target_os() == "windows" {
+        testing.expect(loop_result.is_err());
+    } else {
+        testing.expect_eq(loop_result.unwrap_err(), io.IoError.LinkLoop);
+    }
+    let loop_nofollow = {
+        let sink = &mut nofollow;
+        fs.canonicalize_with(loop_a_path, fs.SymlinkPolicy.NoFollow, sink[:])
+    };
+    testing.expect(loop_nofollow.is_ok());
+
+    testing.expect_ok(fs.remove(loop_a_path));
+    testing.expect_ok(fs.remove(loop_b_path));
+    testing.expect_ok(fs.remove(link_path));
+    testing.expect_ok(fs.remove(target_path));
+    testing.expect_ok(fs.remove(dir_path));
+}
+
 fn main() {
     filesystem_roundtrip();
     links_and_canonical();
     permissions_and_ownership();
+    extended_attribute_checks();
+    symlink_policy_checks();
     print("ok");
 }

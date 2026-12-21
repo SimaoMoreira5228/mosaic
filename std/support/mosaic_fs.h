@@ -47,6 +47,30 @@ int mosaic_fs_set_ownership(
 );
 int mosaic_fs_set_permissions(const char* path, unsigned int mode);
 int mosaic_fs_canonicalize(const char* path, char* out, size_t capacity, size_t* out_length);
+int mosaic_fs_canonicalize_with(
+    const char* path,
+    int follow_links,
+    char* out,
+    size_t capacity,
+    size_t* out_length
+);
+int mosaic_fs_get_xattr(
+    const char* path,
+    const char* name,
+    size_t name_length,
+    unsigned char* value,
+    size_t capacity,
+    size_t* value_length
+);
+int mosaic_fs_set_xattr(
+    const char* path,
+    const char* name,
+    size_t name_length,
+    const unsigned char* value,
+    size_t value_length
+);
+int mosaic_fs_remove_xattr(const char* path, const char* name, size_t name_length);
+int mosaic_fs_list_xattrs(const char* path, char* names, size_t capacity, size_t* names_length);
 int mosaic_fs_symlink_file(const char* target, const char* link_path);
 int mosaic_fs_symlink_directory(const char* target, const char* link_path);
 int mosaic_fs_read_link(const char* path, char* out, size_t capacity, size_t* out_length);

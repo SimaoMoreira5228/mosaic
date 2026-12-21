@@ -1,4 +1,10 @@
-int mosaic_fs_canonicalize(const char* path, char* out, size_t capacity, size_t* out_length) {
+int mosaic_fs_canonicalize_with(
+    const char* path,
+    int follow_links,
+    char* out,
+    size_t capacity,
+    size_t* out_length
+) {
     if (path == NULL || out == NULL) {
         return -1;
     }
@@ -6,24 +12,30 @@ int mosaic_fs_canonicalize(const char* path, char* out, size_t capacity, size_t*
     if (wide == NULL) {
         return -1;
     }
+    DWORD open_flags = FILE_FLAG_BACKUP_SEMANTICS;
+    if (!follow_links) {
+        open_flags |= FILE_FLAG_OPEN_REPARSE_POINT;
+    }
     HANDLE handle = CreateFileW(
         wide,
         FILE_READ_ATTRIBUTES,
         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
         NULL,
         OPEN_EXISTING,
-        FILE_FLAG_BACKUP_SEMANTICS,
+        open_flags,
         NULL
     );
     free(wide);
     if (handle == INVALID_HANDLE_VALUE) {
-        return -1;
+        DWORD error = GetLastError();
+        return error == ERROR_CANT_RESOLVE_FILENAME ? -3 : -1;
     }
     DWORD flags = FILE_NAME_NORMALIZED | VOLUME_NAME_DOS;
     DWORD needed = GetFinalPathNameByHandleW(handle, NULL, 0, flags);
     if (needed == 0) {
+        DWORD error = GetLastError();
         CloseHandle(handle);
-        return -1;
+        return error == ERROR_CANT_RESOLVE_FILENAME ? -3 : -1;
     }
     wchar_t* resolved = (wchar_t*)malloc((size_t)needed * sizeof(wchar_t));
     if (resolved == NULL) {
@@ -31,10 +43,11 @@ int mosaic_fs_canonicalize(const char* path, char* out, size_t capacity, size_t*
         return -1;
     }
     DWORD written = GetFinalPathNameByHandleW(handle, resolved, needed, flags);
+    DWORD error = GetLastError();
     CloseHandle(handle);
     if (written == 0 || written >= needed) {
         free(resolved);
-        return -1;
+        return error == ERROR_CANT_RESOLVE_FILENAME ? -3 : -1;
     }
     const wchar_t* rest = resolved;
     size_t rest_count = (size_t)written;
@@ -80,6 +93,57 @@ int mosaic_fs_canonicalize(const char* path, char* out, size_t capacity, size_t*
     out[total] = '\0';
     free(resolved);
     return 0;
+}
+
+int mosaic_fs_canonicalize(const char* path, char* out, size_t capacity, size_t* out_length) {
+    return mosaic_fs_canonicalize_with(path, 1, out, capacity, out_length);
+}
+
+int mosaic_fs_get_xattr(
+    const char* path,
+    const char* name,
+    size_t name_length,
+    unsigned char* value,
+    size_t capacity,
+    size_t* value_length
+) {
+    (void)path;
+    (void)name;
+    (void)name_length;
+    (void)value;
+    (void)capacity;
+    (void)value_length;
+    return -4;
+}
+
+int mosaic_fs_set_xattr(
+    const char* path,
+    const char* name,
+    size_t name_length,
+    const unsigned char* value,
+    size_t value_length
+) {
+    (void)path;
+    (void)name;
+    (void)name_length;
+    (void)value;
+    (void)value_length;
+    return -4;
+}
+
+int mosaic_fs_remove_xattr(const char* path, const char* name, size_t name_length) {
+    (void)path;
+    (void)name;
+    (void)name_length;
+    return -4;
+}
+
+int mosaic_fs_list_xattrs(const char* path, char* names, size_t capacity, size_t* names_length) {
+    (void)path;
+    (void)names;
+    (void)capacity;
+    (void)names_length;
+    return -4;
 }
 
 static int create_symbolic_link(const char* target, const char* link_path, int directory) {

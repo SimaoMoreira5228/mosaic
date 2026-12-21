@@ -451,26 +451,102 @@ int mosaic_fs_temporary_directory(
     return 0;
 }
 
-int mosaic_fs_canonicalize(const char* path, char* out, size_t capacity, size_t* out_length) {
-    if (path == NULL || out == NULL) {
-        return -1;
-    }
-    char* resolved = realpath(path, NULL);
-    if (resolved == NULL) {
-        return -1;
-    }
+static int copy_resolved_path(char* resolved, char* out, size_t capacity, size_t* out_length) {
     size_t length = strlen(resolved);
     if (out_length != NULL) {
         *out_length = length;
     }
     if (capacity <= length) {
-        free(resolved);
         return -2;
     }
     memcpy(out, resolved, length + 1);
-    free(resolved);
     return 0;
 }
+
+int mosaic_fs_canonicalize_with(
+    const char* path,
+    int follow_links,
+    char* out,
+    size_t capacity,
+    size_t* out_length
+) {
+    if (path == NULL || out == NULL) {
+        return -1;
+    }
+    size_t length = strlen(path);
+    if (length == 0) {
+        return -1;
+    }
+    if (!follow_links && path[length - 1] != '/') {
+        struct stat info;
+        if (lstat(path, &info) != 0) {
+            return errno == ELOOP ? -3 : -1;
+        }
+        if (S_ISLNK(info.st_mode)) {
+            const char* slash = strrchr(path, '/');
+            const char* base = path;
+            const char* parent = ".";
+            size_t parent_length = 1;
+            if (slash != NULL) {
+                base = slash + 1;
+                if (slash == path) {
+                    parent = "/";
+                    parent_length = 1;
+                } else {
+                    parent = path;
+                    parent_length = (size_t)(slash - path);
+                }
+            }
+            char* parent_copy = (char*)malloc(parent_length + 1);
+            if (parent_copy == NULL) {
+                return -1;
+            }
+            memcpy(parent_copy, parent, parent_length);
+            parent_copy[parent_length] = '\0';
+            char* resolved_parent = realpath(parent_copy, NULL);
+            int parent_error = errno;
+            free(parent_copy);
+            if (resolved_parent == NULL) {
+                return parent_error == ELOOP ? -3 : -1;
+            }
+            size_t resolved_length = strlen(resolved_parent);
+            size_t base_length = strlen(base);
+            int separator =
+                resolved_length > 0 && resolved_parent[resolved_length - 1] != '/' ? 1 : 0;
+            size_t total = resolved_length + (size_t)separator + base_length;
+            if (out_length != NULL) {
+                *out_length = total;
+            }
+            if (capacity <= total) {
+                free(resolved_parent);
+                return -2;
+            }
+            memcpy(out, resolved_parent, resolved_length);
+            size_t offset = resolved_length;
+            if (separator != 0) {
+                out[offset] = '/';
+                offset += 1;
+            }
+            memcpy(out + offset, base, base_length);
+            out[total] = '\0';
+            free(resolved_parent);
+            return 0;
+        }
+    }
+    char* resolved = realpath(path, NULL);
+    if (resolved == NULL) {
+        return errno == ELOOP ? -3 : -1;
+    }
+    int status = copy_resolved_path(resolved, out, capacity, out_length);
+    free(resolved);
+    return status;
+}
+
+int mosaic_fs_canonicalize(const char* path, char* out, size_t capacity, size_t* out_length) {
+    return mosaic_fs_canonicalize_with(path, 1, out, capacity, out_length);
+}
+
+#include "mosaic_fs_posix_xattr.inc"
 
 int mosaic_fs_symlink_file(const char* target, const char* link_path) {
     if (target == NULL || link_path == NULL) {

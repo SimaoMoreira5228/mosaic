@@ -285,6 +285,139 @@ pub fn set_permissions(path: c_string_view, mode: u32) -> Result<void, io.IoErro
     return Ok();
 }
 
+fn xattr_result(status: c_int) -> Result<void, io.IoError> {
+    if status == -2 {
+        return Err(io.IoError.NoSpace);
+    }
+    if status == -3 {
+        return Err(io.IoError.LinkLoop);
+    }
+    if status == -4 {
+        return Err(io.IoError.Unsupported);
+    }
+    if status != 0 {
+        return Err(io.IoError.Other);
+    }
+    return Ok();
+}
+
+pub fn get_xattr(
+    path: c_string_view,
+    name: string_view,
+    out: slice_mut<u8>,
+) -> Result<Option<usize>, io.IoError> {
+    let name_pointer = if name.len() == 0 {
+        null
+    } else {
+        &name[0] as raw<u8> as raw<c_char>
+    };
+    let out_pointer = if out.len() == 0 {
+        null
+    } else {
+        &raw mut out[0] as raw<u8>
+    };
+    var length: native.size_t = 0;
+    let status = unsafe {
+        native.mosaic_fs_get_xattr(
+            path.as_raw(),
+            name_pointer,
+            name.len() as native.size_t,
+            out_pointer,
+            out.len() as native.size_t,
+            &raw mut length,
+        )
+    };
+    if status == 1 {
+        return Ok(Some(length as usize));
+    }
+    if status == 0 {
+        return Ok(None);
+    }
+    if status == -2 {
+        return Err(io.IoError.NoSpace);
+    }
+    if status == -3 {
+        return Err(io.IoError.LinkLoop);
+    }
+    if status == -4 {
+        return Err(io.IoError.Unsupported);
+    }
+    return Err(io.IoError.Other);
+}
+
+pub fn set_xattr(
+    path: c_string_view,
+    name: string_view,
+    value: byte_view,
+) -> Result<void, io.IoError> {
+    let name_pointer = if name.len() == 0 {
+        null
+    } else {
+        &name[0] as raw<u8> as raw<c_char>
+    };
+    let value_pointer = if value.len() == 0 {
+        null
+    } else {
+        &value[0] as raw<u8>
+    };
+    let status = unsafe {
+        native.mosaic_fs_set_xattr(
+            path.as_raw(),
+            name_pointer,
+            name.len() as native.size_t,
+            value_pointer,
+            value.len() as native.size_t,
+        )
+    };
+    return xattr_result(status);
+}
+
+pub fn remove_xattr(path: c_string_view, name: string_view) -> Result<void, io.IoError> {
+    let name_pointer = if name.len() == 0 {
+        null
+    } else {
+        &name[0] as raw<u8> as raw<c_char>
+    };
+    let status = unsafe {
+        native.mosaic_fs_remove_xattr(
+            path.as_raw(),
+            name_pointer,
+            name.len() as native.size_t,
+        )
+    };
+    return xattr_result(status);
+}
+
+pub fn list_xattrs(path: c_string_view, out: slice_mut<u8>) -> Result<usize, io.IoError> {
+    let out_pointer = if out.len() == 0 {
+        null
+    } else {
+        &raw mut out[0] as raw<c_char>
+    };
+    var length: native.size_t = 0;
+    let status = unsafe {
+        native.mosaic_fs_list_xattrs(
+            path.as_raw(),
+            out_pointer,
+            out.len() as native.size_t,
+            &raw mut length,
+        )
+    };
+    if status == -2 {
+        return Err(io.IoError.NoSpace);
+    }
+    if status == -3 {
+        return Err(io.IoError.LinkLoop);
+    }
+    if status == -4 {
+        return Err(io.IoError.Unsupported);
+    }
+    if status != 0 {
+        return Err(io.IoError.Other);
+    }
+    return Ok(length as usize);
+}
+
 pub fn create_directory(path: c_string_view) -> Result<void, io.IoError> {
     if unsafe { native.mosaic_fs_create_directory(path.as_raw()) } != 0 {
         return Err(io.IoError.Other);
@@ -316,20 +449,47 @@ fn path_buffer_result(status: c_int, length: native.size_t) -> Result<usize, io.
     return Ok(length as usize);
 }
 
-pub fn canonicalize(path: c_string_view, out: slice_mut<u8>) -> Result<usize, io.IoError> {
+pub enum SymlinkPolicy : Copy, Eq {
+    Follow,
+    NoFollow,
+}
+
+pub fn canonicalize_with(
+    path: c_string_view,
+    policy: SymlinkPolicy,
+    out: slice_mut<u8>,
+) -> Result<usize, io.IoError> {
     if out.len() == 0 {
         return Err(io.IoError.NoSpace);
     }
+    let follow = if policy == SymlinkPolicy.Follow { 1 } else { 0 };
     var length: native.size_t = 0;
     let status = unsafe {
-        native.mosaic_fs_canonicalize(
+        native.mosaic_fs_canonicalize_with(
             path.as_raw(),
+            follow,
             &raw mut out[0] as raw<c_char>,
             out.len() as native.size_t,
             &raw mut length,
         )
     };
-    return path_buffer_result(status, length);
+    if status == -2 {
+        return Err(io.IoError.NoSpace);
+    }
+    if status == -3 {
+        return Err(io.IoError.LinkLoop);
+    }
+    if status == -4 {
+        return Err(io.IoError.Unsupported);
+    }
+    if status != 0 {
+        return Err(io.IoError.Other);
+    }
+    return Ok(length as usize);
+}
+
+pub fn canonicalize(path: c_string_view, out: slice_mut<u8>) -> Result<usize, io.IoError> {
+    return canonicalize_with(path, SymlinkPolicy.Follow, out);
 }
 
 pub fn read_link(path: c_string_view, out: slice_mut<u8>) -> Result<usize, io.IoError> {

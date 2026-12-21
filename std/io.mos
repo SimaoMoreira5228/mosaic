@@ -40,6 +40,7 @@ pub enum IoError : Copy, Eq {
     NoSpace,
     InvalidInput,
     Unsupported,
+    LinkLoop,
     Other,
 }
 
