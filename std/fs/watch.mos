@@ -42,7 +42,23 @@ fn kind_from_int(value: c_int) -> WatchEventKind {
 
 extend Watcher {
     pub static fn open(path: c_string_view) -> Result<Watcher, io.IoError> {
-        let handle = unsafe { native.mosaic_watch_open(path.as_raw()) };
+        let handle = unsafe { native.mosaic_watch_open(path.as_raw(), 0) };
+        if handle < 0 {
+            return Err(io.IoError.Other);
+        }
+        return Ok(Watcher { handle: handle });
+    }
+
+    pub static fn open_recursive(path: c_string_view) -> Result<Watcher, io.IoError> {
+        let handle = unsafe { native.mosaic_watch_open(path.as_raw(), 1) };
+        if handle < 0 {
+            return Err(io.IoError.Other);
+        }
+        return Ok(Watcher { handle: handle });
+    }
+
+    pub static fn open_file(path: c_string_view) -> Result<Watcher, io.IoError> {
+        let handle = unsafe { native.mosaic_watch_open_file(path.as_raw()) };
         if handle < 0 {
             return Err(io.IoError.Other);
         }

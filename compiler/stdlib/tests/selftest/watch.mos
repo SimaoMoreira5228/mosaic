@@ -253,7 +253,146 @@ fn watch_roundtrip() {
     testing.expect_ok(fs.remove(dir_path));
 }
 
+fn wait_event(
+    watcher: &mut watch.Watcher,
+    names: slice_mut<u8>,
+    target: string_view,
+    expected: watch.WatchEventKind,
+) -> bool {
+    var attempts: usize = 0;
+    while attempts < 32 {
+        attempts += 1;
+        let pending = testing.expect_ok(watcher.poll(1000, names[:]));
+        let event = match pending {
+            Some(value) => value,
+            None => return false,
+        };
+        if event.kind == expected && name_is(names[:], event.name_length, target) {
+            return true;
+        }
+    }
+    return false;
+}
+
+fn recursive_and_file_roundtrip() {
+    var directory = ZERO_128;
+    var dir_length: usize = 0;
+    {
+        let sink = &mut directory;
+        dir_length = testing.expect_ok(fs.temporary_directory("mosaic-watch-tree-", sink[:]));
+    };
+    let dir_path = unsafe {
+        c_string_view.from_raw(&mut directory[0] as raw<u8> as raw<c_char>)
+    };
+    var nested_buffer = ZERO_128;
+    {
+        let sink = &mut nested_buffer;
+        join_path(directory[:dir_length], "nested", sink[:]);
+    }
+    let nested_path = unsafe {
+        c_string_view.from_raw(&mut nested_buffer[0] as raw<u8> as raw<c_char>)
+    };
+    var nested_file_buffer = ZERO_128;
+    {
+        let sink = &mut nested_file_buffer;
+        join_path(directory[:dir_length], "nested/file.txt", sink[:]);
+    }
+    let nested_file_path = unsafe {
+        c_string_view.from_raw(&mut nested_file_buffer[0] as raw<u8> as raw<c_char>)
+    };
+    testing.expect_ok(fs.create_directory(nested_path));
+    var recursive = watch.Watcher.open_recursive(dir_path).unwrap();
+    var names = ZERO_128;
+    let names_sink = &mut names;
+    var nested_file = fs.File.create(nested_file_path).unwrap();
+    let payload = [112u8, 105, 110, 103];
+    testing.expect_eq(testing.expect_ok(nested_file.write(payload[:])), 4);
+    testing.expect_ok(nested_file.close());
+    testing.expect(
+        wait_event(
+            &mut recursive,
+            names_sink[:],
+            "nested/file.txt",
+            watch.WatchEventKind.Created,
+        ),
+    );
+
+    var fresh_buffer = ZERO_128;
+    {
+        let sink = &mut fresh_buffer;
+        join_path(directory[:dir_length], "fresh", sink[:]);
+    }
+    let fresh_path = unsafe {
+        c_string_view.from_raw(&mut fresh_buffer[0] as raw<u8> as raw<c_char>)
+    };
+    var fresh_file_buffer = ZERO_128;
+    {
+        let sink = &mut fresh_file_buffer;
+        join_path(directory[:dir_length], "fresh/inside.txt", sink[:]);
+    }
+    let fresh_file_path = unsafe {
+        c_string_view.from_raw(&mut fresh_file_buffer[0] as raw<u8> as raw<c_char>)
+    };
+    testing.expect_ok(fs.create_directory(fresh_path));
+    testing.expect(
+        wait_event(&mut recursive, names_sink[:], "fresh", watch.WatchEventKind.Created),
+    );
+    var fresh_file = fs.File.create(fresh_file_path).unwrap();
+    testing.expect_eq(testing.expect_ok(fresh_file.write(payload[:])), 4);
+    testing.expect_ok(fresh_file.close());
+    testing.expect(
+        wait_event(
+            &mut recursive,
+            names_sink[:],
+            "fresh/inside.txt",
+            watch.WatchEventKind.Created,
+        ),
+    );
+    testing.expect_ok(recursive.close());
+
+    var single_buffer = ZERO_128;
+    {
+        let sink = &mut single_buffer;
+        join_path(directory[:dir_length], "single.txt", sink[:]);
+    }
+    let single_path = unsafe {
+        c_string_view.from_raw(&mut single_buffer[0] as raw<u8> as raw<c_char>)
+    };
+    var initial = fs.File.create(single_path).unwrap();
+    testing.expect_eq(testing.expect_ok(initial.write(payload[:])), 4);
+    testing.expect_ok(initial.close());
+    var single = watch.Watcher.open_file(single_path).unwrap();
+    var updated = fs.File.create(single_path).unwrap();
+    testing.expect_eq(testing.expect_ok(updated.write(payload[:])), 4);
+    testing.expect_ok(updated.close());
+    testing.expect(
+        wait_event(
+            &mut single,
+            names_sink[:],
+            "single.txt",
+            watch.WatchEventKind.Modified,
+        ),
+    );
+    testing.expect_ok(fs.remove(single_path));
+    testing.expect(
+        wait_event(
+            &mut single,
+            names_sink[:],
+            "single.txt",
+            watch.WatchEventKind.Removed,
+        ),
+    );
+    testing.expect_ok(single.close());
+
+    testing.expect_ok(fs.remove(nested_file_path));
+    testing.expect_ok(fs.remove(nested_path));
+    testing.expect_ok(fs.remove(fresh_file_path));
+    testing.expect_ok(fs.remove(fresh_path));
+    testing.expect_ok(fs.remove(dir_path));
+}
+
 fn main() {
     watch_roundtrip();
+    recursive_and_file_roundtrip();
     print("ok");
 }

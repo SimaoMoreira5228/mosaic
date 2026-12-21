@@ -13,7 +13,8 @@ enum {
     MOSAIC_WATCH_KIND_OTHER = 4,
 };
 
-mosaic_watch_handle mosaic_watch_open(const char* path);
+mosaic_watch_handle mosaic_watch_open(const char* path, int recursive);
+mosaic_watch_handle mosaic_watch_open_file(const char* path);
 int mosaic_watch_poll(
     mosaic_watch_handle watcher,
     int timeout_ms,
