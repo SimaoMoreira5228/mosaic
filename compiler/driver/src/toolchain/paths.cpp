@@ -46,6 +46,29 @@ bool directory_exists(const std::filesystem::path& path) {
 
 }
 
+std::optional<std::filesystem::path> user_cache_root() {
+    const char* override = std::getenv("MOSAIC_CACHE_DIR");
+    if (override != nullptr && *override != '\0') {
+        return std::filesystem::path(override);
+    }
+
+    const char* xdg = std::getenv("XDG_CACHE_HOME");
+    if (xdg != nullptr && *xdg != '\0') {
+        return std::filesystem::path(xdg) / "mosaic";
+    }
+
+    const char* home = std::getenv("HOME");
+#ifdef _WIN32
+    if (home == nullptr || *home == '\0') {
+        home = std::getenv("USERPROFILE");
+    }
+#endif
+    if (home == nullptr || *home == '\0') {
+        return std::nullopt;
+    }
+    return std::filesystem::path(home) / ".cache" / "mosaic";
+}
+
 std::filesystem::path toolchain_sysroot_root() {
     const char* configured = std::getenv("MOSAIC_SYSROOT_ROOT");
     if (configured != nullptr && *configured != '\0') {

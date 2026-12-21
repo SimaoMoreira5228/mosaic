@@ -1,0 +1,286 @@
+module std.net;
+
+import c "mosaic_net.h" with "mosaic_net.c" as net;
+import std.core.bytes;
+import std.core.result;
+import std.core.str;
+
+pub enum NetError : Copy, Eq {
+    ResolveFailed,
+    ConnectFailed,
+    BindFailed,
+    ListenFailed,
+    AcceptFailed,
+    SendFailed,
+    ReceiveFailed,
+    IoError,
+}
+
+pub struct Datagram : Copy {
+    pub length: usize;
+    pub port: u16;
+    pub host_length: usize;
+}
+
+fn bytes_pointer(bytes: byte_view) -> raw<c_char> {
+    if bytes.len() == 0 {
+        return null;
+    }
+    return &bytes[0] as raw<u8> as raw<c_char>;
+}
+
+fn send_result(count: c_longlong) -> Result<usize, NetError> {
+    if count < 0 {
+        return Err(NetError.SendFailed);
+    }
+    return Ok(count as usize);
+}
+
+fn receive_result(count: c_longlong) -> Result<usize, NetError> {
+    if count < 0 {
+        return Err(NetError.IoError);
+    }
+    return Ok(count as usize);
+}
+
+@linear
+pub struct TcpStream {
+    handle: net.mosaic_net_handle;
+}
+
+extend TcpStream {
+    pub static fn connect(host: byte_view, port: u16) -> Result<TcpStream, NetError> {
+        let handle = unsafe {
+            net.mosaic_net_tcp_connect(
+                bytes_pointer(host),
+                host.len() as net.size_t,
+                port as c_int,
+            )
+        };
+        if handle < 0 {
+            return Err(NetError.ConnectFailed);
+        }
+        return Ok(TcpStream { handle: handle });
+    }
+
+    pub fn read(&mut self, buffer: slice_mut<u8>) -> Result<usize, NetError> {
+        if buffer.len() == 0 {
+            return Ok(0);
+        }
+        let count = unsafe {
+            net.mosaic_net_recv(
+                self.handle,
+                &raw mut buffer[0] as raw<u8>,
+                buffer.len() as net.size_t,
+            )
+        };
+        return receive_result(count);
+    }
+
+    pub fn write(&mut self, bytes: byte_view) -> Result<usize, NetError> {
+        if bytes.len() == 0 {
+            return Ok(0);
+        }
+        let count = unsafe {
+            net.mosaic_net_send(
+                self.handle,
+                bytes_pointer(bytes) as raw<u8>,
+                bytes.len() as net.size_t,
+            )
+        };
+        return send_result(count);
+    }
+
+    pub fn write_all(&mut self, bytes: byte_view) -> Result<void, NetError> {
+        var offset: usize = 0;
+        while offset < bytes.len() {
+            let written = match self.write(bytes[offset:bytes.len()]) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            if written == 0 {
+                return Err(NetError.SendFailed);
+            }
+            offset += written;
+        }
+        return Ok();
+    }
+
+    pub fn close(self) {
+        let TcpStream { handle } = self;
+        unsafe { net.mosaic_net_close(handle); }
+    }
+}
+
+@linear
+pub struct TcpListener {
+    handle: net.mosaic_net_handle;
+}
+
+extend TcpListener {
+    pub static fn bind(host: byte_view, port: u16) -> Result<TcpListener, NetError> {
+        let handle = unsafe {
+            net.mosaic_net_tcp_listen(
+                bytes_pointer(host),
+                host.len() as net.size_t,
+                port as c_int,
+            )
+        };
+        if handle < 0 {
+            return Err(NetError.BindFailed);
+        }
+        return Ok(TcpListener { handle: handle });
+    }
+
+    pub fn accept(&mut self) -> Result<TcpStream, NetError> {
+        let handle = unsafe { net.mosaic_net_tcp_accept(self.handle) };
+        if handle < 0 {
+            return Err(NetError.AcceptFailed);
+        }
+        return Ok(TcpStream { handle: handle });
+    }
+
+    pub fn local_port(&self) -> u16 {
+        let port = unsafe { net.mosaic_net_local_port(self.handle) };
+        if port < 0 {
+            return 0;
+        }
+        return port as u16;
+    }
+
+    pub fn close(self) {
+        let TcpListener { handle } = self;
+        unsafe { net.mosaic_net_close(handle); }
+    }
+}
+
+@linear
+pub struct UdpSocket {
+    handle: net.mosaic_net_handle;
+}
+
+extend UdpSocket {
+    pub static fn bind(host: byte_view, port: u16) -> Result<UdpSocket, NetError> {
+        let handle = unsafe {
+            net.mosaic_net_udp_bind(
+                bytes_pointer(host),
+                host.len() as net.size_t,
+                port as c_int,
+            )
+        };
+        if handle < 0 {
+            return Err(NetError.BindFailed);
+        }
+        return Ok(UdpSocket { handle: handle });
+    }
+
+    pub static fn connect(host: byte_view, port: u16) -> Result<UdpSocket, NetError> {
+        let handle = unsafe {
+            net.mosaic_net_udp_connect(
+                bytes_pointer(host),
+                host.len() as net.size_t,
+                port as c_int,
+            )
+        };
+        if handle < 0 {
+            return Err(NetError.ConnectFailed);
+        }
+        return Ok(UdpSocket { handle: handle });
+    }
+
+    pub fn send(&mut self, bytes: byte_view) -> Result<usize, NetError> {
+        if bytes.len() == 0 {
+            return Ok(0);
+        }
+        let count = unsafe {
+            net.mosaic_net_send(
+                self.handle,
+                bytes_pointer(bytes) as raw<u8>,
+                bytes.len() as net.size_t,
+            )
+        };
+        return send_result(count);
+    }
+
+    pub fn recv(&mut self, buffer: slice_mut<u8>) -> Result<usize, NetError> {
+        if buffer.len() == 0 {
+            return Ok(0);
+        }
+        let count = unsafe {
+            net.mosaic_net_recv(
+                self.handle,
+                &raw mut buffer[0] as raw<u8>,
+                buffer.len() as net.size_t,
+            )
+        };
+        return receive_result(count);
+    }
+
+    pub fn send_to(
+        &mut self,
+        bytes: byte_view,
+        host: byte_view,
+        port: u16,
+    ) -> Result<usize, NetError> {
+        if bytes.len() == 0 {
+            return Ok(0);
+        }
+        let count = unsafe {
+            net.mosaic_net_udp_send_to(
+                self.handle,
+                bytes_pointer(bytes) as raw<u8>,
+                bytes.len() as net.size_t,
+                bytes_pointer(host),
+                host.len() as net.size_t,
+                port as c_int,
+            )
+        };
+        return send_result(count);
+    }
+
+    pub fn recv_from(
+        &mut self,
+        buffer: slice_mut<u8>,
+        host_out: slice_mut<u8>,
+    ) -> Result<Datagram, NetError> {
+        if buffer.len() == 0 || host_out.len() < 2 {
+            return Err(NetError.IoError);
+        }
+        var peer_port: c_int = -1;
+        let count = unsafe {
+            net.mosaic_net_udp_recv_from(
+                self.handle,
+                &raw mut buffer[0] as raw<u8>,
+                buffer.len() as net.size_t,
+                &raw mut host_out[0] as raw<u8> as raw<c_char>,
+                host_out.len() as net.size_t,
+                &raw mut peer_port,
+            )
+        };
+        if count < 0 || peer_port < 0 {
+            return Err(NetError.ReceiveFailed);
+        }
+        var host_length: usize = 0;
+        while host_length < host_out.len() && host_out[host_length] != 0 {
+            host_length += 1;
+        }
+        return Ok(Datagram {
+            length: count as usize,
+            port: peer_port as u16,
+            host_length: host_length,
+        });
+    }
+
+    pub fn local_port(&self) -> u16 {
+        let port = unsafe { net.mosaic_net_local_port(self.handle) };
+        if port < 0 {
+            return 0;
+        }
+        return port as u16;
+    }
+
+    pub fn close(self) {
+        let UdpSocket { handle } = self;
+        unsafe { net.mosaic_net_close(handle); }
+    }
+}

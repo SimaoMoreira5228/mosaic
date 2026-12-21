@@ -20,8 +20,10 @@
 #include "project/deps/resolve.hpp"
 #include "project/package/digest.hpp"
 #include "project/package/manifest.hpp"
+#include "stdlib.hpp"
 #include "target.hpp"
 #include "toolchain.hpp"
+#include "toolchain/paths.hpp"
 
 namespace mosaic::driver {
 
@@ -126,7 +128,8 @@ std::string config_identity(const CLibrary& library, std::string_view target_os)
 std::filesystem::path resolve_c_source(
     std::string_view name,
     const std::filesystem::path& source,
-    const Manifest* manifest
+    const Manifest* manifest,
+    const std::filesystem::path& support_dir
 ) {
     std::filesystem::path relative(name);
     if (relative.is_absolute()) {
@@ -137,6 +140,13 @@ std::filesystem::path resolve_c_source(
     std::filesystem::path local = source.parent_path() / relative;
     if (std::filesystem::is_regular_file(local, error)) {
         return std::filesystem::weakly_canonical(local, error);
+    }
+
+    if (!support_dir.empty()) {
+        const std::filesystem::path support = support_dir / relative;
+        if (std::filesystem::is_regular_file(support, error)) {
+            return std::filesystem::weakly_canonical(support, error);
+        }
     }
 
     if (manifest != nullptr) {
@@ -150,6 +160,31 @@ std::filesystem::path resolve_c_source(
         return std::filesystem::weakly_canonical(relative, error);
     }
     return local;
+}
+
+std::optional<std::filesystem::path> materialize_std_support(std::string& error) {
+    const std::optional<std::filesystem::path> cache = user_cache_root();
+    if (!cache) {
+        error = "cannot locate a cache directory; set MOSAIC_CACHE_DIR";
+        return std::nullopt;
+    }
+    const std::filesystem::path directory = *cache / "std-support";
+    std::error_code fs_error;
+    std::filesystem::create_directories(directory, fs_error);
+    if (fs_error) {
+        error = std::format("cannot create {}", directory.string());
+        return std::nullopt;
+    }
+    for (const stdlib::SupportFile& file : stdlib::support_files()) {
+        const std::filesystem::path target = directory / std::string(file.name);
+        std::ofstream output(target, std::ios::binary | std::ios::trunc);
+        output.write(file.text.data(), static_cast<std::streamsize>(file.text.size()));
+        if (!output) {
+            error = std::format("cannot write {}", target.string());
+            return std::nullopt;
+        }
+    }
+    return directory;
 }
 
 std::string header_identity(const std::string& resolved) {
@@ -229,6 +264,9 @@ void load_c_imports(
     if (const auto parsed = base::Target::parse(set.target)) {
         target_os = std::string(parsed->os_name());
     }
+    std::string support_error;
+    const std::optional<std::filesystem::path> std_support_dir =
+        materialize_std_support(support_error);
 
     for (std::size_t unit = 0; unit < set.asts.size(); ++unit) {
         front::Ast& ast = set.asts[unit];
@@ -242,6 +280,9 @@ void load_c_imports(
             add_unique(base_dirs, base_seen, manifest->root.string());
         }
         add_unique(base_dirs, base_seen, ".");
+        if (std_support_dir) {
+            add_unique(base_dirs, base_seen, std_support_dir->string());
+        }
 
         for (front::Import& import : ast.imports.mutable_list(ast.module.imports)) {
             if (!import.is_c || !import.header || !import.alias) {
@@ -280,6 +321,19 @@ void load_c_imports(
                 add_unique(request.include_dirs, dir_seen, directory);
             }
 
+            if (stdlib::find_support(header) != nullptr && !std_support_dir) {
+                diagnostics.error(
+                    "E-C-IMPORT",
+                    set.files[unit],
+                    import.span,
+                    std::format(
+                        "cannot materialize standard support header `{}`: {}",
+                        header,
+                        support_error
+                    )
+                );
+                continue;
+            }
             const std::string resolved = resolve_c_header(header, request.include_dirs);
             request.resolved = resolved;
             std::string identity =
@@ -306,8 +360,12 @@ void load_c_imports(
 
             if (import.with_source) {
                 const std::string source_name = std::string(interner.resolve(*import.with_source));
-                const std::filesystem::path source_path =
-                    resolve_c_source(source_name, source, manifest);
+                const std::filesystem::path source_path = resolve_c_source(
+                    source_name,
+                    source,
+                    manifest,
+                    std_support_dir ? *std_support_dir : std::filesystem::path{}
+                );
 
                 std::error_code source_error;
                 if (!std::filesystem::is_regular_file(source_path, source_error)) {
@@ -330,6 +388,11 @@ void load_c_imports(
                     parsed.include_dirs = request.include_dirs;
                     parsed.standard = request.standard;
                     parsed.sources.push_back(source_path.string());
+                    if (stdlib::find_support(header) != nullptr && target_os == "windows") {
+                        if (header == "mosaic_net.h") {
+                            parsed.link_flags.push_back("-lws2_32");
+                        }
+                    }
                     set.c_units.push_back(std::move(parsed));
                 }
             }

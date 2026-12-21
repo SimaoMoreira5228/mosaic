@@ -1,0 +1,260 @@
+module selftest_net;
+
+import std.core.bytes;
+import std.core.result;
+import std.core.str;
+import std.net;
+import std.testing;
+
+fn expect_equals(actual: byte_view, expected: string_view) {
+    let other = expected.as_bytes();
+    testing.expect_eq(actual.len(), other.len());
+    var index: usize = 0;
+    while index < actual.len() {
+        testing.expect_eq(actual[index], other[index]);
+        index += 1;
+    }
+}
+
+fn udp_roundtrip() {
+    var socket = match net.UdpSocket.bind("127.0.0.1".as_bytes(), 0) {
+        Ok(value) => value,
+        Err(_) => {
+            testing.expect(false);
+            unreachable();
+        }
+    };
+    let port = socket.local_port();
+    testing.expect(port > 0);
+    let sent = testing.expect_ok(socket.send_to("ping".as_bytes(), "127.0.0.1".as_bytes(), port));
+    testing.expect_eq(sent, 4);
+
+    var payload: u8[64] = [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+    ];
+    var host: u8[64] = [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+    ];
+    let payload_sink = &mut payload;
+    let host_sink = &mut host;
+    let datagram = testing.expect_ok(socket.recv_from(payload_sink[:], host_sink[:]));
+    testing.expect_eq(datagram.length, 4);
+    testing.expect_eq(datagram.port, port);
+    let payload_view = unsafe { byte_view.from_parts(&payload[0] as raw<u8>, datagram.length) };
+    let host_view = unsafe { byte_view.from_parts(&host[0] as raw<u8>, datagram.host_length) };
+    expect_equals(payload_view, "ping");
+    expect_equals(host_view, "127.0.0.1");
+    socket.close();
+}
+
+fn tcp_roundtrip() {
+    var listener = match net.TcpListener.bind("127.0.0.1".as_bytes(), 0) {
+        Ok(value) => value,
+        Err(_) => {
+            testing.expect(false);
+            unreachable();
+        }
+    };
+    let port = listener.local_port();
+    testing.expect(port > 0);
+
+    var client = match net.TcpStream.connect("127.0.0.1".as_bytes(), port) {
+        Ok(value) => value,
+        Err(_) => {
+            testing.expect(false);
+            unreachable();
+        }
+    };
+    var server = match listener.accept() {
+        Ok(value) => value,
+        Err(_) => {
+            testing.expect(false);
+            unreachable();
+        }
+    };
+    testing.expect_ok(client.write_all("hello".as_bytes()));
+
+    var request: u8[16] = [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+    ];
+    let request_sink = &mut request;
+    let count = testing.expect_ok(server.read(request_sink[:]));
+    testing.expect_eq(count, 5);
+    let request_view = unsafe { byte_view.from_parts(&request[0] as raw<u8>, count) };
+    expect_equals(request_view, "hello");
+    testing.expect_eq(testing.expect_ok(server.write("world".as_bytes())), 5);
+
+    var reply: u8[16] = [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+    ];
+    let reply_sink = &mut reply;
+    let reply_count = testing.expect_ok(client.read(reply_sink[:]));
+    testing.expect_eq(reply_count, 5);
+    let reply_view = unsafe { byte_view.from_parts(&reply[0] as raw<u8>, reply_count) };
+    expect_equals(reply_view, "world");
+    client.close();
+    server.close();
+    listener.close();
+}
+
+fn main() {
+    udp_roundtrip();
+    tcp_roundtrip();
+    print("ok");
+}
