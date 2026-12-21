@@ -38,6 +38,7 @@ if(MOSAIC_BUILD_TESTS)
                 --cc ${CMAKE_C_COMPILER}
                 --repetitions 1
         )
+        set_tests_properties(performance.kernels PROPERTIES RUN_SERIAL TRUE)
     endif()
 
     mosaic_add_unit_tests(mosaic_bench_tests
