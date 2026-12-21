@@ -1,0 +1,223 @@
+module acceptance_semantic_meta_shape_ops;
+
+import std.core.option;
+import std.meta;
+import std.shape;
+
+@shape.generate
+@meta.grant_construct
+@meta.grant_mutate
+struct Record {
+    id: i32;
+    active: bool;
+    label: string_view;
+}
+
+struct Owned {
+    id: i32;
+
+    fn drop(&mut self) {
+        print("owned dropped");
+    }
+}
+
+extend Owned : meta.FieldConstruct {
+    static fn read_from<S: meta.FieldSource>(source: &S, name: string_view) -> Owned {
+        return Owned { id: source.read_i32(name) };
+    }
+}
+
+@shape.generate
+@meta.grant_construct
+struct Constructed {
+    id: i32;
+    owned: Owned;
+    label: string_view;
+}
+
+@shape.generate
+@meta.grant_mutate
+struct Holder {
+    owned: Owned;
+    flag: bool;
+}
+
+struct Reader {
+    count: usize;
+    id_sum: i32;
+    active: bool;
+    label: string_view;
+}
+
+extend Reader : meta.FieldVisitor {
+    fn visit_bool(&mut self, name: string_view, value: bool) {
+        self.count = self.count + 1;
+        if name == "active" {
+            self.active = value;
+        }
+    }
+
+    fn visit_i32(&mut self, name: string_view, value: i32) {
+        self.count = self.count + 1;
+        if name == "id" {
+            self.id_sum = self.id_sum + value;
+        }
+    }
+
+    fn visit_i64(&mut self, name: string_view, value: i64) {
+        self.count = self.count + 1;
+    }
+
+    fn visit_u64(&mut self, name: string_view, value: u64) {
+        self.count = self.count + 1;
+    }
+
+    fn visit_f64(&mut self, name: string_view, value: f64) {
+        self.count = self.count + 1;
+    }
+
+    fn visit_string_view(&mut self, name: string_view, value: string_view) {
+        self.count = self.count + 1;
+        if name == "label" {
+            self.label = value;
+        }
+    }
+
+    fn visit_other<T>(&mut self, name: string_view, value: &T) {
+        self.count = self.count + 1;
+    }
+}
+
+struct Mutator {
+    count: usize;
+}
+
+extend Mutator : meta.FieldMutator {
+    fn mutate_bool(&mut self, name: string_view, value: &mut bool) {
+        self.count = self.count + 1;
+        if name == "active" {
+            if *value {
+                *value = false;
+            } else {
+                *value = true;
+            }
+        }
+    }
+
+    fn mutate_i32(&mut self, name: string_view, value: &mut i32) {
+        self.count = self.count + 1;
+        if name == "id" {
+            *value = *value + 100;
+        }
+    }
+
+    fn mutate_i64(&mut self, name: string_view, value: &mut i64) {
+        self.count = self.count + 1;
+    }
+
+    fn mutate_u64(&mut self, name: string_view, value: &mut u64) {
+        self.count = self.count + 1;
+    }
+
+    fn mutate_f64(&mut self, name: string_view, value: &mut f64) {
+        self.count = self.count + 1;
+    }
+
+    fn mutate_string_view(&mut self, name: string_view, value: &mut string_view) {
+        self.count = self.count + 1;
+        if name == "label" {
+            *value = "changed";
+        }
+    }
+
+    fn mutate_other<T>(&mut self, name: string_view, value: &mut T) {
+        self.count = self.count + 1;
+    }
+}
+
+struct Source {
+    id: i32;
+    active: bool;
+    label: string_view;
+    failed: bool;
+}
+
+extend Source : meta.FieldSource {
+    fn read_bool(&self, name: string_view) -> bool {
+        return self.active;
+    }
+
+    fn read_i32(&self, name: string_view) -> i32 {
+        return self.id;
+    }
+
+    fn read_i64(&self, name: string_view) -> i64 {
+        return 0;
+    }
+
+    fn read_u64(&self, name: string_view) -> u64 {
+        return 0;
+    }
+
+    fn read_f64(&self, name: string_view) -> f64 {
+        return 0.0;
+    }
+
+    fn read_string_view(&self, name: string_view) -> string_view {
+        return self.label;
+    }
+
+    fn has_error(&self) -> bool {
+        return self.failed;
+    }
+}
+
+fn main() {
+    let record = Record { id: 7, active: true, label: "alpha" };
+    let shape = meta.materialize<Record>();
+
+    var reader = Reader { count: 0, id_sum: 0, active: false, label: "" };
+    shape.visit(&record, &mut reader);
+    print(reader.count);
+    print(reader.id_sum);
+    print(reader.active);
+    print(reader.label);
+
+    var mutable = Record { id: 3, active: true, label: "before" };
+    var mutator = Mutator { count: 0 };
+    shape.visit_mut(&mut mutable, &mut mutator);
+    print(mutator.count);
+    print(mutable.id);
+    print(mutable.active);
+    print(mutable.label);
+
+    var source = Source { id: 42, active: false, label: "built", failed: false };
+    let built = shape.construct_from(&source).unwrap();
+    print(built.id);
+    print(built.active);
+    print(built.label);
+
+    var failing = Source { id: 1, active: true, label: "nope", failed: true };
+    let missing = shape.construct_from(&failing);
+    print(missing.is_none());
+
+    let constructed_shape = meta.materialize<Constructed>();
+    var constructed_source = Source { id: 21, active: false, label: "made", failed: false };
+    let constructed = constructed_shape.construct_from(&constructed_source).unwrap();
+    print(constructed.id);
+    print(constructed.label);
+
+    var failing_constructed_source = Source { id: 22, active: true, label: "lost", failed: true };
+    let no_constructed = constructed_shape.construct_from(&failing_constructed_source);
+    print(no_constructed.is_none());
+
+    let holder = Holder { owned: Owned { id: 9 }, flag: true };
+    let holder_shape = meta.materialize<Holder>();
+    var other_reader = Reader { count: 0, id_sum: 0, active: false, label: "" };
+    holder_shape.visit(&holder, &mut other_reader);
+    print(other_reader.count);
+    var other_mutator = Mutator { count: 0 };
+    var mutable_holder = Holder { owned: Owned { id: 10 }, flag: false };
+    holder_shape.visit_mut(&mut mutable_holder, &mut other_mutator);
+    print(other_mutator.count);
+}

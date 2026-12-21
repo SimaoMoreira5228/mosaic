@@ -67,6 +67,11 @@ bool Expander::expand() {
     if (!emitted_.empty() && !materialize_emitted()) {
         return false;
     }
+    for (const ShapeHookRequest& hook : shape_hooks_) {
+        if (!materialize_shape_hook(hook)) {
+            return false;
+        }
+    }
     return changed_;
 }
 
@@ -408,6 +413,7 @@ bool Expander::execute_generator(const GeneratorApplication& application) {
     }
 
     const std::size_t emitted_mark = emitted_.size();
+    const std::size_t hook_mark = shape_hooks_.size();
     application_span_ = application.span;
     application_unit_ = application.unit;
     current_target_ = target_def;
@@ -428,6 +434,7 @@ bool Expander::execute_generator(const GeneratorApplication& application) {
 
     if (!ok) {
         emitted_.resize(emitted_mark);
+        shape_hooks_.resize(hook_mark);
         if (!failed_) {
             diagnostics_.error(
                 meta_generator_error,
@@ -610,6 +617,33 @@ bool Expander::require_interface(const TypeHandlePtr& type, sema::DefId iface, b
     );
     failed_ = true;
     return false;
+}
+
+sema::DefId Expander::meta_interface_def(std::string_view name) const {
+    const sema::Package& package = resolved_.package;
+    const base::Symbol wanted = interner_.intern(name);
+    for (std::uint32_t index = 0; index < package.defs.size(); ++index) {
+        const sema::DefId def{index};
+        const sema::Def& data = package.defs[def];
+        if (data.kind != sema::DefKind::Interface || data.name != wanted || !data.item.valid()) {
+            continue;
+        }
+        if (interner_.resolve(package.modules[data.module].path) != "std.meta") {
+            continue;
+        }
+        return def;
+    }
+    return {};
+}
+
+TypeHandlePtr Expander::meta_interface(std::string_view name) const {
+    const sema::DefId def = meta_interface_def(name);
+    if (!def.valid()) {
+        return nullptr;
+    }
+    return std::make_shared<TypeHandle>(
+        TypeHandle{.kind = TypeHandle::Kind::Interface, .def = def}
+    );
 }
 
 bool expand(

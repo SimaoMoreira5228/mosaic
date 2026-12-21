@@ -171,6 +171,18 @@ struct EmittedImpl {
     base::Span span;
 };
 
+enum class ShapeHookKind : std::uint8_t {
+    Read,
+    Mutate,
+    Construct,
+};
+
+struct ShapeHookRequest {
+    sema::DefId target = {};
+    ShapeHookKind kind = ShapeHookKind::Read;
+    base::Span span = {};
+};
+
 class Expander {
   public:
     Expander(
@@ -214,6 +226,9 @@ class Expander {
     bool execute_generator(const GeneratorApplication& application);
     bool materialize_emitted();
     bool materialize_impl(const EmittedImpl& emitted);
+    bool materialize_shape_hook(const ShapeHookRequest& hook);
+    [[nodiscard]] sema::DefId meta_interface_def(std::string_view name) const;
+    [[nodiscard]] TypeHandlePtr meta_interface(std::string_view name) const;
 
     Flow eval_expr(std::uint32_t unit, front::ExprId id, std::size_t depth);
     Flow eval_block(std::uint32_t unit, const front::BlockExpr& block, std::size_t depth);
@@ -288,6 +303,7 @@ class Expander {
 
     std::vector<GeneratorApplication> applications_;
     std::vector<EmittedImpl> emitted_;
+    std::vector<ShapeHookRequest> shape_hooks_;
     std::map<MetadataKey, std::vector<MetadataEntry>> metadata_;
     std::unordered_map<std::uint32_t, std::uint8_t> grants_;
     std::unordered_map<std::uint32_t, Value> locals_;

@@ -58,6 +58,70 @@ extend<T: ShapeOf> Shape<T> {
     }
 }
 
+pub interface FieldVisitor {
+    fn visit_bool(&mut self, name: string_view, value: bool);
+    fn visit_i32(&mut self, name: string_view, value: i32);
+    fn visit_i64(&mut self, name: string_view, value: i64);
+    fn visit_u64(&mut self, name: string_view, value: u64);
+    fn visit_f64(&mut self, name: string_view, value: f64);
+    fn visit_string_view(&mut self, name: string_view, value: string_view);
+    fn visit_other<T>(&mut self, name: string_view, value: &T);
+}
+
+pub interface FieldReadable {
+    fn visit_fields<V: FieldVisitor>(&self, visitor: &mut V);
+}
+
+pub interface FieldMutator {
+    fn mutate_bool(&mut self, name: string_view, value: &mut bool);
+    fn mutate_i32(&mut self, name: string_view, value: &mut i32);
+    fn mutate_i64(&mut self, name: string_view, value: &mut i64);
+    fn mutate_u64(&mut self, name: string_view, value: &mut u64);
+    fn mutate_f64(&mut self, name: string_view, value: &mut f64);
+    fn mutate_string_view(&mut self, name: string_view, value: &mut string_view);
+    fn mutate_other<T>(&mut self, name: string_view, value: &mut T);
+}
+
+pub interface FieldMutable {
+    fn visit_fields_mut<V: FieldMutator>(&mut self, visitor: &mut V);
+}
+
+pub interface FieldSource {
+    fn read_bool(&self, name: string_view) -> bool;
+    fn read_i32(&self, name: string_view) -> i32;
+    fn read_i64(&self, name: string_view) -> i64;
+    fn read_u64(&self, name: string_view) -> u64;
+    fn read_f64(&self, name: string_view) -> f64;
+    fn read_string_view(&self, name: string_view) -> string_view;
+    fn has_error(&self) -> bool;
+}
+
+pub interface FieldConstruct {
+    static fn read_from<S: FieldSource>(source: &S, name: string_view) -> Self;
+}
+
+pub interface ShapeConstructible {
+    static fn construct_from<S: FieldSource>(source: &S) -> Option<Self>;
+}
+
+extend<T: ShapeOf + FieldReadable> Shape<T> {
+    pub fn visit<V: FieldVisitor>(&self, value: &T, visitor: &mut V) {
+        value.visit_fields(visitor);
+    }
+}
+
+extend<T: ShapeOf + FieldMutable> Shape<T> {
+    pub fn visit_mut<V: FieldMutator>(&self, value: &mut T, visitor: &mut V) {
+        value.visit_fields_mut(visitor);
+    }
+}
+
+extend<T: ShapeOf + ShapeConstructible> Shape<T> {
+    pub fn construct_from<S: FieldSource>(&self, source: &S) -> Option<T> {
+        return T.construct_from(source);
+    }
+}
+
 pub interface Described {
     fn shape_name(&self) -> string_view;
     fn shape_field_count(&self) -> usize;
@@ -137,3 +201,9 @@ pub fn require_inspect(ty: TypeInfo);
 pub fn require_construct(ty: TypeInfo);
 
 pub fn require_mutate(ty: TypeInfo);
+
+pub fn emit_shape_read(target: TypeInfo);
+
+pub fn emit_shape_mutate(target: TypeInfo);
+
+pub fn emit_shape_construct(target: TypeInfo);

@@ -497,6 +497,55 @@ Expander::Flow Expander::eval_meta_call(
         }
         return Flow{.kind = Flow::Kind::Value, .value = none_value()};
     }
+    if (name == "emit_shape_read" || name == "emit_shape_mutate" ||
+        name == "emit_shape_construct") {
+        if (args.size() != 1 || args[0].kind != Value::Kind::TypeInfo || !args[0].type) {
+            return error("shape hook emission expects a target type");
+        }
+        const TypeHandlePtr& type = args[0].type;
+        if (type->kind != TypeHandle::Kind::Sema || !type->def.valid()) {
+            return error("shape hooks need a declared type");
+        }
+        const sema::DefId target = type->def;
+        const sema::AdtInfo* info = typed_.adts.find(target);
+        if (info == nullptr || info->is_enum) {
+            return error("shape field hooks currently support structs only");
+        }
+        const std::string_view grant_name = name == "emit_shape_read"
+            ? "grant_inspect"
+            : (name == "emit_shape_mutate" ? "grant_mutate" : "grant_construct");
+        const std::uint8_t needed =
+            name == "emit_shape_read" ? 1U : (name == "emit_shape_mutate" ? 4U : 2U);
+        const auto found = grants_.find(target.value);
+        const bool attached = name == "emit_shape_read" &&
+            (target == current_target_ ||
+             resolved_.package.defs[target].module ==
+                 resolved_.package.unit_modules[current_unit_]);
+        if (!attached && (found == grants_.end() || (found->second & needed) == 0)) {
+            diagnostics_.error(
+                meta_type_error,
+                files_[application_unit_],
+                application_span_,
+                std::format(
+                    "type `{}` lacks the `@meta.{}` grant before emitting shape hooks",
+                    type_label(type),
+                    grant_name
+                )
+            );
+            failed_ = true;
+            return Flow{};
+        }
+        ShapeHookKind kind = ShapeHookKind::Read;
+        if (name == "emit_shape_mutate") {
+            kind = ShapeHookKind::Mutate;
+        } else if (name == "emit_shape_construct") {
+            kind = ShapeHookKind::Construct;
+        }
+        shape_hooks_.push_back(
+            ShapeHookRequest{.target = target, .kind = kind, .span = application_span_}
+        );
+        return Flow{.kind = Flow::Kind::Value, .value = none_value()};
+    }
     if (name == "emit_conformance") {
         if (args.size() != 2 || args[0].kind != Value::Kind::TypeInfo || !args[0].type ||
             args[1].kind != Value::Kind::TypeInfo || !args[1].type) {

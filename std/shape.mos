@@ -118,4 +118,14 @@ pub generator generate(target: meta.StructInfo) {
     meta.append(field_type_body, meta.return_value(meta.string_value("")));
     field_type.body(field_type_body);
     meta.emit_impl(target.ty, shape_iface, field_type);
+
+    if !target.is_enum {
+        meta.emit_shape_read(target.ty);
+        if target.can_mutate {
+            meta.emit_shape_mutate(target.ty);
+        }
+        if target.can_construct {
+            meta.emit_shape_construct(target.ty);
+        }
+    }
 }
