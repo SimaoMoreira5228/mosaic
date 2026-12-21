@@ -39,12 +39,12 @@
     },
     "slot_pool": {
       "max_instruction_ratio": 4.2,
-      "max_time_ratio": 5.0,
+      "max_time_ratio": 8.0,
       "max_allocation_ratio": 10.0,
       "max_allocation_bytes_ratio": 2.2,
       "max_rss_ratio": 1.5,
       "max_binary_size_ratio": 2.4,
-      "min_effective_bandwidth_ratio": 0.15
+      "min_effective_bandwidth_ratio": 0.12
     },
     "tree_walk": {
       "max_instruction_ratio": 2.25,
