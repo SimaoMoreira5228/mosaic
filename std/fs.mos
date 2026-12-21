@@ -225,6 +225,65 @@ pub fn rename(old_path: c_string_view, new_path: c_string_view) -> Result<void, 
     return Ok();
 }
 
+fn path_buffer_result(status: c_int, length: native.size_t) -> Result<usize, io.IoError> {
+    if status == -2 {
+        return Err(io.IoError.NoSpace);
+    }
+    if status != 0 {
+        return Err(io.IoError.Other);
+    }
+    return Ok(length as usize);
+}
+
+pub fn canonicalize(path: c_string_view, out: slice_mut<u8>) -> Result<usize, io.IoError> {
+    if out.len() == 0 {
+        return Err(io.IoError.NoSpace);
+    }
+    var length: native.size_t = 0;
+    let status = unsafe {
+        native.mosaic_fs_canonicalize(
+            path.as_raw(),
+            &raw mut out[0] as raw<c_char>,
+            out.len() as native.size_t,
+            &raw mut length,
+        )
+    };
+    return path_buffer_result(status, length);
+}
+
+pub fn read_link(path: c_string_view, out: slice_mut<u8>) -> Result<usize, io.IoError> {
+    if out.len() == 0 {
+        return Err(io.IoError.NoSpace);
+    }
+    var length: native.size_t = 0;
+    let status = unsafe {
+        native.mosaic_fs_read_link(
+            path.as_raw(),
+            &raw mut out[0] as raw<c_char>,
+            out.len() as native.size_t,
+            &raw mut length,
+        )
+    };
+    return path_buffer_result(status, length);
+}
+
+pub fn symlink_file(target: c_string_view, link_path: c_string_view) -> Result<void, io.IoError> {
+    if unsafe { native.mosaic_fs_symlink_file(target.as_raw(), link_path.as_raw()) } != 0 {
+        return Err(io.IoError.Other);
+    }
+    return Ok();
+}
+
+pub fn symlink_directory(
+    target: c_string_view,
+    link_path: c_string_view,
+) -> Result<void, io.IoError> {
+    if unsafe { native.mosaic_fs_symlink_directory(target.as_raw(), link_path.as_raw()) } != 0 {
+        return Err(io.IoError.Other);
+    }
+    return Ok();
+}
+
 pub fn temporary_directory(
     prefix: string_view,
     path: slice_mut<u8>,

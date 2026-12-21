@@ -33,6 +33,10 @@ void mosaic_fs_file_abandon(void* stream);
 int mosaic_fs_create_directory(const char* path);
 int mosaic_fs_remove(const char* path);
 int mosaic_fs_rename(const char* old_path, const char* new_path);
+int mosaic_fs_canonicalize(const char* path, char* out, size_t capacity, size_t* out_length);
+int mosaic_fs_symlink_file(const char* target, const char* link_path);
+int mosaic_fs_symlink_directory(const char* target, const char* link_path);
+int mosaic_fs_read_link(const char* path, char* out, size_t capacity, size_t* out_length);
 int mosaic_fs_file_sync(void* stream);
 
 mosaic_fs_handle mosaic_fs_directory_open(const char* path);

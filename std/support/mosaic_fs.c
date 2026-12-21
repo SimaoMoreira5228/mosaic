@@ -1,3 +1,7 @@
+#if defined(__APPLE__) && !defined(_DARWIN_C_SOURCE)
+#define _DARWIN_C_SOURCE
+#endif
+
 #if !defined(_WIN32)
 #ifndef _DEFAULT_SOURCE
 #define _DEFAULT_SOURCE

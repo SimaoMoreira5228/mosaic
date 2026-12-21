@@ -402,3 +402,70 @@ int mosaic_fs_temporary_directory(
     free(template);
     return 0;
 }
+
+int mosaic_fs_canonicalize(const char* path, char* out, size_t capacity, size_t* out_length) {
+    if (path == NULL || out == NULL) {
+        return -1;
+    }
+    char* resolved = realpath(path, NULL);
+    if (resolved == NULL) {
+        return -1;
+    }
+    size_t length = strlen(resolved);
+    if (out_length != NULL) {
+        *out_length = length;
+    }
+    if (capacity <= length) {
+        free(resolved);
+        return -2;
+    }
+    memcpy(out, resolved, length + 1);
+    free(resolved);
+    return 0;
+}
+
+int mosaic_fs_symlink_file(const char* target, const char* link_path) {
+    if (target == NULL || link_path == NULL) {
+        return -1;
+    }
+    return symlink(target, link_path) == 0 ? 0 : -1;
+}
+
+int mosaic_fs_symlink_directory(const char* target, const char* link_path) {
+    return mosaic_fs_symlink_file(target, link_path);
+}
+
+int mosaic_fs_read_link(const char* path, char* out, size_t capacity, size_t* out_length) {
+    if (path == NULL || out == NULL) {
+        return -1;
+    }
+    size_t buffer_size = 256;
+    while (buffer_size <= 1048576) {
+        char* buffer = (char*)malloc(buffer_size);
+        if (buffer == NULL) {
+            return -1;
+        }
+        ssize_t count = readlink(path, buffer, buffer_size);
+        if (count < 0) {
+            free(buffer);
+            return -1;
+        }
+        if ((size_t)count < buffer_size) {
+            size_t length = (size_t)count;
+            if (out_length != NULL) {
+                *out_length = length;
+            }
+            if (capacity <= length) {
+                free(buffer);
+                return -2;
+            }
+            memcpy(out, buffer, length);
+            out[length] = '\0';
+            free(buffer);
+            return 0;
+        }
+        free(buffer);
+        buffer_size *= 2;
+    }
+    return -1;
+}

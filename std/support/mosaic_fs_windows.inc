@@ -4,6 +4,11 @@
 #include <stdio.h>
 #include <wchar.h>
 #include <windows.h>
+#include <winioctl.h>
+
+#ifndef SYMBOLIC_LINK_FLAG_FILE
+#define SYMBOLIC_LINK_FLAG_FILE 0
+#endif
 
 struct mosaic_directory {
     HANDLE handle;
@@ -190,74 +195,7 @@ void* mosaic_fs_file_open(const char* path, int create) {
     return stream;
 }
 
-void* mosaic_fs_file_temporary(void) {
-    return tmpfile();
-}
-
-long long mosaic_fs_file_read(void* stream, unsigned char* buffer, size_t length) {
-    if (stream == NULL || (buffer == NULL && length != 0)) {
-        return -1;
-    }
-    if (length == 0) {
-        return 0;
-    }
-    size_t count = fread(buffer, 1, length, (FILE*)stream);
-    if (count == 0 && ferror((FILE*)stream) != 0) {
-        return -1;
-    }
-    return (long long)count;
-}
-
-long long mosaic_fs_file_write(void* stream, const unsigned char* data, size_t length) {
-    if (stream == NULL || (data == NULL && length != 0)) {
-        return -1;
-    }
-    if (length == 0) {
-        return 0;
-    }
-    size_t count = fwrite(data, 1, length, (FILE*)stream);
-    if (count == 0 && ferror((FILE*)stream) != 0) {
-        return -1;
-    }
-    return (long long)count;
-}
-
-int mosaic_fs_file_seek_start(void* stream, long long offset) {
-    if (stream == NULL) {
-        return -1;
-    }
-    return _fseeki64((FILE*)stream, offset, SEEK_SET) == 0 ? 0 : -1;
-}
-
-long long mosaic_fs_file_tell(void* stream) {
-    if (stream == NULL) {
-        return -1;
-    }
-    __int64 position = _ftelli64((FILE*)stream);
-    return position < 0 ? -1 : (long long)position;
-}
-
-int mosaic_fs_file_flush(void* stream) {
-    if (stream == NULL) {
-        return -1;
-    }
-    return fflush((FILE*)stream) == 0 ? 0 : -1;
-}
-
-int mosaic_fs_file_close(void* stream) {
-    if (stream == NULL) {
-        return -1;
-    }
-    int flushed = fflush((FILE*)stream);
-    int closed = fclose((FILE*)stream);
-    return flushed == 0 && closed == 0 ? 0 : -1;
-}
-
-void mosaic_fs_file_abandon(void* stream) {
-    if (stream != NULL) {
-        fclose(stream);
-    }
-}
+#include "mosaic_fs_windows_stream.inc"
 
 int mosaic_fs_create_directory(const char* path) {
     wchar_t* wide = utf8_text_to_wide(path);
@@ -298,6 +236,8 @@ int mosaic_fs_rename(const char* old_path, const char* new_path) {
     free(new_wide);
     return moved ? 0 : -1;
 }
+
+#include "mosaic_fs_windows_links.inc"
 
 int mosaic_fs_file_sync(void* stream) {
     if (stream == NULL) {
