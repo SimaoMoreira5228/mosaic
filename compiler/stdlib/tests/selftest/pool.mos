@@ -22,7 +22,7 @@ fn insert_and_remove() {
     testing.expect_eq(first.index(), 0);
     testing.expect_eq(second.index(), 1);
     testing.expect_eq(first.generation(), 1);
-    testing.expect_eq(second.generation(), 1);
+    testing.expect_eq(second.generation(), 2);
     testing.expect_eq(*slots_pool.get(first).unwrap(), 11);
     testing.expect_eq(*slots_pool.get(second).unwrap(), 22);
     testing.expect(slots_pool.contains(first));

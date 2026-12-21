@@ -57,6 +57,24 @@ fn element<T>(data: raw<T>, index: usize) -> raw<T> {
     return unsafe { (data as usize + index * size_of<T>()) as raw<T> };
 }
 
+extend<A: alloc.Allocator> Vec<u8, A> {
+    pub fn try_push_bytes(&mut self, bytes: byte_view) -> Result<void, alloc.AllocError> {
+        let count = bytes.len();
+        if count == 0 {
+            return Ok();
+        }
+        let reserved = self.try_reserve(count);
+        if reserved.is_err() {
+            return Err(reserved.unwrap_err());
+        }
+        let destination = unsafe { (self.data as usize + self.length) as raw<u8> };
+        let source = unsafe { &bytes[0] as raw<u8> };
+        unsafe { ptr_copy(destination, source, count); }
+        self.length += count;
+        return Ok();
+    }
+}
+
 extend<T, A: alloc.Allocator> Vec<T, A> {
     pub static fn new_in(allocator: A) -> Vec<T, A> {
         return Vec {

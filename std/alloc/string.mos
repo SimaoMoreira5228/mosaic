@@ -58,18 +58,9 @@ extend<A: alloc.Allocator> String<A> {
         }
 
         var value: String<A> = String { bytes: vec.Vec.new_in(allocator) };
-        let reserved = value.bytes.try_reserve(source.len());
-        if reserved.is_err() {
+        let pushed = value.bytes.try_push_bytes(source);
+        if pushed.is_err() {
             return Err(Utf8Error.OutOfMemory);
-        }
-
-        var index: usize = 0;
-        while index < source.len() {
-            let pushed = value.bytes.try_push(source[index]);
-            if pushed.is_err() {
-                return Err(Utf8Error.OutOfMemory);
-            }
-            index += 1;
         }
         return Ok(value);
     }
@@ -99,21 +90,7 @@ extend<A: alloc.Allocator> String<A> {
     }
 
     pub fn try_push_str(&mut self, text: string_view) -> Result<void, alloc.AllocError> {
-        let reserved = self.bytes.try_reserve(text.len());
-        if reserved.is_err() {
-            return Err(reserved.unwrap_err());
-        }
-
-        let source = text.as_bytes();
-        var index: usize = 0;
-        while index < source.len() {
-            let pushed = self.bytes.try_push(source[index]);
-            if pushed.is_err() {
-                return Err(pushed.unwrap_err().error());
-            }
-            index += 1;
-        }
-        return Ok();
+        return self.bytes.try_push_bytes(text.as_bytes());
     }
 
     pub fn try_push_byte(&mut self, byte: u8) -> Result<void, Utf8Error> {

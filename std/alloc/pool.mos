@@ -22,47 +22,50 @@ extend<T> Handle<T> {
 pub struct SlotPool<T> {
     slots: slice_mut<Option<T>>;
     generations: slice_mut<u32>;
+    free_head: usize;
+    free_count: usize;
+    generation_counter: u32;
     used: usize;
 
     pub fn drop(&mut self) {
-        var index: usize = 0;
-        while index < self.slots.length {
-            self.slots[index] = None;
-            index += 1;
-        }
+        self.clear();
     }
 }
 
 pub fn new<T>(slots: slice_mut<Option<T>>, generations: slice_mut<u32>) -> SlotPool<T> {
-    var slot: usize = 0;
-    while slot < slots.length {
-        slots[slot] = None;
-        slot += 1;
+    var capacity = slots.length;
+    if generations.length < capacity {
+        capacity = generations.length;
     }
-
-    var generation: usize = 0;
-    while generation < generations.length {
-        generations[generation] = 0;
-        generation += 1;
+    var index: usize = 0;
+    while index < capacity {
+        slots[index] = None;
+        generations[index] = if index + 1 < capacity { (index + 1) as u32 } else { 0 };
+        index += 1;
     }
-
-    return SlotPool { slots: slots, generations: generations, used: 0 };
+    return SlotPool {
+        slots: slots,
+        generations: generations,
+        free_head: 0,
+        free_count: capacity,
+        generation_counter: 0,
+        used: 0,
+    };
 }
 
 extend<T> SlotPool<T> {
     pub fn insert(&mut self, value: T) -> Result<Handle<T>, T> {
-        var index: usize = 0;
-        let capacity = self.capacity();
-        while index < capacity {
-            if self.slots[index].is_none() {
-                self.slots[index] = Some(value);
-                self.generations[index] = wrapping_add(self.generations[index], 1);
-                self.used += 1;
-                return Ok(Handle { index: index, generation: self.generations[index] });
-            }
-            index += 1;
+        if self.free_count == 0 {
+            return Err(value);
         }
-        return Err(value);
+        let index = self.free_head;
+        self.free_head = self.generations[index] as usize;
+        self.free_count -= 1;
+        self.generation_counter = wrapping_add(self.generation_counter, 1);
+        self.generations[index] = self.generation_counter;
+        self.slots[index] = Some(value);
+        self.used += 1;
+        return Ok(Handle { index: index, generation: self.generation_counter });
     }
 
     pub fn get(&self, handle: Handle<T>) -> Option<&T> {
@@ -83,9 +86,12 @@ extend<T> SlotPool<T> {
         if !self.contains(handle) {
             return None;
         }
-        self.generations[handle.index] = wrapping_add(self.generations[handle.index], 1);
+        let removed = self.slots[handle.index].take();
+        self.generations[handle.index] = self.free_head as u32;
+        self.free_head = handle.index;
+        self.free_count += 1;
         self.used -= 1;
-        return self.slots[handle.index].take();
+        return removed;
     }
 
     pub fn contains(&self, handle: Handle<T>) -> bool {
@@ -114,9 +120,11 @@ extend<T> SlotPool<T> {
         let capacity = self.capacity();
         while index < capacity {
             self.slots[index] = None;
-            self.generations[index] = wrapping_add(self.generations[index], 1);
+            self.generations[index] = if index + 1 < capacity { (index + 1) as u32 } else { 0 };
             index += 1;
         }
+        self.free_head = 0;
+        self.free_count = capacity;
         self.used = 0;
     }
 }

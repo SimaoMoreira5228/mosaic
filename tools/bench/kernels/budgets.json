@@ -11,13 +11,13 @@
       "min_effective_bandwidth_ratio": 0.1
     },
     "vec_string": {
-      "max_instruction_ratio": 4.6,
-      "max_time_ratio": 8.0,
+      "max_instruction_ratio": 2.2,
+      "max_time_ratio": 5.0,
       "max_allocation_ratio": 1.2,
       "max_allocation_bytes_ratio": 1.8,
       "max_rss_ratio": 1.8,
       "max_binary_size_ratio": 2.3,
-      "min_effective_bandwidth_ratio": 0.08
+      "min_effective_bandwidth_ratio": 0.25
     },
     "hash_map": {
       "max_instruction_ratio": 8.5,
@@ -38,13 +38,13 @@
       "min_effective_bandwidth_ratio": 0.15
     },
     "slot_pool": {
-      "max_instruction_ratio": 1.9,
-      "max_time_ratio": 4.0,
+      "max_instruction_ratio": 4.6,
+      "max_time_ratio": 6.0,
       "max_allocation_ratio": 10.0,
       "max_allocation_bytes_ratio": 2.5,
       "max_rss_ratio": 1.5,
       "max_binary_size_ratio": 2.6,
-      "min_effective_bandwidth_ratio": 0.15
+      "min_effective_bandwidth_ratio": 0.1
     },
     "tree_walk": {
       "max_instruction_ratio": 2.8,

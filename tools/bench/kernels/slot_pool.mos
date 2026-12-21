@@ -60,5 +60,18 @@ fn main() {
         }
         round += 1;
     }
+    var churn: u64 = 0;
+    let replace_index = handles.len() - 1;
+    while churn < 100000 {
+        let old_handle = *handles.get(replace_index).unwrap();
+        live.remove(old_handle);
+        let fresh = live.insert(churn).unwrap();
+        match handles.set(replace_index, fresh) {
+            Ok(_) => {}
+            Err(_) => unreachable(),
+        }
+        checksum += *live.get(fresh).unwrap();
+        churn += 1;
+    }
     print(checksum);
 }
