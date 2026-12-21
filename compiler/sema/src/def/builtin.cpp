@@ -123,6 +123,7 @@ constexpr std::array builtins = {
     BuiltinSpec{"trap_set_handler", BuiltinKind::Function},
     BuiltinSpec{"thread_spawn", BuiltinKind::Function},
     BuiltinSpec{"thread_join", BuiltinKind::Function},
+    BuiltinSpec{"thread_detach", BuiltinKind::Function},
     BuiltinSpec{"channel_create", BuiltinKind::Function},
     BuiltinSpec{"channel_send", BuiltinKind::Function},
     BuiltinSpec{"channel_recv", BuiltinKind::Function},

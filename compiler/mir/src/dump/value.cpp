@@ -353,7 +353,13 @@ void Printer::rvalue(std::string& out, const Rvalue& value) {
                 }
                 out += ')';
             } else if constexpr (std::is_same_v<T, Thread>) {
-                out += data.op == ThreadOp::Spawn ? "thread_spawn(" : "thread_join(";
+                if (data.op == ThreadOp::Spawn) {
+                    out += "thread_spawn(";
+                } else if (data.op == ThreadOp::Detach) {
+                    out += "thread_detach(";
+                } else {
+                    out += "thread_join(";
+                }
                 operand(out, data.op == ThreadOp::Spawn ? data.entry : data.handle);
                 out += ')';
             } else if constexpr (std::is_same_v<T, Channel>) {

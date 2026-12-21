@@ -9,6 +9,24 @@
 namespace mosaic::interp {
 
 void Machine::eval_thread(const mir::Thread& thread, Loc dest) {
+    if (thread.op == mir::ThreadOp::Detach) {
+        const Loc handle = operand_loc(thread.handle, 1);
+        if (!handle.ok) {
+            return;
+        }
+        const std::uint64_t id = load_scalar(handle);
+        const auto found = runtime_->threads.find(id);
+        if (found == runtime_->threads.end()) {
+            fault("E-INTERP-THREAD", "attempt to detach an unknown thread handle");
+            return;
+        }
+        const std::shared_ptr<ThreadSlot> slot = found->second;
+        if (slot->thread.joinable()) {
+            slot->thread.detach();
+        }
+        runtime_->threads.erase(found);
+        return;
+    }
     if (thread.op == mir::ThreadOp::Join) {
         const RType result_type =
             types_.convert(body_->types, thread.result_type, plans_.subst_of(plan()));

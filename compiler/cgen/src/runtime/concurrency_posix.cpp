@@ -9,6 +9,7 @@ typedef struct mo_thread_slot {
     pthread_mutex_t mu;
     pthread_cond_t cv;
     int finished;
+    int detached;
     void* result;
     void* result_raw;
 } mo_thread_slot;
@@ -19,6 +20,8 @@ typedef struct mo_thread_job {
     void* env;
 } mo_thread_job;
 
+static void mo_thread_slot_cleanup(mo_thread_slot* slot);
+
 static void* mo_thread_tramp(void* raw) {
     mo_thread_job* job = (mo_thread_job*)raw;
     mo_thread_slot* slot = job->slot;
@@ -27,8 +30,12 @@ static void* mo_thread_tramp(void* raw) {
     free(job);
     pthread_mutex_lock(&slot->mu);
     slot->finished = 1;
+    int cleanup = slot->detached;
     pthread_cond_broadcast(&slot->cv);
     pthread_mutex_unlock(&slot->mu);
+    if (cleanup) {
+        mo_thread_slot_cleanup(slot);
+    }
     return NULL;
 }
 
@@ -59,6 +66,7 @@ static void* mo_align_alloc(uint64_t size, uint64_t align, void** raw_out) {
 }
 
 static void mo_thread_slot_cleanup(mo_thread_slot* slot) {
+    free(slot->result_raw);
     pthread_cond_destroy(&slot->cv);
     pthread_mutex_destroy(&slot->mu);
     free(slot);
@@ -157,8 +165,22 @@ void mo_thread_join(uint64_t handle, void* out, uint64_t result_size) {
     if (out != NULL && result_size != 0 && slot->result != NULL) {
         memcpy(out, slot->result, (size_t)result_size);
     }
-    free(slot->result_raw);
     mo_thread_slot_cleanup(slot);
+}
+
+void mo_thread_detach(uint64_t handle) {
+    mo_thread_slot* slot = (mo_thread_slot*)(uintptr_t)handle;
+    if (slot == NULL) {
+        return;
+    }
+    pthread_detach(slot->thread);
+    pthread_mutex_lock(&slot->mu);
+    slot->detached = 1;
+    int cleanup = slot->finished;
+    pthread_mutex_unlock(&slot->mu);
+    if (cleanup) {
+        mo_thread_slot_cleanup(slot);
+    }
 }
 
 typedef struct mo_channel {

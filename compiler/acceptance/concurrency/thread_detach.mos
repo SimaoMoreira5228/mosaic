@@ -1,0 +1,25 @@
+module acceptance_thread_detach;
+
+import std.alloc.bump;
+import std.alloc.tracking;
+import std.core.alloc;
+import std.core.result;
+import std.sync.channel;
+import std.testing;
+import std.thread;
+
+fn main() {
+    var storage = [testing.ZERO_KILOBYTE];
+    let alloc = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 1024));
+    let pair: Result<
+        (channel.Sender<i32>, channel.Receiver<i32>),
+        alloc.AllocError,
+    > = channel.Channel.new_in(alloc, 4);
+    let (sender, receiver) = pair.unwrap();
+    var tx = sender;
+    var rx = receiver;
+
+    let handle: thread.JoinHandle<void> = thread.spawn() move { tx.send(7).unwrap(); }.unwrap();
+    handle.detach();
+    print(rx.recv().unwrap());
+}

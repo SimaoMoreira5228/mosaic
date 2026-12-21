@@ -41,9 +41,13 @@ std::optional<sema::TypeRef> Verifier::rvalue_type(const Rvalue& value) const {
                     ? data.type
                     : sema::TypeTable::primitive(sema::TypeKind::Void);
             } else if constexpr (std::is_same_v<T, Thread>) {
-                return data.op == ThreadOp::Spawn
-                    ? sema::TypeTable::primitive(sema::TypeKind::Usize)
-                    : data.result_type;
+                if (data.op == ThreadOp::Spawn) {
+                    return sema::TypeTable::primitive(sema::TypeKind::Usize);
+                }
+                if (data.op == ThreadOp::Detach) {
+                    return sema::TypeTable::primitive(sema::TypeKind::Void);
+                }
+                return data.result_type;
             } else if constexpr (std::is_same_v<T, Channel>) {
                 if (data.op == ChannelOp::Create) {
                     return sema::TypeTable::primitive(sema::TypeKind::Usize);

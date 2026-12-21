@@ -9,6 +9,7 @@ typedef struct mo_thread_slot {
     CRITICAL_SECTION mu;
     CONDITION_VARIABLE cv;
     int finished;
+    int detached;
     void* result;
     void* result_raw;
 } mo_thread_slot;
@@ -19,6 +20,8 @@ typedef struct mo_thread_job {
     void* env;
 } mo_thread_job;
 
+static void mo_thread_slot_cleanup(mo_thread_slot* slot);
+
 static DWORD WINAPI mo_thread_tramp(LPVOID raw) {
     mo_thread_job* job = (mo_thread_job*)raw;
     mo_thread_slot* slot = job->slot;
@@ -27,9 +30,19 @@ static DWORD WINAPI mo_thread_tramp(LPVOID raw) {
     free(job);
     EnterCriticalSection(&slot->mu);
     slot->finished = 1;
+    int cleanup = slot->detached;
     WakeAllConditionVariable(&slot->cv);
     LeaveCriticalSection(&slot->mu);
+    if (cleanup) {
+        mo_thread_slot_cleanup(slot);
+    }
     return 0;
+}
+
+static void mo_thread_slot_cleanup(mo_thread_slot* slot) {
+    free(slot->result_raw);
+    DeleteCriticalSection(&slot->mu);
+    free(slot);
 }
 
 static void* mo_align_alloc(uint64_t size, uint64_t align, void** raw_out) {
@@ -144,9 +157,26 @@ void mo_thread_join(uint64_t handle, void* out, uint64_t result_size) {
     if (out != NULL && result_size != 0 && slot->result != NULL) {
         memcpy(out, slot->result, (size_t)result_size);
     }
-    free(slot->result_raw);
-    DeleteCriticalSection(&slot->mu);
-    free(slot);
+    mo_thread_slot_cleanup(slot);
+}
+
+void mo_thread_detach(uint64_t handle) {
+    mo_thread_slot* slot = (mo_thread_slot*)(uintptr_t)handle;
+    if (slot == NULL) {
+        return;
+    }
+    EnterCriticalSection(&slot->mu);
+    HANDLE thread = slot->thread;
+    slot->thread = NULL;
+    slot->detached = 1;
+    int cleanup = slot->finished;
+    LeaveCriticalSection(&slot->mu);
+    if (thread != NULL) {
+        CloseHandle(thread);
+    }
+    if (cleanup) {
+        mo_thread_slot_cleanup(slot);
+    }
 }
 
 typedef struct mo_channel {

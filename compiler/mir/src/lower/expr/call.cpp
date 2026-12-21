@@ -955,6 +955,24 @@ void FunctionLowerer::lower_intrinsic(
             return;
         }
 
+        if (name == "thread_detach" && args.size() == 1) {
+            const Operand handle = lower_argument_as(args[0], usize);
+            assign(
+                dest,
+                dest_type,
+                Thread{
+                    .op = ThreadOp::Detach,
+                    .handle = handle,
+                    .entry = {},
+                    .entry_type = {},
+                    .result_type = {},
+                },
+                type_of(id),
+                span
+            );
+            return;
+        }
+
         if (name == "channel_create" && args.size() == 4) {
             const sema::TypeRef element_type = generic_at(0);
             const sema::TypeRef allocator_type = generic_at(1);

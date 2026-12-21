@@ -51,6 +51,16 @@ void Generator::emit_thread(const mir::Thread& thread, const Val& dest) {
         return;
     }
 
+    if (thread.op == mir::ThreadOp::Detach) {
+        const Val handle = operand_val(thread.handle, 1);
+        if (!handle.ok) {
+            line_fault("E-INTERP-TYPE", "thread detach has no concrete runtime type");
+            return;
+        }
+        body_ << "    mo_thread_detach((uint64_t)" << text(handle) << ");\n";
+        return;
+    }
+
     const RType entry = convert(*frame_.body, thread.entry_type, frame_.subst);
     const RType result = convert(*frame_.body, thread.result_type, frame_.subst);
     const Val value = operand_val(thread.entry, 1);

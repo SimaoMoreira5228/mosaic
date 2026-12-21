@@ -200,6 +200,7 @@ struct SetTrapHandler {
 enum class ThreadOp : std::uint8_t {
     Spawn,
     Join,
+    Detach,
 };
 
 struct Thread {

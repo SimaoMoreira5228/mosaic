@@ -18,6 +18,13 @@ extend<R: Detached + Linear> JoinHandle<R> {
     }
 }
 
+extend JoinHandle<void> {
+    pub fn detach(self) {
+        let JoinHandle { handle } = self;
+        thread_detach(handle);
+    }
+}
+
 pub fn spawn<F: Detached + Linear + FnOnce() -> R, R: Detached + Linear>(
     entry: F,
 ) -> Result<JoinHandle<R>, ThreadError> {

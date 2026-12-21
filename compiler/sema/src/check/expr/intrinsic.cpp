@@ -205,6 +205,20 @@ TypeRef BodyChecker::check_intrinsic(
             return result;
         }
 
+        if (name == "thread_detach") {
+            if (args.size() != 1) {
+                check_args_only(args);
+                error(type_error::arity, span, "`thread_detach` takes one handle");
+                return primitive(TypeKind::Error);
+            }
+            if (!check_generic_count(0)) {
+                check_args_only(args);
+                return primitive(TypeKind::Error);
+            }
+            static_cast<void>(coerce_at(0, primitive(TypeKind::Usize)));
+            return primitive(TypeKind::Void);
+        }
+
         if (name == "channel_create") {
             if (args.size() != 4) {
                 check_args_only(args);
