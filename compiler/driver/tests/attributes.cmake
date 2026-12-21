@@ -1,3 +1,5 @@
+cmake_minimum_required(VERSION 3.25)
+
 foreach(required MOSAIC CC WORK_DIR)
     if(NOT DEFINED ${required})
         message(FATAL_ERROR "attributes.cmake needs -D${required}=...")

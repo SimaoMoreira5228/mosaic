@@ -1,3 +1,5 @@
+cmake_minimum_required(VERSION 3.25)
+
 foreach(required MOSAIC WORK_DIR)
     if(NOT DEFINED ${required})
         message(FATAL_ERROR "type_layouts.cmake needs -D${required}=...")

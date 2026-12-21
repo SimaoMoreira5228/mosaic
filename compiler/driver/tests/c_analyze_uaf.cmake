@@ -1,3 +1,5 @@
+cmake_minimum_required(VERSION 3.25)
+
 set(uaf "${WORK_DIR}/uaf.c")
 file(
     WRITE "${uaf}"

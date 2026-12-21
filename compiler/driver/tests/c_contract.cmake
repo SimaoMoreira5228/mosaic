@@ -1,3 +1,5 @@
+cmake_minimum_required(VERSION 3.25)
+
 foreach(required MOSAIC WORK_DIR FIXTURE)
     if(NOT DEFINED ${required})
         message(FATAL_ERROR "c_contract.cmake needs -D${required}=...")

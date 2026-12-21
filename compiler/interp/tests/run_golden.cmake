@@ -1,3 +1,5 @@
+cmake_minimum_required(VERSION 3.25)
+
 foreach(required RUNNER PROGRAM EXPECTED)
     if(NOT DEFINED ${required})
         message(FATAL_ERROR "run_golden.cmake needs -D${required}=...")

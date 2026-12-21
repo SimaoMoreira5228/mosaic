@@ -1,5 +1,6 @@
 #include <cstdint>
 #include <format>
+#include <memory>
 #include <span>
 #include <string>
 #include <vector>
@@ -32,14 +33,16 @@ class CycleFinder {
         base::Diagnostics& diagnostics
     ) :
         package_(package), edges_(edges), interner_(interner), diagnostics_(diagnostics),
-        outgoing_(package.modules.size()), state_(package.modules.size(), Visit::Unvisited) {
+        outgoing_(package.modules.size()),
+        state_(std::make_unique<Visit[]>(package.modules.size())) {
         for (std::uint32_t i = 0; i < edges.size(); ++i) {
             outgoing_[edges[i].from.value].push_back(i);
         }
     }
 
     void run() {
-        for (std::uint32_t module = 0; module < state_.size(); ++module) {
+        const std::size_t count = package_.modules.size();
+        for (std::uint32_t module = 0; module < count; ++module) {
             if (state_[module] == Visit::Unvisited) {
                 search(module);
             }
@@ -104,7 +107,7 @@ class CycleFinder {
     const base::Interner& interner_;
     base::Diagnostics& diagnostics_;
     std::vector<std::vector<std::uint32_t>> outgoing_;
-    std::vector<Visit> state_;
+    std::unique_ptr<Visit[]> state_;
 };
 
 }

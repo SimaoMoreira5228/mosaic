@@ -1,3 +1,5 @@
+cmake_minimum_required(VERSION 3.25)
+
 foreach(required MOSAIC WORK_DIR)
     if(NOT DEFINED ${required})
         message(FATAL_ERROR "watch.cmake needs -D${required}=...")
@@ -74,7 +76,7 @@ if(NOT layout_note_count EQUAL 1)
     message(FATAL_ERROR "expected exactly one changed-layout note, got ${layout_note_count}:\n${output}")
 endif()
 
-string(FIND "${output}" "note: type \`Point\` in module \`shapes\` changed layout; restarting" note_text)
+string(FIND "${output}" "note: type `Point` in module `shapes` changed layout; restarting" note_text)
 if(note_text EQUAL -1)
     message(FATAL_ERROR "watch did not name the changed type:\n${output}")
 endif()

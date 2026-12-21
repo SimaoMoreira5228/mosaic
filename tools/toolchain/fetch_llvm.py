@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 
 
@@ -32,6 +33,13 @@ def main() -> None:
             archive = Path(environment)
         else:
             archive = destination.parent / artifact["archive"]
+    if not archive.is_file() and artifact.get("url"):
+        archive.parent.mkdir(parents=True, exist_ok=True)
+        partial = archive.with_name(archive.name + ".part")
+        with urllib.request.urlopen(artifact["url"], timeout=120) as response:
+            with partial.open("wb") as output:
+                shutil.copyfileobj(response, output, length=1024 * 1024)
+        partial.replace(archive)
     if not archive.is_file():
         raise SystemExit(
             f"LLVM archive not found at {archive}; set MOSAIC_LLVM_ARCHIVE or pass archive path"

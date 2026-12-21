@@ -1,3 +1,5 @@
+cmake_minimum_required(VERSION 3.25)
+
 file(REMOVE_RECURSE "${WORK_DIR}")
 file(MAKE_DIRECTORY "${WORK_DIR}/src")
 file(MAKE_DIRECTORY "${WORK_DIR}/vendor/util/src")

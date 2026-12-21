@@ -1,3 +1,5 @@
+cmake_minimum_required(VERSION 3.25)
+
 # NOTE: Invoked by ctest in script mode; skips when tree-sitter or node is absent.
 
 if(NOT DEFINED TREE_SITTER OR NOT EXISTS "${TREE_SITTER}")

@@ -1,3 +1,5 @@
+cmake_minimum_required(VERSION 3.25)
+
 file(MAKE_DIRECTORY "${WORK_DIR}")
 set(source "${WORK_DIR}/sample.c")
 file(

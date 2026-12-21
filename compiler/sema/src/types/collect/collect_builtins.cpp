@@ -71,7 +71,8 @@ void add_builtin_tuple(Typed& typed, const base::Interner& interner, DefId def) 
     info->count = info->param_count;
 
     for (std::uint32_t index = 0; index < info->param_count; ++index) {
-        const base::Symbol name = interner.find(front::tuple_field_name(index)).value_or({});
+        const base::Symbol name =
+            interner.find(front::tuple_field_name(index)).value_or(base::Symbol{});
         typed.adts.payloads.push_back(
             Payload{.name = name, .type = typed.types.param(builtin_unit, index), .span = {}}
         );

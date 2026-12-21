@@ -1,3 +1,5 @@
+cmake_minimum_required(VERSION 3.25)
+
 foreach(required MOSAIC WORK_DIR)
     if(NOT DEFINED ${required})
         message(FATAL_ERROR "audit_cc.cmake needs -D${required}=...")
@@ -113,15 +115,19 @@ if(NOT audit_out MATCHES "\"format\": \"elf" OR NOT audit_out MATCHES "\"arch\":
     message(FATAL_ERROR "unexpected audit output:\n${audit_out}")
 endif()
 
-execute_process(
-    COMMAND "${MOSAIC}" doctor --target x86_64-linux-musl --format=json
-    OUTPUT_VARIABLE doctor_out
-    ERROR_VARIABLE doctor_err
-    RESULT_VARIABLE doctor_code
-)
-if(NOT doctor_code EQUAL 0)
-    message(FATAL_ERROR "mosaic doctor failed:\n${doctor_out}${doctor_err}")
-endif()
-if(NOT doctor_out MATCHES "\"ok\": true")
-    message(FATAL_ERROR "unexpected doctor output:\n${doctor_out}")
+if(DEFINED SYSROOT_ROOT AND EXISTS "${SYSROOT_ROOT}/x86_64-linux-musl/include/stdio.h")
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" -E env
+            "MOSAIC_SYSROOT_ROOT=${SYSROOT_ROOT}"
+            "${MOSAIC}" doctor --target x86_64-linux-musl --format=json
+        OUTPUT_VARIABLE doctor_out
+        ERROR_VARIABLE doctor_err
+        RESULT_VARIABLE doctor_code
+    )
+    if(NOT doctor_code EQUAL 0)
+        message(FATAL_ERROR "mosaic doctor failed:\n${doctor_out}${doctor_err}")
+    endif()
+    if(NOT doctor_out MATCHES "\"ok\": true")
+        message(FATAL_ERROR "unexpected doctor output:\n${doctor_out}")
+    endif()
 endif()

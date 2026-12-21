@@ -1,3 +1,5 @@
+cmake_minimum_required(VERSION 3.25)
+
 file(MAKE_DIRECTORY "${WORK_DIR}")
 
 file(WRITE "${WORK_DIR}/bad.mos" "fn flag() -> bool {\n    return 1;\n}\n")

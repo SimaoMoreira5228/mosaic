@@ -200,12 +200,12 @@ Json item_symbol(
 
     if (const auto* structure = std::get_if<front::StructItem>(&item.data)) {
         Json children = Json::array();
-        for (const Json& field :
-             field_symbols(compilation, ast, file, structure->fields).elements()) {
+        const Json fields = field_symbols(compilation, ast, file, structure->fields);
+        for (const Json& field : fields.elements()) {
             children.push(field);
         }
-        for (const Json& method :
-             method_symbols(compilation, ast, file, structure->methods).elements()) {
+        const Json methods = method_symbols(compilation, ast, file, structure->methods);
+        for (const Json& method : methods.elements()) {
             children.push(method);
         }
         return symbol_json(
@@ -309,8 +309,8 @@ Json collect_symbols(const driver::Compilation& compilation, const UnitContext& 
         const front::Item& item = ast.items[id];
         if (std::holds_alternative<front::ExtendItem>(item.data)) {
             const auto* extension = std::get_if<front::ExtendItem>(&item.data);
-            for (const Json& method :
-                 method_symbols(compilation, ast, file, extension->methods).elements()) {
+            const Json methods = method_symbols(compilation, ast, file, extension->methods);
+            for (const Json& method : methods.elements()) {
                 children.push(method);
             }
             continue;

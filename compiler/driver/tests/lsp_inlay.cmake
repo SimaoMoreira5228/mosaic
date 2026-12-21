@@ -1,3 +1,5 @@
+cmake_minimum_required(VERSION 3.25)
+
 include("${CMAKE_CURRENT_LIST_DIR}/lsp_support.cmake")
 
 set(root "${WORK_DIR}/inlay_project")

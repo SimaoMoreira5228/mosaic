@@ -1,3 +1,5 @@
+cmake_minimum_required(VERSION 3.25)
+
 foreach(required REPO WORK_DIR)
     if(NOT DEFINED ${required})
         message(FATAL_ERROR "llvm_fetch.cmake needs -D${required}=...")
@@ -65,4 +67,29 @@ execute_process(
 )
 if(bad_code EQUAL 0 OR NOT bad_err MATCHES "sha256 mismatch")
     message(FATAL_ERROR "LLVM fetch accepted a bad digest:\n${bad_out}${bad_err}")
+endif()
+file(WRITE "${WORK_DIR}/llvm-url.json" "{
+  \"version\": \"22.1.8\",
+  \"host\": \"x86_64-unknown-linux-gnu\",
+  \"host_artifacts\": {
+    \"x86_64-unknown-linux-gnu\": {
+      \"archive\": \"prefix-from-url.tar.gz\",
+      \"sha256\": \"${archive_sha}\",
+      \"url\": \"file://${WORK_DIR}/prefix.tar.gz\"
+    }
+  }
+}
+")
+execute_process(
+    COMMAND python3 "${REPO}/tools/toolchain/fetch_llvm.py"
+        "${WORK_DIR}/installed-url" "${WORK_DIR}/missing-from-url.tar.gz" "${WORK_DIR}/llvm-url.json"
+    OUTPUT_VARIABLE url_out
+    ERROR_VARIABLE url_err
+    RESULT_VARIABLE url_code
+)
+if(NOT url_code EQUAL 0)
+    message(FATAL_ERROR "LLVM fetch from manifest URL failed:\n${url_out}${url_err}")
+endif()
+if(NOT EXISTS "${WORK_DIR}/installed-url/lib/cmake/llvm/LLVMConfig.cmake")
+    message(FATAL_ERROR "LLVM URL fetch did not install the prefix")
 endif()

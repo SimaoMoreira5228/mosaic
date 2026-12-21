@@ -646,6 +646,7 @@ if(MOSAIC_BUILD_TESTS)
             COMMAND ${CMAKE_COMMAND}
                 -DMOSAIC=$<TARGET_FILE:mosaic>
                 -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_audit_cc
+                -DSYSROOT_ROOT=${MOSAIC_DEFAULT_SYSROOT_ROOT}
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/audit_cc.cmake
         )
         add_test(NAME driver.embedded_build
@@ -752,6 +753,10 @@ if(MOSAIC_BUILD_TESTS)
             continue()
         endif()
 
+        set(c_compiler_extra_flags "")
+        if(c_compiler STREQUAL "gcc")
+            set(c_compiler_extra_flags "--cflag -Wno-error=address-of-packed-member")
+        endif()
         foreach(c_opt IN ITEMS O0 O2)
             foreach(interp_program IN LISTS interp_programs)
                 get_filename_component(interp_name ${interp_program} NAME_WE)
@@ -762,7 +767,7 @@ if(MOSAIC_BUILD_TESTS)
                 add_test(NAME golden.cgen.${c_compiler}.${c_opt}.${interp_name}
                     COMMAND ${CMAKE_COMMAND}
                         -DRUNNER=$<TARGET_FILE:mosaic>
-                        "-DRUNNER_ARGS=run --via-c --cc ${c_compiler_path} ${profile_flags} --cflag -${c_opt} ${c_warning_flags}"
+                        "-DRUNNER_ARGS=run --via-c --cc ${c_compiler_path} ${profile_flags} --cflag -${c_opt} ${c_warning_flags} ${c_compiler_extra_flags}"
                         -DPROGRAM=${interp_program}
                         -DEXPECTED=${interp_tests}/golden/${interp_name}.expected
                         -P ${interp_tests}/run_golden.cmake

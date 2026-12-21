@@ -1,0 +1,56 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang lld ninja-build cmake python3 curl zstd
+      - name: Cache pinned LLVM toolchain
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/mosaic/toolchains
+          key: llvm-22.1.8-${{ hashFiles('toolchain/llvm.json') }}
+      - name: Fetch pinned LLVM toolchain
+        run: python3 tools/toolchain/fetch_llvm.py "$HOME/.cache/mosaic/toolchains/llvm-22.1.8"
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DMOSAIC_WERROR=ON \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DMOSAIC_LLVM_PREFIX="$HOME/.cache/mosaic/toolchains/llvm-22.1.8" \
+            -DMOSAIC_LINK_COMPILE_COMMANDS=OFF \
+            -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld \
+            -DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=lld
+      - name: Build
+        run: cmake --build build --parallel 4
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --parallel 2
+      - name: Package
+        run: |
+          cmake --install build --prefix staging
+          cp LICENSE README.md staging/
+          strip staging/bin/mosaic
+          asset="mosaic-${GITHUB_REF_NAME}-x86_64-linux-gnu.tar.zst"
+          tar --zstd -cf "dist-$asset" -C staging .
+          mkdir -p dist
+          mv "dist-$asset" "dist/$asset"
+          (cd dist && sha256sum "$asset" > "$asset.sha256")
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --title "Mosaic $GITHUB_REF_NAME" --generate-notes
+          fi
+          gh release upload "$GITHUB_REF_NAME" dist/* --clobber

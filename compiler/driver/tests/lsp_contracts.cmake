@@ -1,3 +1,5 @@
+cmake_minimum_required(VERSION 3.25)
+
 include("${CMAKE_CURRENT_LIST_DIR}/lsp_support.cmake")
 
 set(contract_uri "file://${WORK_DIR}/sqlite_like.mosc")
@@ -64,12 +66,12 @@ run_lsp("${input}" output)
 
 expect_contains("${output}" "\"source\":\"mosaic-contract\"")
 expect_contains("${output}" "\"code\":\"W-CONTRACT-UNREVIEWED\"")
-expect_contains("${output}" "contract \`sqlite_like\` is inferred and not contracted-safe")
+expect_contains("${output}" "contract `sqlite_like` is inferred and not contracted-safe")
 expect_contains("${output}" "\"provenance\":\"inferred\"")
 expect_contains("${output}" "\"contracted_safe\":false")
 expect_contains("${output}" "\"id\":21")
-expect_contains("${output}" "\"title\":\"Mark contract \`sqlite_like\` as reviewed\"")
+expect_contains("${output}" "\"title\":\"Mark contract `sqlite_like` as reviewed\"")
 expect_contains("${output}" "\"newText\":\"provenance reviewed;\"")
 expect_contains("${output}" "\"code\":\"E-CONTRACT-DUPLICATE\"")
-expect_contains("${output}" "duplicate constant \`A\`")
+expect_contains("${output}" "duplicate constant `A`")
 expect_contains("${output}" "\"id\":23,\"result\":{\"kind\":\"full\",\"items\":[]}")

@@ -4,8 +4,17 @@
   "source_sha256": "922f1817a0df7b1489272d18134ee0087a8b068828f87ac63b9861b1a9965888",
   "linkage": "static",
   "license": "Apache-2.0 WITH LLVM-exception",
-  "projects": ["clang", "lld"],
-  "backends": ["X86", "AArch64", "ARM", "RISCV", "WebAssembly"],
+  "projects": [
+    "clang",
+    "lld"
+  ],
+  "backends": [
+    "X86",
+    "AArch64",
+    "ARM",
+    "RISCV",
+    "WebAssembly"
+  ],
   "resource_dir": "lib/clang/22",
   "prefix_env": "MOSAIC_LLVM_PREFIX",
   "source_build_flags": [
@@ -32,7 +41,9 @@
   "host_artifacts": {
     "x86_64-unknown-linux-gnu": {
       "archive": "mosaic-llvm-22.1.8-x86_64-linux-gnu.tar.zst",
-      "sha256": "c66f46c24e026ca2a42ed8b57408a44ec4618d8e9e2a6764aa2a86ad4d44b71b"
+      "sha256": "9098c6b357acf58e1221a38daf9043fb880c84997ccfe3e1c1ea783cb64babf0",
+      "size": 116569053,
+      "url": "https://github.com/SimaoMoreira5228/mosaic/releases/download/toolchain-llvm-22.1.8/mosaic-llvm-22.1.8-x86_64-linux-gnu.tar.zst"
     }
   }
 }

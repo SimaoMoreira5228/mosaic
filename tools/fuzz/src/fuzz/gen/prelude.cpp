@@ -11,10 +11,12 @@ std::vector<std::string> prelude_lines(bool with_vec, bool with_pool, bool with_
     std::vector<std::string> lines = {"module fuzz_program;", ""};
     std::set<std::string> imports;
     if (with_vec) {
-        imports.insert_range(vec_imports());
+        const std::vector<std::string> vec = vec_imports();
+        imports.insert(vec.begin(), vec.end());
     }
     if (with_pool) {
-        imports.insert_range(pool_imports());
+        const std::vector<std::string> pool = pool_imports();
+        imports.insert(pool.begin(), pool.end());
     }
     if (with_thread) {
         imports.insert("import std.thread;");

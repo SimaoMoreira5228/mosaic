@@ -1,3 +1,5 @@
+cmake_minimum_required(VERSION 3.25)
+
 foreach(required MOSAIC WORK_DIR CC_LIST)
     if(NOT DEFINED ${required})
         message(FATAL_ERROR "std_math.cmake needs -D${required}=...")

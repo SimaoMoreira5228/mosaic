@@ -1,3 +1,5 @@
+cmake_minimum_required(VERSION 3.25)
+
 if(NOT MOSAIC)
     message(FATAL_ERROR "MOSAIC is required")
 endif()

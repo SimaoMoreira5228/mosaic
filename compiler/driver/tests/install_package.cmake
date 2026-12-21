@@ -1,3 +1,5 @@
+cmake_minimum_required(VERSION 3.25)
+
 foreach(required BUILD_DIR WORK_DIR)
     if(NOT DEFINED ${required})
         message(FATAL_ERROR "install_package.cmake needs -D${required}=...")

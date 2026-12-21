@@ -1,3 +1,5 @@
+cmake_minimum_required(VERSION 3.25)
+
 foreach(required MOSAIC WORK_DIR CC)
     if(NOT DEFINED ${required})
         message(FATAL_ERROR "c_library_flags.cmake needs -D${required}=...")
