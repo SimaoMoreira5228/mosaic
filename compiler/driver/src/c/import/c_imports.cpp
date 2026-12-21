@@ -7,6 +7,7 @@
 #include <iterator>
 #include <map>
 #include <optional>
+#include <random>
 #include <set>
 #include <span>
 #include <string>
@@ -175,13 +176,46 @@ std::optional<std::filesystem::path> materialize_std_support(std::string& error)
         error = std::format("cannot create {}", directory.string());
         return std::nullopt;
     }
+    const auto matches_support = [](const std::filesystem::path& target,
+                                    const stdlib::SupportFile& file) {
+        std::ifstream existing(target, std::ios::binary);
+        if (!existing) {
+            return false;
+        }
+        const std::string contents{
+            std::istreambuf_iterator<char>(existing),
+            std::istreambuf_iterator<char>(),
+        };
+        return contents ==
+            std::string_view(file.text.data(), static_cast<std::size_t>(file.text.size()));
+    };
+    std::random_device entropy;
     for (const stdlib::SupportFile& file : stdlib::support_files()) {
         const std::filesystem::path target = directory / std::string(file.name);
-        std::ofstream output(target, std::ios::binary | std::ios::trunc);
-        output.write(file.text.data(), static_cast<std::streamsize>(file.text.size()));
-        if (!output) {
-            error = std::format("cannot write {}", target.string());
-            return std::nullopt;
+        if (matches_support(target, file)) {
+            continue;
+        }
+        const std::filesystem::path temporary =
+            directory / std::format(".{}.{}.{}.tmp", file.name, entropy(), entropy());
+        {
+            std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
+            output.write(file.text.data(), static_cast<std::streamsize>(file.text.size()));
+            if (!output) {
+                std::error_code ignored;
+                std::filesystem::remove(temporary, ignored);
+                error = std::format("cannot write {}", target.string());
+                return std::nullopt;
+            }
+        }
+        std::error_code rename_error;
+        std::filesystem::rename(temporary, target, rename_error);
+        if (rename_error) {
+            std::error_code ignored;
+            std::filesystem::remove(temporary, ignored);
+            if (!matches_support(target, file)) {
+                error = std::format("cannot write {}", target.string());
+                return std::nullopt;
+            }
         }
     }
     return directory;
