@@ -66,3 +66,43 @@ endif()
 if(NOT bad_err MATCHES "mosaic-bogus-flag")
     message(FATAL_ERROR "the linker did not see the link flag: ${bad_err}${bad_out}")
 endif()
+
+file(WRITE "${WORK_DIR}/mosaic.toml" "[package]\nname = \"header_only\"\n\n[c.native]\nheaders = [\"native.h\"]\ninclude_dirs = [\".\"]\nlink_flags = [\"-Wl,--no-undefined\"]\n")
+file(WRITE "${WORK_DIR}/src/main.mos" "module main;\nimport c \"native.h\" as native;\nfn main() { print(7); }\n")
+
+execute_process(
+    COMMAND "${MOSAIC}" build -o "${WORK_DIR}/header_only" --cc "${CC}"
+    WORKING_DIRECTORY "${WORK_DIR}"
+    OUTPUT_VARIABLE header_out
+    ERROR_VARIABLE header_err
+    RESULT_VARIABLE header_code
+)
+if(NOT header_code EQUAL 0)
+    message(FATAL_ERROR "header-only link flags failed (${header_code}): ${header_err}${header_out}")
+endif()
+
+execute_process(
+    COMMAND "${WORK_DIR}/header_only"
+    OUTPUT_VARIABLE header_run
+    ERROR_VARIABLE header_run_err
+    RESULT_VARIABLE header_run_code
+)
+if(NOT header_run_code EQUAL 0 OR NOT header_run STREQUAL "7\n")
+    message(FATAL_ERROR "header-only program printed '${header_run}': ${header_run_err}")
+endif()
+
+file(WRITE "${WORK_DIR}/mosaic.toml" "[package]\nname = \"header_only\"\n\n[c.native]\nheaders = [\"native.h\"]\ninclude_dirs = [\".\"]\nlink_flags = [\"-Wl,--mosaic-header-only-flag\"]\n")
+
+execute_process(
+    COMMAND "${MOSAIC}" build -o "${WORK_DIR}/header_bad" --cc "${CC}"
+    WORKING_DIRECTORY "${WORK_DIR}"
+    OUTPUT_VARIABLE header_bad_out
+    ERROR_VARIABLE header_bad_err
+    RESULT_VARIABLE header_bad_code
+)
+if(header_bad_code EQUAL 0)
+    message(FATAL_ERROR "a header-only bogus link flag was accepted")
+endif()
+if(NOT header_bad_err MATCHES "mosaic-header-only-flag")
+    message(FATAL_ERROR "the header-only linker did not see the link flag: ${header_bad_err}${header_bad_out}")
+endif()

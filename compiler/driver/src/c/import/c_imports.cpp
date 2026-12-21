@@ -381,7 +381,9 @@ void load_c_imports(
                 );
             }
 
-            if (library != nullptr && !library->sources.empty()) {
+            if (library != nullptr &&
+                (!library->sources.empty() || !library->link_flags.empty() ||
+                 !library->flags.empty())) {
                 std::string unit_key = identity;
                 for (const std::string& entry : library->sources) {
                     unit_key += '\n';
