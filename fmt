@@ -18,7 +18,7 @@ command -v clang-format >/dev/null || {
 }
 
 git ls-files -z --cached --others --exclude-standard --deduplicate -- \
-    '*.c' '*.cc' '*.cpp' '*.cxx' '*.h' '*.hh' '*.hpp' '*.hxx' '*.ipp' \
+    '*.c' '*.cc' '*.cpp' '*.cxx' '*.h' '*.hh' '*.hpp' '*.hxx' '*.ipp' '*.inc' \
     ':!:third_party/' ':!:vendor/' ':!:tests/**/vendor/' ':!:tests/interop/**/*.c' ':!:tests/interop/**/*.h' \
     ':!:toolchain/sysroots/' ':!:tools/tree-sitter-mosaic/src/' \
     | while IFS= read -r -d '' path; do

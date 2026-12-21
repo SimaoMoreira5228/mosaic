@@ -1,0 +1,314 @@
+module selftest_fs;
+
+import std.core.bytes;
+import std.core.result;
+import std.core.str;
+import std.fs;
+import std.testing;
+
+const ZERO_128: u8[128] = [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+];
+
+fn expect_bytes(actual: byte_view, expected: string_view) {
+    let other = expected.as_bytes();
+    testing.expect_eq(actual.len(), other.len());
+    var index: usize = 0;
+    while index < actual.len() {
+        testing.expect_eq(actual[index], other[index]);
+        index += 1;
+    }
+}
+
+fn name_is(buffer: slice_mut<u8>, length: usize, expected: string_view) -> bool {
+    let other = expected.as_bytes();
+    if length != other.len() {
+        return false;
+    }
+    var index: usize = 0;
+    while index < length {
+        if buffer[index] != other[index] {
+            return false;
+        }
+        index += 1;
+    }
+    return true;
+}
+
+fn join_path(base: slice<u8>, name: string_view, out: slice_mut<u8>) -> usize {
+    let other = name.as_bytes();
+    if base.len() + 1 + other.len() + 1 > out.len() {
+        unreachable();
+    }
+    var index: usize = 0;
+    while index < base.len() {
+        out[index] = base[index];
+        index += 1;
+    }
+    out[index] = 47;
+    index += 1;
+    var offset: usize = 0;
+    while offset < other.len() {
+        out[index] = other[offset];
+        index += 1;
+        offset += 1;
+    }
+    out[index] = 0;
+    return index;
+}
+
+fn filesystem_roundtrip() {
+    var directory = ZERO_128;
+    var dir_length: usize = 0;
+    {
+        let dir_sink = &mut directory;
+        dir_length = testing.expect_ok(fs.temporary_directory("mosaic-fs-", dir_sink[:]));
+    };
+    testing.expect(dir_length > 0);
+    let dir_path = unsafe {
+        c_string_view.from_raw(&mut directory[0] as raw<u8> as raw<c_char>)
+    };
+    let dir_view = &directory;
+
+    var file_buffer = ZERO_128;
+    let file_sink = &mut file_buffer;
+    let file_length = join_path(dir_view[:dir_length], "file.txt", file_sink[:]);
+    let file_path = unsafe {
+        c_string_view.from_raw(&mut file_buffer[0] as raw<u8> as raw<c_char>)
+    };
+    var subdir_buffer = ZERO_128;
+    let subdir_sink = &mut subdir_buffer;
+    let subdir_length = join_path(dir_view[:dir_length], "subdir", subdir_sink[:]);
+    let subdir_path = unsafe {
+        c_string_view.from_raw(&mut subdir_buffer[0] as raw<u8> as raw<c_char>)
+    };
+
+    testing.expect_ok(fs.create_directory(subdir_path));
+    var file = match fs.File.create(file_path) {
+        Ok(value) => value,
+        Err(_) => {
+            testing.expect(false);
+            unreachable();
+        }
+    };
+    let hello = [104u8, 101, 108, 108, 111];
+    testing.expect_eq(testing.expect_ok(file.write(hello[:])), 5);
+    testing.expect_ok(file.sync());
+    testing.expect_ok(file.close());
+
+    let metadata = testing.expect_ok(fs.metadata(file_path));
+    testing.expect(metadata.is_file());
+    testing.expect(!metadata.is_directory());
+    testing.expect_eq(metadata.size, 5);
+    testing.expect(metadata.modified_ns > 0);
+    testing.expect_eq(metadata.kind, fs.FileKind.File);
+
+    var mapping = match fs.map(file_path, true) {
+        Ok(value) => value,
+        Err(_) => {
+            testing.expect(false);
+            unreachable();
+        }
+    };
+    testing.expect_eq(mapping.len(), 5);
+    expect_bytes(mapping.as_bytes(), "hello");
+    var mapped = mapping.as_bytes_mut();
+    mapped[0] = 72;
+    testing.expect_ok(mapping.flush());
+    testing.expect_ok(mapping.close());
+
+    var moved_buffer = ZERO_128;
+    let moved_sink = &mut moved_buffer;
+    let moved_length = join_path(dir_view[:dir_length], "moved.txt", moved_sink[:]);
+    let moved_path = unsafe {
+        c_string_view.from_raw(&mut moved_buffer[0] as raw<u8> as raw<c_char>)
+    };
+    testing.expect_ok(fs.rename(file_path, moved_path));
+    testing.expect(fs.metadata(file_path).is_err());
+    testing.expect_ok(fs.metadata(moved_path));
+
+    var opened = match fs.File.open(moved_path) {
+        Ok(value) => value,
+        Err(_) => {
+            testing.expect(false);
+            unreachable();
+        }
+    };
+    var contents = ZERO_128;
+    let content_sink = &mut contents;
+    let count = testing.expect_ok(opened.read(content_sink[:]));
+    testing.expect_eq(count, 5);
+    let content_view = unsafe { byte_view.from_parts(&contents[0] as raw<u8>, count) };
+    expect_bytes(content_view, "Hello");
+    testing.expect_ok(opened.close());
+
+    var entries = match fs.open_directory(dir_path) {
+        Ok(value) => value,
+        Err(_) => {
+            testing.expect(false);
+            unreachable();
+        }
+    };
+    var names = ZERO_128;
+    let names_sink = &mut names;
+    var saw_file = false;
+    var saw_directory = false;
+    var total: usize = 0;
+    while true {
+        let next = testing.expect_ok(entries.next(names_sink[:]));
+        let entry = match next {
+            Some(value) => value,
+            None => break,
+        };
+        total += 1;
+        if name_is(names_sink[:], entry.name_length, "moved.txt") {
+            testing.expect(entry.kind == fs.FileKind.File);
+            saw_file = true;
+        }
+        if name_is(names_sink[:], entry.name_length, "subdir") {
+            testing.expect(entry.kind == fs.FileKind.Directory);
+            saw_directory = true;
+        }
+    }
+    testing.expect_eq(total, 2);
+    testing.expect(saw_file);
+    testing.expect(saw_directory);
+    testing.expect_ok(entries.close());
+
+    testing.expect_ok(fs.remove(subdir_path));
+    testing.expect_ok(fs.remove(moved_path));
+    testing.expect_ok(fs.remove(dir_path));
+    testing.expect(fs.metadata(dir_path).is_err());
+}
+
+fn main() {
+    filesystem_roundtrip();
+    print("ok");
+}

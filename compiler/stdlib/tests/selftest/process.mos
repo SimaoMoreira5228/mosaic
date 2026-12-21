@@ -1,0 +1,276 @@
+module selftest_process;
+
+import std.core.bytes;
+import std.core.result;
+import std.core.str;
+import std.process;
+import std.testing;
+
+const ZERO_128: u8[128] = [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+];
+
+fn expect_bytes(actual: byte_view, expected: string_view) {
+    let other = expected.as_bytes();
+    testing.expect_eq(actual.len(), other.len());
+    var index: usize = 0;
+    while index < actual.len() {
+        testing.expect_eq(actual[index], other[index]);
+        index += 1;
+    }
+}
+
+fn unix_checks() {
+    var command = process.Command.new("sh").unwrap();
+    testing.expect_ok(command.arg("-c"));
+    testing.expect_ok(command.arg("printf 'hello'; printf 'err' >&2; exit 7"));
+    var child = command.spawn().unwrap();
+
+    var output = ZERO_128;
+    let output_sink = &mut output;
+    let output_count = testing.expect_ok(child.read_stdout(output_sink[:]));
+    testing.expect_eq(output_count, 5);
+    let output_view = unsafe { byte_view.from_parts(&output[0] as raw<u8>, output_count) };
+    expect_bytes(output_view, "hello");
+
+    var errors = ZERO_128;
+    let error_sink = &mut errors;
+    let error_count = testing.expect_ok(child.read_stderr(error_sink[:]));
+    testing.expect_eq(error_count, 3);
+    let error_view = unsafe { byte_view.from_parts(&errors[0] as raw<u8>, error_count) };
+    expect_bytes(error_view, "err");
+
+    let status = testing.expect_ok(child.wait());
+    testing.expect_eq(status.code, 7);
+    testing.expect_eq(status.signal, 0);
+    testing.expect(!status.success());
+    command.close();
+
+    var echo = process.Command.new("sh").unwrap();
+    testing.expect_ok(echo.arg("-c"));
+    testing.expect_ok(echo.arg("cat"));
+    var echo_child = echo.spawn().unwrap();
+    testing.expect_ok(echo_child.write_stdin_all("ping".as_bytes()));
+    testing.expect_ok(echo_child.close_stdin());
+    var echoed = ZERO_128;
+    let echoed_sink = &mut echoed;
+    let echoed_count = testing.expect_ok(echo_child.read_stdout(echoed_sink[:]));
+    testing.expect_eq(echoed_count, 4);
+    let echoed_view = unsafe { byte_view.from_parts(&echoed[0] as raw<u8>, echoed_count) };
+    expect_bytes(echoed_view, "ping");
+    let echo_status = testing.expect_ok(echo_child.wait());
+    testing.expect(echo_status.success());
+    echo.close();
+
+    var environment = process.Command.new("sh").unwrap();
+    testing.expect_ok(environment.arg("-c"));
+    testing.expect_ok(environment.arg("printf '%s' $MOSAIC_TEST_ENV"));
+    testing.expect_ok(environment.env("MOSAIC_TEST_ENV", "works"));
+    var env_child = environment.spawn().unwrap();
+    var env_output = ZERO_128;
+    let env_sink = &mut env_output;
+    let env_count = testing.expect_ok(env_child.read_stdout(env_sink[:]));
+    let env_view = unsafe { byte_view.from_parts(&env_output[0] as raw<u8>, env_count) };
+    expect_bytes(env_view, "works");
+    testing.expect(testing.expect_ok(env_child.wait()).success());
+    environment.close();
+
+    var working = process.Command.new("sh").unwrap();
+    testing.expect_ok(working.arg("-c"));
+    testing.expect_ok(working.arg("pwd"));
+    testing.expect_ok(working.current_dir("/"));
+    var working_child = working.spawn().unwrap();
+    var working_output = ZERO_128;
+    let working_sink = &mut working_output;
+    let working_count = testing.expect_ok(working_child.read_stdout(working_sink[:]));
+    testing.expect(working_count >= 2);
+    testing.expect_eq(working_output[0], 47);
+    testing.expect_eq(working_output[1], 10);
+    testing.expect(testing.expect_ok(working_child.wait()).success());
+    working.close();
+
+    var missing = process.Command.new("mosaic-no-such-command").unwrap();
+    let refused = match missing.spawn() {
+        Ok(child) => {
+            let status = child.wait();
+            testing.expect(status.is_err());
+            false
+        }
+        Err(_) => true,
+    };
+    testing.expect(refused);
+    missing.close();
+}
+
+fn windows_checks() {
+    var command = process.Command.new("cmd.exe").unwrap();
+    testing.expect_ok(command.arg("/C"));
+    testing.expect_ok(command.arg("echo hello"));
+    var child = command.spawn().unwrap();
+    var output = ZERO_128;
+    let output_sink = &mut output;
+    let count = testing.expect_ok(child.read_stdout(output_sink[:]));
+    testing.expect(count >= 5);
+    let view = unsafe { byte_view.from_parts(&output[0] as raw<u8>, count) };
+    testing.expect(view.starts_with("hello".as_bytes()));
+    testing.expect(testing.expect_ok(child.wait()).success());
+    command.close();
+
+    var failing = process.Command.new("cmd.exe").unwrap();
+    testing.expect_ok(failing.arg("/C"));
+    testing.expect_ok(failing.arg("exit 7"));
+    let status = testing.expect_ok(failing.run());
+    testing.expect_eq(status.code, 7);
+    testing.expect(!status.success());
+    failing.close();
+
+    var missing = process.Command.new("mosaic-no-such-command").unwrap();
+    let refused = match missing.spawn() {
+        Ok(child) => {
+            let status = child.wait();
+            testing.expect(status.is_err());
+            false
+        }
+        Err(_) => true,
+    };
+    testing.expect(refused);
+    missing.close();
+}
+
+fn main() {
+    if target_os() == "windows" {
+        windows_checks();
+    } else {
+        unix_checks();
+    }
+    testing.expect_ok(process.run(c"exit 0"));
+    testing.expect(process.run(c"exit 1").is_err());
+    print("ok");
+}

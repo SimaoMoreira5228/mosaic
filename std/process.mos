@@ -1,11 +1,37 @@
 module std.process;
 
+import c "mosaic_process.h" with "mosaic_process.c" as native;
 import c "stdlib.h" as c;
 
+import std.core.bytes;
 import std.core.result;
+import std.core.slices;
+import std.core.str;
 
 pub enum ProcessError : Copy, Eq {
     Failed,
+    InvalidArgument,
+    SpawnFailed,
+    WaitFailed,
+    IoError,
+}
+
+pub struct ExitStatus : Copy, Eq {
+    pub code: i32;
+    pub signal: i32;
+}
+
+extend ExitStatus {
+    pub fn success(&self) -> bool {
+        return self.code == 0 && self.signal == 0;
+    }
+}
+
+fn text_pointer(text: string_view) -> raw<c_char> {
+    if text.len() == 0 {
+        return null;
+    }
+    return &text[0] as raw<u8> as raw<c_char>;
 }
 
 pub fn status(command: c_string_view) -> i32 {
@@ -21,4 +47,194 @@ pub fn run(command: c_string_view) -> Result<void, ProcessError> {
 
 pub fn exit(code: i32) {
     unsafe { c.exit(code as c_int); }
+}
+
+@linear
+pub struct Command {
+    handle: native.mosaic_process_handle;
+}
+
+extend Command {
+    pub static fn new(program: string_view) -> Result<Command, ProcessError> {
+        let handle = unsafe {
+            native.mosaic_process_command_new(
+                text_pointer(program),
+                program.len() as native.size_t,
+            )
+        };
+        if handle == 0 {
+            return Err(ProcessError.InvalidArgument);
+        }
+        return Ok(Command { handle: handle });
+    }
+
+    pub fn arg(&mut self, argument: string_view) -> Result<void, ProcessError> {
+        let status = unsafe {
+            native.mosaic_process_command_arg(
+                self.handle,
+                text_pointer(argument),
+                argument.len() as native.size_t,
+            )
+        };
+        if status != 0 {
+            return Err(ProcessError.InvalidArgument);
+        }
+        return Ok();
+    }
+
+    pub fn current_dir(&mut self, path: string_view) -> Result<void, ProcessError> {
+        let status = unsafe {
+            native.mosaic_process_command_cwd(
+                self.handle,
+                text_pointer(path),
+                path.len() as native.size_t,
+            )
+        };
+        if status != 0 {
+            return Err(ProcessError.InvalidArgument);
+        }
+        return Ok();
+    }
+
+    pub fn env(&mut self, key: string_view, value: string_view) -> Result<void, ProcessError> {
+        let status = unsafe {
+            native.mosaic_process_command_env(
+                self.handle,
+                text_pointer(key),
+                key.len() as native.size_t,
+                text_pointer(value),
+                value.len() as native.size_t,
+            )
+        };
+        if status != 0 {
+            return Err(ProcessError.InvalidArgument);
+        }
+        return Ok();
+    }
+
+    pub fn spawn(&mut self) -> Result<Child, ProcessError> {
+        let handle = unsafe { native.mosaic_process_command_spawn(self.handle) };
+        if handle == 0 {
+            return Err(ProcessError.SpawnFailed);
+        }
+        return Ok(Child { handle: handle });
+    }
+
+    pub fn run(&mut self) -> Result<ExitStatus, ProcessError> {
+        var child = match self.spawn() {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        return child.wait();
+    }
+
+    pub fn close(self) {
+        let Command { handle } = self;
+        unsafe { native.mosaic_process_command_free(handle); }
+    }
+}
+
+@linear
+pub struct Child {
+    handle: native.mosaic_process_handle;
+}
+
+extend Child {
+    pub fn write_stdin(&mut self, bytes: byte_view) -> Result<usize, ProcessError> {
+        if bytes.len() == 0 {
+            return Ok(0);
+        }
+        let written = unsafe {
+            native.mosaic_process_write(
+                self.handle,
+                &bytes[0] as raw<u8>,
+                bytes.len() as native.size_t,
+            )
+        };
+        if written < 0 {
+            return Err(ProcessError.IoError);
+        }
+        return Ok(written as usize);
+    }
+
+    pub fn write_stdin_all(&mut self, bytes: byte_view) -> Result<void, ProcessError> {
+        var offset: usize = 0;
+        while offset < bytes.len() {
+            let written = match self.write_stdin(bytes[offset:bytes.len()]) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            if written == 0 {
+                return Err(ProcessError.IoError);
+            }
+            offset += written;
+        }
+        return Ok();
+    }
+
+    pub fn close_stdin(&mut self) -> Result<void, ProcessError> {
+        if unsafe { native.mosaic_process_close_stdin(self.handle) } != 0 {
+            return Err(ProcessError.IoError);
+        }
+        return Ok();
+    }
+
+    pub fn read_stdout(&mut self, buffer: slice_mut<u8>) -> Result<usize, ProcessError> {
+        if buffer.len() == 0 {
+            return Ok(0);
+        }
+        let count = unsafe {
+            native.mosaic_process_read_stdout(
+                self.handle,
+                &raw mut buffer[0] as raw<u8>,
+                buffer.len() as native.size_t,
+            )
+        };
+        if count < 0 {
+            return Err(ProcessError.IoError);
+        }
+        return Ok(count as usize);
+    }
+
+    pub fn read_stderr(&mut self, buffer: slice_mut<u8>) -> Result<usize, ProcessError> {
+        if buffer.len() == 0 {
+            return Ok(0);
+        }
+        let count = unsafe {
+            native.mosaic_process_read_stderr(
+                self.handle,
+                &raw mut buffer[0] as raw<u8>,
+                buffer.len() as native.size_t,
+            )
+        };
+        if count < 0 {
+            return Err(ProcessError.IoError);
+        }
+        return Ok(count as usize);
+    }
+
+    pub fn kill(&mut self) -> Result<void, ProcessError> {
+        if unsafe { native.mosaic_process_kill(self.handle) } != 0 {
+            return Err(ProcessError.Failed);
+        }
+        return Ok();
+    }
+
+    pub fn wait(self) -> Result<ExitStatus, ProcessError> {
+        let Child { handle } = self;
+        var code: c_int = 0;
+        var signal_number: c_int = 0;
+        let status = unsafe {
+            native.mosaic_process_wait(handle, &raw mut code, &raw mut signal_number)
+        };
+        if status != 0 {
+            return Err(ProcessError.WaitFailed);
+        }
+        return Ok(
+            ExitStatus {
+                code: code as i32,
+                signal: signal_number as i32,
+            },
+        );
+    }
 }

@@ -2,6 +2,7 @@ set(std_root ${CMAKE_SOURCE_DIR}/std)
 set(std_embedded ${CMAKE_CURRENT_BINARY_DIR}/embedded.cpp)
 
 file(GLOB_RECURSE std_sources CONFIGURE_DEPENDS ${std_root}/*.mos)
+file(GLOB_RECURSE std_support CONFIGURE_DEPENDS ${std_root}/support/*)
 
 add_custom_command(
     OUTPUT ${std_embedded}
@@ -9,7 +10,7 @@ add_custom_command(
         -DSTD_DIR=${std_root}
         -DOUTPUT=${std_embedded}
         -P ${CMAKE_SOURCE_DIR}/cmake/EmbedStd.cmake
-    DEPENDS ${std_sources} ${CMAKE_SOURCE_DIR}/cmake/EmbedStd.cmake
+    DEPENDS ${std_sources} ${std_support} ${CMAKE_SOURCE_DIR}/cmake/EmbedStd.cmake
     VERBATIM
 )
 

@@ -388,9 +388,13 @@ void load_c_imports(
                     parsed.include_dirs = request.include_dirs;
                     parsed.standard = request.standard;
                     parsed.sources.push_back(source_path.string());
-                    if (stdlib::find_support(header) != nullptr && target_os == "windows") {
-                        if (header == "mosaic_net.h") {
+                    if (stdlib::find_support(header) != nullptr) {
+                        if (header == "mosaic_net.h" && target_os == "windows") {
                             parsed.link_flags.push_back("-lws2_32");
+                        }
+                        if (header == "mosaic_sync.h" && target_os != "windows") {
+                            parsed.flags.push_back("-pthread");
+                            parsed.link_flags.push_back("-pthread");
                         }
                     }
                     set.c_units.push_back(std::move(parsed));

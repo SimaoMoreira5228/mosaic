@@ -1,7 +1,8 @@
 module std.fs;
 
-import c "stdio.h" as c;
+import c "mosaic_fs.h" with "mosaic_fs.c" as native;
 
+import std.core.bytes;
 import std.core.result;
 import std.core.slices;
 import std.core.str;
@@ -9,12 +10,12 @@ import std.io;
 
 @linear
 pub struct File {
-    handle: raw<c._IO_FILE>;
+    handle: raw<void>;
 }
 
 extend File : io.Reader, io.Writer {
     pub static fn open(path: c_string_view) -> Result<File, io.IoError> {
-        let handle = unsafe { c.fopen(path.as_raw(), c"r") };
+        let handle = unsafe { native.mosaic_fs_file_open(path.as_raw(), 0) };
         if handle == null {
             return Err(io.IoError.Other);
         }
@@ -22,7 +23,7 @@ extend File : io.Reader, io.Writer {
     }
 
     pub static fn create(path: c_string_view) -> Result<File, io.IoError> {
-        let handle = unsafe { c.fopen(path.as_raw(), c"w") };
+        let handle = unsafe { native.mosaic_fs_file_open(path.as_raw(), 1) };
         if handle == null {
             return Err(io.IoError.Other);
         }
@@ -30,7 +31,7 @@ extend File : io.Reader, io.Writer {
     }
 
     pub static fn temporary() -> Result<File, io.IoError> {
-        let handle = unsafe { c.tmpfile() };
+        let handle = unsafe { native.mosaic_fs_file_temporary() };
         if handle == null {
             return Err(io.IoError.Other);
         }
@@ -41,15 +42,15 @@ extend File : io.Reader, io.Writer {
         if buffer.len() == 0 {
             return Ok(0);
         }
-        let pointer = &raw mut buffer[0] as raw<void>;
         let count = unsafe {
-            c.fread(pointer, 1 as c.size_t, buffer.len() as c.size_t, self.handle)
+            native.mosaic_fs_file_read(
+                self.handle,
+                &raw mut buffer[0] as raw<u8>,
+                buffer.len() as native.size_t,
+            )
         };
-        if count == 0 {
-            let failed = unsafe { c.ferror(self.handle) };
-            if failed != 0 {
-                return Err(io.IoError.Other);
-            }
+        if count < 0 {
+            return Err(io.IoError.Other);
         }
         return Ok(count as usize);
     }
@@ -58,21 +59,23 @@ extend File : io.Reader, io.Writer {
         if bytes.len() == 0 {
             return Ok(0);
         }
-        let pointer = &bytes[0] as raw<u8> as raw<void>;
         let count = unsafe {
-            c.fwrite(pointer, 1 as c.size_t, bytes.len() as c.size_t, self.handle)
+            native.mosaic_fs_file_write(
+                self.handle,
+                &bytes[0] as raw<u8>,
+                bytes.len() as native.size_t,
+            )
         };
-        if count == 0 {
-            let failed = unsafe { c.ferror(self.handle) };
-            if failed != 0 {
-                return Err(io.IoError.Other);
-            }
+        if count < 0 {
+            return Err(io.IoError.Other);
         }
         return Ok(count as usize);
     }
 
     pub fn seek_start(&mut self, offset: i64) -> Result<void, io.IoError> {
-        let status = unsafe { c.fseek(self.handle, offset as c_long, c.SEEK_SET) };
+        let status = unsafe {
+            native.mosaic_fs_file_seek_start(self.handle, offset as c_longlong)
+        };
         if status != 0 {
             return Err(io.IoError.Other);
         }
@@ -80,7 +83,7 @@ extend File : io.Reader, io.Writer {
     }
 
     pub fn tell(&mut self) -> Result<i64, io.IoError> {
-        let position = unsafe { c.ftell(self.handle) };
+        let position = unsafe { native.mosaic_fs_file_tell(self.handle) };
         if position < 0 {
             return Err(io.IoError.Other);
         }
@@ -88,8 +91,14 @@ extend File : io.Reader, io.Writer {
     }
 
     pub fn flush(&mut self) -> Result<void, io.IoError> {
-        let status = unsafe { c.fflush(self.handle) };
-        if status != 0 {
+        if unsafe { native.mosaic_fs_file_flush(self.handle) } != 0 {
+            return Err(io.IoError.Other);
+        }
+        return Ok();
+    }
+
+    pub fn sync(&mut self) -> Result<void, io.IoError> {
+        if unsafe { native.mosaic_fs_file_sync(self.handle) } != 0 {
             return Err(io.IoError.Other);
         }
         return Ok();
@@ -97,9 +106,7 @@ extend File : io.Reader, io.Writer {
 
     pub fn close(self) -> Result<void, io.IoError> {
         let File { handle } = self;
-        let flushed = unsafe { c.fflush(handle) };
-        let closed = unsafe { c.fclose(handle) };
-        if flushed != 0 || closed != 0 {
+        if unsafe { native.mosaic_fs_file_close(handle) } != 0 {
             return Err(io.IoError.Other);
         }
         return Ok();
@@ -107,20 +114,263 @@ extend File : io.Reader, io.Writer {
 
     pub fn abandon(self) {
         let File { handle } = self;
-        unsafe { c.fclose(handle); }
+        unsafe { native.mosaic_fs_file_abandon(handle); }
     }
 }
 
+pub enum FileKind : Copy, Eq {
+    File,
+    Directory,
+    Symlink,
+    Other,
+}
+
+pub struct Metadata : Copy, Eq {
+    pub size: u64;
+    pub modified_ns: i64;
+    pub inode: u64;
+    pub mode: u32;
+    pub kind: FileKind;
+}
+
+extend Metadata {
+    pub fn is_file(&self) -> bool {
+        return self.kind == FileKind.File;
+    }
+
+    pub fn is_directory(&self) -> bool {
+        return self.kind == FileKind.Directory;
+    }
+
+    pub fn is_symlink(&self) -> bool {
+        return self.kind == FileKind.Symlink;
+    }
+
+    pub fn is_executable(&self) -> bool {
+        return (self.mode & 73) != 0;
+    }
+}
+
+fn kind_from_int(value: c_int) -> FileKind {
+    if value == 1 {
+        return FileKind.Directory;
+    }
+    if value == 2 {
+        return FileKind.Symlink;
+    }
+    if value == 3 {
+        return FileKind.Other;
+    }
+    return FileKind.File;
+}
+
+fn read_metadata(path: c_string_view, follow_links: bool) -> Result<Metadata, io.IoError> {
+    var size: c_ulonglong = 0;
+    var modified_ns: c_longlong = 0;
+    var inode: c_ulonglong = 0;
+    var mode: c_uint = 0;
+    var kind: c_int = 0;
+    let follow = if follow_links { 1 } else { 0 };
+    let status = unsafe {
+        native.mosaic_fs_metadata(
+            path.as_raw(),
+            follow,
+            &raw mut size,
+            &raw mut modified_ns,
+            &raw mut inode,
+            &raw mut mode,
+            &raw mut kind,
+        )
+    };
+    if status != 0 {
+        return Err(io.IoError.Other);
+    }
+    return Ok(
+        Metadata {
+            size: size as u64,
+            modified_ns: modified_ns as i64,
+            inode: inode as u64,
+            mode: mode as u32,
+            kind: kind_from_int(kind),
+        },
+    );
+}
+
+pub fn metadata(path: c_string_view) -> Result<Metadata, io.IoError> {
+    return read_metadata(path, true);
+}
+
+pub fn symlink_metadata(path: c_string_view) -> Result<Metadata, io.IoError> {
+    return read_metadata(path, false);
+}
+
+pub fn create_directory(path: c_string_view) -> Result<void, io.IoError> {
+    if unsafe { native.mosaic_fs_create_directory(path.as_raw()) } != 0 {
+        return Err(io.IoError.Other);
+    }
+    return Ok();
+}
+
 pub fn remove(path: c_string_view) -> Result<void, io.IoError> {
-    if unsafe { c.remove(path.as_raw()) } != 0 {
+    if unsafe { native.mosaic_fs_remove(path.as_raw()) } != 0 {
         return Err(io.IoError.Other);
     }
     return Ok();
 }
 
 pub fn rename(old_path: c_string_view, new_path: c_string_view) -> Result<void, io.IoError> {
-    if unsafe { c.rename(old_path.as_raw(), new_path.as_raw()) } != 0 {
+    if unsafe { native.mosaic_fs_rename(old_path.as_raw(), new_path.as_raw()) } != 0 {
         return Err(io.IoError.Other);
     }
     return Ok();
+}
+
+pub fn temporary_directory(
+    prefix: string_view,
+    path: slice_mut<u8>,
+) -> Result<usize, io.IoError> {
+    if path.len() == 0 {
+        return Err(io.IoError.NoSpace);
+    }
+    let prefix_pointer = if prefix.len() == 0 {
+        null
+    } else {
+        &prefix[0] as raw<u8> as raw<c_char>
+    };
+    var length: native.size_t = 0;
+    let status = unsafe {
+        native.mosaic_fs_temporary_directory(
+            prefix_pointer,
+            prefix.len() as native.size_t,
+            &raw mut path[0] as raw<c_char>,
+            path.len() as native.size_t,
+            &raw mut length,
+        )
+    };
+    if status == -2 {
+        return Err(io.IoError.NoSpace);
+    }
+    if status != 0 {
+        return Err(io.IoError.Other);
+    }
+    return Ok(length as usize);
+}
+
+pub struct DirEntry : Copy, Eq {
+    pub name_length: usize;
+    pub kind: FileKind;
+}
+
+@linear
+pub struct Directory {
+    handle: native.mosaic_fs_handle;
+}
+
+extend Directory {
+    pub fn next(&mut self, name: slice_mut<u8>) -> Result<Option<DirEntry>, io.IoError> {
+        if name.len() == 0 {
+            return Err(io.IoError.NoSpace);
+        }
+        var length: native.size_t = 0;
+        var kind: c_int = 0;
+        let status = unsafe {
+            native.mosaic_fs_directory_next(
+                self.handle,
+                &raw mut name[0] as raw<c_char>,
+                name.len() as native.size_t,
+                &raw mut length,
+                &raw mut kind,
+            )
+        };
+        if status == 1 {
+            return Ok(
+                Some(
+                    DirEntry {
+                        name_length: length as usize,
+                        kind: kind_from_int(kind),
+                    },
+                ),
+            );
+        }
+        if status == 0 {
+            return Ok(None);
+        }
+        if status == -2 {
+            return Err(io.IoError.NoSpace);
+        }
+        return Err(io.IoError.Other);
+    }
+
+    pub fn close(self) -> Result<void, io.IoError> {
+        let Directory { handle } = self;
+        if unsafe { native.mosaic_fs_directory_close(handle) } != 0 {
+            return Err(io.IoError.Other);
+        }
+        return Ok();
+    }
+}
+
+pub fn open_directory(path: c_string_view) -> Result<Directory, io.IoError> {
+    let handle = unsafe { native.mosaic_fs_directory_open(path.as_raw()) };
+    if handle < 0 {
+        return Err(io.IoError.Other);
+    }
+    return Ok(Directory { handle: handle });
+}
+
+@linear
+pub struct Mapping {
+    handle: native.mosaic_fs_handle;
+    pointer: raw<u8>;
+    length: usize;
+}
+
+extend Mapping {
+    pub fn len(&self) -> usize {
+        return self.length;
+    }
+
+    pub fn is_empty(&self) -> bool {
+        return self.length == 0;
+    }
+
+    pub fn as_bytes(&self) -> byte_view {
+        return unsafe { byte_view.from_parts(self.pointer, self.length) };
+    }
+
+    pub fn as_bytes_mut(&mut self) -> slice_mut<u8> {
+        return unsafe { slice_mut_from_parts(self.pointer, self.length) };
+    }
+
+    pub fn flush(&mut self) -> Result<void, io.IoError> {
+        if unsafe { native.mosaic_fs_mapping_flush(self.handle) } != 0 {
+            return Err(io.IoError.Other);
+        }
+        return Ok();
+    }
+
+    pub fn close(self) -> Result<void, io.IoError> {
+        let Mapping { handle, .. } = self;
+        if unsafe { native.mosaic_fs_mapping_close(handle) } != 0 {
+            return Err(io.IoError.Other);
+        }
+        return Ok();
+    }
+}
+
+pub fn map(path: c_string_view, writable: bool) -> Result<Mapping, io.IoError> {
+    let flag = if writable { 1 } else { 0 };
+    let handle = unsafe { native.mosaic_fs_map(path.as_raw(), flag) };
+    if handle < 0 {
+        return Err(io.IoError.Other);
+    }
+    let pointer = unsafe { native.mosaic_fs_mapping_data(handle) };
+    let length = unsafe { native.mosaic_fs_mapping_length(handle) };
+    return Ok(
+        Mapping {
+            handle: handle,
+            pointer: pointer as raw<u8>,
+            length: length as usize,
+        },
+    );
 }
