@@ -588,6 +588,13 @@ if(MOSAIC_BUILD_TESTS)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/lsp_latency.cmake
     )
 
+    add_test(NAME lsp.contracts
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/lsp_contracts
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/lsp_contracts.cmake
+    )
+
     add_test(NAME driver.mcp
         COMMAND ${CMAKE_COMMAND}
             -DMOSAIC=$<TARGET_FILE:mosaic>
@@ -662,6 +669,15 @@ if(MOSAIC_BUILD_TESTS)
                     -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_msvc_sdk
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/msvc_sdk.cmake
             )
+            if(MOSAIC_TEST_LIVE_NETWORK)
+                add_test(NAME driver.msvc_sdk_live
+                    COMMAND ${CMAKE_COMMAND}
+                        -DMOSAIC=$<TARGET_FILE:mosaic>
+                        -DREPO=${CMAKE_SOURCE_DIR}
+                        -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_msvc_sdk_live
+                        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/msvc_sdk_live.cmake
+                )
+            endif()
         endif()
         unset(mosaic_test_curl CACHE)
         find_program(mosaic_test_python python3)

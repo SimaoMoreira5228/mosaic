@@ -5,7 +5,10 @@
   "channel": {
     "product": "VisualStudio.17.14",
     "manifest": "https://aka.ms/vs/17/release/channel",
-    "sha256": "14ccdd4929aa08b2a381f35cb19b2fd65242db2fa2a7dd387c595b817a7ed99b"
+    "sha256": "14ccdd4929aa08b2a381f35cb19b2fd65242db2fa2a7dd387c595b817a7ed99b",
+    "payloads": {
+      "VisualStudio.vsman": "bd78f6c7cb9edc1e9247ef071a42c47fb0a5fe5c5636a118744c8388d801dae1"
+    }
   },
   "packages": [
     "Microsoft.VC.14.44.17.14.CRT.Headers.base",

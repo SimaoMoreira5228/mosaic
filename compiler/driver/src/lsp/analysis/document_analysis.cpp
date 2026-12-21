@@ -133,6 +133,9 @@ collect(const driver::Compilation& compilation, const std::vector<Document>& doc
         const base::Diagnostic& diagnostic = diagnostics[i];
         const base::SourceFile& file = compilation.sources.file(diagnostic.file);
         const std::string uri = uri_of(diagnostic.file);
+        if (std::filesystem::path(file.path()).extension() == ".mosc") {
+            continue;
+        }
 
         if (diagnostic.severity == base::Severity::Note) {
             add_item(groups, uri, make_diagnostic(file, diagnostic));
@@ -196,7 +199,7 @@ AnalysisSnapshot analyze_snapshot(const std::vector<Document>& documents) {
     std::vector<Document> mosaic;
     mosaic.reserve(documents.size());
     for (const Document& document : documents) {
-        if (is_c_document(document)) {
+        if (is_c_document(document) || is_contract_document(document)) {
             continue;
         }
         if (!base::is_valid_utf8(document.text)) {

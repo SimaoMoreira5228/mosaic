@@ -24,6 +24,8 @@ struct ContractHooks {
     ) = nullptr;
 };
 
+bool is_contract_document(const Document& document);
+
 void install_contract_hooks(ContractHooks hooks);
 
 void append_contract_diagnostics(

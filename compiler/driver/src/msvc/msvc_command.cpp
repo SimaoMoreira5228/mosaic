@@ -275,6 +275,13 @@ bool resolve_channel(
                     !require_string(payload, "sha256", digest)) {
                     continue;
                 }
+                if (const lsp::Json* overrides = channel_config.find("payloads");
+                    overrides != nullptr && overrides->is_object()) {
+                    const lsp::Json* pinned = overrides->find(file_name);
+                    if (pinned != nullptr && pinned->is_string()) {
+                        digest = pinned->as_string();
+                    }
+                }
                 if (type == "Manifest" || file_name.ends_with(".vsman")) {
                     manifests.push_back(
                         Artifact{
