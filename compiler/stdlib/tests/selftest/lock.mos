@@ -6,35 +6,44 @@ import std.testing;
 
 fn mutex_checks() {
     var mutex = lock.Mutex.new().unwrap();
-    testing.expect_ok(mutex.lock());
-    testing.expect(!testing.expect_ok(mutex.try_lock()));
-    testing.expect_ok(mutex.unlock());
-    testing.expect(testing.expect_ok(mutex.try_lock()));
-    testing.expect_ok(mutex.unlock());
+    {
+        let guard = mutex.lock().unwrap();
+    }
+    {
+        let guard = mutex.lock().unwrap();
+    }
+    let manual = testing.expect_some(testing.expect_ok(mutex.try_lock()));
+    testing.expect_ok(manual.unlock());
+    {
+        let guard = testing.expect_some(testing.expect_ok(mutex.try_lock()));
+    }
     mutex.close();
 }
 
 fn rwlock_checks() {
     var lock_value = lock.RwLock.new().unwrap();
-    testing.expect_ok(lock_value.write_lock());
-    testing.expect_ok(lock_value.write_unlock());
-    testing.expect_ok(lock_value.read_lock());
-    testing.expect(!testing.expect_ok(lock_value.try_write_lock()));
-    testing.expect_ok(lock_value.read_unlock());
-    testing.expect(testing.expect_ok(lock_value.try_read_lock()));
-    testing.expect_ok(lock_value.read_unlock());
-    testing.expect(testing.expect_ok(lock_value.try_write_lock()));
-    testing.expect_ok(lock_value.write_unlock());
+    {
+        let first = lock_value.read_lock().unwrap();
+        let second = lock_value.read_lock().unwrap();
+    }
+    let writer = lock_value.write_lock().unwrap();
+    testing.expect_ok(writer.unlock());
+    {
+        let guard = testing.expect_some(testing.expect_ok(lock_value.try_write_lock()));
+    }
+    let reader = testing.expect_some(testing.expect_ok(lock_value.try_read_lock()));
+    testing.expect_ok(reader.unlock());
     lock_value.close();
 }
 
 fn condvar_checks() {
     var mutex = lock.Mutex.new().unwrap();
     var condition = lock.Condvar.new().unwrap();
-    testing.expect_ok(mutex.lock());
-    testing.expect_ok(condition.notify_one());
-    testing.expect_ok(condition.notify_all());
-    testing.expect_ok(mutex.unlock());
+    {
+        let guard = mutex.lock().unwrap();
+        testing.expect_ok(condition.notify_one());
+        testing.expect_ok(condition.notify_all());
+    }
     condition.close();
     mutex.close();
 }

@@ -2,6 +2,7 @@ module std.sync.lock;
 
 import c "mosaic_sync.h" with "mosaic_sync.c" as native;
 
+import std.core.option;
 import std.core.result;
 
 pub enum SyncError : Copy, Eq {
@@ -13,6 +14,10 @@ pub struct Mutex {
     handle: native.mosaic_sync_handle;
 }
 
+pub struct MutexGuard {
+    owner: &mut Mutex;
+}
+
 extend Mutex {
     pub static fn new() -> Result<Mutex, SyncError> {
         let handle = unsafe { native.mosaic_sync_mutex_new() };
@@ -22,26 +27,29 @@ extend Mutex {
         return Ok(Mutex { handle: handle });
     }
 
-    pub fn lock(&mut self) -> Result<void, SyncError> {
-        if unsafe { native.mosaic_sync_mutex_lock(self.handle) } != 0 {
-            return Err(SyncError.Failed);
-        }
-        return Ok();
-    }
-
-    pub fn try_lock(&mut self) -> Result<bool, SyncError> {
-        let status = unsafe { native.mosaic_sync_mutex_try_lock(self.handle) };
-        if status < 0 {
-            return Err(SyncError.Failed);
-        }
-        return Ok(status == 1);
-    }
-
-    pub fn unlock(&mut self) -> Result<void, SyncError> {
+    fn unlock_raw(&mut self) -> Result<void, SyncError> {
         if unsafe { native.mosaic_sync_mutex_unlock(self.handle) } != 0 {
             return Err(SyncError.Failed);
         }
         return Ok();
+    }
+
+    pub fn lock(&mut self) -> Result<MutexGuard, SyncError> {
+        if unsafe { native.mosaic_sync_mutex_lock(self.handle) } != 0 {
+            return Err(SyncError.Failed);
+        }
+        return Ok(MutexGuard { owner: self });
+    }
+
+    pub fn try_lock(&mut self) -> Result<Option<MutexGuard>, SyncError> {
+        let status = unsafe { native.mosaic_sync_mutex_try_lock(self.handle) };
+        if status < 0 {
+            return Err(SyncError.Failed);
+        }
+        if status == 0 {
+            return Ok(None);
+        }
+        return Ok(Some(MutexGuard { owner: self }));
     }
 
     pub fn close(self) {
@@ -50,9 +58,28 @@ extend Mutex {
     }
 }
 
+extend MutexGuard {
+    pub fn unlock(self) -> Result<void, SyncError> {
+        let MutexGuard { owner } = self;
+        return owner.unlock_raw();
+    }
+
+    pub fn drop(&mut self) {
+        let _ = self.owner.unlock_raw();
+    }
+}
+
 @linear
 pub struct RwLock {
     handle: native.mosaic_sync_handle;
+}
+
+pub struct ReadGuard {
+    owner: &RwLock;
+}
+
+pub struct WriteGuard {
+    owner: &mut RwLock;
 }
 
 extend RwLock {
@@ -64,44 +91,50 @@ extend RwLock {
         return Ok(RwLock { handle: handle });
     }
 
-    pub fn read_lock(&mut self) -> Result<void, SyncError> {
+    pub fn read_lock(&self) -> Result<ReadGuard, SyncError> {
         if unsafe { native.mosaic_sync_rwlock_read_lock(self.handle) } != 0 {
             return Err(SyncError.Failed);
         }
-        return Ok();
+        return Ok(ReadGuard { owner: self });
     }
 
-    pub fn try_read_lock(&mut self) -> Result<bool, SyncError> {
+    pub fn try_read_lock(&self) -> Result<Option<ReadGuard>, SyncError> {
         let status = unsafe { native.mosaic_sync_rwlock_try_read_lock(self.handle) };
         if status < 0 {
             return Err(SyncError.Failed);
         }
-        return Ok(status == 1);
+        if status == 0 {
+            return Ok(None);
+        }
+        return Ok(Some(ReadGuard { owner: self }));
     }
 
-    pub fn read_unlock(&mut self) -> Result<void, SyncError> {
+    fn read_unlock_raw(&self) -> Result<void, SyncError> {
         if unsafe { native.mosaic_sync_rwlock_read_unlock(self.handle) } != 0 {
             return Err(SyncError.Failed);
         }
         return Ok();
     }
 
-    pub fn write_lock(&mut self) -> Result<void, SyncError> {
+    pub fn write_lock(&mut self) -> Result<WriteGuard, SyncError> {
         if unsafe { native.mosaic_sync_rwlock_write_lock(self.handle) } != 0 {
             return Err(SyncError.Failed);
         }
-        return Ok();
+        return Ok(WriteGuard { owner: self });
     }
 
-    pub fn try_write_lock(&mut self) -> Result<bool, SyncError> {
+    pub fn try_write_lock(&mut self) -> Result<Option<WriteGuard>, SyncError> {
         let status = unsafe { native.mosaic_sync_rwlock_try_write_lock(self.handle) };
         if status < 0 {
             return Err(SyncError.Failed);
         }
-        return Ok(status == 1);
+        if status == 0 {
+            return Ok(None);
+        }
+        return Ok(Some(WriteGuard { owner: self }));
     }
 
-    pub fn write_unlock(&mut self) -> Result<void, SyncError> {
+    fn write_unlock_raw(&mut self) -> Result<void, SyncError> {
         if unsafe { native.mosaic_sync_rwlock_write_unlock(self.handle) } != 0 {
             return Err(SyncError.Failed);
         }
@@ -111,6 +144,28 @@ extend RwLock {
     pub fn close(self) {
         let RwLock { handle } = self;
         unsafe { native.mosaic_sync_rwlock_free(handle); }
+    }
+}
+
+extend ReadGuard {
+    pub fn unlock(self) -> Result<void, SyncError> {
+        let ReadGuard { owner } = self;
+        return owner.read_unlock_raw();
+    }
+
+    pub fn drop(&mut self) {
+        let _ = self.owner.read_unlock_raw();
+    }
+}
+
+extend WriteGuard {
+    pub fn unlock(self) -> Result<void, SyncError> {
+        let WriteGuard { owner } = self;
+        return owner.write_unlock_raw();
+    }
+
+    pub fn drop(&mut self) {
+        let _ = self.owner.write_unlock_raw();
     }
 }
 
@@ -128,8 +183,8 @@ extend Condvar {
         return Ok(Condvar { handle: handle });
     }
 
-    pub fn wait(&mut self, mutex: &mut Mutex) -> Result<void, SyncError> {
-        if unsafe { native.mosaic_sync_condvar_wait(self.handle, mutex.handle) } != 0 {
+    pub fn wait(&mut self, guard: &mut MutexGuard) -> Result<void, SyncError> {
+        if unsafe { native.mosaic_sync_condvar_wait(self.handle, guard.owner.handle) } != 0 {
             return Err(SyncError.Failed);
         }
         return Ok();
