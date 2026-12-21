@@ -1,5 +1,6 @@
 module acceptance_semantic_meta;
 
+import std.core.option;
 import std.debug;
 import std.equality;
 import std.meta;
@@ -28,6 +29,9 @@ fn main() {
     print(shape.name);
     print(shape.field_count);
     print(shape.fields);
+    print(shape.field_name(0));
+    print(shape.field_type(0));
+    print(shape.field(1).unwrap().name);
 
     let borrowed_shape = meta.shape_of(&first);
     print(borrowed_shape.name);

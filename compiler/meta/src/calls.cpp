@@ -260,6 +260,32 @@ Expander::Flow Expander::eval_meta_call(
             .value = Value{.kind = Value::Kind::TypeInfo, .type = std::move(ref)},
         };
     }
+    if (name == "param") {
+        if (args.size() != 1 || args[0].kind != Value::Kind::String) {
+            return error("meta.param expects a parameter name");
+        }
+        auto spec = std::make_shared<ExprSpec>();
+        spec->kind = ExprSpec::Kind::Param;
+        spec->symbol = interner_.intern(args[0].text);
+        return Flow{
+            .kind = Flow::Kind::Value,
+            .value = Value{.kind = Value::Kind::ExprBuilder, .expr = std::move(spec)},
+        };
+    }
+    if (name == "if_then_return") {
+        if (args.size() != 2 || args[0].kind != Value::Kind::ExprBuilder || !args[0].expr ||
+            args[1].kind != Value::Kind::ExprBuilder || !args[1].expr) {
+            return error("meta.if_then_return expects a condition and value");
+        }
+        auto spec = std::make_shared<ExprSpec>();
+        spec->kind = ExprSpec::Kind::IfThenReturn;
+        spec->lhs = args[0].expr;
+        spec->rhs = args[1].expr;
+        return Flow{
+            .kind = Flow::Kind::Value,
+            .value = Value{.kind = Value::Kind::ExprBuilder, .expr = std::move(spec)},
+        };
+    }
     if (name == "self_field") {
         if (args.size() != 1 || args[0].kind != Value::Kind::FieldInfo) {
             return error("meta.self_field expects a field");

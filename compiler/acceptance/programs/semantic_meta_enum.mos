@@ -24,4 +24,6 @@ fn main() {
     print(shape.name);
     print(shape.field_count);
     print(shape.fields);
+    print(shape.field_name(1));
+    print(shape.field_type(0));
 }

@@ -394,15 +394,6 @@ bool Expander::execute_generator(const GeneratorApplication& application) {
         );
         return false;
     }
-    if (target_info->param_count != 0) {
-        diagnostics_.error(
-            meta_generator_error,
-            files_[application.unit],
-            application.span,
-            "generators on generic targets are not implemented yet"
-        );
-        return false;
-    }
 
     const TypeHandlePtr target = type_from_def(target_def);
     if (!target) {
@@ -511,7 +502,11 @@ TypeHandlePtr Expander::type_from_def(sema::DefId def) {
     if (info == nullptr) {
         return nullptr;
     }
-    const auto args = std::span<const sema::TypeRef>{};
+    std::vector<sema::TypeRef> args;
+    args.reserve(info->param_count);
+    for (std::uint32_t i = 0; i < info->param_count; ++i) {
+        args.push_back(typed_.types.param(info->unit, info->param_base + i));
+    }
     const sema::TypeRef type = typed_.types.adt(def, args);
     return std::make_shared<TypeHandle>(
         TypeHandle{.kind = TypeHandle::Kind::Sema, .type = type, .def = def}

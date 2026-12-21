@@ -52,13 +52,70 @@ pub generator generate(target: meta.StructInfo) {
     meta.emit_impl(target.ty, iface, fields_method);
 
     let shape_iface = meta.type_of<meta.ShapeOf>();
-    let shape_method = meta.method("shape");
-    shape_method.returns(meta.type_of<meta.Shape>());
-    let shape_body = meta.block();
-    meta.append(
-        shape_body,
-        meta.return_value(meta.shape_value(target.name, count, fields)),
-    );
-    shape_method.body(shape_body);
-    meta.emit_impl(target.ty, shape_iface, shape_method);
+
+    let shape_name = meta.method("type_name");
+    shape_name.returns(meta.type_of<string_view>());
+    let shape_name_body = meta.block();
+    meta.append(shape_name_body, meta.return_value(meta.string_value(target.name)));
+    shape_name.body(shape_name_body);
+    meta.emit_impl(target.ty, shape_iface, shape_name);
+
+    let shape_count = meta.method("field_total");
+    shape_count.returns(meta.type_of<usize>());
+    let shape_count_body = meta.block();
+    meta.append(shape_count_body, meta.return_value(meta.int_value(count)));
+    shape_count.body(shape_count_body);
+    meta.emit_impl(target.ty, shape_iface, shape_count);
+
+    let shape_fields = meta.method("field_summary");
+    shape_fields.returns(meta.type_of<string_view>());
+    let shape_fields_body = meta.block();
+    meta.append(shape_fields_body, meta.return_value(meta.string_value(fields)));
+    shape_fields.body(shape_fields_body);
+    meta.emit_impl(target.ty, shape_iface, shape_fields);
+
+    let field_name = meta.method("field_name_at");
+    field_name.parameter("index", meta.type_of<usize>());
+    field_name.returns(meta.type_of<string_view>());
+    let field_name_body = meta.block();
+    let field_type = meta.method("field_type_at");
+    field_type.parameter("index", meta.type_of<usize>());
+    field_type.returns(meta.type_of<string_view>());
+    let field_type_body = meta.block();
+
+    var ordinal: usize = 0;
+    if target.is_enum {
+        for variant in target.variants {
+            let matches = meta.eq(meta.param("index"), meta.int_value(ordinal));
+            meta.append(
+                field_name_body,
+                meta.if_then_return(matches, meta.string_value(variant.name)),
+            );
+            meta.append(
+                field_type_body,
+                meta.if_then_return(matches, meta.string_value("variant")),
+            );
+            ordinal = ordinal + 1;
+        }
+    } else {
+        for field in target.fields {
+            let matches = meta.eq(meta.param("index"), meta.int_value(ordinal));
+            meta.append(
+                field_name_body,
+                meta.if_then_return(matches, meta.string_value(field.name)),
+            );
+            meta.append(
+                field_type_body,
+                meta.if_then_return(matches, meta.string_value(field.ty.name)),
+            );
+            ordinal = ordinal + 1;
+        }
+    }
+    meta.append(field_name_body, meta.return_value(meta.string_value("")));
+    field_name.body(field_name_body);
+    meta.emit_impl(target.ty, shape_iface, field_name);
+
+    meta.append(field_type_body, meta.return_value(meta.string_value("")));
+    field_type.body(field_type_body);
+    meta.emit_impl(target.ty, shape_iface, field_type);
 }

@@ -75,7 +75,9 @@ struct ExprSpec {
         Binary,
         Return,
         IfNotReturnFalse,
+        IfThenReturn,
         ShapeLiteral,
+        Param,
     };
 
     Kind kind = Kind::BoolLiteral;

@@ -14,10 +14,40 @@ pub struct VariantInfo {}
 
 pub struct AttributeInfo {}
 
-pub struct Shape : Copy {
+pub struct FieldShape : Copy {
+    pub name: string_view;
+    pub type_name: string_view;
+}
+
+pub interface ShapeOf {
+    static fn type_name() -> string_view;
+    static fn field_total() -> usize;
+    static fn field_summary() -> string_view;
+    static fn field_name_at(index: usize) -> string_view;
+    static fn field_type_at(index: usize) -> string_view;
+}
+
+pub struct Shape<T: ShapeOf> {
     pub name: string_view;
     pub field_count: usize;
     pub fields: string_view;
+}
+
+extend<T: ShapeOf> Shape<T> {
+    pub fn field_name(&self, index: usize) -> string_view {
+        return T.field_name_at(index);
+    }
+
+    pub fn field_type(&self, index: usize) -> string_view {
+        return T.field_type_at(index);
+    }
+
+    pub fn field(&self, index: usize) -> Option<FieldShape> {
+        if index >= self.field_count {
+            return None;
+        }
+        return Some(FieldShape { name: self.field_name(index), type_name: self.field_type(index) });
+    }
 }
 
 pub interface Described {
@@ -26,15 +56,15 @@ pub interface Described {
     fn shape_fields(&self) -> string_view;
 }
 
-pub interface ShapeOf {
-    static fn shape() -> Shape;
+pub fn materialize<T: ShapeOf>() -> Shape<T> {
+    return Shape {
+        name: T.type_name(),
+        field_count: T.field_total(),
+        fields: T.field_summary(),
+    };
 }
 
-pub fn materialize<T: ShapeOf>() -> Shape {
-    return T.shape();
-}
-
-pub fn shape_of<T: Described>(value: &T) -> Shape {
+pub fn shape_of<T: Described + ShapeOf>(value: &T) -> Shape<T> {
     return Shape {
         name: value.shape_name(),
         field_count: value.shape_field_count(),
@@ -69,6 +99,10 @@ pub fn ne(left: ExprBuilder, right: ExprBuilder) -> ExprBuilder;
 pub fn return_value(value: ExprBuilder) -> ExprBuilder;
 
 pub fn if_not_return_false(condition: ExprBuilder) -> ExprBuilder;
+
+pub fn if_then_return(condition: ExprBuilder, value: ExprBuilder) -> ExprBuilder;
+
+pub fn param(name: string_view) -> ExprBuilder;
 
 pub fn append(block: BlockBuilder, statement: ExprBuilder);
 

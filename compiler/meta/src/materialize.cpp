@@ -128,6 +128,21 @@ front::TypeId Expander::materialize_type(
             );
         }
     }
+    if (node.kind == sema::TypeKind::Param) {
+        const sema::Package& package = resolved_.package;
+        if (node.b < package.units.size()) {
+            const front::Ast& owner_ast = asts_[node.b];
+            if (node.a < owner_ast.generic_params.size()) {
+                const front::List<front::GenericParam> one{.start = node.a, .count = 1};
+                const base::Symbol name = owner_ast.generic_params[one][0].name;
+                const front::List<base::Symbol> segments =
+                    ast.symbol_lists.add(std::span(&name, 1));
+                return ast.types.add(
+                    front::Type{.span = span, .data = front::PathType{.segments = segments}}
+                );
+            }
+        }
+    }
     if (node.kind == sema::TypeKind::Adt) {
         const sema::DefId def = typed_.types.adt_def(type->type);
         const base::Symbol name = resolved_.package.defs[def].name;
@@ -217,6 +232,13 @@ front::ExprId Expander::materialize_expr(
             }
         );
     }
+    case ExprSpec::Kind::Param:
+        return ast.exprs.add(
+            front::Expr{
+                .span = span,
+                .data = front::NameExpr{.name = spec->symbol},
+            }
+        );
     case ExprSpec::Kind::BoolLiteral:
         return add_bool_literal(ast, span, spec->boolean);
     case ExprSpec::Kind::IntLiteral: {
@@ -239,6 +261,28 @@ front::ExprId Expander::materialize_expr(
                 },
             }
         );
+    case ExprSpec::Kind::IfThenReturn: {
+        const front::ExprId condition = materialize_expr(ast, unit, spec->lhs, span);
+        const front::ExprId returned = materialize_expr(ast, unit, spec->rhs, span);
+        const front::ExprId return_expr = ast.exprs.add(
+            front::Expr{
+                .span = span,
+                .data = front::ReturnExpr{.value = returned},
+            }
+        );
+        const front::ExprId then_block = add_block(ast, span, {return_expr});
+        return ast.exprs.add(
+            front::Expr{
+                .span = span,
+                .data = front::IfExpr{
+                    .condition = condition,
+                    .pattern = {},
+                    .then_branch = then_block,
+                    .else_branch = {},
+                },
+            }
+        );
+    }
     case ExprSpec::Kind::ShapeLiteral: {
         const std::string_view module_path = "std.meta";
         sema::ModuleId meta_module{};
@@ -380,8 +424,17 @@ bool Expander::materialize_impl(const EmittedImpl& emitted) {
         return false;
     }
 
+    const front::Item& target_item = resolved_.package.ast(target_def.unit).items[target_def.item];
+    front::List<front::GenericParam> target_generics;
+    if (const auto* struct_decl = std::get_if<front::StructItem>(&target_item.data)) {
+        target_generics = struct_decl->generics;
+    } else if (const auto* enum_decl = std::get_if<front::EnumItem>(&target_item.data)) {
+        target_generics = enum_decl->generics;
+    }
+
     if (!emitted.method) {
         front::ExtendItem extend;
+        extend.generics = target_generics;
         extend.target = materialize_type(ast, unit, target_type, span);
         std::vector<front::TypeId> conforms;
         conforms.push_back(materialize_type(ast, unit, interface_type, span));
@@ -438,6 +491,7 @@ bool Expander::materialize_impl(const EmittedImpl& emitted) {
     );
 
     front::ExtendItem extend;
+    extend.generics = target_generics;
     extend.target = materialize_type(ast, unit, target_type, span);
     std::vector<front::TypeId> conforms;
     conforms.push_back(materialize_type(ast, unit, interface_type, span));

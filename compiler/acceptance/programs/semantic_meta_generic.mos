@@ -1,0 +1,29 @@
+module acceptance_semantic_meta_generic;
+
+import std.debug;
+import std.equality;
+import std.meta;
+import std.shape;
+
+@equality.generate
+@debug.generate
+@shape.generate
+struct Box<T: Eq> {
+    value: T;
+}
+
+fn main() {
+    let first = Box { value: 3 };
+    let same = Box { value: 3 };
+    let different = Box { value: 4 };
+
+    print(first.same(&same));
+    print(first.same(&different));
+    print(first == same);
+    print(first.debug_text());
+
+    let shape = meta.materialize<Box<i32>>();
+    print(shape.name);
+    print(shape.field_count);
+    print(shape.fields);
+}
