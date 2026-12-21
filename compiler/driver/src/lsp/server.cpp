@@ -266,7 +266,7 @@ void Server::initialize(const Json& id, const Json* params) {
 
     Json info = Json::object();
     info.set("name", Json::string("mosaic"));
-    info.set("version", Json::string("0.1.0"));
+    info.set("version", Json::string(MOSAIC_VERSION));
 
     Json result = Json::object();
     result.set("capabilities", std::move(capabilities));

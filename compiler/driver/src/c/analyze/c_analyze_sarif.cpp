@@ -14,7 +14,7 @@ namespace mosaic::driver {
 namespace {
 
 constexpr std::string_view tool_name = "mosaic";
-constexpr std::string_view tool_version = "0.1.0";
+constexpr std::string_view tool_version = MOSAIC_VERSION;
 constexpr std::string_view sarif_version = "2.1.0";
 constexpr std::string_view sarif_schema = "https://json.schemastore.org/sarif-2.1.0.json";
 constexpr std::string_view clang_rule = "CA000";
