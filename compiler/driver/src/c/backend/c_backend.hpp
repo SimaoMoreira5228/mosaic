@@ -35,7 +35,7 @@ struct CArguments {
     bool debug = false;
     int jobs = 0;
     int c_batch_size = 16;
-    CUnitMode c_units = CUnitMode::Function;
+    CUnitMode c_units = CUnitMode::Batch;
     bool c_units_set = false;
     bool valid = true;
     cgen::CProfile profile = cgen::CProfile::Portable;

@@ -29,6 +29,17 @@ target_compile_definitions(mosaic_bench PRIVATE
 mosaic_target_warnings(mosaic_bench)
 
 if(MOSAIC_BUILD_TESTS)
+    find_program(MOSAIC_PERFORMANCE_PYTHON python3)
+    if(MOSAIC_PERFORMANCE_PYTHON)
+        add_test(NAME performance.kernels
+            COMMAND ${MOSAIC_PERFORMANCE_PYTHON}
+                ${CMAKE_CURRENT_SOURCE_DIR}/kernels/gate.py
+                --mosaic $<TARGET_FILE:mosaic>
+                --cc ${CMAKE_C_COMPILER}
+                --repetitions 1
+        )
+    endif()
+
     mosaic_add_unit_tests(mosaic_bench_tests
         tests/baseline.cpp
         tests/determinism.cpp

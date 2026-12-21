@@ -41,9 +41,6 @@ fn main() {
 
 function(expect_c_units mode out_var)
     set(extra "")
-    if(mode STREQUAL "batch")
-        set(extra "--c-batch-size" "2")
-    endif()
     execute_process(
         COMMAND "${CMAKE_COMMAND}" -E env "MOSAIC_CACHE=off"
             "${MOSAIC}" build --c-units "${mode}" ${extra} --timings
@@ -75,10 +72,51 @@ expect_c_units(whole whole_units)
 expect_c_units(function function_units)
 expect_c_units(batch batch_units)
 
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" -E env "MOSAIC_CACHE=off"
+        "${MOSAIC}" build --c-units batch --c-batch-size 2 --timings
+        -o "${WORK_DIR}/program-batch2"
+    WORKING_DIRECTORY "${WORK_DIR}"
+    OUTPUT_VARIABLE batch2_out
+    ERROR_VARIABLE batch2_err
+    RESULT_VARIABLE batch2_code
+)
+if(NOT batch2_code EQUAL 0)
+    message(FATAL_ERROR "build --c-batch-size 2 failed: ${batch2_err}${batch2_out}")
+endif()
+if(NOT batch2_err MATCHES "c-units: ([0-9]+)")
+    message(FATAL_ERROR "missing c-units timing for batch size 2:\n${batch2_err}")
+endif()
+set(batch2_units "${CMAKE_MATCH_1}")
+
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" -E env "MOSAIC_CACHE=off"
+        "${MOSAIC}" build --timings -o "${WORK_DIR}/program-default"
+    WORKING_DIRECTORY "${WORK_DIR}"
+    OUTPUT_VARIABLE default_out
+    ERROR_VARIABLE default_err
+    RESULT_VARIABLE default_code
+)
+if(NOT default_code EQUAL 0)
+    message(FATAL_ERROR "default build failed: ${default_err}${default_out}")
+endif()
+if(NOT default_err MATCHES "c-units: ([0-9]+)")
+    message(FATAL_ERROR "missing c-units timing for default mode:\n${default_err}")
+endif()
+set(default_units "${CMAKE_MATCH_1}")
+
 if(NOT whole_units EQUAL 1)
     message(FATAL_ERROR "whole mode emitted ${whole_units} C units, expected 1")
 endif()
 if(NOT function_units GREATER batch_units OR NOT batch_units GREATER whole_units)
     message(FATAL_ERROR
         "expected function > batch > whole C units, got ${function_units}/${batch_units}/${whole_units}")
+endif()
+if(NOT default_units EQUAL batch_units)
+    message(FATAL_ERROR
+        "default mode emitted ${default_units} C units, expected batch mode's ${batch_units}")
+endif()
+if(NOT batch2_units GREATER batch_units)
+    message(FATAL_ERROR
+        "batch size 2 should emit more C units than default batch size (${batch2_units} <= ${batch_units})")
 endif()

@@ -20,7 +20,7 @@ endfunction()
 function(cached_build out_var)
     execute_process(
         COMMAND ${CMAKE_COMMAND} -E env "MOSAIC_CACHE=${cache_dir}"
-            "${MOSAIC}" build -o "${WORK_DIR}/demo" --timings
+            "${MOSAIC}" build -o "${WORK_DIR}/demo" --c-units function --timings
         WORKING_DIRECTORY "${WORK_DIR}"
         OUTPUT_VARIABLE build_out
         ERROR_VARIABLE build_err

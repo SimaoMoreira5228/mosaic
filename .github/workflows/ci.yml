@@ -45,3 +45,8 @@ jobs:
         run: cmake --build build --parallel 4
       - name: Test
         run: ctest --test-dir build --output-on-failure --parallel 2
+      - name: Safe-container performance gate
+        run: |
+          python3 tools/bench/kernels/gate.py \
+            --mosaic build/compiler/driver/mosaic \
+            --cc gcc --repetitions 2

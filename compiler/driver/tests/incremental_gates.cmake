@@ -18,7 +18,7 @@ file(WRITE "${project}/src/main.mos" "module main;\nimport util;\nfn main() { pr
 function(run_build label jobs out_var err_var code_var)
     execute_process(
         COMMAND ${CMAKE_COMMAND} -E env "MOSAIC_CACHE=${cache_dir}"
-            "${MOSAIC}" build -o "${WORK_DIR}/${label}" --timings --jobs ${jobs}
+            "${MOSAIC}" build -o "${WORK_DIR}/${label}" --c-units function --timings --jobs ${jobs}
         WORKING_DIRECTORY "${project}"
         OUTPUT_VARIABLE build_out
         ERROR_VARIABLE build_err
