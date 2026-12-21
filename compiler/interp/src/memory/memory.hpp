@@ -30,6 +30,8 @@ class Memory {
 
     void poison(std::uint64_t address, std::uint64_t size);
 
+    void unpoison(std::uint64_t address, std::uint64_t size);
+
     [[nodiscard]] bool is_dead(std::uint64_t address, std::uint64_t size) const;
 
     [[nodiscard]] static constexpr std::uint64_t scratch(std::size_t slot) {

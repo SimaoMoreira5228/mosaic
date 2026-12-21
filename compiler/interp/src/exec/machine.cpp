@@ -107,6 +107,9 @@ std::uint64_t Machine::allocate_stack(std::uint32_t size, std::uint32_t align) {
         const std::uint64_t end = aligned + size;
         if (end <= chunk.base + chunk.size) {
             chunk.used = static_cast<std::uint32_t>(end - chunk.base);
+            if (options_.paranoid) {
+                memory_.unpoison(aligned, size);
+            }
             return aligned;
         }
     }
@@ -131,6 +134,9 @@ std::uint64_t Machine::allocate_stack(std::uint32_t size, std::uint32_t align) {
         return 0;
     }
     chunk.used = static_cast<std::uint32_t>(end - chunk.base);
+    if (options_.paranoid) {
+        memory_.unpoison(aligned, size);
+    }
     return aligned;
 }
 

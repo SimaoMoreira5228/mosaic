@@ -184,6 +184,13 @@ void Memory::poison(std::uint64_t address, std::uint64_t size) {
     std::memset(dead_.data() + address, 1, size);
 }
 
+void Memory::unpoison(std::uint64_t address, std::uint64_t size) {
+    if (size == 0 || !is_internal(address, size)) {
+        return;
+    }
+    clear_dead(address, size);
+}
+
 void Memory::clear_dead(std::uint64_t address, std::uint64_t size) {
     std::memset(dead_.data() + address, 0, size);
 }
