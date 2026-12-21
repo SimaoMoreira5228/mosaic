@@ -54,6 +54,10 @@ fn checked_mul(left: usize, right: usize) -> Option<usize> {
 }
 
 fn element<T>(data: raw<T>, index: usize) -> raw<T> {
+    return unsafe { wrapping_add(data as usize, wrapping_mul(index, size_of<T>())) as raw<T> };
+}
+
+fn checked_element<T>(data: raw<T>, index: usize) -> raw<T> {
     return unsafe { (data as usize + index * size_of<T>()) as raw<T> };
 }
 
@@ -117,14 +121,16 @@ extend<T, A: alloc.Allocator> Vec<T, A> {
         if index >= self.length {
             return None;
         }
-        return Some(unsafe { &*element(self.data, index) });
+        let view = self.as_slice();
+        return Some(&view[index]);
     }
 
     pub fn get_mut(&mut self, index: usize) -> Option<&mut T> {
         if index >= self.length {
             return None;
         }
-        return Some(unsafe { &mut *element(self.data, index) });
+        let view = self.as_slice_mut();
+        return Some(&mut view[index]);
     }
 
     pub fn first(&self) -> Option<&T> {
@@ -194,7 +200,7 @@ extend<T, A: alloc.Allocator> Vec<T, A> {
             return Err(PushError { value: value, error: reserved.unwrap_err() });
         }
 
-        unsafe { ptr_write(element(self.data, self.length), value); }
+        unsafe { ptr_write(checked_element(self.data, self.length), value); }
         self.length += 1;
         return Ok();
     }

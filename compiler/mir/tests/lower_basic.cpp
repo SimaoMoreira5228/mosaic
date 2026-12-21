@@ -37,6 +37,22 @@ TEST(LowerBasic, WrappingIntrinsicsLowerToPlainOperators) {
     EXPECT_TRUE(Lowered::has(lowered.text("g"), "Mul(copy _"));
 }
 
+TEST(LowerBasic, ConstantShiftsInRangeSkipChecks) {
+    const Lowered lowered(
+        "fn left(a: u32) -> u32 { return a << 31; }\n"
+        "fn right(a: i32) -> i32 { return a >> 3; }\n"
+        "fn dynamic(a: u32, b: u32) -> u32 { return a << b; }\n"
+        "fn out_of_range(a: u32) -> u32 { return a << 32; }"
+    );
+    expect_valid(lowered);
+    EXPECT_EQ(Lowered::terminators<Checked>(*lowered.find("left")), 0U);
+    EXPECT_TRUE(Lowered::has(lowered.text("left"), "Shl(copy _1, const 31_i32)"));
+    EXPECT_EQ(Lowered::terminators<Checked>(*lowered.find("right")), 0U);
+    EXPECT_TRUE(Lowered::has(lowered.text("right"), "Shr(copy _1, const 3_i32)"));
+    EXPECT_EQ(Lowered::terminators<Checked>(*lowered.find("dynamic")), 1U);
+    EXPECT_EQ(Lowered::terminators<Checked>(*lowered.find("out_of_range")), 1U);
+}
+
 TEST(LowerBasic, NegativeLiteralsFold) {
     const Lowered lowered("fn f() -> i32 { return -5; }");
     expect_valid(lowered);

@@ -314,6 +314,8 @@ class FunctionLowerer {
     );
     [[nodiscard]] bool is_checked_type(sema::TypeRef type) const;
     [[nodiscard]] bool
+    constant_shift_safe(BinaryOp op, const Operand& count, sema::TypeRef value_type) const;
+    [[nodiscard]] bool
     fits_statically(const Operand& operand, sema::TypeKind from, sema::TypeKind to) const;
     void emit_guard(const Operand& condition, base::Span span);
     void lower_checked_int_cast(

@@ -164,6 +164,45 @@ bool FunctionLowerer::is_checked_type(sema::TypeRef type) const {
     return sema::is_integer(type_kind) || type_kind == sema::TypeKind::Param;
 }
 
+bool FunctionLowerer::constant_shift_safe(
+    BinaryOp op,
+    const Operand& count,
+    sema::TypeRef value_type
+) const {
+    if (op != BinaryOp::Shl && op != BinaryOp::Shr) {
+        return false;
+    }
+    if (count.kind != OperandKind::Constant) {
+        return false;
+    }
+
+    const Constant& constant = body_.constant(count.constant);
+    if (constant.kind != ConstKind::Int) {
+        return false;
+    }
+
+    const sema::TypeKind count_kind = kind(body_.types.underlying(constant.type));
+    if (!sema::is_integer(count_kind)) {
+        return false;
+    }
+
+    const std::uint32_t count_bits = sema::integer_bits(count_kind);
+    const std::uint64_t raw =
+        count_bits >= 64 ? constant.bits : constant.bits & ((std::uint64_t{1} << count_bits) - 1);
+    if (sema::is_signed(count_kind)) {
+        const std::uint64_t sign = std::uint64_t{1} << (count_bits - 1);
+        if ((raw & sign) != 0) {
+            return false;
+        }
+    }
+
+    const sema::TypeKind value_kind = kind(body_.types.underlying(value_type));
+    if (!sema::is_integer(value_kind)) {
+        return false;
+    }
+    return raw < sema::integer_bits(value_kind);
+}
+
 void FunctionLowerer::emit_checked(
     BinaryOp op,
     const Operand& lhs,
@@ -195,6 +234,13 @@ void FunctionLowerer::emit_arith(
     base::Span span
 ) {
     if (is_checkable(op) && is_checked_type(type)) {
+        if (constant_shift_safe(op, rhs, type)) {
+            builder_.emit(
+                span,
+                Assign{.dest = dest, .value = Binary{.op = op, .lhs = lhs, .rhs = rhs}}
+            );
+            return;
+        }
         emit_checked(op, lhs, rhs, dest, span);
         return;
     }
@@ -247,6 +293,10 @@ void FunctionLowerer::lower_binary_into(
 
     const sema::TypeRef result = type_of(id);
     if (is_checkable(*op) && is_checked_type(operand)) {
+        if (constant_shift_safe(*op, rhs, operand)) {
+            assign(dest, dest_type, Binary{.op = *op, .lhs = lhs, .rhs = rhs}, result, span);
+            return;
+        }
         if (result == dest_type) {
             emit_checked(*op, lhs, rhs, dest, span);
             return;

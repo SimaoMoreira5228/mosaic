@@ -183,6 +183,30 @@ bool Generator::emit_int_binary(
     }
 
     const bool shift = op == mir::BinaryOp::Shl || op == mir::BinaryOp::Shr;
+    if (failure.empty() && shift) {
+        if (op == mir::BinaryOp::Shl) {
+            if (info.is_signed) {
+                body_ << "    " << text(dest) << " = mo_wrap_" << suffix << "(((uint64_t)(int64_t)("
+                      << text(lhs) << ")) << (uint64_t)(" << text(rhs) << "));\n";
+            } else {
+                body_ << "    " << text(dest) << " = (" << dest_name << ")(((uint64_t)("
+                      << text(lhs) << ")) << (uint64_t)(" << text(rhs) << "));\n";
+            }
+            return true;
+        }
+
+        if (info.is_signed) {
+            body_ << "    { " << ctypes_.name(lhs.type) << " mo_shift = (" << text(lhs) << "); "
+                  << text(dest) << " = (" << dest_name
+                  << ")(mo_shift >= 0 ? (mo_shift >> (uint64_t)(" << text(rhs)
+                  << ")) : ~((~mo_shift) >> (uint64_t)(" << text(rhs) << "))); }\n";
+        } else {
+            body_ << "    " << text(dest) << " = (" << dest_name << ")(((uint64_t)(" << text(lhs)
+                  << ")) >> (uint64_t)(" << text(rhs) << "));\n";
+        }
+        return true;
+    }
+
     body_ << "    if (!mo_" << helper_of(op) << '_' << suffix << '(' << text(lhs) << ", ";
 
     if (shift) {
