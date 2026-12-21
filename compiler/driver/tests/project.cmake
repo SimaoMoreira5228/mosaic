@@ -712,3 +712,103 @@ endif()
 if(NOT cdep_out STREQUAL "9\n")
     message(FATAL_ERROR "dependency C configuration printed '${cdep_out}'")
 endif()
+
+file(MAKE_DIRECTORY "${WORK_DIR}/monorepo/libs/base/src")
+file(MAKE_DIRECTORY "${WORK_DIR}/monorepo/libs/util/src")
+file(WRITE "${WORK_DIR}/monorepo/libs/base/mosaic.toml" "[package]\nname = \"base\"\n")
+file(WRITE "${WORK_DIR}/monorepo/libs/base/src/lib.mos" [=[
+module base;
+pub fn value() -> i32 { return 20; }
+]=])
+file(WRITE "${WORK_DIR}/monorepo/libs/util/mosaic.toml" [=[
+[package]
+name = "util"
+
+[dependencies]
+base = { path = "../base" }
+]=])
+file(WRITE "${WORK_DIR}/monorepo/libs/util/src/lib.mos" [=[
+module util;
+import base;
+pub fn answer() -> i32 { return base.value() + 1; }
+]=])
+
+execute_process(
+    COMMAND "${GIT_EXECUTABLE}" init --quiet "${WORK_DIR}/monorepo"
+    RESULT_VARIABLE mono_code
+)
+if(NOT mono_code EQUAL 0)
+    message(FATAL_ERROR "monorepo git init failed")
+endif()
+execute_process(
+    COMMAND "${GIT_EXECUTABLE}" -C "${WORK_DIR}/monorepo" add -A
+    RESULT_VARIABLE mono_code
+)
+if(NOT mono_code EQUAL 0)
+    message(FATAL_ERROR "monorepo git add failed")
+endif()
+execute_process(
+    COMMAND "${GIT_EXECUTABLE}" -C "${WORK_DIR}/monorepo"
+        -c "user.name=mosaic" -c "user.email=mosaic@example.com" commit -qm monorepo
+    RESULT_VARIABLE mono_code
+)
+if(NOT mono_code EQUAL 0)
+    message(FATAL_ERROR "monorepo git commit failed")
+endif()
+execute_process(
+    COMMAND "${GIT_EXECUTABLE}" -C "${WORK_DIR}/monorepo" rev-parse HEAD
+    OUTPUT_VARIABLE mono_commit
+    RESULT_VARIABLE mono_code
+)
+if(NOT mono_code EQUAL 0)
+    message(FATAL_ERROR "monorepo git rev-parse failed")
+endif()
+string(STRIP "${mono_commit}" mono_commit)
+
+file(MAKE_DIRECTORY "${WORK_DIR}/monoproj/src")
+file(WRITE "${WORK_DIR}/monoproj/mosaic.toml" [=[
+[package]
+name = "monoproj"
+
+[dependencies]
+util = { git = "REPO", rev = "COMMIT", dir = "libs/util" }
+]=])
+file(READ "${WORK_DIR}/monoproj/mosaic.toml" mono_manifest)
+string(REPLACE "REPO" "${WORK_DIR}/monorepo" mono_manifest "${mono_manifest}")
+string(REPLACE "COMMIT" "${mono_commit}" mono_manifest "${mono_manifest}")
+file(WRITE "${WORK_DIR}/monoproj/mosaic.toml" "${mono_manifest}")
+file(WRITE "${WORK_DIR}/monoproj/src/main.mos" [=[
+module main;
+import util;
+fn main() { print(util.answer()); }
+]=])
+
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" -E env "MOSAIC_CACHE_DIR=${WORK_DIR}/mono-cache"
+        "${MOSAIC}" run
+    WORKING_DIRECTORY "${WORK_DIR}/monoproj"
+    OUTPUT_VARIABLE mono_run_out
+    ERROR_VARIABLE mono_run_err
+    RESULT_VARIABLE mono_run_code
+)
+if(NOT mono_run_code EQUAL 0)
+    message(FATAL_ERROR "monorepo git path dependency run failed: ${mono_run_err}")
+endif()
+if(NOT mono_run_out STREQUAL "21\n")
+    message(FATAL_ERROR "monorepo git path dependency printed '${mono_run_out}'")
+endif()
+
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" -E env "MOSAIC_CACHE_DIR=${WORK_DIR}/mono-cache"
+        "${MOSAIC}" vendor
+    WORKING_DIRECTORY "${WORK_DIR}/monoproj"
+    OUTPUT_VARIABLE mono_vendor_out
+    ERROR_VARIABLE mono_vendor_err
+    RESULT_VARIABLE mono_vendor_code
+)
+if(NOT mono_vendor_code EQUAL 0)
+    message(FATAL_ERROR "monorepo vendor failed: ${mono_vendor_err}")
+endif()
+if(NOT EXISTS "${WORK_DIR}/monoproj/vendor/base/src/lib.mos")
+    message(FATAL_ERROR "monorepo vendor did not copy sibling path dependency")
+endif()

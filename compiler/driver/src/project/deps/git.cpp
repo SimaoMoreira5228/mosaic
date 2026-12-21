@@ -151,6 +151,20 @@ std::optional<std::filesystem::path> ensure_checkout(
         return std::nullopt;
     }
 
+    const std::filesystem::path sparse = checkout / ".git" / "info" / "sparse-checkout";
+    if (std::filesystem::is_regular_file(sparse, fs_error)) {
+        std::string disable_error;
+        if (!run_git({"-C", checkout.string(), "sparse-checkout", "disable"}, disable_error)) {
+            std::filesystem::remove(sparse, fs_error);
+            std::string config_error;
+            static_cast<void>(run_git(
+                {"-C", checkout.string(), "config", "--unset", "core.sparseCheckout"},
+                config_error
+            ));
+        }
+        std::filesystem::remove(marker, fs_error);
+    }
+
     if (std::filesystem::is_regular_file(marker, fs_error)) {
         std::ifstream stream(marker, std::ios::binary);
         std::string recorded;
@@ -166,26 +180,6 @@ std::optional<std::filesystem::path> ensure_checkout(
     if (!std::filesystem::is_directory(checkout / ".git", fs_error)) {
         if (!run_git({"init", "--quiet", checkout.string()}, error) ||
             !run_git({"-C", checkout.string(), "remote", "add", "origin", url}, error)) {
-            return std::nullopt;
-        }
-    }
-
-    if (!dir.empty()) {
-        const std::filesystem::path sparse = checkout / ".git" / "info" / "sparse-checkout";
-        std::filesystem::create_directories(sparse.parent_path(), fs_error);
-        if (fs_error) {
-            error = std::format("cannot create {}", sparse.parent_path().string());
-            return std::nullopt;
-        }
-
-        std::ofstream stream(sparse, std::ios::binary | std::ios::trunc);
-        stream << '/' << dir << "/\n";
-        if (!stream) {
-            error = std::format("cannot write {}", sparse.string());
-            return std::nullopt;
-        }
-
-        if (!run_git({"-C", checkout.string(), "config", "core.sparseCheckout", "true"}, error)) {
             return std::nullopt;
         }
     }

@@ -96,6 +96,79 @@ bool copy_package(
     return true;
 }
 
+bool copy_package_path_dependencies(
+    const std::filesystem::path& source_root,
+    const std::filesystem::path& destination_root,
+    const std::filesystem::path& vendor_root,
+    std::set<std::string>& copied,
+    std::string& error
+) {
+    std::error_code fs_error;
+    const std::filesystem::path canonical_source =
+        std::filesystem::weakly_canonical(source_root, fs_error);
+    const std::string key = (fs_error ? source_root : canonical_source).string();
+    if (!copied.insert(key).second) {
+        return true;
+    }
+
+    std::string manifest_error;
+    const std::optional<Manifest> source_manifest =
+        load_manifest(source_root / "mosaic.toml", manifest_error);
+    if (!source_manifest) {
+        error = std::format("{}: {}", (source_root / "mosaic.toml").string(), manifest_error);
+        return false;
+    }
+
+    const std::filesystem::path normalized_vendor = vendor_root.lexically_normal();
+    for (const Dependency& dependency : source_manifest->dependencies) {
+        if (!dependency.path) {
+            continue;
+        }
+        const std::filesystem::path child_source =
+            std::filesystem::weakly_canonical(source_root / *dependency.path, fs_error);
+        if (fs_error || !std::filesystem::is_directory(child_source, fs_error)) {
+            error = std::format(
+                "{}: dependency `{}` has an invalid path `{}`",
+                (source_root / "mosaic.toml").string(),
+                dependency.name,
+                *dependency.path
+            );
+            return false;
+        }
+        const std::filesystem::path relative = child_source.lexically_relative(canonical_source);
+        const std::filesystem::path child_destination =
+            (destination_root / relative).lexically_normal();
+        const std::filesystem::path normalized_child = child_destination.lexically_normal();
+        const auto [vendor_end, child_end] = std::mismatch(
+            normalized_vendor.begin(),
+            normalized_vendor.end(),
+            normalized_child.begin(),
+            normalized_child.end()
+        );
+        if (vendor_end != normalized_vendor.end() || child_end == normalized_child.begin()) {
+            error = std::format(
+                "{}: dependency `{}` escapes the vendor directory",
+                (source_root / "mosaic.toml").string(),
+                dependency.name
+            );
+            return false;
+        }
+        if (!copy_package(child_source, child_destination, error)) {
+            return false;
+        }
+        if (!copy_package_path_dependencies(
+                child_source,
+                child_destination,
+                vendor_root,
+                copied,
+                error
+            )) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool rewrite_manifest(
     const std::filesystem::path& path,
     const std::map<std::string, std::string>& replacements,
@@ -296,6 +369,16 @@ bool vendor_project(const std::filesystem::path& start, std::string& error) {
                 const std::filesystem::path destination =
                     manifest->parent_path() / "vendor" / declared.name;
                 if (!copy_package(package->root, destination, error)) {
+                    return false;
+                }
+                std::set<std::string> copied_path_dependencies;
+                if (!copy_package_path_dependencies(
+                        package->root,
+                        destination,
+                        manifest->parent_path() / "vendor",
+                        copied_path_dependencies,
+                        error
+                    )) {
                     return false;
                 }
                 vendored.insert(declared.name);
