@@ -393,7 +393,7 @@ void apply_confined_attribute(
     const front::Item& item = ast.items[def.item];
 
     for (const front::Attr& attr : ast.attrs[item.attrs]) {
-        if (interner.resolve(attr.name) != "confined") {
+        if (!front::unqualified_attr(ast, attr) || interner.resolve(attr.name) != "confined") {
             continue;
         }
         if (!ast.expr_lists[attr.args].empty()) {

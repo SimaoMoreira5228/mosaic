@@ -140,7 +140,7 @@ void apply_struct(
     bool ok = true;
 
     for (const front::Attr& attr : ast.attrs[item.attrs]) {
-        if (interner.resolve(attr.name) != "repr") {
+        if (!front::unqualified_attr(ast, attr) || interner.resolve(attr.name) != "repr") {
             continue;
         }
 
@@ -286,7 +286,7 @@ void apply(
     const base::FileId file = package.units[def.unit].file;
 
     for (const front::Attr& attr : ast.attrs[item.attrs]) {
-        if (interner.resolve(attr.name) != "repr") {
+        if (!front::unqualified_attr(ast, attr) || interner.resolve(attr.name) != "repr") {
             continue;
         }
 

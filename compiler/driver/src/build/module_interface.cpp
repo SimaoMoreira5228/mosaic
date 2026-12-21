@@ -45,7 +45,7 @@ void append_attrs(
 ) {
     for (const front::Attr& attr : ast.attrs[list]) {
         out += "@";
-        out += interner.resolve(attr.name);
+        out += join_path(ast, interner, attr.path);
         out += "(";
         bool first = true;
         for (const front::ExprId arg : ast.expr_lists[attr.args]) {

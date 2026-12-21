@@ -51,6 +51,15 @@ void apply_module_attrs(
     ModuleInfo& module
 ) {
     for (const front::Attr& attr : ast.attrs[ast.module.attrs]) {
+        if (!front::unqualified_attr(ast, attr)) {
+            diagnostics.error(
+                type_error::attribute,
+                file,
+                attr.span,
+                "module attributes must be intrinsic attributes"
+            );
+            continue;
+        }
         const std::string_view name = interner.resolve(attr.name);
         const std::span<const front::ExprId> args = ast.expr_lists[attr.args];
 
@@ -98,6 +107,15 @@ void apply_post_attrs(
     bool permissive = false;
 
     for (const front::Attr& attr : ast.attrs[ast.module.post_attrs]) {
+        if (!front::unqualified_attr(ast, attr)) {
+            diagnostics.error(
+                type_error::attribute,
+                file,
+                attr.span,
+                "unknown module attribute; only `@permissive` may follow the module declaration"
+            );
+            continue;
+        }
         const std::string_view name = interner.resolve(attr.name);
 
         if (name != "permissive") {

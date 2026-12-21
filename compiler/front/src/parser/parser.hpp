@@ -135,6 +135,8 @@ class Parser {
     ItemHeader parse_item_header();
     List<Attr> parse_attrs();
     ItemData parse_struct();
+    ItemData parse_attribute();
+    ItemData parse_generator();
     ItemData parse_enum();
     ItemData parse_interface();
     ItemData parse_extend();

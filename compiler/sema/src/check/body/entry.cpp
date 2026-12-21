@@ -90,8 +90,10 @@ std::vector<Task> collect_tasks(const Resolved& resolved, const Typed& typed) {
 
         for (const front::ItemId item : ast.item_lists[ast.module.items]) {
             const front::ItemData& data = ast.items[item].data;
-            if (std::holds_alternative<front::FnItem>(data)) {
-                add_function_task(tasks, resolved, typed, unit, item, closures);
+            if (const auto* fn = std::get_if<front::FnItem>(&data)) {
+                if (!fn->is_generator) {
+                    add_function_task(tasks, resolved, typed, unit, item, closures);
+                }
             } else if (const auto* decl = std::get_if<front::StructItem>(&data)) {
                 add_method_tasks(tasks, resolved, typed, unit, decl->methods, closures);
             } else if (const auto* extend = std::get_if<front::ExtendItem>(&data)) {

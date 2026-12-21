@@ -442,7 +442,8 @@ bool read_item_data(Reader& in, base::Interner& interner, ItemData& data) {
             receiver > static_cast<std::uint8_t>(Receiver::RefMut) || !in.list(node.params) ||
             !read_id(in, node.ret) || !read_id(in, node.body) || !in.boolean(node.is_static) ||
             !in.boolean(node.is_unsafe) || !in.boolean(node.is_const) ||
-            !in.boolean(node.is_extern_c) || !read_span(in, node.name_span)) {
+            !in.boolean(node.is_extern_c) || !in.boolean(node.is_generator) ||
+            !read_span(in, node.name_span)) {
             return false;
         }
         node.receiver = static_cast<Receiver>(receiver);
@@ -452,7 +453,8 @@ bool read_item_data(Reader& in, base::Interner& interner, ItemData& data) {
     case 1: {
         StructItem node;
         if (!in.symbol(interner, node.name) || !in.list(node.generics) || !in.list(node.conforms) ||
-            !in.list(node.fields) || !in.list(node.methods) || !read_span(in, node.name_span)) {
+            !in.list(node.fields) || !in.list(node.methods) || !in.boolean(node.is_attribute) ||
+            !read_span(in, node.name_span)) {
             return false;
         }
         data = node;
@@ -529,8 +531,8 @@ bool read_import(Reader& in, base::Interner& interner, Import& import) {
 }
 
 bool read_attr(Reader& in, base::Interner& interner, Attr& attr) {
-    return read_span(in, attr.span) && in.symbol(interner, attr.name) && in.list(attr.args) &&
-        in.boolean(attr.has_args);
+    return read_span(in, attr.span) && in.symbol(interner, attr.name) && in.list(attr.path) &&
+        in.list(attr.args) && in.boolean(attr.has_args);
 }
 
 bool read_param(Reader& in, base::Interner& interner, Param& param) {

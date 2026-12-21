@@ -1,0 +1,480 @@
+#include "expand.hpp"
+
+#include <format>
+#include <span>
+#include <variant>
+
+namespace mosaic::meta {
+
+namespace {
+
+constexpr std::string_view meta_eval_error = "E-META-EVAL";
+
+Value none_value() {
+    return Value{.kind = Value::Kind::None};
+}
+
+Value int_value(std::int64_t value) {
+    return Value{.kind = Value::Kind::Int, .integer = value};
+}
+
+Value bool_value(bool value) {
+    return Value{.kind = Value::Kind::Bool, .boolean = value};
+}
+
+Value string_value(std::string value) {
+    return Value{.kind = Value::Kind::String, .text = std::move(value)};
+}
+
+}
+
+void Expander::bind_pattern(std::uint32_t unit, front::PatternId pattern, const Value& value) {
+    if (!pattern.valid()) {
+        return;
+    }
+    const front::Ast& ast = asts_[unit];
+    if (std::holds_alternative<front::WildcardPattern>(ast.patterns[pattern].data)) {
+        return;
+    }
+    if (!std::holds_alternative<front::BindingPattern>(ast.patterns[pattern].data)) {
+        return;
+    }
+    const sema::Resolution& resolution = resolved_.units[unit].of(pattern);
+    if (resolution.kind == sema::ResKind::Local) {
+        locals_[resolution.id] = value;
+    }
+}
+
+Expander::Flow Expander::eval_expr(std::uint32_t unit, front::ExprId id, std::size_t depth) {
+    if (failed_ || !id.valid() || depth > 256) {
+        return Flow{};
+    }
+
+    const front::Ast& ast = asts_[unit];
+    const front::ExprData& data = ast.exprs[id].data;
+    const base::Span span = ast.exprs[id].span;
+
+    if (const auto* literal = std::get_if<front::LiteralExpr>(&data)) {
+        switch (literal->literal.kind) {
+        case front::LiteralKind::Integer:
+            return Flow{
+                .kind = Flow::Kind::Value,
+                .value = int_value(static_cast<std::int64_t>(literal->literal.integer())),
+            };
+        case front::LiteralKind::True:
+            return Flow{.kind = Flow::Kind::Value, .value = bool_value(true)};
+        case front::LiteralKind::False:
+            return Flow{.kind = Flow::Kind::Value, .value = bool_value(false)};
+        case front::LiteralKind::String:
+        case front::LiteralKind::CString:
+            return Flow{
+                .kind = Flow::Kind::Value,
+                .value = string_value(std::string(ast.strings[literal->literal.bytes()])),
+            };
+        default:
+            diagnostics_
+                .error(meta_eval_error, files_[unit], span, "unsupported literal in generator");
+            failed_ = true;
+            return Flow{};
+        }
+    }
+
+    if (const auto* name = std::get_if<front::NameExpr>(&data)) {
+        const sema::Resolution& resolution = resolved_.units[unit].of(id);
+        if (resolution.kind == sema::ResKind::Local) {
+            const auto found = locals_.find(resolution.id);
+            if (found == locals_.end()) {
+                diagnostics_.error(
+                    meta_eval_error,
+                    files_[unit],
+                    span,
+                    std::format("local `{}` is not bound", interner_.resolve(name->name))
+                );
+                failed_ = true;
+                return Flow{};
+            }
+            return Flow{.kind = Flow::Kind::Value, .value = found->second};
+        }
+        return Flow{.kind = Flow::Kind::Value, .value = none_value()};
+    }
+
+    if (const auto* unary = std::get_if<front::UnaryExpr>(&data)) {
+        const Flow operand = eval_expr(unit, unary->operand, depth + 1);
+        if (operand.kind != Flow::Kind::Value) {
+            return operand;
+        }
+        if (unary->op == front::UnaryOp::Not && operand.value.kind == Value::Kind::Bool) {
+            return Flow{.kind = Flow::Kind::Value, .value = bool_value(!operand.value.boolean)};
+        }
+        if (unary->op == front::UnaryOp::Negate && operand.value.kind == Value::Kind::Int) {
+            return Flow{.kind = Flow::Kind::Value, .value = int_value(-operand.value.integer)};
+        }
+        failed_ = true;
+        return Flow{};
+    }
+
+    if (const auto* binary = std::get_if<front::BinaryExpr>(&data)) {
+        if (binary->op == front::BinaryOp::Assign) {
+            if (const auto* target = std::get_if<front::NameExpr>(&ast.exprs[binary->lhs].data)) {
+                const sema::Resolution& resolution = resolved_.units[unit].of(binary->lhs);
+                if (resolution.kind == sema::ResKind::Local) {
+                    const Flow value = eval_expr(unit, binary->rhs, depth + 1);
+                    if (value.kind == Flow::Kind::Value) {
+                        locals_[resolution.id] = value.value;
+                    }
+                    static_cast<void>(target);
+                    return value;
+                }
+            }
+            diagnostics_.error(
+                meta_eval_error,
+                files_[unit],
+                span,
+                "generator assignment target must be a local"
+            );
+            failed_ = true;
+            return Flow{};
+        }
+        const Flow lhs = eval_expr(unit, binary->lhs, depth + 1);
+        if (lhs.kind != Flow::Kind::Value) {
+            return lhs;
+        }
+        if (binary->op == front::BinaryOp::And && lhs.value.kind == Value::Kind::Bool &&
+            !lhs.value.boolean) {
+            return Flow{.kind = Flow::Kind::Value, .value = bool_value(false)};
+        }
+        if (binary->op == front::BinaryOp::Or && lhs.value.kind == Value::Kind::Bool &&
+            lhs.value.boolean) {
+            return Flow{.kind = Flow::Kind::Value, .value = bool_value(true)};
+        }
+        const Flow rhs = eval_expr(unit, binary->rhs, depth + 1);
+        if (rhs.kind != Flow::Kind::Value) {
+            return rhs;
+        }
+        const Value& l = lhs.value;
+        const Value& r = rhs.value;
+        const auto compare = [&](const auto& operation) -> Flow {
+            bool result = false;
+            if (l.kind == Value::Kind::Int && r.kind == Value::Kind::Int) {
+                result = operation(l.integer, r.integer);
+            } else if (l.kind == Value::Kind::Bool && r.kind == Value::Kind::Bool) {
+                result = operation(l.boolean, r.boolean);
+            } else if (l.kind == Value::Kind::String && r.kind == Value::Kind::String) {
+                result = operation(l.text, r.text);
+            } else {
+                failed_ = true;
+                return Flow{};
+            }
+            return Flow{.kind = Flow::Kind::Value, .value = bool_value(result)};
+        };
+        switch (binary->op) {
+        case front::BinaryOp::Eq:
+            return compare([](const auto& a, const auto& b) {
+                return a == b;
+            });
+        case front::BinaryOp::Ne:
+            return compare([](const auto& a, const auto& b) {
+                return a != b;
+            });
+        case front::BinaryOp::Lt:
+            return compare([](const auto& a, const auto& b) {
+                return a < b;
+            });
+        case front::BinaryOp::Le:
+            return compare([](const auto& a, const auto& b) {
+                return a <= b;
+            });
+        case front::BinaryOp::Gt:
+            return compare([](const auto& a, const auto& b) {
+                return a > b;
+            });
+        case front::BinaryOp::Ge:
+            return compare([](const auto& a, const auto& b) {
+                return a >= b;
+            });
+        case front::BinaryOp::And:
+            return Flow{.kind = Flow::Kind::Value, .value = bool_value(l.boolean && r.boolean)};
+        case front::BinaryOp::Or:
+            return Flow{.kind = Flow::Kind::Value, .value = bool_value(l.boolean || r.boolean)};
+        case front::BinaryOp::Add:
+            if (l.kind == Value::Kind::Int && r.kind == Value::Kind::Int) {
+                return Flow{.kind = Flow::Kind::Value, .value = int_value(l.integer + r.integer)};
+            }
+            if (l.kind == Value::Kind::String && r.kind == Value::Kind::String) {
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = string_value(l.text + r.text),
+                };
+            }
+            break;
+        default:
+            break;
+        }
+        diagnostics_.error(meta_eval_error, files_[unit], span, "unsupported generator operator");
+        failed_ = true;
+        return Flow{};
+    }
+
+    if (const auto* field = std::get_if<front::FieldExpr>(&data)) {
+        const Flow base = eval_expr(unit, field->base, depth + 1);
+        if (base.kind != Flow::Kind::Value) {
+            return base;
+        }
+        const std::string_view name = interner_.resolve(field->name);
+        const Value& value = base.value;
+        if (value.kind == Value::Kind::TypeInfo && value.type) {
+            if (name == "name") {
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = string_value(type_label(value.type))
+                };
+            }
+            if (name == "ty") {
+                return Flow{.kind = Flow::Kind::Value, .value = value};
+            }
+            if (name == "fields" && value.type->kind == TypeHandle::Kind::Sema &&
+                typed_.types.kind(value.type->type) == sema::TypeKind::Adt) {
+                const sema::DefId def = typed_.types.adt_def(value.type->type);
+                const sema::AdtInfo* info = typed_.adts.find(def);
+                if (info != nullptr && !info->is_enum) {
+                    const front::Ast& target_ast = asts_[resolved_.package.defs[def].unit];
+                    const front::Item& target_item =
+                        target_ast.items[resolved_.package.defs[def].item];
+                    const auto* decl = std::get_if<front::StructItem>(&target_item.data);
+                    const std::size_t fields = info->count;
+                    auto out = std::make_shared<std::vector<Value>>();
+                    out->reserve(fields);
+                    const bool owner_grant = def == current_target_ ||
+                        resolved_.package.defs[def].module ==
+                            resolved_.package.unit_modules[current_unit_];
+                    std::size_t index = 0;
+                    for (const sema::Payload& payload : typed_.adts.fields(*info)) {
+                        const bool is_pub = decl != nullptr && index < decl->fields.count
+                            ? target_ast.fields[decl->fields][index].is_pub
+                            : false;
+                        if (!is_pub && !owner_grant) {
+                            ++index;
+                            continue;
+                        }
+                        out->push_back(
+                            Value{
+                                .kind = Value::Kind::FieldInfo,
+                                .field = FieldHandle{
+                                    .adt = def,
+                                    .field_index = static_cast<std::uint32_t>(index),
+                                    .is_pub = is_pub,
+                                    .name = payload.name,
+                                    .type = payload.type,
+                                    .span = payload.span,
+                                },
+                            }
+                        );
+                        ++index;
+                    }
+                    return Flow{
+                        .kind = Flow::Kind::Value,
+                        .value = Value{.kind = Value::Kind::List, .list = std::move(out)},
+                    };
+                }
+            }
+            if (name == "attributes" && value.type->kind == TypeHandle::Kind::Sema &&
+                value.type->def.valid()) {
+                auto out = std::make_shared<std::vector<Value>>();
+                const auto found =
+                    metadata_.find(MetadataKey{.def = value.type->def.value, .field = -1});
+                if (found != metadata_.end()) {
+                    for (const MetadataEntry& entry : found->second) {
+                        out->push_back(
+                            Value{
+                                .kind = Value::Kind::AttributeInfo,
+                                .attribute = std::make_shared<MetadataEntry>(entry),
+                            }
+                        );
+                    }
+                }
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = Value{.kind = Value::Kind::List, .list = std::move(out)},
+                };
+            }
+        }
+        if (value.kind == Value::Kind::FieldInfo) {
+            if (name == "name") {
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = string_value(std::string(interner_.resolve(value.field.name))),
+                };
+            }
+            if (name == "ty") {
+                TypeHandlePtr type = type_from_ref(value.field.type);
+                if (!type) {
+                    failed_ = true;
+                    return Flow{};
+                }
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = Value{.kind = Value::Kind::TypeInfo, .type = type}
+                };
+            }
+            if (name == "is_pub") {
+                return Flow{.kind = Flow::Kind::Value, .value = bool_value(value.field.is_pub)};
+            }
+            if (name == "attributes") {
+                auto out = std::make_shared<std::vector<Value>>();
+                const auto found = metadata_.find(
+                    MetadataKey{
+                        .def = value.field.adt.value,
+                        .field = static_cast<std::int32_t>(value.field.field_index),
+                    }
+                );
+                if (found != metadata_.end()) {
+                    for (const MetadataEntry& entry : found->second) {
+                        out->push_back(
+                            Value{
+                                .kind = Value::Kind::AttributeInfo,
+                                .attribute = std::make_shared<MetadataEntry>(entry),
+                            }
+                        );
+                    }
+                }
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = Value{.kind = Value::Kind::List, .list = std::move(out)},
+                };
+            }
+        }
+        if (value.kind == Value::Kind::AttributeInfo && value.attribute) {
+            if (name == "name") {
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = string_value(value.attribute->name)
+                };
+            }
+            if (name == "text" && !value.attribute->values.empty() &&
+                value.attribute->values[0].has_text) {
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = string_value(value.attribute->values[0].text),
+                };
+            }
+        }
+        if (value.kind == Value::Kind::List && value.list) {
+            if (name == "len" || name == "length") {
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = int_value(static_cast<std::int64_t>(value.list->size())),
+                };
+            }
+        }
+        diagnostics_.error(
+            meta_eval_error,
+            files_[unit],
+            span,
+            std::format("unknown reflection property `{}`", name)
+        );
+        failed_ = true;
+        return Flow{};
+    }
+
+    if (const auto* call = std::get_if<front::MethodCallExpr>(&data)) {
+        return eval_method_call(unit, id, *call, depth + 1);
+    }
+
+    if (const auto* block = std::get_if<front::BlockExpr>(&data)) {
+        return eval_block(unit, *block, depth + 1);
+    }
+
+    if (const auto* ret = std::get_if<front::ReturnExpr>(&data)) {
+        if (!ret->value.valid()) {
+            return Flow{.kind = Flow::Kind::Return, .value = none_value()};
+        }
+        Flow value = eval_expr(unit, ret->value, depth + 1);
+        if (value.kind == Flow::Kind::Value) {
+            value.kind = Flow::Kind::Return;
+        }
+        return value;
+    }
+
+    if (const auto* for_loop = std::get_if<front::ForExpr>(&data)) {
+        const Flow iterable = eval_expr(unit, for_loop->iterable, depth + 1);
+        if (iterable.kind != Flow::Kind::Value || iterable.value.kind != Value::Kind::List ||
+            !iterable.value.list) {
+            diagnostics_.error(meta_eval_error, files_[unit], span, "generator `for` needs a list");
+            failed_ = true;
+            return Flow{};
+        }
+        for (const Value& item : *iterable.value.list) {
+            bind_pattern(unit, for_loop->pattern, item);
+            const Flow body = eval_expr(unit, for_loop->body, depth + 1);
+            if (body.kind == Flow::Kind::Return) {
+                return body;
+            }
+            if (body.kind == Flow::Kind::Fail) {
+                return body;
+            }
+        }
+        return Flow{.kind = Flow::Kind::Value, .value = none_value()};
+    }
+
+    if (const auto* if_expr = std::get_if<front::IfExpr>(&data)) {
+        const Flow condition = eval_expr(unit, if_expr->condition, depth + 1);
+        if (condition.kind != Flow::Kind::Value || condition.value.kind != Value::Kind::Bool) {
+            diagnostics_.error(meta_eval_error, files_[unit], span, "generator `if` needs a bool");
+            failed_ = true;
+            return Flow{};
+        }
+        if (condition.value.boolean) {
+            return eval_expr(unit, if_expr->then_branch, depth + 1);
+        }
+        if (if_expr->else_branch.valid()) {
+            return eval_expr(unit, if_expr->else_branch, depth + 1);
+        }
+        return Flow{.kind = Flow::Kind::Value, .value = none_value()};
+    }
+
+    diagnostics_
+        .error(meta_eval_error, files_[unit], span, "unsupported expression in generator body");
+    failed_ = true;
+    return Flow{};
+}
+
+Expander::Flow
+Expander::eval_block(std::uint32_t unit, const front::BlockExpr& block, std::size_t depth) {
+    const front::Ast& ast = asts_[unit];
+    for (const front::StmtId statement : ast.stmt_lists[block.statements]) {
+        const Flow flow = eval_statement(unit, statement, depth + 1);
+        if (flow.kind == Flow::Kind::Return || flow.kind == Flow::Kind::Fail) {
+            return flow;
+        }
+    }
+    if (block.tail.valid()) {
+        return eval_expr(unit, block.tail, depth + 1);
+    }
+    return Flow{.kind = Flow::Kind::Value, .value = none_value()};
+}
+
+Expander::Flow Expander::eval_statement(std::uint32_t unit, front::StmtId id, std::size_t depth) {
+    const front::Ast& ast = asts_[unit];
+    const front::Stmt& statement = ast.stmts[id];
+    if (const auto* let = std::get_if<front::LetStmt>(&statement.data)) {
+        const Flow init = eval_expr(unit, let->init, depth + 1);
+        if (init.kind != Flow::Kind::Value) {
+            return init;
+        }
+        bind_pattern(unit, let->pattern, init.value);
+        return Flow{.kind = Flow::Kind::Value, .value = none_value()};
+    }
+    if (const auto* expr = std::get_if<front::ExprStmt>(&statement.data)) {
+        return eval_expr(unit, expr->expr, depth + 1);
+    }
+    diagnostics_.error(
+        meta_eval_error,
+        files_[unit],
+        statement.span,
+        "unsupported statement in generator body"
+    );
+    failed_ = true;
+    return Flow{};
+}
+
+} // namespace mosaic::meta

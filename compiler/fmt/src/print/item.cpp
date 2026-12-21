@@ -60,6 +60,10 @@ DocId Printer::print_attr(const front::Attr& attr) {
     const std::size_t mark = arena_.mark();
     arena_.push(cursor_.take(TokenKind::At));
     arena_.push(cursor_.take(TokenKind::Identifier));
+    while (cursor_.at(TokenKind::Dot)) {
+        arena_.push(cursor_.take(TokenKind::Dot));
+        arena_.push(cursor_.take(TokenKind::Identifier));
+    }
 
     if (cursor_.at(TokenKind::LeftParen)) {
         arena_.push(print_call_args(attr.args));
@@ -90,6 +94,10 @@ DocId Printer::print_raw_attrs() {
     while (cursor_.at(TokenKind::At)) {
         arena_.push(cursor_.take(TokenKind::At));
         arena_.push(cursor_.take(TokenKind::Identifier));
+        while (cursor_.at(TokenKind::Dot)) {
+            arena_.push(cursor_.take(TokenKind::Dot));
+            arena_.push(cursor_.take(TokenKind::Identifier));
+        }
 
         if (cursor_.at(TokenKind::LeftParen)) {
             arena_.push(print_raw_arguments());
@@ -139,7 +147,7 @@ DocId Printer::print_fn(const front::FnItem& fn) {
         arena_.push(space());
     }
 
-    arena_.push(cursor_.take(TokenKind::Fn));
+    arena_.push(cursor_.take(fn.is_generator ? TokenKind::Generator : TokenKind::Fn));
     arena_.push(space());
     arena_.push(cursor_.take(TokenKind::Identifier));
     arena_.push(print_generic_params(fn.generics));
@@ -292,11 +300,13 @@ DocId Printer::print_field(const front::Field& field) {
 
 DocId Printer::print_struct(const front::Item& item, const front::StructItem& node) {
     const std::size_t mark = arena_.mark();
-    arena_.push(cursor_.take(TokenKind::Struct));
+    arena_.push(cursor_.take(node.is_attribute ? TokenKind::Attribute : TokenKind::Struct));
     arena_.push(space());
     arena_.push(cursor_.take(TokenKind::Identifier));
     arena_.push(print_generic_params(node.generics));
-    arena_.push(print_conformance(node.conforms));
+    if (!node.is_attribute) {
+        arena_.push(print_conformance(node.conforms));
+    }
     arena_.push(space());
     arena_.push(print_members(item, ast_.fields[node.fields], ast_.item_lists[node.methods]));
     return arena_.concat_from(mark);

@@ -35,6 +35,7 @@ void write_literal(Writer& out, const base::Interner& interner, const Literal& l
 void write_attr(Writer& out, const base::Interner& interner, const Attr& attr) {
     write_span(out, attr.span);
     out.symbol(interner, attr.name);
+    out.list(attr.path);
     out.list(attr.args);
     out.boolean(attr.has_args);
 }
@@ -303,6 +304,7 @@ void write_item_data(Writer& out, const base::Interner& interner, const ItemData
                 out.boolean(node.is_unsafe);
                 out.boolean(node.is_const);
                 out.boolean(node.is_extern_c);
+                out.boolean(node.is_generator);
                 write_span(out, node.name_span);
             } else if constexpr (std::is_same_v<Node, StructItem>) {
                 out.symbol(interner, node.name);
@@ -310,6 +312,7 @@ void write_item_data(Writer& out, const base::Interner& interner, const ItemData
                 out.list(node.conforms);
                 out.list(node.fields);
                 out.list(node.methods);
+                out.boolean(node.is_attribute);
                 write_span(out, node.name_span);
             } else if constexpr (std::is_same_v<Node, EnumItem>) {
                 out.symbol(interner, node.name);

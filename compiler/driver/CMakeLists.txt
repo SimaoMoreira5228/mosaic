@@ -81,7 +81,7 @@ target_compile_definitions(mosaic PRIVATE
     MOSAIC_DEFAULT_SYSROOT_ROOT="${MOSAIC_DEFAULT_SYSROOT_ROOT}"
     MOSAIC_TOOLCHAIN_MANIFEST_DIR="${CMAKE_SOURCE_DIR}/toolchain"
 )
-target_link_libraries(mosaic PRIVATE ${CMAKE_DL_LIBS} mosaic::front mosaic::fmt mosaic::sema mosaic::mir mosaic::own mosaic::interp mosaic::cgen mosaic::stdlib mosaic::c_import mosaic::c_contract mosaic::toolchain mosaic::audit mosaic::c_analyze)
+target_link_libraries(mosaic PRIVATE ${CMAKE_DL_LIBS} mosaic::front mosaic::fmt mosaic::sema mosaic::mir mosaic::meta mosaic::own mosaic::interp mosaic::cgen mosaic::stdlib mosaic::c_import mosaic::c_contract mosaic::toolchain mosaic::audit mosaic::c_analyze)
 if(APPLE)
     target_link_options(mosaic PRIVATE -Wl,-dead_strip)
 elseif(NOT MSVC)

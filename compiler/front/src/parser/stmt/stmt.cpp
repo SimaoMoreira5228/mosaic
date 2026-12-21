@@ -134,6 +134,8 @@ bool Parser::at_nested_item_start() const {
     switch (kind_at()) {
     case TokenKind::Fn:
     case TokenKind::Struct:
+    case TokenKind::Attribute:
+    case TokenKind::Generator:
     case TokenKind::Enum:
     case TokenKind::Interface:
     case TokenKind::Extend:

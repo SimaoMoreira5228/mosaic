@@ -67,4 +67,8 @@ struct Ast {
     void reserve_for_tokens(std::size_t token_count);
 };
 
+[[nodiscard]] inline bool unqualified_attr(const Ast& ast, const Attr& attr) {
+    return ast.symbol_lists[attr.path].size() <= 1;
+}
+
 }

@@ -65,6 +65,9 @@ bool Parser::at_module_attr() const {
     }
 
     std::size_t ahead = 2;
+    while (kind_at(ahead) == TokenKind::Dot && kind_at(ahead + 1) == TokenKind::Identifier) {
+        ahead += 2;
+    }
     if (kind_at(ahead) == TokenKind::LeftParen) {
         std::size_t depth = 0;
         while (kind_at(ahead) != TokenKind::EndOfFile) {
@@ -92,7 +95,15 @@ List<Attr> Parser::parse_module_attrs() {
         const std::uint32_t start = start_offset();
         advance();
 
-        const base::Symbol name = expect_identifier();
+        base::Symbol name = expect_identifier();
+        Scratch<base::Symbol> path(buffers_.symbols);
+        path.push(name);
+        while (at(TokenKind::Dot) && kind_at(1) == TokenKind::Identifier) {
+            advance();
+            name = symbol_of(advance());
+            path.push(name);
+        }
+        const List<base::Symbol> segments = path.finish(ast_.symbol_lists);
         const bool has_args = at(TokenKind::LeftParen);
         List<ExprId> args;
         if (has_args) {
@@ -101,7 +112,13 @@ List<Attr> Parser::parse_module_attrs() {
 
         expect(TokenKind::Semicolon);
         attrs.push(
-            Attr{.span = span_from(start), .name = name, .args = args, .has_args = has_args}
+            Attr{
+                .span = span_from(start),
+                .name = name,
+                .path = segments,
+                .args = args,
+                .has_args = has_args,
+            }
         );
     }
 

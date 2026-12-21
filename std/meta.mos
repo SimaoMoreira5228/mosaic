@@ -1,0 +1,77 @@
+module std.meta;
+
+pub struct TypeInfo {}
+
+pub struct StructInfo {}
+
+pub struct EnumInfo {}
+
+pub struct FieldInfo {}
+
+pub struct ParamInfo {}
+
+pub struct VariantInfo {}
+
+pub struct AttributeInfo {}
+
+pub struct Shape {
+    pub name: string_view;
+    pub field_count: usize;
+    pub fields: string_view;
+}
+
+pub interface Described {
+    fn shape_name(&self) -> string_view;
+    fn shape_field_count(&self) -> usize;
+    fn shape_fields(&self) -> string_view;
+}
+
+pub fn shape_of<T: Described>(value: &T) -> Shape {
+    return Shape {
+        name: value.shape_name(),
+        field_count: value.shape_field_count(),
+        fields: value.shape_fields(),
+    };
+}
+
+pub struct MethodBuilder {}
+
+pub struct BlockBuilder {}
+
+pub struct ExprBuilder {}
+
+pub fn type_of<T>() -> TypeInfo;
+
+pub fn method(name: string_view) -> MethodBuilder;
+
+pub fn block() -> BlockBuilder;
+
+pub fn ref_of(ty: TypeInfo) -> TypeInfo;
+
+pub fn shared_self() -> TypeInfo;
+
+pub fn self_field(field: FieldInfo) -> ExprBuilder;
+
+pub fn param_field(name: string_view, field: FieldInfo) -> ExprBuilder;
+
+pub fn eq(left: ExprBuilder, right: ExprBuilder) -> ExprBuilder;
+
+pub fn ne(left: ExprBuilder, right: ExprBuilder) -> ExprBuilder;
+
+pub fn return_value(value: ExprBuilder) -> ExprBuilder;
+
+pub fn if_not_return_false(condition: ExprBuilder) -> ExprBuilder;
+
+pub fn append(block: BlockBuilder, statement: ExprBuilder);
+
+pub fn require_copy(ty: TypeInfo);
+
+pub fn require_eq(ty: TypeInfo);
+
+pub fn emit_impl(target: TypeInfo, iface: TypeInfo, method: MethodBuilder);
+
+pub fn bool_value(value: bool) -> ExprBuilder;
+
+pub fn int_value(value: i64) -> ExprBuilder;
+
+pub fn string_value(value: string_view) -> ExprBuilder;

@@ -202,6 +202,8 @@ bool Parser::at_item_start() const {
     case TokenKind::Pub:
     case TokenKind::Fn:
     case TokenKind::Struct:
+    case TokenKind::Attribute:
+    case TokenKind::Generator:
     case TokenKind::Enum:
     case TokenKind::Interface:
     case TokenKind::Extend:
@@ -224,6 +226,8 @@ bool Parser::at_item_boundary() const {
     case TokenKind::Pub:
     case TokenKind::Fn:
     case TokenKind::Struct:
+    case TokenKind::Attribute:
+    case TokenKind::Generator:
     case TokenKind::Enum:
     case TokenKind::Interface:
     case TokenKind::Extend:

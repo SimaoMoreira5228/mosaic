@@ -1,0 +1,10 @@
+module reject_semantic_meta_missing_eq;
+
+import std.equality;
+
+@equality.generate
+struct Holder {
+    text: string;
+}
+
+fn main() {}

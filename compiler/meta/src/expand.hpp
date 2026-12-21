@@ -1,0 +1,286 @@
+#pragma once
+
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+
+#include "ast/ast.hpp"
+#include "diagnostics.hpp"
+#include "interner.hpp"
+#include "package/resolve.hpp"
+#include "source_map.hpp"
+#include "types/core/typed.hpp"
+
+namespace mosaic::meta {
+
+struct TypeHandle {
+    enum class Kind : std::uint8_t {
+        Sema,
+        Interface,
+        Ref,
+    };
+
+    Kind kind = Kind::Sema;
+    sema::TypeRef type = {};
+    sema::DefId def = {};
+    bool is_mut = false;
+    std::shared_ptr<TypeHandle> inner;
+};
+
+using TypeHandlePtr = std::shared_ptr<TypeHandle>;
+
+struct FieldHandle {
+    sema::DefId adt = {};
+    std::uint32_t field_index = 0;
+    bool is_pub = false;
+    base::Symbol name = {};
+    sema::TypeRef type = {};
+    base::Span span = {};
+};
+
+struct AttributeValue {
+    base::Symbol name = {};
+    std::string text;
+    bool has_text = false;
+    bool boolean = false;
+    bool has_boolean = false;
+    std::int64_t integer = 0;
+    bool has_integer = false;
+};
+
+struct MetadataEntry {
+    std::string name;
+    std::vector<AttributeValue> values;
+};
+
+struct ExprSpec {
+    enum class Kind : std::uint8_t {
+        SelfField,
+        ParamField,
+        BoolLiteral,
+        IntLiteral,
+        StringLiteral,
+        Binary,
+        Return,
+        IfNotReturnFalse,
+    };
+
+    Kind kind = Kind::BoolLiteral;
+    base::Symbol symbol = {};
+    base::Symbol field = {};
+    front::BinaryOp op = front::BinaryOp::Eq;
+    std::shared_ptr<ExprSpec> lhs;
+    std::shared_ptr<ExprSpec> rhs;
+    bool boolean = false;
+    std::int64_t integer = 0;
+    std::string text;
+};
+
+using ExprSpecPtr = std::shared_ptr<ExprSpec>;
+
+struct MethodSpec {
+    base::Symbol name = {};
+    front::Receiver receiver = front::Receiver::None;
+    struct Parameter {
+        base::Symbol name = {};
+        TypeHandlePtr type;
+    };
+    std::vector<Parameter> params;
+    TypeHandlePtr ret;
+    std::vector<ExprSpecPtr> body;
+};
+
+using MethodSpecPtr = std::shared_ptr<MethodSpec>;
+
+struct Value {
+    enum class Kind : std::uint8_t {
+        None,
+        Int,
+        Bool,
+        String,
+        TypeInfo,
+        FieldInfo,
+        List,
+        MethodBuilder,
+        BlockBuilder,
+        ExprBuilder,
+        AttributeInfo,
+    };
+
+    Kind kind = Kind::None;
+    std::int64_t integer = 0;
+    bool boolean = false;
+    std::string text;
+    TypeHandlePtr type;
+    FieldHandle field;
+    std::shared_ptr<std::vector<Value>> list;
+    MethodSpecPtr method;
+    std::shared_ptr<std::vector<ExprSpecPtr>> block;
+    ExprSpecPtr expr;
+    std::shared_ptr<MetadataEntry> attribute;
+};
+
+struct MetadataKey {
+    std::uint32_t def = 0;
+    std::int32_t field = -1;
+
+    auto operator<=>(const MetadataKey&) const = default;
+};
+
+struct GeneratorApplication {
+    sema::DefId generator;
+    std::uint32_t unit = 0;
+    front::ItemId target_item = {};
+    base::Span span = {};
+};
+
+struct EmittedImpl {
+    sema::DefId target;
+    sema::DefId interface;
+    MethodSpecPtr method;
+    base::Span span;
+};
+
+class Expander {
+  public:
+    Expander(
+        std::vector<front::Ast>& asts,
+        const std::vector<base::FileId>& files,
+        const sema::Resolved& resolved,
+        sema::Typed& typed,
+        const base::SourceMap& sources,
+        base::Interner& interner,
+        base::Diagnostics& diagnostics
+    );
+
+    bool expand();
+
+  private:
+    struct Flow {
+        enum class Kind : std::uint8_t {
+            Value,
+            Return,
+            Fail,
+        };
+
+        Kind kind = Kind::Fail;
+        Value value;
+    };
+
+    void scan_attributes();
+    bool
+    validate_metadata(const front::Item& item, const front::Attr& attr, sema::DefId declaration);
+    bool resolve_meta_declaration(
+        std::uint32_t unit,
+        const front::Attr& attr,
+        sema::DefId& declaration,
+        bool& is_generator
+    ) const;
+    bool validate_metadata_arguments(
+        const front::Attr& attr,
+        sema::DefId declaration,
+        std::vector<AttributeValue>& out
+    );
+    bool execute_generator(const GeneratorApplication& application);
+    bool materialize_emitted();
+    bool materialize_impl(const EmittedImpl& emitted);
+
+    Flow eval_expr(std::uint32_t unit, front::ExprId id, std::size_t depth);
+    Flow eval_block(std::uint32_t unit, const front::BlockExpr& block, std::size_t depth);
+    Flow eval_statement(std::uint32_t unit, front::StmtId id, std::size_t depth);
+    Flow eval_method_call(
+        std::uint32_t unit,
+        front::ExprId id,
+        const front::MethodCallExpr& call,
+        std::size_t depth
+    );
+    Flow eval_meta_call(
+        std::uint32_t unit,
+        const front::MethodCallExpr& call,
+        const std::vector<Value>& args,
+        std::size_t depth
+    );
+    Flow eval_value_method(
+        const Value& receiver,
+        const front::MethodCallExpr& call,
+        const std::vector<Value>& args
+    );
+    void bind_pattern(std::uint32_t unit, front::PatternId pattern, const Value& value);
+
+    [[nodiscard]] TypeHandlePtr type_from_ast(std::uint32_t unit, front::TypeId id);
+    [[nodiscard]] TypeHandlePtr type_from_ref(sema::TypeRef type);
+    [[nodiscard]] TypeHandlePtr type_from_def(sema::DefId def);
+    [[nodiscard]] bool
+    require_interface(const TypeHandlePtr& type, sema::DefId iface, base::Span span);
+    [[nodiscard]] std::string type_label(const TypeHandlePtr& type) const;
+    [[nodiscard]] std::string type_name_of(sema::TypeRef type) const;
+    [[nodiscard]] bool type_satisfies_interface(sema::TypeRef type, sema::DefId iface) const;
+    [[nodiscard]] bool primitive_satisfies_interface(sema::TypeKind kind, sema::DefId iface) const;
+
+    [[nodiscard]] front::TypeId materialize_type(
+        front::Ast& ast,
+        std::uint32_t unit,
+        const TypeHandlePtr& type,
+        base::Span span
+    );
+    [[nodiscard]] front::TypeId materialize_ref_type(
+        front::Ast& ast,
+        std::uint32_t unit,
+        const TypeHandlePtr& type,
+        base::Span span
+    );
+    [[nodiscard]] front::ExprId
+    materialize_expr(front::Ast& ast, std::uint32_t unit, const ExprSpecPtr& spec, base::Span span);
+    [[nodiscard]] front::ExprId materialize_binary(
+        front::Ast& ast,
+        std::uint32_t unit,
+        front::BinaryOp op,
+        const ExprSpecPtr& lhs,
+        const ExprSpecPtr& rhs,
+        base::Span span
+    );
+    [[nodiscard]] front::ExprId
+    add_literal(front::Ast& ast, base::Span span, front::Literal literal);
+    [[nodiscard]] front::ExprId
+    add_string_literal(front::Ast& ast, base::Span span, const std::string& text);
+    [[nodiscard]] front::ExprId add_bool_literal(front::Ast& ast, base::Span span, bool value);
+    [[nodiscard]] front::ExprId
+    add_block(front::Ast& ast, base::Span span, std::vector<front::ExprId> expressions);
+    void append_item(front::Ast& ast, front::ItemId item);
+
+    std::vector<front::Ast>& asts_;
+    const std::vector<base::FileId>& files_;
+    const sema::Resolved& resolved_;
+    sema::Typed& typed_;
+    const base::SourceMap& sources_;
+    base::Interner& interner_;
+    base::Diagnostics& diagnostics_;
+
+    std::vector<GeneratorApplication> applications_;
+    std::vector<EmittedImpl> emitted_;
+    std::map<MetadataKey, std::vector<MetadataEntry>> metadata_;
+    std::unordered_map<std::uint32_t, Value> locals_;
+    std::uint32_t current_unit_ = 0;
+    front::ItemId current_item_ = {};
+    base::Span application_span_ = {};
+    std::uint32_t application_unit_ = 0;
+    sema::DefId current_target_ = {};
+    bool failed_ = false;
+    bool changed_ = false;
+};
+
+[[nodiscard]] bool expand(
+    std::vector<front::Ast>& asts,
+    const std::vector<base::FileId>& files,
+    const sema::Resolved& resolved,
+    sema::Typed& typed,
+    const base::SourceMap& sources,
+    base::Interner& interner,
+    base::Diagnostics& diagnostics
+);
+
+}

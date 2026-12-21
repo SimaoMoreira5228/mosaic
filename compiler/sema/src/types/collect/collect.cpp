@@ -170,7 +170,8 @@ class Collector {
 
             const front::Ast& ast = package.ast(def.unit);
             for (const front::Attr& attr : ast.attrs[package.ast(def.unit).items[def.item].attrs]) {
-                if (interner_.resolve(attr.name) != "deprecated") {
+                if (!front::unqualified_attr(ast, attr) ||
+                    interner_.resolve(attr.name) != "deprecated") {
                     continue;
                 }
 
@@ -219,12 +220,66 @@ class Collector {
             return false;
         };
 
-        for (const front::Attr& attr : resolved_.package.ast(def.unit).attrs[item.attrs]) {
+        const auto library_attribute = [&](const front::Ast& ast, const front::Attr& attr) {
+            const auto segments = ast.symbol_lists[attr.path];
+            const std::string prefix = segments.size() > 1 ? [&] {
+                std::string joined;
+                for (std::size_t i = 0; i + 1 < segments.size(); ++i) {
+                    if (!joined.empty()) {
+                        joined += '.';
+                    }
+                    joined += interner_.resolve(segments[i]);
+                }
+                return joined;
+            }()
+                                                           : std::string{};
+            for (std::uint32_t index = 0; index < resolved_.package.defs.size(); ++index) {
+                const Def& target = resolved_.package.defs[DefId{index}];
+                if (!target.item.valid() || target.name != attr.name) {
+                    continue;
+                }
+                const front::Item& target_item = item_of(target);
+                const bool attribute = [&] {
+                    const auto* decl = std::get_if<front::StructItem>(&target_item.data);
+                    return decl != nullptr && decl->is_attribute;
+                }();
+                const bool generator = [&] {
+                    const auto* fn = std::get_if<front::FnItem>(&target_item.data);
+                    return fn != nullptr && fn->is_generator;
+                }();
+                if (!attribute && !generator) {
+                    continue;
+                }
+                if (segments.size() <= 1) {
+                    return true;
+                }
+                const front::Ast& target_ast = resolved_.package.ast(target.unit);
+                const std::string_view module_path =
+                    interner_.resolve(resolved_.package.modules[target.module].path);
+                if (module_path == prefix || module_path.ends_with("." + prefix)) {
+                    return true;
+                }
+                if (const auto found = resolved_.package.unit_imports[def.unit].find(segments[0]);
+                    found != resolved_.package.unit_imports[def.unit].end() &&
+                    !found->second.is_c &&
+                    ModuleId{found->second.id}.value == target.module.value) {
+                    return true;
+                }
+                static_cast<void>(target_ast);
+            }
+            return false;
+        };
+
+        const front::Ast& def_ast = resolved_.package.ast(def.unit);
+        for (const front::Attr& attr : def_ast.attrs[item.attrs]) {
+            const bool intrinsic = front::unqualified_attr(def_ast, attr);
             const std::string_view name = interner_.resolve(attr.name);
-            if (allowed(name)) {
+            if (intrinsic && allowed(name)) {
                 continue;
             }
-
+            if (!intrinsic && library_attribute(def_ast, attr)) {
+                continue;
+            }
             diagnostics_.error(
                 type_error::attribute,
                 file,
@@ -466,6 +521,9 @@ class Collector {
         const bool is_method = def.kind == DefKind::Method;
 
         for (const front::Attr& attr : ast.attrs[item_of(def).attrs]) {
+            if (!front::unqualified_attr(ast, attr)) {
+                continue;
+            }
             const std::string_view attr_name = interner_.resolve(attr.name);
             if (attr_name == "c_global") {
                 is_c_global = true;

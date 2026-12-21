@@ -12,6 +12,7 @@ namespace mosaic::front {
 struct Attr {
     base::Span span;
     base::Symbol name;
+    List<base::Symbol> path;
     List<ExprId> args;
     bool has_args = false;
 };
@@ -48,6 +49,7 @@ struct FnItem {
     bool is_unsafe = false;
     bool is_const = false;
     bool is_extern_c = false;
+    bool is_generator = false;
     base::Span name_span{};
 };
 
@@ -66,6 +68,7 @@ struct StructItem {
     List<TypeId> conforms;
     List<Field> fields;
     List<ItemId> methods;
+    bool is_attribute = false;
     base::Span name_span{};
 };
 

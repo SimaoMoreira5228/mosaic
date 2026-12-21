@@ -1,0 +1,32 @@
+module std.debug;
+
+import std.meta;
+
+pub interface Debug {
+    fn debug_text(&self) -> string_view;
+}
+
+pub attribute label {
+    name: string_view;
+}
+
+pub generator generate(target: meta.StructInfo) {
+    let iface = meta.type_of<Debug>();
+    let method = meta.method("debug_text");
+    method.receiver_shared_self();
+    method.returns(meta.type_of<string_view>());
+    let body = meta.block();
+    var text = target.name;
+    for field in target.fields {
+        var field_label = field.name;
+        for attr in field.attributes {
+            if attr.name == "std.debug.label" {
+                field_label = attr.text;
+            }
+        }
+        text = text + " " + field_label;
+    }
+    meta.append(body, meta.return_value(meta.string_value(text)));
+    method.body(body);
+    meta.emit_impl(target.ty, iface, method);
+}

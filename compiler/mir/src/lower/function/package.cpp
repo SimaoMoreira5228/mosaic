@@ -76,8 +76,10 @@ class PackageLowering {
         const front::Ast& ast = context_.resolved.package.ast(unit);
         const front::ItemData& data = ast.items[item].data;
 
-        if (std::holds_alternative<front::FnItem>(data)) {
-            lower_function(unit, item);
+        if (const auto* fn = std::get_if<front::FnItem>(&data)) {
+            if (!fn->is_generator) {
+                lower_function(unit, item);
+            }
         } else if (const auto* decl = std::get_if<front::StructItem>(&data)) {
             lower_methods(unit, decl->methods);
         } else if (const auto* extend = std::get_if<front::ExtendItem>(&data)) {

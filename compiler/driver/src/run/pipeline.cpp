@@ -21,6 +21,7 @@
 #include "check/check.hpp"
 #include "diagnostics/diagnostics_json.hpp"
 #include "diagnostics/diagnostics_sarif.hpp"
+#include "expand.hpp"
 #include "lower/lower.hpp"
 #include "package/resolve.hpp"
 #include "parser/parser.hpp"
@@ -32,6 +33,7 @@
 #include "run/source_io.hpp"
 #include "target.hpp"
 #include "toolchain/paths.hpp"
+#include "types/collect/collect.hpp"
 
 namespace mosaic::driver {
 
@@ -237,9 +239,11 @@ void check_profile(Compilation& compilation) {
             }
 
             const std::string_view module(path);
-            const int required = module.starts_with("std.core.") ? 0
-                : module.starts_with("std.alloc.")               ? 1
-                                                                 : 2;
+            const int required = module.starts_with("std.core.") || module == "std.meta" ||
+                    module.starts_with("std.meta.")
+                ? 0
+                : module.starts_with("std.alloc.") ? 1
+                                                   : 2;
             if (required <= allowed) {
                 continue;
             }
@@ -256,6 +260,29 @@ void check_profile(Compilation& compilation) {
             );
         }
     }
+}
+
+bool needs_meta_expansion(const SourceSet& set) {
+    for (const front::Ast& ast : set.asts) {
+        for (const front::Item& item : ast.items.storage()) {
+            if (const auto* fn = std::get_if<front::FnItem>(&item.data)) {
+                if (fn->is_generator) {
+                    return true;
+                }
+            }
+            if (const auto* decl = std::get_if<front::StructItem>(&item.data)) {
+                if (decl->is_attribute) {
+                    return true;
+                }
+            }
+            for (const front::Attr& attr : ast.attrs[item.attrs]) {
+                if (!front::unqualified_attr(ast, attr)) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
 }
 
 void finish_analysis(Compilation& compilation) {
@@ -316,6 +343,52 @@ void finish_analysis(Compilation& compilation) {
     );
     if (compilation.diagnostics.has_errors()) {
         return;
+    }
+
+    if (needs_meta_expansion(compilation.set)) {
+        sema::Typed meta_types;
+        base::Diagnostics meta_diagnostics;
+        sema::collect_types(
+            compilation.resolved,
+            compilation.interner,
+            meta_diagnostics,
+            meta_types
+        );
+        if (!meta_diagnostics.has_errors()) {
+            const bool changed = mosaic::meta::expand(
+                compilation.set.asts,
+                compilation.set.files,
+                compilation.resolved,
+                meta_types,
+                compilation.sources,
+                compilation.interner,
+                compilation.diagnostics
+            );
+            if (compilation.diagnostics.has_errors()) {
+                return;
+            }
+            if (changed) {
+                units.clear();
+                units.reserve(compilation.set.asts.size());
+                for (std::size_t i = 0; i < compilation.set.asts.size(); ++i) {
+                    units.push_back(
+                        sema::Unit{
+                            .file = compilation.set.files[i],
+                            .ast = &compilation.set.asts[i],
+                        }
+                    );
+                }
+                compilation.resolved = sema::resolve_package(
+                    units,
+                    compilation.sources,
+                    compilation.interner,
+                    compilation.diagnostics
+                );
+                if (compilation.diagnostics.has_errors()) {
+                    return;
+                }
+            }
+        }
     }
 
     compilation.typed = sema::check_package(

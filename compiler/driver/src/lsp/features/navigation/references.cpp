@@ -493,7 +493,8 @@ bool item_has_export(
     }
     const front::Item& item = ast.items[def.item];
     for (const front::Attr& attr : ast.attrs[item.attrs]) {
-        if (compilation.interner.resolve(attr.name) == "export") {
+        if (front::unqualified_attr(ast, attr) &&
+            compilation.interner.resolve(attr.name) == "export") {
             return true;
         }
     }

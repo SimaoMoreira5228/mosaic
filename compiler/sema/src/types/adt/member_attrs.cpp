@@ -19,6 +19,9 @@ std::string_view deprecated_member_reason(
     std::string_view reason;
 
     for (const front::Attr& attr : ast.attrs[attrs]) {
+        if (!front::unqualified_attr(ast, attr)) {
+            continue;
+        }
         const std::string_view name = interner.resolve(attr.name);
         if (name != "deprecated") {
             diagnostics.error(

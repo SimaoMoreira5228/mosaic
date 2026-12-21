@@ -65,17 +65,18 @@ test "works" {
       (identifier)))
   (type_alias_declaration
     (attribute
-      (identifier)
+      (module_path
+        (identifier))
       (attribute_arguments
-        (identifier)
-        (identifier)))
+        (string_literal)))
     (identifier)
     (path_type
       (module_path
         (identifier))))
   (struct_item
     (attribute
-      (identifier)
+      (module_path
+        (identifier))
       (attribute_arguments
         (identifier)))
     (identifier)

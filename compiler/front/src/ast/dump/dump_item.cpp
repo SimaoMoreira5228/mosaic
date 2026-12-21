@@ -256,7 +256,13 @@ void Dumper::item(ItemId id, int depth) {
 void Dumper::attr_list(List<Attr> list) {
     for (const Attr& attr : ast_.attrs[list]) {
         out_ += " @";
-        name(attr.name);
+        const auto segments = ast_.symbol_lists[attr.path];
+        for (std::size_t i = 0; i < segments.size(); ++i) {
+            if (i != 0) {
+                out_ += '.';
+            }
+            name(segments[i]);
+        }
         if (!attr.args.empty()) {
             out_ += '(';
             bool first = true;
@@ -282,7 +288,7 @@ void Dumper::item_head(std::string_view tag, const Item& owner) {
 }
 
 void Dumper::emit(const FnItem& node, const Item& owner, int) {
-    item_head("fn", owner);
+    item_head(node.is_generator ? "generator" : "fn", owner);
 
     if (node.is_static) {
         out_ += " static";
@@ -333,7 +339,7 @@ void Dumper::emit(const FnItem& node, const Item& owner, int) {
 }
 
 void Dumper::emit(const StructItem& node, const Item& owner, int depth) {
-    item_head("struct", owner);
+    item_head(node.is_attribute ? "attribute" : "struct", owner);
     space();
     name(node.name);
     generics(node.generics);

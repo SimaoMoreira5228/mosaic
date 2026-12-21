@@ -1,0 +1,31 @@
+module acceptance_semantic_meta;
+
+import std.debug;
+import std.equality;
+import std.meta;
+import std.shape;
+
+@equality.generate
+@debug.generate
+@shape.generate
+struct Pair {
+    @debug.label("id")
+    left: i32;
+    right: i32;
+}
+
+fn main() {
+    let first = Pair { left: 1, right: 2 };
+    let same = Pair { left: 1, right: 2 };
+    let different = Pair { left: 1, right: 3 };
+
+    print(first.same(&same));
+    print(first.same(&different));
+    print(first == same);
+    print(first.debug_text());
+
+    let shape = meta.shape_of(&first);
+    print(shape.name);
+    print(shape.field_count);
+    print(shape.fields);
+}

@@ -24,7 +24,7 @@ void apply_state_attributes(
     const base::FileId file = package.units[def.unit].file;
 
     for (const front::Attr& attr : ast.attrs[item_of(package, def).attrs]) {
-        if (interner.resolve(attr.name) != "state") {
+        if (!front::unqualified_attr(ast, attr) || interner.resolve(attr.name) != "state") {
             continue;
         }
 

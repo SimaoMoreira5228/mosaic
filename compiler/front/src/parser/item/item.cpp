@@ -44,6 +44,10 @@ ItemId Parser::parse_item() {
         return add_item(header, parse_const());
     case TokenKind::Struct:
         return add_item(header, parse_struct());
+    case TokenKind::Attribute:
+        return add_item(header, parse_attribute());
+    case TokenKind::Generator:
+        return add_item(header, parse_generator());
     case TokenKind::Enum:
         return add_item(header, parse_enum());
     case TokenKind::Interface:
@@ -90,7 +94,15 @@ List<Attr> Parser::parse_attrs() {
         const std::uint32_t start = start_offset();
         advance();
 
-        const base::Symbol name = expect_identifier();
+        base::Symbol name = expect_identifier();
+        Scratch<base::Symbol> path(buffers_.symbols);
+        path.push(name);
+        while (at(TokenKind::Dot) && kind_at(1) == TokenKind::Identifier) {
+            advance();
+            name = symbol_of(advance());
+            path.push(name);
+        }
+        const List<base::Symbol> segments = path.finish(ast_.symbol_lists);
 
         const bool has_args = at(TokenKind::LeftParen);
         List<ExprId> args;
@@ -99,7 +111,13 @@ List<Attr> Parser::parse_attrs() {
         }
 
         attrs.push(
-            Attr{.span = span_from(start), .name = name, .args = args, .has_args = has_args}
+            Attr{
+                .span = span_from(start),
+                .name = name,
+                .path = segments,
+                .args = args,
+                .has_args = has_args,
+            }
         );
     }
 
@@ -213,6 +231,63 @@ ItemData Parser::parse_struct() {
     expect(TokenKind::RightBrace);
     item.fields = fields.finish(ast_.fields);
     item.methods = methods.finish(ast_.item_lists);
+    return item;
+}
+
+ItemData Parser::parse_attribute() {
+    advance();
+
+    StructItem item;
+    const std::uint32_t name_start = start_offset();
+    item.name = expect_identifier();
+    item.name_span = span_from(name_start);
+    item.generics = parse_generic_params();
+    item.is_attribute = true;
+    expect(TokenKind::LeftBrace);
+
+    Scratch<Field> fields(buffers_.fields);
+    while (!at(TokenKind::RightBrace) && !at(TokenKind::EndOfFile)) {
+        const std::size_t before = pos_;
+        const ItemHeader header = parse_item_header();
+        if (!at_field_start()) {
+            error_expected(parse_error::item, "attribute field");
+            skip_member();
+        } else {
+            fields.push(parse_field(header));
+        }
+        if (pos_ == before) {
+            advance();
+        }
+    }
+
+    expect(TokenKind::RightBrace);
+    item.fields = fields.finish(ast_.fields);
+    return item;
+}
+
+ItemData Parser::parse_generator() {
+    advance();
+
+    FnItem item;
+    item.is_generator = true;
+    const std::uint32_t name_start = start_offset();
+    item.name = expect_identifier();
+    item.name_span = span_from(name_start);
+    item.generics = parse_generic_params();
+    expect(TokenKind::LeftParen);
+    item.params = parse_params(item.receiver);
+    expect(TokenKind::RightParen);
+    if (item.receiver != Receiver::None) {
+        error_expected(parse_error::receiver, "a generator without a receiver");
+    }
+    if (eat(TokenKind::Arrow)) {
+        item.ret = parse_type();
+    }
+    if (at(TokenKind::LeftBrace)) {
+        item.body = parse_block();
+    } else {
+        expect(TokenKind::Semicolon);
+    }
     return item;
 }
 

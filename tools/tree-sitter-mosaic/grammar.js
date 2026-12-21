@@ -122,6 +122,8 @@ module.exports = grammar({
       $.extern_function_item,
       $.function_item,
       $.struct_item,
+      $.attribute_item,
+      $.generator_item,
       $.enum_item,
       $.interface_item,
       $.extend_item,
@@ -132,7 +134,7 @@ module.exports = grammar({
 
     attribute: $ => seq(
       '@',
-      $.identifier,
+      $.module_path,
       optional($.attribute_arguments),
     ),
 
@@ -199,6 +201,28 @@ module.exports = grammar({
       '}',
     ),
 
+    attribute_item: $ => seq(
+      repeat($.attribute),
+      optional('pub'),
+      'attribute',
+      field('name', $.identifier),
+      optional($.generic_parameters),
+      '{',
+      repeat($.field_declaration),
+      '}',
+    ),
+
+    generator_item: $ => seq(
+      repeat($.attribute),
+      optional('pub'),
+      'generator',
+      field('name', $.identifier),
+      optional($.generic_parameters),
+      field('parameters', $.parameters),
+      optional(seq('->', field('return_type', $._type))),
+      choice(field('body', $.block), ';'),
+    ),
+
     conformance: $ => seq(
       ':',
       commaSep1($._type),
@@ -219,6 +243,7 @@ module.exports = grammar({
       'enum',
       field('name', $.identifier),
       optional($.generic_parameters),
+      optional($.conformance),
       '{',
       commaSep($.enum_variant),
       optional(','),

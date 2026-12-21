@@ -1,0 +1,626 @@
+#include "expand.hpp"
+
+#include <algorithm>
+#include <format>
+#include <span>
+#include <string>
+#include <variant>
+
+#include "def/builtin.hpp"
+#include "types/adt/variant.hpp"
+
+namespace mosaic::meta {
+
+namespace {
+
+constexpr std::string_view meta_attribute_error = "E-META-ATTR";
+constexpr std::string_view meta_generator_error = "E-META-GEN";
+constexpr std::string_view meta_type_error = "E-META-TYPE";
+
+std::string join_segments(const base::Interner& interner, std::span<const base::Symbol> segments) {
+    std::string joined;
+    for (const base::Symbol segment : segments) {
+        if (!joined.empty()) {
+            joined += '.';
+        }
+        joined += interner.resolve(segment);
+    }
+    return joined;
+}
+
+std::string canonical_meta_name(
+    const sema::Package& package,
+    const base::Interner& interner,
+    sema::DefId declaration
+) {
+    const sema::Def& def = package.defs[declaration];
+    return std::string(interner.resolve(package.modules[def.module].path)) + "." +
+        std::string(interner.resolve(def.name));
+}
+
+} // namespace
+
+Expander::Expander(
+    std::vector<front::Ast>& asts,
+    const std::vector<base::FileId>& files,
+    const sema::Resolved& resolved,
+    sema::Typed& typed,
+    const base::SourceMap& sources,
+    base::Interner& interner,
+    base::Diagnostics& diagnostics
+) :
+    asts_(asts), files_(files), resolved_(resolved), typed_(typed), sources_(sources),
+    interner_(interner), diagnostics_(diagnostics) {
+}
+
+bool Expander::expand() {
+    scan_attributes();
+    if (diagnostics_.has_errors()) {
+        return false;
+    }
+
+    for (const GeneratorApplication& application : applications_) {
+        if (!execute_generator(application)) {
+            return false;
+        }
+    }
+    if (!emitted_.empty() && !materialize_emitted()) {
+        return false;
+    }
+    return changed_;
+}
+
+bool Expander::resolve_meta_declaration(
+    std::uint32_t unit,
+    const front::Attr& attr,
+    sema::DefId& declaration,
+    bool& is_generator
+) const {
+    const sema::Package& package = resolved_.package;
+    const front::Ast& ast = asts_[unit];
+    const auto segments = ast.symbol_lists[attr.path];
+    const sema::ModuleId current_module = package.unit_modules[unit];
+
+    for (std::uint32_t index = 0; index < package.defs.size(); ++index) {
+        const sema::Def& def = package.defs[sema::DefId{index}];
+        if (!def.item.valid() || def.name != attr.name) {
+            continue;
+        }
+
+        const front::Item& item = package.ast(def.unit).items[def.item];
+        bool generator = false;
+        if (const auto* fn = std::get_if<front::FnItem>(&item.data)) {
+            generator = fn->is_generator;
+        }
+        bool attribute = false;
+        if (const auto* decl = std::get_if<front::StructItem>(&item.data)) {
+            attribute = decl->is_attribute;
+        }
+        if (!attribute && !generator) {
+            continue;
+        }
+
+        bool matches = false;
+        if (segments.size() <= 1) {
+            matches = def.module == current_module;
+        } else {
+            const std::string prefix =
+                join_segments(interner_, segments.first(segments.size() - 1));
+            const std::string module_path =
+                std::string(interner_.resolve(package.modules[def.module].path));
+            matches = module_path == prefix || module_path.ends_with("." + prefix);
+            if (!matches && segments.size() == 2) {
+                const auto found = package.unit_imports[unit].find(segments[0]);
+                matches = found != package.unit_imports[unit].end() && !found->second.is_c &&
+                    found->second.id == def.module.value;
+            }
+        }
+        if (!matches) {
+            continue;
+        }
+
+        declaration = sema::DefId{index};
+        is_generator = generator;
+        return true;
+    }
+    return false;
+}
+
+bool Expander::validate_metadata_arguments(
+    const front::Attr& attr,
+    sema::DefId declaration,
+    std::vector<AttributeValue>& out
+) {
+    const sema::Def& def = resolved_.package.defs[declaration];
+    const front::Item& item = resolved_.package.ast(def.unit).items[def.item];
+    const auto* decl = std::get_if<front::StructItem>(&item.data);
+    if (decl == nullptr) {
+        return false;
+    }
+
+    const front::Ast& declaration_ast = resolved_.package.ast(def.unit);
+    const auto fields = declaration_ast.fields[decl->fields];
+    const auto args = asts_[current_unit_].expr_lists[attr.args];
+    if (args.size() != fields.size()) {
+        diagnostics_.error(
+            meta_attribute_error,
+            files_[current_unit_],
+            attr.span,
+            std::format(
+                "metadata attribute `@{}` expects {} argument(s), found {}",
+                interner_.resolve(attr.name),
+                fields.size(),
+                args.size()
+            )
+        );
+        return false;
+    }
+
+    const front::Ast& ast = asts_[current_unit_];
+    out.clear();
+    out.reserve(args.size());
+    for (std::size_t i = 0; i < args.size(); ++i) {
+        const auto* literal = std::get_if<front::LiteralExpr>(&ast.exprs[args[i]].data);
+        if (literal == nullptr) {
+            diagnostics_.error(
+                meta_attribute_error,
+                files_[current_unit_],
+                ast.exprs[args[i]].span,
+                "metadata arguments must be literals"
+            );
+            return false;
+        }
+
+        AttributeValue value;
+        value.name = fields[i].name;
+        switch (literal->literal.kind) {
+        case front::LiteralKind::String:
+        case front::LiteralKind::CString:
+            value.text = std::string(ast.strings[literal->literal.bytes()]);
+            value.has_text = true;
+            break;
+        case front::LiteralKind::True:
+            value.boolean = true;
+            value.has_boolean = true;
+            break;
+        case front::LiteralKind::False:
+            value.boolean = false;
+            value.has_boolean = true;
+            break;
+        case front::LiteralKind::Integer:
+            value.integer = static_cast<std::int64_t>(literal->literal.integer());
+            value.has_integer = true;
+            break;
+        default:
+            diagnostics_.error(
+                meta_attribute_error,
+                files_[current_unit_],
+                ast.exprs[args[i]].span,
+                "unsupported metadata argument literal"
+            );
+            return false;
+        }
+        const front::TypeId field_type = fields[i].type;
+        if (field_type.valid()) {
+            const sema::TypeRef lowered = typed_.units[def.unit].ast_types[field_type.value];
+            const sema::TypeKind kind =
+                lowered.valid() ? typed_.types.kind(lowered) : sema::TypeKind::Error;
+            const bool text_field = kind == sema::TypeKind::String ||
+                kind == sema::TypeKind::StringView || kind == sema::TypeKind::CStringView;
+            const bool bool_field = kind == sema::TypeKind::Bool;
+            const bool int_field = sema::is_integer(kind);
+            if ((text_field && !value.has_text) || (bool_field && !value.has_boolean) ||
+                (int_field && !value.has_integer)) {
+                diagnostics_.error(
+                    meta_attribute_error,
+                    files_[current_unit_],
+                    ast.exprs[args[i]].span,
+                    std::format(
+                        "metadata argument {} has the wrong type for `{}`",
+                        i + 1,
+                        interner_.resolve(fields[i].name)
+                    )
+                );
+                return false;
+            }
+        }
+        out.push_back(std::move(value));
+    }
+    return true;
+}
+
+bool Expander::validate_metadata(
+    const front::Item& item,
+    const front::Attr& attr,
+    sema::DefId declaration
+) {
+    static_cast<void>(item);
+    (void)attr;
+    (void)declaration;
+    return true;
+}
+
+void Expander::scan_attributes() {
+    const sema::Package& package = resolved_.package;
+    for (std::uint32_t unit = 0; unit < asts_.size(); ++unit) {
+        current_unit_ = unit;
+        const front::Ast& ast = asts_[unit];
+        const auto item_ids = ast.item_lists[ast.module.items];
+
+        for (const front::ItemId item_id : item_ids) {
+            const front::Item& item = ast.items[item_id];
+            const sema::DefId target_def = package.item_def(unit, item_id);
+
+            for (const front::Attr& attr : ast.attrs[item.attrs]) {
+                sema::DefId declaration;
+                bool generator = false;
+                if (!resolve_meta_declaration(unit, attr, declaration, generator)) {
+                    continue;
+                }
+                if (generator) {
+                    if (!target_def.valid()) {
+                        diagnostics_.error(
+                            meta_generator_error,
+                            files_[unit],
+                            attr.span,
+                            "a generator needs a declaration target"
+                        );
+                        continue;
+                    }
+                    const bool target_kind = std::holds_alternative<front::StructItem>(item.data) ||
+                        std::holds_alternative<front::EnumItem>(item.data);
+                    if (!target_kind) {
+                        diagnostics_.error(
+                            meta_generator_error,
+                            files_[unit],
+                            attr.span,
+                            "generators may only target structs and enums"
+                        );
+                        continue;
+                    }
+                    applications_.push_back(
+                        GeneratorApplication{
+                            .generator = declaration,
+                            .unit = unit,
+                            .target_item = item_id,
+                            .span = attr.span,
+                        }
+                    );
+                } else {
+                    std::vector<AttributeValue> values;
+                    if (validate_metadata_arguments(attr, declaration, values)) {
+                        MetadataEntry entry;
+                        entry.name = canonical_meta_name(resolved_.package, interner_, declaration);
+                        entry.values = std::move(values);
+                        metadata_[MetadataKey{.def = target_def.value, .field = -1}].push_back(
+                            std::move(entry)
+                        );
+                    }
+                    validate_metadata(item, attr, declaration);
+                }
+            }
+
+            if (const auto* decl = std::get_if<front::StructItem>(&item.data)) {
+                std::uint32_t field_index = 0;
+                for (const front::Field& field : ast.fields[decl->fields]) {
+                    for (const front::Attr& attr : ast.attrs[field.attrs]) {
+                        sema::DefId declaration;
+                        bool generator = false;
+                        if (!resolve_meta_declaration(unit, attr, declaration, generator)) {
+                            if (ast.symbol_lists[attr.path].size() > 1) {
+                                diagnostics_.error(
+                                    meta_attribute_error,
+                                    files_[unit],
+                                    attr.span,
+                                    std::format(
+                                        "unknown metadata attribute `@{}`",
+                                        join_segments(interner_, ast.symbol_lists[attr.path])
+                                    )
+                                );
+                            }
+                            continue;
+                        }
+                        if (generator) {
+                            diagnostics_.error(
+                                meta_generator_error,
+                                files_[unit],
+                                attr.span,
+                                "generators cannot target fields"
+                            );
+                            continue;
+                        }
+                        std::vector<AttributeValue> values;
+                        if (validate_metadata_arguments(attr, declaration, values)) {
+                            MetadataEntry entry;
+                            entry.name =
+                                canonical_meta_name(resolved_.package, interner_, declaration);
+                            entry.values = std::move(values);
+                            metadata_[MetadataKey{
+                                          .def = target_def.value,
+                                          .field = static_cast<std::int32_t>(field_index),
+                                      }]
+                                .push_back(std::move(entry));
+                        }
+                    }
+                    ++field_index;
+                }
+            }
+        }
+    }
+}
+
+bool Expander::execute_generator(const GeneratorApplication& application) {
+    const sema::Package& package = resolved_.package;
+    const sema::Def& generator_def = package.defs[application.generator];
+    if (!generator_def.item.valid()) {
+        return false;
+    }
+
+    const front::Ast& generator_ast = asts_[generator_def.unit];
+    const front::Item& generator_item = generator_ast.items[generator_def.item];
+    const auto* generator_fn = std::get_if<front::FnItem>(&generator_item.data);
+    if (generator_fn == nullptr || !generator_fn->is_generator || !generator_fn->body.valid()) {
+        diagnostics_.error(
+            meta_generator_error,
+            files_[application.unit],
+            application.span,
+            "generator declaration has no body"
+        );
+        return false;
+    }
+
+    const auto params = generator_ast.params[generator_fn->params];
+    if (params.size() != 1) {
+        diagnostics_.error(
+            meta_generator_error,
+            files_[generator_def.unit],
+            generator_item.span,
+            "a generator takes exactly one target parameter"
+        );
+        return false;
+    }
+
+    const sema::DefId target_def = package.item_def(application.unit, application.target_item);
+    if (!target_def.valid()) {
+        return false;
+    }
+    const sema::AdtInfo* target_info = typed_.adts.find(target_def);
+    if (target_info == nullptr) {
+        diagnostics_.error(
+            meta_generator_error,
+            files_[application.unit],
+            application.span,
+            "the generator target is not a struct or enum"
+        );
+        return false;
+    }
+    if (target_info->param_count != 0) {
+        diagnostics_.error(
+            meta_generator_error,
+            files_[application.unit],
+            application.span,
+            "generators on generic targets are not implemented yet"
+        );
+        return false;
+    }
+
+    const TypeHandlePtr target = type_from_def(target_def);
+    if (!target) {
+        return false;
+    }
+
+    const std::size_t emitted_mark = emitted_.size();
+    application_span_ = application.span;
+    application_unit_ = application.unit;
+    current_target_ = target_def;
+    locals_.clear();
+    locals_[0] = Value{.kind = Value::Kind::TypeInfo, .type = target};
+    const std::uint32_t previous_unit = current_unit_;
+    const front::ItemId previous_item = current_item_;
+    current_unit_ = generator_def.unit;
+    current_item_ = generator_def.item;
+    failed_ = false;
+
+    const Flow flow = eval_expr(generator_def.unit, generator_fn->body, 0);
+    const bool ok = !failed_ && flow.kind != Flow::Kind::Fail;
+
+    current_unit_ = previous_unit;
+    current_item_ = previous_item;
+    locals_.clear();
+
+    if (!ok) {
+        emitted_.resize(emitted_mark);
+        if (!failed_) {
+            diagnostics_.error(
+                meta_generator_error,
+                files_[application.unit],
+                application.span,
+                "generator evaluation failed"
+            );
+        }
+        return false;
+    }
+    return true;
+}
+
+bool Expander::type_satisfies_interface(sema::TypeRef type, sema::DefId iface) const {
+    const sema::TypeNode node = typed_.types.node(type);
+    switch (node.kind) {
+    case sema::TypeKind::Error:
+    case sema::TypeKind::Infer:
+    case sema::TypeKind::SelfParam:
+        return true;
+    case sema::TypeKind::Param: {
+        const sema::Package& package = resolved_.package;
+        if (node.b >= package.units.size()) {
+            return false;
+        }
+        const front::Ast& ast = package.ast(node.b);
+        const front::List<front::GenericParam> one{.start = node.a, .count = 1};
+        const front::GenericParam& param = ast.generic_params[one][0];
+        for (const front::TypeId bound : ast.type_lists[param.bounds]) {
+            const sema::Resolution& resolution = resolved_.units[node.b].of(bound);
+            if (resolution.kind != sema::ResKind::Item &&
+                resolution.kind != sema::ResKind::Builtin) {
+                continue;
+            }
+            if (resolution.id == iface.value) {
+                return true;
+            }
+        }
+        return false;
+    }
+    case sema::TypeKind::Adt: {
+        const sema::DefId def = typed_.types.adt_def(type);
+        if (typed_.sigs.conforms(def, iface)) {
+            return true;
+        }
+        return typed_.sigs.conforms(def, iface);
+    }
+    case sema::TypeKind::Distinct:
+        return type_satisfies_interface(sema::TypeRef{node.b}, iface);
+    case sema::TypeKind::Ref:
+    case sema::TypeKind::RefMut: {
+        const std::string_view iface_name = interner_.resolve(resolved_.package.defs[iface].name);
+        if (iface_name == "Copy" || iface_name == "Eq") {
+            return type_satisfies_interface(sema::TypeRef{node.a}, iface);
+        }
+        return true;
+    }
+    default:
+        return primitive_satisfies_interface(node.kind, iface);
+    }
+}
+
+bool Expander::primitive_satisfies_interface(sema::TypeKind kind, sema::DefId iface) const {
+    const std::string_view name = interner_.resolve(resolved_.package.defs[iface].name);
+    if (name == "Copy") {
+        return kind != sema::TypeKind::String && kind != sema::TypeKind::Never &&
+            kind != sema::TypeKind::RefMut && kind != sema::TypeKind::SliceMut &&
+            kind != sema::TypeKind::Closure && kind != sema::TypeKind::FnOnce;
+    }
+    if (name == "Eq") {
+        return kind != sema::TypeKind::Void && kind != sema::TypeKind::Never &&
+            kind != sema::TypeKind::String;
+    }
+    return true;
+}
+
+TypeHandlePtr Expander::type_from_def(sema::DefId def) {
+    const sema::AdtInfo* info = typed_.adts.find(def);
+    if (info == nullptr) {
+        return nullptr;
+    }
+    const auto args = std::span<const sema::TypeRef>{};
+    const sema::TypeRef type = typed_.types.adt(def, args);
+    return std::make_shared<TypeHandle>(
+        TypeHandle{.kind = TypeHandle::Kind::Sema, .type = type, .def = def}
+    );
+}
+
+TypeHandlePtr Expander::type_from_ast(std::uint32_t unit, front::TypeId id) {
+    if (!id.valid() || unit >= typed_.units.size()) {
+        return nullptr;
+    }
+    const sema::TypeRef lowered = typed_.units[unit].ast_types[id.value];
+    if (lowered.valid() && typed_.types.kind(lowered) != sema::TypeKind::Error) {
+        return type_from_ref(lowered);
+    }
+
+    const front::Ast& ast = asts_[unit];
+    if (const auto* path = std::get_if<front::PathType>(&ast.types[id].data)) {
+        const auto segments = ast.symbol_lists[path->segments];
+        if (!segments.empty()) {
+            const sema::DefId def = resolved_.package.find_type_def(unit, id);
+            if (def.valid()) {
+                const sema::Def& data = resolved_.package.defs[def];
+                if (data.kind == sema::DefKind::Interface ||
+                    typed_.prelude.interface_of(def) != sema::InterfaceClass::None) {
+                    return std::make_shared<TypeHandle>(
+                        TypeHandle{.kind = TypeHandle::Kind::Interface, .def = def}
+                    );
+                }
+                return type_from_def(def);
+            }
+        }
+    }
+    return nullptr;
+}
+
+TypeHandlePtr Expander::type_from_ref(sema::TypeRef type) {
+    if (!type.valid()) {
+        return nullptr;
+    }
+    const sema::TypeKind kind = typed_.types.kind(type);
+    if (kind == sema::TypeKind::Adt) {
+        return std::make_shared<TypeHandle>(TypeHandle{
+            .kind = TypeHandle::Kind::Sema,
+            .type = type,
+            .def = typed_.types.adt_def(type),
+        });
+    }
+    return std::make_shared<TypeHandle>(TypeHandle{.kind = TypeHandle::Kind::Sema, .type = type});
+}
+
+std::string Expander::type_name_of(sema::TypeRef type) const {
+    const sema::TypeNode node = typed_.types.node(type);
+    if (node.kind == sema::TypeKind::Adt) {
+        const sema::DefId def = typed_.types.adt_def(type);
+        return std::string(interner_.resolve(resolved_.package.defs[def].name));
+    }
+    return sema::type_name(typed_, resolved_.package, interner_, type);
+}
+
+std::string Expander::type_label(const TypeHandlePtr& type) const {
+    if (!type) {
+        return "<unknown>";
+    }
+    switch (type->kind) {
+    case TypeHandle::Kind::Sema:
+        return type_name_of(type->type);
+    case TypeHandle::Kind::Interface:
+        return std::string(interner_.resolve(resolved_.package.defs[type->def].name));
+    case TypeHandle::Kind::Ref:
+        return "&" + type_label(type->inner);
+    }
+    return "<unknown>";
+}
+
+bool Expander::require_interface(const TypeHandlePtr& type, sema::DefId iface, base::Span span) {
+    if (!type) {
+        return true;
+    }
+    if (type->kind == TypeHandle::Kind::Sema && type_satisfies_interface(type->type, iface)) {
+        return true;
+    }
+    if (type->kind == TypeHandle::Kind::Ref && type->inner) {
+        return require_interface(type->inner, iface, span);
+    }
+    diagnostics_.error(
+        meta_type_error,
+        files_[application_unit_],
+        span,
+        std::format(
+            "type `{}` does not satisfy `{}`",
+            type_label(type),
+            interner_.resolve(resolved_.package.defs[iface].name)
+        )
+    );
+    failed_ = true;
+    return false;
+}
+
+bool expand(
+    std::vector<front::Ast>& asts,
+    const std::vector<base::FileId>& files,
+    const sema::Resolved& resolved,
+    sema::Typed& typed,
+    const base::SourceMap& sources,
+    base::Interner& interner,
+    base::Diagnostics& diagnostics
+) {
+    Expander expander(asts, files, resolved, typed, sources, interner, diagnostics);
+    return expander.expand();
+}
+
+} // namespace mosaic::meta

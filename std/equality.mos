@@ -1,0 +1,20 @@
+module std.equality;
+
+import std.meta;
+
+pub generator generate(target: meta.StructInfo) {
+    let iface = meta.type_of<Eq>();
+    let method = meta.method("same");
+    method.receiver_shared_self();
+    method.parameter("other", meta.ref_of(target.ty));
+    method.returns(meta.type_of<bool>());
+    let body = meta.block();
+    for field in target.fields {
+        meta.require_eq(field.ty);
+        let condition = meta.eq(meta.self_field(field), meta.param_field("other", field));
+        meta.append(body, meta.if_not_return_false(condition));
+    }
+    meta.append(body, meta.return_value(meta.bool_value(true)));
+    method.body(body);
+    meta.emit_impl(target.ty, iface, method);
+}

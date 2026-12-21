@@ -1,0 +1,42 @@
+module std.shape;
+
+import std.meta;
+
+pub generator generate(target: meta.StructInfo) {
+    let iface = meta.type_of<meta.Described>();
+
+    let name_method = meta.method("shape_name");
+    name_method.receiver_shared_self();
+    name_method.returns(meta.type_of<string_view>());
+    let name_body = meta.block();
+    meta.append(name_body, meta.return_value(meta.string_value(target.name)));
+    name_method.body(name_body);
+    meta.emit_impl(target.ty, iface, name_method);
+
+    var count: usize = 0;
+    var fields: string_view = "";
+    for field in target.fields {
+        count = count + 1;
+        if fields == "" {
+            fields = field.name;
+        } else {
+            fields = fields + " " + field.name;
+        }
+    }
+
+    let count_method = meta.method("shape_field_count");
+    count_method.receiver_shared_self();
+    count_method.returns(meta.type_of<usize>());
+    let count_body = meta.block();
+    meta.append(count_body, meta.return_value(meta.int_value(count)));
+    count_method.body(count_body);
+    meta.emit_impl(target.ty, iface, count_method);
+
+    let fields_method = meta.method("shape_fields");
+    fields_method.receiver_shared_self();
+    fields_method.returns(meta.type_of<string_view>());
+    let fields_body = meta.block();
+    meta.append(fields_body, meta.return_value(meta.string_value(fields)));
+    fields_method.body(fields_body);
+    meta.emit_impl(target.ty, iface, fields_method);
+}
