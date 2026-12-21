@@ -1,0 +1,258 @@
+module acceptance_semantic_meta_shape_enum_generic;
+
+import std.core.option;
+import std.meta;
+import std.shape;
+
+struct Owned {
+    id: i32;
+
+    fn drop(&mut self) {
+        print(self.id);
+    }
+}
+
+extend Owned : meta.FieldConstruct {
+    static fn read_from<S: meta.FieldSource>(source: &S, name: string_view) -> Owned {
+        return Owned { id: source.read_i32(name) };
+    }
+}
+
+@shape.generate
+@meta.grant_construct
+@meta.grant_mutate
+enum Event : Copy {
+    Idle,
+    Tick(i32),
+    Pair {
+        left: i32,
+        right: bool,
+    },
+}
+
+@shape.generate
+@meta.grant_construct
+@meta.grant_mutate
+struct Wrap<T: meta.FieldConstruct> {
+    item: T;
+    tag: i32;
+}
+
+struct Tracker {
+    variant: string_view;
+    fields: usize;
+    values: i32;
+    flag: bool;
+}
+
+extend Tracker : meta.FieldVisitor {
+    fn variant(&mut self, name: string_view) {
+        self.variant = name;
+    }
+
+    fn visit_bool(&mut self, name: string_view, value: bool) {
+        self.fields = self.fields + 1;
+        self.flag = value;
+    }
+
+    fn visit_i32(&mut self, name: string_view, value: i32) {
+        self.fields = self.fields + 1;
+        self.values = self.values + value;
+    }
+
+    fn visit_i64(&mut self, name: string_view, value: i64) {
+        self.fields = self.fields + 1;
+    }
+
+    fn visit_u64(&mut self, name: string_view, value: u64) {
+        self.fields = self.fields + 1;
+    }
+
+    fn visit_f64(&mut self, name: string_view, value: f64) {
+        self.fields = self.fields + 1;
+    }
+
+    fn visit_string_view(&mut self, name: string_view, value: string_view) {
+        self.fields = self.fields + 1;
+    }
+
+    fn visit_other<T>(&mut self, name: string_view, value: &T) {
+        self.fields = self.fields + 1;
+    }
+}
+
+struct Mutator {
+    variant: string_view;
+    fields: usize;
+}
+
+extend Mutator : meta.FieldMutator {
+    fn variant(&mut self, name: string_view) {
+        self.variant = name;
+    }
+
+    fn mutate_bool(&mut self, name: string_view, value: &mut bool) {
+        self.fields = self.fields + 1;
+        if !*value {
+            *value = true;
+        } else {
+            *value = false;
+        }
+    }
+
+    fn mutate_i32(&mut self, name: string_view, value: &mut i32) {
+        self.fields = self.fields + 1;
+        *value = *value + 10;
+    }
+
+    fn mutate_i64(&mut self, name: string_view, value: &mut i64) {
+        self.fields = self.fields + 1;
+    }
+
+    fn mutate_u64(&mut self, name: string_view, value: &mut u64) {
+        self.fields = self.fields + 1;
+    }
+
+    fn mutate_f64(&mut self, name: string_view, value: &mut f64) {
+        self.fields = self.fields + 1;
+    }
+
+    fn mutate_string_view(&mut self, name: string_view, value: &mut string_view) {
+        self.fields = self.fields + 1;
+    }
+
+    fn mutate_other<T>(&mut self, name: string_view, value: &mut T) {
+        self.fields = self.fields + 1;
+    }
+}
+
+struct Source {
+    variant: string_view;
+    number: i32;
+    flag: bool;
+    failed: bool;
+}
+
+extend Source : meta.FieldSource {
+    fn variant_name(&self) -> string_view {
+        return self.variant;
+    }
+
+    fn read_bool(&self, name: string_view) -> bool {
+        return self.flag;
+    }
+
+    fn read_i32(&self, name: string_view) -> i32 {
+        return self.number;
+    }
+
+    fn read_i64(&self, name: string_view) -> i64 {
+        return 0;
+    }
+
+    fn read_u64(&self, name: string_view) -> u64 {
+        return 0;
+    }
+
+    fn read_f64(&self, name: string_view) -> f64 {
+        return 0.0;
+    }
+
+    fn read_string_view(&self, name: string_view) -> string_view {
+        return "";
+    }
+
+    fn has_error(&self) -> bool {
+        return self.failed;
+    }
+}
+
+fn main() {
+    let event_shape = meta.materialize<Event>();
+
+    let pair = Event.Pair { left: 4, right: true };
+    var pair_tracker = Tracker { variant: "", fields: 0, values: 0, flag: false };
+    event_shape.visit(&pair, &mut pair_tracker);
+    print(pair_tracker.variant);
+    print(pair_tracker.fields);
+    print(pair_tracker.values);
+    print(pair_tracker.flag);
+
+    let tick = Event.Tick(6);
+    var tick_tracker = Tracker { variant: "", fields: 0, values: 0, flag: false };
+    event_shape.visit(&tick, &mut tick_tracker);
+    print(tick_tracker.variant);
+    print(tick_tracker.fields);
+    print(tick_tracker.values);
+
+    let idle = Event.Idle;
+    var idle_tracker = Tracker { variant: "", fields: 0, values: 0, flag: false };
+    event_shape.visit(&idle, &mut idle_tracker);
+    print(idle_tracker.variant);
+    print(idle_tracker.fields);
+
+    var mutable_tick = Event.Tick(5);
+    var tick_mutator = Mutator { variant: "", fields: 0 };
+    event_shape.visit_mut(&mut mutable_tick, &mut tick_mutator);
+    print(tick_mutator.variant);
+    print(tick_mutator.fields);
+    var tick_back = Tracker { variant: "", fields: 0, values: 0, flag: false };
+    event_shape.visit(&mutable_tick, &mut tick_back);
+    print(tick_back.values);
+
+    var mutable_pair = Event.Pair { left: 1, right: true };
+    var pair_mutator = Mutator { variant: "", fields: 0 };
+    event_shape.visit_mut(&mut mutable_pair, &mut pair_mutator);
+    print(pair_mutator.variant);
+    print(pair_mutator.fields);
+    var pair_back = Tracker { variant: "", fields: 0, values: 0, flag: false };
+    event_shape.visit(&mutable_pair, &mut pair_back);
+    print(pair_back.variant);
+    print(pair_back.fields);
+    print(pair_back.values);
+    print(pair_back.flag);
+
+    var idle_source = Source { variant: "Idle", number: 0, flag: false, failed: false };
+    let built_idle = event_shape.construct_from(&idle_source).unwrap();
+    var built_idle_tracker = Tracker { variant: "", fields: 0, values: 0, flag: false };
+    event_shape.visit(&built_idle, &mut built_idle_tracker);
+    print(built_idle_tracker.variant);
+    print(built_idle_tracker.fields);
+
+    var pair_source = Source { variant: "Pair", number: 7, flag: true, failed: false };
+    let built_pair = event_shape.construct_from(&pair_source).unwrap();
+    var built_pair_tracker = Tracker { variant: "", fields: 0, values: 0, flag: false };
+    event_shape.visit(&built_pair, &mut built_pair_tracker);
+    print(built_pair_tracker.variant);
+    print(built_pair_tracker.fields);
+    print(built_pair_tracker.values);
+    print(built_pair_tracker.flag);
+
+    var unknown_source = Source { variant: "Unknown", number: 0, flag: false, failed: false };
+    let unknown = event_shape.construct_from(&unknown_source);
+    print(unknown.is_none());
+
+    var failed_source = Source { variant: "Pair", number: 0, flag: false, failed: true };
+    let failed_event = event_shape.construct_from(&failed_source);
+    print(failed_event.is_none());
+
+    let wrap_shape = meta.materialize<Wrap<Owned>>();
+    var wrap_source = Source { variant: "", number: 33, flag: false, failed: false };
+    var built_wrap = wrap_shape.construct_from(&wrap_source).unwrap();
+    print(built_wrap.item.id);
+    print(built_wrap.tag);
+
+    var wrap_tracker = Tracker { variant: "", fields: 0, values: 0, flag: false };
+    wrap_shape.visit(&built_wrap, &mut wrap_tracker);
+    print(wrap_tracker.fields);
+    print(wrap_tracker.values);
+
+    var wrap_mutator = Mutator { variant: "", fields: 0 };
+    wrap_shape.visit_mut(&mut built_wrap, &mut wrap_mutator);
+    print(wrap_mutator.fields);
+    print(built_wrap.tag);
+
+    var failing_wrap_source = Source { variant: "", number: 44, flag: false, failed: true };
+    let failed_wrap = wrap_shape.construct_from(&failing_wrap_source);
+    print(failed_wrap.is_none());
+}

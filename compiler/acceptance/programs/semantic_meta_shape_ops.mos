@@ -50,6 +50,8 @@ struct Reader {
 }
 
 extend Reader : meta.FieldVisitor {
+    fn variant(&mut self, name: string_view) {}
+
     fn visit_bool(&mut self, name: string_view, value: bool) {
         self.count = self.count + 1;
         if name == "active" {
@@ -93,6 +95,8 @@ struct Mutator {
 }
 
 extend Mutator : meta.FieldMutator {
+    fn variant(&mut self, name: string_view) {}
+
     fn mutate_bool(&mut self, name: string_view, value: &mut bool) {
         self.count = self.count + 1;
         if name == "active" {
@@ -143,6 +147,10 @@ struct Source {
 }
 
 extend Source : meta.FieldSource {
+    fn variant_name(&self) -> string_view {
+        return "";
+    }
+
     fn read_bool(&self, name: string_view) -> bool {
         return self.active;
     }

@@ -508,8 +508,8 @@ Expander::Flow Expander::eval_meta_call(
         }
         const sema::DefId target = type->def;
         const sema::AdtInfo* info = typed_.adts.find(target);
-        if (info == nullptr || info->is_enum) {
-            return error("shape field hooks currently support structs only");
+        if (info == nullptr) {
+            return error("shape field hooks need a struct or enum target");
         }
         const std::string_view grant_name = name == "emit_shape_read"
             ? "grant_inspect"
