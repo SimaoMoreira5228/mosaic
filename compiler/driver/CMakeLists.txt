@@ -668,6 +668,7 @@ if(MOSAIC_BUILD_TESTS)
             COMMAND ${CMAKE_COMMAND}
                 -DBUILD_DIR=${CMAKE_BINARY_DIR}
                 -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_install_package
+                -DSYSROOT_ROOT=${MOSAIC_DEFAULT_SYSROOT_ROOT}
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/install_package.cmake
         )
         unset(mosaic_test_python CACHE)

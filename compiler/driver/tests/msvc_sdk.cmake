@@ -103,6 +103,23 @@ if(NOT fetch_out MATCHES "resolved Microsoft.VC.Test.CRT: crt.bin ${crt_sha}")
     message(FATAL_ERROR "resolver output lacks the CRT payload:\n${fetch_out}")
 endif()
 
+file(REMOVE "${WORK_DIR}/fixture/crt.bin" "${WORK_DIR}/fixture/sdk.bin")
+execute_process(
+    COMMAND "${MOSAIC}" fetch-msvc-sdk
+        --target x86_64-windows-msvc
+        --accept-license
+        --manifest "${WORK_DIR}/fixture/msvc.json"
+        --cache-dir "${WORK_DIR}/cache"
+    OUTPUT_VARIABLE reuse_out
+    ERROR_VARIABLE reuse_err
+    RESULT_VARIABLE reuse_code
+)
+if(NOT reuse_code EQUAL 0)
+    message(FATAL_ERROR "cached reuse failed without source payloads:\n${reuse_out}${reuse_err}")
+endif()
+file(WRITE "${WORK_DIR}/fixture/crt.bin" "crt payload\n")
+file(WRITE "${WORK_DIR}/fixture/sdk.bin" "sdk payload\n")
+
 file(WRITE "${cache}/packages/Microsoft.VC.Test.CRT/crt.bin" "tampered\n")
 execute_process(
     COMMAND "${MOSAIC}" fetch-msvc-sdk

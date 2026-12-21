@@ -60,3 +60,59 @@ execute_process(
 if(NOT run_code EQUAL 0)
     message(FATAL_ERROR "installed compiled program failed: ${run_code}")
 endif()
+
+file(READ "${BUILD_DIR}/CMakeCache.txt" cache_text)
+string(REGEX MATCH "MOSAIC_SYSROOT_INSTALL_ROOT:[A-Z]+=([^\n]*)" configured_sysroot "${cache_text}")
+set(install_root "${CMAKE_MATCH_1}")
+if(install_root)
+    if(NOT EXISTS "${WORK_DIR}/prefix/share/mosaic/sysroots/x86_64-linux-musl/include/stdio.h")
+        message(FATAL_ERROR "installed prefix is missing bundled musl sysroot headers")
+    endif()
+    if(NOT EXISTS "${WORK_DIR}/prefix/share/mosaic/sysroots/x86_64-linux-gnu.2.17/include/stdio.h")
+        message(FATAL_ERROR "installed prefix is missing bundled glibc sysroot headers")
+    endif()
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" -E env
+            "PATH=/nonexistent"
+            "TMPDIR=${WORK_DIR}"
+            "MOSAIC_CACHE=off"
+            "${WORK_DIR}/prefix/bin/mosaic" cc
+            --target=x86_64-linux-musl
+            -o "${WORK_DIR}/musl-program" "${WORK_DIR}/main.c"
+        OUTPUT_VARIABLE musl_out
+        ERROR_VARIABLE musl_err
+        RESULT_VARIABLE musl_code
+    )
+    if(NOT musl_code EQUAL 0)
+        message(FATAL_ERROR "installed mosaic musl cc failed:\n${musl_out}${musl_err}")
+    endif()
+    execute_process(
+        COMMAND "${WORK_DIR}/musl-program"
+        RESULT_VARIABLE musl_run_code
+    )
+    if(NOT musl_run_code EQUAL 0)
+        message(FATAL_ERROR "installed musl program failed: ${musl_run_code}")
+    endif()
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" -E env
+            "PATH=/nonexistent"
+            "TMPDIR=${WORK_DIR}"
+            "MOSAIC_CACHE=off"
+            "${WORK_DIR}/prefix/bin/mosaic" cc
+            --target=x86_64-linux-gnu.2.17
+            -o "${WORK_DIR}/glibc-program" "${WORK_DIR}/main.c"
+        OUTPUT_VARIABLE glibc_out
+        ERROR_VARIABLE glibc_err
+        RESULT_VARIABLE glibc_code
+    )
+    if(NOT glibc_code EQUAL 0)
+        message(FATAL_ERROR "installed mosaic glibc cc failed:\n${glibc_out}${glibc_err}")
+    endif()
+    execute_process(
+        COMMAND "${WORK_DIR}/glibc-program"
+        RESULT_VARIABLE glibc_run_code
+    )
+    if(NOT glibc_run_code EQUAL 0)
+        message(FATAL_ERROR "installed glibc program failed: ${glibc_run_code}")
+    endif()
+endif()
