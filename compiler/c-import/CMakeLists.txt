@@ -18,7 +18,6 @@ target_link_libraries(mosaic_c_import PRIVATE
     ${MOSAIC_LLVM_LIBRARIES}
 )
 target_compile_definitions(mosaic_c_import PRIVATE
-    MOSAIC_CLANG_RESOURCE_DIR="${MOSAIC_CLANG_RESOURCE_DIR}"
     MOSAIC_TOOLCHAIN_ID="${MOSAIC_TOOLCHAIN_ID}"
 )
 if(NOT MSVC)

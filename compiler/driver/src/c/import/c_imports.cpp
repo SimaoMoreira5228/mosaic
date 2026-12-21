@@ -20,6 +20,7 @@
 #include "project/deps/resolve.hpp"
 #include "project/package/digest.hpp"
 #include "project/package/manifest.hpp"
+#include "toolchain.hpp"
 
 namespace mosaic::driver {
 
@@ -446,6 +447,7 @@ void load_c_imports(
             request.standard,
             set.target,
             set.sysroot,
+            toolchain::info().resource_dir,
             request.strip_prefix,
             error
         );

@@ -119,6 +119,7 @@ std::optional<Generated> generate(
     std::string_view standard,
     std::string_view target,
     std::string_view sysroot,
+    std::string_view resource_dir,
     std::string_view strip_prefix,
     std::string& error
 ) {
@@ -133,9 +134,9 @@ std::optional<Generated> generate(
         std::format("-std={}", standard),
         "-Wno-everything",
     };
-#ifdef MOSAIC_CLANG_RESOURCE_DIR
-    arguments.push_back(std::format("-resource-dir={}", MOSAIC_CLANG_RESOURCE_DIR));
-#endif
+    if (!resource_dir.empty()) {
+        arguments.push_back(std::format("-resource-dir={}", resource_dir));
+    }
     if (!target.empty()) {
         arguments.push_back(std::format("--target={}", target));
     }

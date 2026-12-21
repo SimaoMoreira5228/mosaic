@@ -10,6 +10,7 @@
 #include "project/deps/resolve.hpp"
 #include "project/package/manifest.hpp"
 #include "run/pipeline.hpp"
+#include "toolchain.hpp"
 
 namespace mosaic::driver {
 
@@ -119,6 +120,7 @@ int inspect_c_import_command(const std::vector<std::string>& arguments) {
             library->standard,
             target,
             sysroot,
+            toolchain::info().resource_dir,
             strip_prefix,
             error
         );
