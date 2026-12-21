@@ -10,6 +10,10 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-24.04
+    env:
+      SYSROOTS_RELEASE: sysroots-v1
+      SYSROOTS_ASSET: mosaic-sysroots-v1.tar.zst
+      SYSROOTS_SHA256: 7de4e9ed33c8c0078783c12db1787a437d76cf840f6b5a002c4e14af586f0421
     steps:
       - uses: actions/checkout@v4
       - name: Install build dependencies
@@ -30,17 +34,25 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DMOSAIC_LLVM_PREFIX="$HOME/.cache/mosaic/toolchains/llvm-22.1.8" \
             -DMOSAIC_LINK_COMPILE_COMMANDS=OFF \
-            -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld \
+            -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=lld -static-libstdc++ -static-libgcc" \
             -DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=lld
       - name: Build
         run: cmake --build build --parallel 4
       - name: Test
         run: ctest --test-dir build --output-on-failure --parallel 2
       - name: Package
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           cmake --install build --prefix staging
           cp LICENSE README.md staging/
           strip staging/bin/mosaic
+          mkdir -p build-assets
+          gh release download "$SYSROOTS_RELEASE" --pattern "$SYSROOTS_ASSET" --dir build-assets
+          echo "$SYSROOTS_SHA256  build-assets/$SYSROOTS_ASSET" | sha256sum -c -
+          mkdir -p staging/share/mosaic
+          tar --zstd -xf "build-assets/$SYSROOTS_ASSET" -C staging/share/mosaic
+          mv staging/share/mosaic/mosaic-sysroots staging/share/mosaic/sysroots
           asset="mosaic-${GITHUB_REF_NAME}-x86_64-linux-gnu.tar.zst"
           tar --zstd -cf "dist-$asset" -C staging .
           mkdir -p dist
