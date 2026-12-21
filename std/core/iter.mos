@@ -20,3 +20,88 @@ pub struct SliceIter<T> : Iterator<&T> {
         return Some(&self.items[current]);
     }
 }
+
+pub struct Map<I: Iterator<T>, T, U, F: Fn(T) -> U> : Iterator<U> {
+    source: I;
+    f: F;
+
+    pub fn next(&mut self) -> Option<U> {
+        return match self.source.next() {
+            Some(value) => Some((self.f)(value)),
+            None => None,
+        };
+    }
+
+    pub fn map<V, G: Fn(U) -> V>(self, g: G) -> Map<Map<I, T, U, F>, U, V, G> {
+        return Map { source: self, f: g };
+    }
+
+    pub fn filter<G: Fn(&U) -> bool>(self, keep: G) -> Filter<Map<I, T, U, F>, U, G> {
+        return Filter { source: self, keep: keep };
+    }
+
+    pub fn each<G: Fn(U)>(self, f: G) {
+        var source = self;
+        while true {
+            match source.next() {
+                Some(value) => f(value),
+                None => return,
+            }
+        }
+    }
+}
+
+pub struct Filter<I: Iterator<T>, T, F: Fn(&T) -> bool> : Iterator<T> {
+    source: I;
+    keep: F;
+
+    pub fn next(&mut self) -> Option<T> {
+        while true {
+            match self.source.next() {
+                Some(value) => {
+                    if (self.keep)(&value) {
+                        return Some(value);
+                    }
+                }
+                None => return None,
+            }
+        }
+        return None;
+    }
+
+    pub fn map<U, G: Fn(T) -> U>(self, g: G) -> Map<Filter<I, T, F>, T, U, G> {
+        return Map { source: self, f: g };
+    }
+
+    pub fn filter<G: Fn(&T) -> bool>(self, keep: G) -> Filter<Filter<I, T, F>, T, G> {
+        return Filter { source: self, keep: keep };
+    }
+
+    pub fn each<G: Fn(T)>(self, f: G) {
+        var source = self;
+        while true {
+            match source.next() {
+                Some(value) => f(value),
+                None => return,
+            }
+        }
+    }
+}
+
+pub fn map<I: Iterator<T>, T, U, F: Fn(T) -> U>(source: I, f: F) -> Map<I, T, U, F> {
+    return Map { source: source, f: f };
+}
+
+pub fn filter<I: Iterator<T>, T, F: Fn(&T) -> bool>(source: I, keep: F) -> Filter<I, T, F> {
+    return Filter { source: source, keep: keep };
+}
+
+pub fn each<I: Iterator<T>, T, F: Fn(T)>(source: I, f: F) {
+    var iterator = source;
+    while true {
+        match iterator.next() {
+            Some(value) => f(value),
+            None => return,
+        }
+    }
+}

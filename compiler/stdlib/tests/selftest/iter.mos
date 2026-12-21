@@ -1,0 +1,62 @@
+module selftest_iter;
+
+import std.core.iter;
+import std.core.option;
+import std.testing;
+
+struct Range : iter.Iterator<i32> {
+    current: i32;
+    end: i32;
+
+    pub fn next(&mut self) -> Option<i32> {
+        if self.current >= self.end {
+            return None;
+        }
+        let value = self.current;
+        self.current += 1;
+        return Some(value);
+    }
+}
+
+fn sum<I: iter.Iterator<i32>>(source: I) -> i32 {
+    var iterator = source;
+    var total: i32 = 0;
+    for value in iterator {
+        total += value;
+    }
+    return total;
+}
+
+fn main() {
+    let mapped = iter.map(Range { current: 1, end: 5 }) { it * 10 };
+    let filtered = mapped.filter() { *it >= 30 };
+    var total: i32 = 0;
+    filtered.each() { total += it; };
+    testing.expect_eq(total, 70);
+
+    var seen: i32 = 0;
+    iter.each(Range { current: 2, end: 5 }) { seen += it; };
+    testing.expect_eq(seen, 9);
+
+    let factor = 2;
+    let start = Range { current: 1, end: 4 };
+    let chained = iter.map(start) { it * factor };
+    var transformed: i32 = 0;
+    chained.map() { it + 1 }.filter() { *it > 3 }.each() { transformed += it; };
+    testing.expect_eq(transformed, 12);
+
+    let evens = iter.filter(Range { current: 0, end: 6 }) { *it % 2 == 0 };
+    var even_sum: i32 = 0;
+    for value in evens {
+        even_sum += value;
+    }
+    testing.expect_eq(even_sum, 6);
+
+    let folded = iter.map(Range { current: 1, end: 4 }) { it * 3 };
+    testing.expect_eq(sum(folded), 18);
+
+    var empty: i32 = 0;
+    iter.each(Range { current: 0, end: 0 }) { empty += it; };
+    testing.expect_eq(empty, 0);
+    print("ok");
+}
