@@ -1,0 +1,183 @@
+module std.alloc.drop_arena;
+
+import std.core.alloc;
+import std.core.int;
+import std.core.option;
+import std.core.result;
+
+@confined
+pub struct DropHandle<T> : Copy, Eq {
+    offset: usize;
+    generation: u32;
+}
+
+extend<T> DropHandle<T> {
+    pub fn offset(&self) -> usize {
+        return self.offset;
+    }
+
+    pub fn generation(&self) -> u32 {
+        return self.generation;
+    }
+}
+
+pub struct DropArena<T> {
+    base: raw<u8>;
+    size: usize;
+    cursor: usize;
+    last_header: usize;
+    count: usize;
+    generation: u32;
+
+    pub fn drop(&mut self) {
+        self.reset();
+    }
+}
+
+fn align_up(value: usize, align: usize) -> Option<usize> {
+    if align == 0 {
+        return None;
+    }
+    let mask = align - 1;
+    let raised = match value.checked_add(mask) {
+        Some(sum) => sum,
+        None => return None,
+    };
+    return Some(raised & ~mask);
+}
+
+fn address_at(base: usize, offset: usize) -> Option<usize> {
+    return base.checked_add(offset);
+}
+
+fn value_after_header<T>(header: usize) -> Option<usize> {
+    let after = match header.checked_add(size_of<usize>()) {
+        Some(value) => value,
+        None => return None,
+    };
+    return align_up(after, align_of<T>());
+}
+
+pub fn new<T>(base: raw<u8>, size: usize) -> DropArena<T> {
+    return DropArena {
+        base: base,
+        size: size,
+        cursor: 0,
+        last_header: 0,
+        count: 0,
+        generation: 0,
+    };
+}
+
+extend<T> DropArena<T> {
+    pub fn alloc(&mut self, value: T) -> Result<DropHandle<T>, alloc.AllocError> {
+        let base_address = self.base as usize;
+        if base_address == 0 || self.size == 0 {
+            return Err(alloc.AllocError.OutOfMemory);
+        }
+
+        let current = match address_at(base_address, self.cursor) {
+            Some(value) => value,
+            None => return Err(alloc.AllocError.OutOfMemory),
+        };
+        let header = match align_up(current, align_of<usize>()) {
+            Some(value) => value,
+            None => return Err(alloc.AllocError.OutOfMemory),
+        };
+        let value_address = match value_after_header<T>(header) {
+            Some(value) => value,
+            None => return Err(alloc.AllocError.OutOfMemory),
+        };
+        let header_offset = match header.checked_sub(base_address) {
+            Some(value) => value,
+            None => return Err(alloc.AllocError.OutOfMemory),
+        };
+        let value_offset = match value_address.checked_sub(base_address) {
+            Some(value) => value,
+            None => return Err(alloc.AllocError.OutOfMemory),
+        };
+        if header_offset > self.size
+            || value_offset > self.size
+            || size_of<T>() > self.size - value_offset
+        {
+            return Err(alloc.AllocError.OutOfMemory);
+        }
+
+        let previous = self.last_header;
+        unsafe {
+            ptr_write(header as raw<usize>, previous);
+            ptr_write(value_address as raw<T>, value);
+        }
+        self.cursor = value_offset + size_of<T>();
+        self.last_header = header;
+        self.count += 1;
+        return Ok(DropHandle { offset: value_offset, generation: self.generation });
+    }
+
+    pub fn get(&self, handle: DropHandle<T>) -> Option<&T> {
+        if handle.generation != self.generation
+            || handle.offset > self.cursor
+            || handle.offset > self.size
+        {
+            return None;
+        }
+        let base_address = self.base as usize;
+        let address = match address_at(base_address, handle.offset) {
+            Some(value) => value,
+            None => return None,
+        };
+        return Some(unsafe { &*(address as raw<T>) });
+    }
+
+    pub fn get_mut(&mut self, handle: DropHandle<T>) -> Option<&mut T> {
+        if handle.generation != self.generation
+            || handle.offset > self.cursor
+            || handle.offset > self.size
+        {
+            return None;
+        }
+        let base_address = self.base as usize;
+        let address = match address_at(base_address, handle.offset) {
+            Some(value) => value,
+            None => return None,
+        };
+        return Some(unsafe { &mut *(address as raw<T>) });
+    }
+
+    pub fn len(&self) -> usize {
+        return self.count;
+    }
+
+    pub fn is_empty(&self) -> bool {
+        return self.count == 0;
+    }
+
+    pub fn used(&self) -> usize {
+        return self.cursor;
+    }
+
+    pub fn remaining(&self) -> usize {
+        if self.cursor >= self.size {
+            return 0;
+        }
+        return self.size - self.cursor;
+    }
+
+    pub fn reset(&mut self) {
+        var header = self.last_header;
+        while header != 0 {
+            let previous = unsafe { ptr_read(header as raw<usize>) };
+            match value_after_header<T>(header) {
+                Some(address) => {
+                    unsafe { ptr_drop_in_place(address as raw<T>); }
+                }
+                None => {}
+            }
+            header = previous;
+        }
+        self.cursor = 0;
+        self.last_header = 0;
+        self.count = 0;
+        self.generation = wrapping_add(self.generation, 1);
+    }
+}

@@ -1,0 +1,22 @@
+module reject_drop_arena_reset_borrow;
+
+import std.alloc.drop_arena;
+import std.core.option;
+import std.testing;
+
+struct Tracked {
+    id: i32;
+
+    fn drop(&mut self) {
+        print(self.id);
+    }
+}
+
+fn main() {
+    var storage = [testing.ZERO_KILOBYTE];
+    var arena = drop_arena.new<Tracked>(&raw mut storage[0][0] as raw<u8>, 1024);
+    let handle = arena.alloc(Tracked { id: 7 }).unwrap();
+    let borrowed = arena.get(handle).unwrap();
+    arena.reset();
+    print(borrowed.id);
+}

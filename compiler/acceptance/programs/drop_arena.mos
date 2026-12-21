@@ -1,0 +1,43 @@
+module acceptance_drop_arena;
+
+import std.alloc.drop_arena;
+import std.core.alloc;
+import std.core.option;
+import std.testing;
+
+struct Tracked {
+    id: i32;
+
+    fn drop(&mut self) {
+        print(self.id);
+    }
+}
+
+fn main() {
+    var storage = [testing.ZERO_KILOBYTE];
+    var arena = drop_arena.new<Tracked>(&raw mut storage[0][0] as raw<u8>, 1024);
+
+    let first = arena.alloc(Tracked { id: 1 }).unwrap();
+    let second = arena.alloc(Tracked { id: 2 }).unwrap();
+    let third = arena.alloc(Tracked { id: 3 }).unwrap();
+    print(arena.len());
+    print(arena.get(first).unwrap().id);
+    arena.get_mut(second).unwrap().id = 20;
+    print(arena.get(second).unwrap().id);
+
+    arena.reset();
+    print(arena.len());
+    print(arena.get(first).is_none());
+
+    let fourth = arena.alloc(Tracked { id: 4 }).unwrap();
+    print(arena.get(third).is_none());
+    print(arena.get(fourth).unwrap().id);
+    arena.reset();
+    print(arena.is_empty());
+
+    let fifth = arena.alloc(Tracked { id: 5 }).unwrap();
+    print(arena.get(fifth).unwrap().id);
+    let sixth = arena.alloc(Tracked { id: 6 }).unwrap();
+    print(arena.len());
+    testing.expect(arena.get(first).is_none());
+}
