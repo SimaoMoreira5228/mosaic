@@ -67,6 +67,7 @@ struct ExprSpec {
         Binary,
         Return,
         IfNotReturnFalse,
+        ShapeLiteral,
     };
 
     Kind kind = Kind::BoolLiteral;
@@ -78,6 +79,7 @@ struct ExprSpec {
     bool boolean = false;
     std::int64_t integer = 0;
     std::string text;
+    std::string fields_text;
 };
 
 using ExprSpecPtr = std::shared_ptr<ExprSpec>;

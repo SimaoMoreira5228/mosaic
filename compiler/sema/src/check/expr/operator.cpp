@@ -412,6 +412,18 @@ TypeRef BodyChecker::check_binary(front::ExprId id, const front::BinaryExpr& exp
             span,
             std::format("cannot apply `{}` to type `{}`", op_text(expr.op), show(lhs))
         );
+        return result;
+    }
+
+    if (group == OpGroup::Equality && operand.kind == TypeKind::Adt &&
+        package_.defs[DefId{operand.a}].kind != DefKind::Builtin &&
+        adt_has_class(DefId{operand.a}, InterfaceClass::Eq)) {
+        if (const auto same = ctx_.interner.find("same")) {
+            const DefId method = package_.members.find(DefId{operand.a}, *same);
+            if (method.valid() && package_.defs[method].kind == DefKind::Method) {
+                out_.methods[id.value] = method;
+            }
+        }
     }
 
     return result;

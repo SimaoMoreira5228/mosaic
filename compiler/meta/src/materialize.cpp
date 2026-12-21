@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <format>
+#include <ranges>
 #include <span>
 #include <string>
 #include <variant>
@@ -238,6 +239,97 @@ front::ExprId Expander::materialize_expr(
                 },
             }
         );
+    case ExprSpec::Kind::ShapeLiteral: {
+        const std::string_view module_path = "std.meta";
+        sema::ModuleId meta_module{};
+        bool found_meta = false;
+        for (std::uint32_t index = 0; index < resolved_.package.modules.size(); ++index) {
+            const sema::ModuleId module{index};
+            if (interner_.resolve(resolved_.package.modules[module].path) == module_path) {
+                meta_module = module;
+                found_meta = true;
+                break;
+            }
+        }
+        front::ExprId path{};
+        const sema::ModuleId owner_module = resolved_.package.unit_modules[unit];
+        if (found_meta && owner_module.value == meta_module.value) {
+            path = ast.exprs.add(
+                front::Expr{
+                    .span = span,
+                    .data = front::NameExpr{.name = interner_.intern("Shape")},
+                }
+            );
+        } else {
+            base::Symbol alias{};
+            bool has_alias = false;
+            for (const auto& [name, binding] : resolved_.package.unit_imports[unit]) {
+                if (found_meta && !binding.is_c && binding.id == meta_module.value) {
+                    alias = name;
+                    has_alias = true;
+                    break;
+                }
+            }
+            if (!has_alias) {
+                diagnostics_.error(
+                    meta_type_error,
+                    files_[unit],
+                    span,
+                    "generated Shape literal needs the target module to import `std.meta`"
+                );
+                failed_ = true;
+                return {};
+            }
+            const front::ExprId module = ast.exprs.add(
+                front::Expr{
+                    .span = span,
+                    .data = front::NameExpr{.name = alias},
+                }
+            );
+            path = ast.exprs.add(
+                front::Expr{
+                    .span = span,
+                    .data = front::FieldExpr{.base = module, .name = interner_.intern("Shape")},
+                }
+            );
+        }
+        std::vector<front::FieldInit> fields;
+        fields.push_back(
+            front::FieldInit{
+                .span = span,
+                .name = interner_.intern("name"),
+                .value = add_string_literal(ast, span, spec->text),
+                .name_span = span,
+            }
+        );
+        front::Literal count;
+        count.kind = front::LiteralKind::Integer;
+        count.text = interner_.intern(std::to_string(spec->integer));
+        count.set_bits(static_cast<std::uint64_t>(spec->integer));
+        fields.push_back(
+            front::FieldInit{
+                .span = span,
+                .name = interner_.intern("field_count"),
+                .value = add_literal(ast, span, count),
+                .name_span = span,
+            }
+        );
+        fields.push_back(
+            front::FieldInit{
+                .span = span,
+                .name = interner_.intern("fields"),
+                .value = add_string_literal(ast, span, spec->fields_text),
+                .name_span = span,
+            }
+        );
+        const front::List<front::FieldInit> list = ast.field_inits.add(fields);
+        return ast.exprs.add(
+            front::Expr{
+                .span = span,
+                .data = front::StructLiteralExpr{.path = path, .fields = list},
+            }
+        );
+    }
     case ExprSpec::Kind::IfNotReturnFalse: {
         const front::ExprId condition = materialize_expr(ast, unit, spec->lhs, span);
         const front::ExprId not_condition = ast.exprs.add(
@@ -296,6 +388,7 @@ bool Expander::materialize_impl(const EmittedImpl& emitted) {
     method.name = emitted.method->name;
     method.name_span = span;
     method.receiver = emitted.method->receiver;
+    method.is_static = method.receiver == front::Receiver::None;
     std::vector<front::Param> params;
     for (const auto& param : emitted.method->params) {
         const front::TypeId type = materialize_type(ast, unit, param.type, span);

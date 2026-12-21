@@ -337,6 +337,21 @@ Expander::Flow Expander::eval_meta_call(
             .value = Value{.kind = Value::Kind::ExprBuilder, .expr = std::move(spec)},
         };
     }
+    if (name == "shape_value") {
+        if (args.size() != 3 || args[0].kind != Value::Kind::String ||
+            args[1].kind != Value::Kind::Int || args[2].kind != Value::Kind::String) {
+            return error("meta.shape_value expects a name, count and fields");
+        }
+        auto spec = std::make_shared<ExprSpec>();
+        spec->kind = ExprSpec::Kind::ShapeLiteral;
+        spec->text = args[0].text;
+        spec->integer = args[1].integer;
+        spec->fields_text = args[2].text;
+        return Flow{
+            .kind = Flow::Kind::Value,
+            .value = Value{.kind = Value::Kind::ExprBuilder, .expr = std::move(spec)},
+        };
+    }
     if (name == "return_value") {
         if (args.size() != 1 || args[0].kind != Value::Kind::ExprBuilder || !args[0].expr) {
             return error("meta.return_value expects an expression");

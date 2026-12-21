@@ -315,10 +315,30 @@ void FunctionLowerer::lower_operator_into(
 
     const bool comparison = expr.op == front::BinaryOp::Lt || expr.op == front::BinaryOp::Le ||
         expr.op == front::BinaryOp::Gt || expr.op == front::BinaryOp::Ge;
+    const bool equality = expr.op == front::BinaryOp::Eq || expr.op == front::BinaryOp::Ne;
 
     const Operand left = receiver_operand(receiver, *sig);
-    const Operand right = comparison ? receiver_operand(argument, *sig) : lower_operand(argument);
+    const Operand right =
+        (comparison || equality) ? receiver_operand(argument, *sig) : lower_operand(argument);
     const sema::TypeRef ret = type_of(id);
+    if (expr.op == front::BinaryOp::Ne) {
+        const LocalId temp = new_temp(ret);
+        emit_operator(
+            method,
+            *sig,
+            left,
+            right,
+            type_of(receiver),
+            type_of(argument),
+            ret,
+            builder_.place(temp),
+            ret,
+            span
+        );
+        const Operand result = operand_of(builder_.place(temp), ret);
+        assign(dest, dest_type, Unary{.op = UnaryOp::Not, .operand = result}, ret, span);
+        return;
+    }
 
     emit_operator(
         method,

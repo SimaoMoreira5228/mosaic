@@ -14,7 +14,7 @@ pub struct VariantInfo {}
 
 pub struct AttributeInfo {}
 
-pub struct Shape {
+pub struct Shape : Copy {
     pub name: string_view;
     pub field_count: usize;
     pub fields: string_view;
@@ -24,6 +24,14 @@ pub interface Described {
     fn shape_name(&self) -> string_view;
     fn shape_field_count(&self) -> usize;
     fn shape_fields(&self) -> string_view;
+}
+
+pub interface ShapeOf {
+    static fn shape() -> Shape;
+}
+
+pub fn materialize<T: ShapeOf>() -> Shape {
+    return T.shape();
 }
 
 pub fn shape_of<T: Described>(value: &T) -> Shape {
@@ -75,3 +83,5 @@ pub fn bool_value(value: bool) -> ExprBuilder;
 pub fn int_value(value: i64) -> ExprBuilder;
 
 pub fn string_value(value: string_view) -> ExprBuilder;
+
+pub fn shape_value(name: string_view, field_count: usize, fields: string_view) -> ExprBuilder;

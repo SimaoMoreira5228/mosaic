@@ -39,4 +39,15 @@ pub generator generate(target: meta.StructInfo) {
     meta.append(fields_body, meta.return_value(meta.string_value(fields)));
     fields_method.body(fields_body);
     meta.emit_impl(target.ty, iface, fields_method);
+
+    let shape_iface = meta.type_of<meta.ShapeOf>();
+    let shape_method = meta.method("shape");
+    shape_method.returns(meta.type_of<meta.Shape>());
+    let shape_body = meta.block();
+    meta.append(
+        shape_body,
+        meta.return_value(meta.shape_value(target.name, count, fields)),
+    );
+    shape_method.body(shape_body);
+    meta.emit_impl(target.ty, shape_iface, shape_method);
 }

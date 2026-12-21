@@ -24,8 +24,11 @@ fn main() {
     print(first == same);
     print(first.debug_text());
 
-    let shape = meta.shape_of(&first);
+    let shape = meta.materialize<Pair>();
     print(shape.name);
     print(shape.field_count);
     print(shape.fields);
+
+    let borrowed_shape = meta.shape_of(&first);
+    print(borrowed_shape.name);
 }
