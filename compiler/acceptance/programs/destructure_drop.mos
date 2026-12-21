@@ -1,0 +1,33 @@
+module acceptance_destructure_drop;
+
+struct Marker {
+    value: i32;
+
+    pub fn drop(&mut self) {
+        print(self.value);
+    }
+}
+
+struct Guard {
+    active: bool;
+
+    pub fn drop(&mut self) {
+        if self.active {
+            print(99);
+        }
+    }
+}
+
+fn consume_guard(value: Guard) {
+    let Guard { active } = value;
+    print(active);
+}
+
+fn main() {
+    let marker = Marker { value: 7 };
+    let Marker { value } = marker;
+    print(value);
+    consume_guard(Guard { active: true });
+    let kept = Marker { value: 3 };
+    print(kept.value);
+}

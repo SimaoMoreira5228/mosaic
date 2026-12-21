@@ -259,7 +259,7 @@ void FunctionLowerer::collect_leftovers(
     const bool destructures = std::holds_alternative<front::PathPattern>(pattern.data) ||
         std::holds_alternative<front::VariantPattern>(pattern.data) ||
         std::holds_alternative<front::StructPattern>(pattern.data);
-    moved = moved || (destructures && copy_.is_linear(type));
+    moved = moved || (destructures && copy_.needs_release(type));
 
     if (const auto* binding = std::get_if<front::BindingPattern>(&pattern.data)) {
         const front::BindingMode effective =
