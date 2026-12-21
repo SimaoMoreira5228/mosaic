@@ -17,14 +17,20 @@ pub generator generate(target: meta.StructInfo) {
     method.returns(meta.type_of<string_view>());
     let body = meta.block();
     var text = target.name;
-    for field in target.fields {
-        var field_label = field.name;
-        for attr in field.attributes {
-            if attr.name == "std.debug.label" {
-                field_label = attr.text;
-            }
+    if target.is_enum {
+        for variant in target.variants {
+            text = text + " " + variant.name;
         }
-        text = text + " " + field_label;
+    } else {
+        for field in target.fields {
+            var field_label = field.name;
+            for attr in field.attributes {
+                if attr.name == "std.debug.label" {
+                    field_label = attr.text;
+                }
+            }
+            text = text + " " + field_label;
+        }
     }
     meta.append(body, meta.return_value(meta.string_value(text)));
     method.body(body);

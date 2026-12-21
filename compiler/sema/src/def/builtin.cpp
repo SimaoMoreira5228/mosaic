@@ -84,6 +84,7 @@ constexpr std::array builtins = {
     BuiltinSpec{"Ok", BuiltinKind::Variant},
     BuiltinSpec{"Err", BuiltinKind::Variant},
     BuiltinSpec{"move", BuiltinKind::Function},
+    BuiltinSpec{"abandon_unchecked", BuiltinKind::Function},
     BuiltinSpec{"assert", BuiltinKind::Function},
     BuiltinSpec{"unreachable", BuiltinKind::Function},
     BuiltinSpec{"src_file", BuiltinKind::Function},

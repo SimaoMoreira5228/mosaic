@@ -1,0 +1,27 @@
+module acceptance_semantic_meta_enum;
+
+import std.debug;
+import std.equality;
+import std.meta;
+import std.shape;
+
+@equality.generate
+@debug.generate
+@shape.generate
+enum Mode : Copy {
+    First,
+    Second,
+}
+
+fn main() {
+    let first = Mode.First;
+    let second = Mode.Second;
+    print(first == first);
+    print(first == second);
+    print(first.debug_text());
+
+    let shape = meta.materialize<Mode>();
+    print(shape.name);
+    print(shape.field_count);
+    print(shape.fields);
+}

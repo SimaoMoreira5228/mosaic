@@ -15,12 +15,23 @@ pub generator generate(target: meta.StructInfo) {
 
     var count: usize = 0;
     var fields: string_view = "";
-    for field in target.fields {
-        count = count + 1;
-        if fields == "" {
-            fields = field.name;
-        } else {
-            fields = fields + " " + field.name;
+    if target.is_enum {
+        for variant in target.variants {
+            count = count + 1;
+            if fields == "" {
+                fields = variant.name;
+            } else {
+                fields = fields + " " + variant.name;
+            }
+        }
+    } else {
+        for field in target.fields {
+            count = count + 1;
+            if fields == "" {
+                fields = field.name;
+            } else {
+                fields = fields + " " + field.name;
+            }
         }
     }
 

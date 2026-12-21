@@ -397,6 +397,27 @@ Expander::Flow Expander::eval_meta_call(
         }
         return Flow{.kind = Flow::Kind::Value, .value = none_value()};
     }
+    if (name == "emit_conformance") {
+        if (args.size() != 2 || args[0].kind != Value::Kind::TypeInfo || !args[0].type ||
+            args[1].kind != Value::Kind::TypeInfo || !args[1].type) {
+            return error("meta.emit_conformance expects a target type and interface");
+        }
+        if (args[0].type->kind != TypeHandle::Kind::Sema || !args[0].type->def.valid()) {
+            return error("meta.emit_conformance target must be a declared type");
+        }
+        if (args[1].type->kind != TypeHandle::Kind::Interface) {
+            return error("meta.emit_conformance interface must be an interface type");
+        }
+        emitted_.push_back(
+            EmittedImpl{
+                .target = args[0].type->def,
+                .interface = args[1].type->def,
+                .method = nullptr,
+                .span = application_span_,
+            }
+        );
+        return Flow{.kind = Flow::Kind::Value, .value = none_value()};
+    }
     if (name == "emit_impl") {
         if (args.size() != 3 || args[0].kind != Value::Kind::TypeInfo || !args[0].type ||
             args[1].kind != Value::Kind::TypeInfo || !args[1].type ||

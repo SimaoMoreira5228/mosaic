@@ -78,6 +78,8 @@ pub fn require_eq(ty: TypeInfo);
 
 pub fn emit_impl(target: TypeInfo, iface: TypeInfo, method: MethodBuilder);
 
+pub fn emit_conformance(target: TypeInfo, iface: TypeInfo);
+
 pub fn bool_value(value: bool) -> ExprBuilder;
 
 pub fn int_value(value: i64) -> ExprBuilder;

@@ -787,6 +787,19 @@ void FunctionLowerer::lower_intrinsic(
         return;
     }
 
+    if (name == "abandon_unchecked" && args.size() == 1) {
+        const sema::TypeRef type = type_of(args[0]);
+        if (is_place_expr(args[0])) {
+            emit_forget(lower_place(args[0]), type, span);
+        } else {
+            const LocalId temp = new_temp(type);
+            lower_into(builder_.place(temp), type, args[0]);
+            emit_forget(builder_.place(temp), type, span);
+        }
+        assign_unit(dest, dest_type, span);
+        return;
+    }
+
     if (name == "move" && args.size() == 1) {
         if (!is_place_expr(args[0])) {
             lower_into(dest, dest_type, args[0]);

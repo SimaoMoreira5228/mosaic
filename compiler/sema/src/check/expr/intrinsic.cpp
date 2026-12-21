@@ -33,6 +33,17 @@ TypeRef BodyChecker::check_intrinsic(
         return check_expr(args[0]);
     }
 
+    if (name == "abandon_unchecked") {
+        require_unsafe(span, "abandoning a value");
+        if (args.size() != 1) {
+            check_args_only(args);
+            error(type_error::arity, span, "`abandon_unchecked` takes one value");
+            return primitive(TypeKind::Void);
+        }
+        static_cast<void>(check_expr(args[0]));
+        return primitive(TypeKind::Void);
+    }
+
     if (name == "size_of" || name == "align_of") {
         const auto types = ast().type_lists[generics];
         check_args_only(args);

@@ -42,6 +42,14 @@ struct FieldHandle {
     base::Span span = {};
 };
 
+struct VariantHandle {
+    sema::DefId adt = {};
+    std::uint32_t index = 0;
+    base::Symbol name = {};
+    std::uint32_t payload_first = 0;
+    std::uint32_t payload_count = 0;
+};
+
 struct AttributeValue {
     base::Symbol name = {};
     std::string text;
@@ -111,6 +119,7 @@ struct Value {
         BlockBuilder,
         ExprBuilder,
         AttributeInfo,
+        VariantInfo,
     };
 
     Kind kind = Kind::None;
@@ -119,6 +128,7 @@ struct Value {
     std::string text;
     TypeHandlePtr type;
     FieldHandle field;
+    VariantHandle variant;
     std::shared_ptr<std::vector<Value>> list;
     MethodSpecPtr method;
     std::shared_ptr<std::vector<ExprSpecPtr>> block;

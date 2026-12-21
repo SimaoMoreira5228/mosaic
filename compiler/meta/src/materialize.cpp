@@ -369,10 +369,6 @@ bool Expander::materialize_impl(const EmittedImpl& emitted) {
     if (!target_def.item.valid() || !emitted.interface.valid()) {
         return false;
     }
-    if (!emitted.method) {
-        return false;
-    }
-
     const std::uint32_t unit = target_def.unit;
     front::Ast& ast = asts_[unit];
     const base::Span span = emitted.span;
@@ -382,6 +378,26 @@ bool Expander::materialize_impl(const EmittedImpl& emitted) {
     );
     if (!target_type || !interface_type) {
         return false;
+    }
+
+    if (!emitted.method) {
+        front::ExtendItem extend;
+        extend.target = materialize_type(ast, unit, target_type, span);
+        std::vector<front::TypeId> conforms;
+        conforms.push_back(materialize_type(ast, unit, interface_type, span));
+        extend.conforms = ast.type_lists.add(conforms);
+        extend.methods = {};
+        const front::ItemId extend_item = ast.items.add(
+            front::Item{
+                .span = span,
+                .attrs = {},
+                .is_pub = false,
+                .data = extend,
+            }
+        );
+        append_item(ast, extend_item);
+        changed_ = true;
+        return true;
     }
 
     front::FnItem method;

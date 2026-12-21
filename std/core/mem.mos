@@ -18,3 +18,7 @@ pub fn swap<T: Linear>(first: &mut T, second: &mut T) {
         ptr_write(second_slot, held);
     }
 }
+
+pub unsafe fn abandon<T: Linear>(value: T) {
+    abandon_unchecked(value);
+}

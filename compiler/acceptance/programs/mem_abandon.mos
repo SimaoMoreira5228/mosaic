@@ -1,0 +1,25 @@
+module acceptance_mem_abandon;
+
+import std.core.mem;
+
+@linear
+struct Handle {
+    fd: i32;
+}
+
+struct Buffer {
+    id: i32;
+
+    fn drop(&mut self) {
+        print(self.id);
+    }
+}
+
+fn main() {
+    let handle = Handle { fd: 7 };
+    unsafe { mem.abandon(handle); }
+
+    var buffer = Buffer { id: 9 };
+    unsafe { mem.abandon(buffer); }
+    print("done");
+}

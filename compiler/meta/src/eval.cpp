@@ -232,6 +232,42 @@ Expander::Flow Expander::eval_expr(std::uint32_t unit, front::ExprId id, std::si
             if (name == "ty") {
                 return Flow{.kind = Flow::Kind::Value, .value = value};
             }
+            if (name == "is_enum" && value.type->kind == TypeHandle::Kind::Sema &&
+                typed_.types.kind(value.type->type) == sema::TypeKind::Adt) {
+                const sema::DefId def = typed_.types.adt_def(value.type->type);
+                const sema::AdtInfo* info = typed_.adts.find(def);
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = bool_value(info != nullptr && info->is_enum),
+                };
+            }
+            if (name == "variants" && value.type->kind == TypeHandle::Kind::Sema &&
+                typed_.types.kind(value.type->type) == sema::TypeKind::Adt) {
+                const sema::DefId def = typed_.types.adt_def(value.type->type);
+                const sema::AdtInfo* info = typed_.adts.find(def);
+                auto out = std::make_shared<std::vector<Value>>();
+                if (info != nullptr && info->is_enum) {
+                    for (std::uint32_t index = 0; index < info->count; ++index) {
+                        const sema::VariantInfo& variant = typed_.adts.variants_of(*info)[index];
+                        out->push_back(
+                            Value{
+                                .kind = Value::Kind::VariantInfo,
+                                .variant = VariantHandle{
+                                    .adt = def,
+                                    .index = index,
+                                    .name = variant.name,
+                                    .payload_first = variant.first,
+                                    .payload_count = variant.count,
+                                },
+                            }
+                        );
+                    }
+                }
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = Value{.kind = Value::Kind::List, .list = std::move(out)},
+                };
+            }
             if (name == "fields" && value.type->kind == TypeHandle::Kind::Sema &&
                 typed_.types.kind(value.type->type) == sema::TypeKind::Adt) {
                 const sema::DefId def = typed_.types.adt_def(value.type->type);
@@ -335,6 +371,43 @@ Expander::Flow Expander::eval_expr(std::uint32_t unit, front::ExprId id, std::si
                                 .attribute = std::make_shared<MetadataEntry>(entry),
                             }
                         );
+                    }
+                }
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = Value{.kind = Value::Kind::List, .list = std::move(out)},
+                };
+            }
+        }
+        if (value.kind == Value::Kind::VariantInfo) {
+            if (name == "name") {
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = string_value(std::string(interner_.resolve(value.variant.name))),
+                };
+            }
+            if (name == "fields") {
+                auto out = std::make_shared<std::vector<Value>>();
+                if (value.variant.adt.valid()) {
+                    const sema::AdtInfo* info = typed_.adts.find(value.variant.adt);
+                    if (info != nullptr && info->is_enum) {
+                        const sema::VariantInfo& variant =
+                            typed_.adts.variants_of(*info)[value.variant.index];
+                        for (const sema::Payload& payload : typed_.adts.payload(variant)) {
+                            out->push_back(
+                                Value{
+                                    .kind = Value::Kind::FieldInfo,
+                                    .field = FieldHandle{
+                                        .adt = value.variant.adt,
+                                        .field_index = value.variant.index,
+                                        .is_pub = true,
+                                        .name = payload.name,
+                                        .type = payload.type,
+                                        .span = payload.span,
+                                    },
+                                }
+                            );
+                        }
                     }
                 }
                 return Flow{

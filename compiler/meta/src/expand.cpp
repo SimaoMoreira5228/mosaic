@@ -403,15 +403,6 @@ bool Expander::execute_generator(const GeneratorApplication& application) {
         );
         return false;
     }
-    if (target_info->is_enum) {
-        diagnostics_.error(
-            meta_generator_error,
-            files_[application.unit],
-            application.span,
-            "generators on enums are not implemented yet"
-        );
-        return false;
-    }
 
     const TypeHandlePtr target = type_from_def(target_def);
     if (!target) {

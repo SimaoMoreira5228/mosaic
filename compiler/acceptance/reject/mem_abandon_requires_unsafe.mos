@@ -1,0 +1,12 @@
+module reject_mem_abandon_requires_unsafe;
+
+import std.core.mem;
+
+struct Buffer {
+    id: i32;
+}
+
+fn main() {
+    let buffer = Buffer { id: 1 };
+    mem.abandon(buffer);
+}
