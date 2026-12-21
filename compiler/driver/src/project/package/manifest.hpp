@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -25,6 +26,7 @@ struct CLibrary {
     std::vector<std::string> defines;
     std::vector<std::string> flags;
     std::vector<std::string> link_flags;
+    std::map<std::string, std::vector<std::string>> target_link_flags;
     std::string standard = "c11";
 };
 

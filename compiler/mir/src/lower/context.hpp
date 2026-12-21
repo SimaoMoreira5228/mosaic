@@ -6,6 +6,7 @@
 #include "interner.hpp"
 #include "package/resolve.hpp"
 #include "source_map.hpp"
+#include "target.hpp"
 #include "types/core/typed.hpp"
 
 namespace mosaic::mir {
@@ -24,6 +25,7 @@ struct LowerContext {
     const base::Interner& interner;
     base::Diagnostics& diagnostics;
     const base::SourceMap& sources;
+    base::Target target;
     base::Symbol drop_name;
     bool has_drop_types = false;
     bool has_linear_types = false;

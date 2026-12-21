@@ -54,7 +54,8 @@ bool lower_and_check(Compilation& compilation, mir::Mir& mir) {
             compilation.typed,
             compilation.interner,
             compilation.diagnostics,
-            compilation.sources
+            compilation.sources,
+            compilation.set.target
         );
     }
 

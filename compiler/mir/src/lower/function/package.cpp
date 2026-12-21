@@ -121,8 +121,15 @@ Mir lower_package(
     const sema::Typed& typed,
     base::Interner& interner,
     base::Diagnostics& diagnostics,
-    const base::SourceMap& sources
+    const base::SourceMap& sources,
+    std::string_view target
 ) {
+    base::Target parsed_target = base::Target::host();
+    if (!target.empty()) {
+        if (const auto parsed = base::Target::parse(target)) {
+            parsed_target = *parsed;
+        }
+    }
     const base::Symbol drop = interner.intern("drop");
     bool early_returns = false;
     for (std::size_t id = 0; id < typed.closures.size(); ++id) {
@@ -139,6 +146,7 @@ Mir lower_package(
         .interner = interner,
         .diagnostics = diagnostics,
         .sources = sources,
+        .target = parsed_target,
         .drop_name = drop,
         .has_drop_types = drops,
         .has_linear_types = linears,

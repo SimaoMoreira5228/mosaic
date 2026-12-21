@@ -20,6 +20,7 @@
 #include "project/deps/resolve.hpp"
 #include "project/package/digest.hpp"
 #include "project/package/manifest.hpp"
+#include "target.hpp"
 #include "toolchain.hpp"
 
 namespace mosaic::driver {
@@ -87,7 +88,7 @@ select_library(const Manifest* manifest, std::string_view alias, const std::stri
     return nullptr;
 }
 
-std::string config_identity(const CLibrary& library) {
+std::string config_identity(const CLibrary& library, std::string_view target_os) {
     std::string identity = library.standard;
     identity += '\n';
 
@@ -110,6 +111,14 @@ std::string config_identity(const CLibrary& library) {
         identity += 'L';
         identity += flag;
         identity += '\n';
+    }
+    const auto target = library.target_link_flags.find(std::string(target_os));
+    if (target != library.target_link_flags.end()) {
+        for (const std::string& flag : target->second) {
+            identity += 'T';
+            identity += flag;
+            identity += '\n';
+        }
     }
     return identity;
 }
@@ -216,6 +225,10 @@ void load_c_imports(
     ManifestCache manifests;
     bool standard_set = false;
     bool standard_conflict = false;
+    std::string target_os(base::Target::host().os_name());
+    if (const auto parsed = base::Target::parse(set.target)) {
+        target_os = std::string(parsed->os_name());
+    }
 
     for (std::size_t unit = 0; unit < set.asts.size(); ++unit) {
         front::Ast& ast = set.asts[unit];
@@ -269,7 +282,7 @@ void load_c_imports(
 
             const std::string resolved = resolve_c_header(header, request.include_dirs);
             request.resolved = resolved;
-            std::string identity = library != nullptr ? config_identity(*library) : "default";
+            std::string identity = library != nullptr ? config_identity(*library, target_os) : "default";
             identity += '\n';
             identity += 'P';
             identity += manifest != nullptr ? manifest->name : source.parent_path().string();
@@ -396,6 +409,14 @@ void load_c_imports(
                     parsed.defines = library->defines;
                     parsed.flags = library->flags;
                     parsed.link_flags = library->link_flags;
+                    const auto target_links = library->target_link_flags.find(target_os);
+                    if (target_links != library->target_link_flags.end()) {
+                        parsed.link_flags.insert(
+                            parsed.link_flags.end(),
+                            target_links->second.begin(),
+                            target_links->second.end()
+                        );
+                    }
                     parsed.standard = library->standard;
 
                     std::set<std::string> unit_dirs;

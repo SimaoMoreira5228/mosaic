@@ -106,3 +106,21 @@ endif()
 if(NOT header_bad_err MATCHES "mosaic-header-only-flag")
     message(FATAL_ERROR "the header-only linker did not see the link flag: ${header_bad_err}${header_bad_out}")
 endif()
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    file(WRITE "${WORK_DIR}/mosaic.toml" "[package]\nname = \"header_only\"\n\n[c.native]\nheaders = [\"native.h\"]\ninclude_dirs = [\".\"]\nlink_flags_linux = [\"-Wl,--mosaic-linux-only-flag\"]\n")
+
+    execute_process(
+        COMMAND "${MOSAIC}" build -o "${WORK_DIR}/linux_bad" --cc "${CC}"
+        WORKING_DIRECTORY "${WORK_DIR}"
+        OUTPUT_VARIABLE linux_bad_out
+        ERROR_VARIABLE linux_bad_err
+        RESULT_VARIABLE linux_bad_code
+    )
+    if(linux_bad_code EQUAL 0)
+        message(FATAL_ERROR "a target-specific bogus link flag was accepted")
+    endif()
+    if(NOT linux_bad_err MATCHES "mosaic-linux-only-flag")
+        message(FATAL_ERROR "the linker did not see the target link flag: ${linux_bad_err}${linux_bad_out}")
+    endif()
+endif()

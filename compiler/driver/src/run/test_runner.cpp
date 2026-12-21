@@ -205,7 +205,8 @@ int prepare_tests(
         compilation.typed,
         compilation.interner,
         compilation.diagnostics,
-        compilation.sources
+        compilation.sources,
+        compilation.set.target
     );
 
     const mir::Env env{

@@ -286,6 +286,20 @@ bool assign_c(std::string_view key, std::string_view value, std::string& error, 
     if (key == "link_flags") {
         return parse_array(std::string(value), error, library.link_flags);
     }
+    constexpr std::string_view target_link_prefix = "link_flags_";
+    if (key.starts_with(target_link_prefix)) {
+        const std::string_view target = key.substr(target_link_prefix.size());
+        if (target != "linux" && target != "windows" && target != "darwin" &&
+            target != "freebsd") {
+            error = std::format("unknown target in `{}`", key);
+            return false;
+        }
+        return parse_array(
+            std::string(value),
+            error,
+            library.target_link_flags[std::string(target)]
+        );
+    }
     if (key == "standard") {
         std::size_t cursor = 0;
         std::string standard;
@@ -456,6 +470,7 @@ std::optional<Manifest> load_manifest(const std::filesystem::path& path, std::st
                         .defines = {},
                         .flags = {},
                         .link_flags = {},
+                        .target_link_flags = {},
                         .standard = "c11",
                     }
                 );

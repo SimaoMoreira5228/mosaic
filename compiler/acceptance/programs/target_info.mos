@@ -1,0 +1,15 @@
+module acceptance_target_info;
+
+fn main() {
+    let os = target_os();
+    assert(os == "linux" || os == "windows" || os == "darwin" || os == "freebsd" ||
+        os == "unknown");
+    let arch = target_arch();
+    assert(arch == "x86_64" || arch == "i686" || arch == "aarch64" || arch == "arm" ||
+        arch == "riscv64" || arch == "riscv32" || arch == "wasm32" || arch == "unknown");
+    let libc = target_libc();
+    assert(libc == "musl" || libc == "glibc" || libc == "mingw" || libc == "msvc" ||
+        libc == "none");
+    assert(target_triple().len() > 0);
+    print(1);
+}

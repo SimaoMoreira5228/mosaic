@@ -1097,7 +1097,16 @@ void FunctionLowerer::lower_intrinsic(
     const base::SourceFile& file = ctx_.sources.file(package_.units[unit_].file);
     Constant constant{.kind = ConstKind::Str, .type = type_of(id)};
 
-    if (name == "src_file") {
+    if (name == "target_os") {
+        constant.text = builder_.add_text(ctx_.target.os_name());
+    } else if (name == "target_arch") {
+        constant.text = builder_.add_text(ctx_.target.arch_name());
+    } else if (name == "target_libc") {
+        constant.text = builder_.add_text(ctx_.target.libc_name());
+    } else if (name == "target_triple") {
+        const std::string triple = ctx_.target.clang_triple();
+        constant.text = builder_.add_text(triple);
+    } else if (name == "src_file") {
         constant.text = builder_.add_text(file.path());
     } else if (name == "src_func") {
         constant.text = builder_.add_text(text(body_.name));

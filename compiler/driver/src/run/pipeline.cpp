@@ -592,7 +592,8 @@ int run_program(Compilation& compilation, bool trace, bool paranoid) {
         compilation.typed,
         compilation.interner,
         compilation.diagnostics,
-        compilation.sources
+        compilation.sources,
+        compilation.set.target
     );
 
     const mosaic::mir::Env env{
@@ -646,7 +647,8 @@ void check_ownership(Compilation& compilation) {
         compilation.typed,
         compilation.interner,
         compilation.diagnostics,
-        compilation.sources
+        compilation.sources,
+        compilation.set.target
     );
     if (compilation.diagnostics.has_errors()) {
         return;
