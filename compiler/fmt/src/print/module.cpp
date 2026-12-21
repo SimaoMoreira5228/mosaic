@@ -75,6 +75,13 @@ DocId Printer::print_import(const front::Import& import) {
         arena_.push(print_path(import.path));
     }
 
+    if (import.with_source) {
+        arena_.push(space());
+        arena_.push(cursor_.take(TokenKind::Identifier));
+        arena_.push(space());
+        arena_.push(cursor_.take(TokenKind::String));
+    }
+
     if (import.alias) {
         arena_.push(space());
         arena_.push(cursor_.take(TokenKind::As));

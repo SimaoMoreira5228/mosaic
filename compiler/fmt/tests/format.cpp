@@ -18,6 +18,13 @@ TEST(Format, NormalizesSpacingAroundDeclarations) {
     );
 }
 
+TEST(Format, CImportsKeepSourceAndAlias) {
+    EXPECT_EQ(
+        format_text("import c \"include/net.h\" with \"include/net.c\" as net;"),
+        "import c \"include/net.h\" with \"include/net.c\" as net;\n"
+    );
+}
+
 TEST(Format, PublishedImportsKeepTheModifier) {
     EXPECT_EQ(format_text("pub   import std.core.option;"), "pub import std.core.option;\n");
 }

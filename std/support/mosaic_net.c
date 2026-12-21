@@ -31,6 +31,9 @@ static int mosaic_net_ready(void) {
 static void mosaic_net_close_native(native_socket socket) {
     closesocket(socket);
 }
+static int mosaic_net_shutdown_native(native_socket socket) {
+    return shutdown(socket, SD_SEND);
+}
 #else
 #include <netdb.h>
 #include <sys/socket.h>
@@ -43,6 +46,9 @@ static int mosaic_net_ready(void) {
 }
 static void mosaic_net_close_native(native_socket socket) {
     close(socket);
+}
+static int mosaic_net_shutdown_native(native_socket socket) {
+    return shutdown(socket, SHUT_WR);
 }
 #endif
 
@@ -208,6 +214,10 @@ void mosaic_net_close(mosaic_net_handle socket) {
     if (socket >= 0) {
         mosaic_net_close_native(socket_of(socket));
     }
+}
+
+int mosaic_net_shutdown_write(mosaic_net_handle socket) {
+    return mosaic_net_shutdown_native(socket_of(socket));
 }
 
 int mosaic_net_local_port(mosaic_net_handle socket) {

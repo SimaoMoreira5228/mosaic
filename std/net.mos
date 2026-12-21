@@ -106,6 +106,18 @@ extend TcpStream {
         return Ok();
     }
 
+    pub fn descriptor(&self) -> c_int {
+        return self.handle as c_int;
+    }
+
+    pub fn shutdown_write(&mut self) -> Result<void, NetError> {
+        let status = unsafe { net.mosaic_net_shutdown_write(self.handle) };
+        if status != 0 {
+            return Err(NetError.IoError);
+        }
+        return Ok();
+    }
+
     pub fn close(self) {
         let TcpStream { handle } = self;
         unsafe { net.mosaic_net_close(handle); }
@@ -264,11 +276,13 @@ extend UdpSocket {
         while host_length < host_out.len() && host_out[host_length] != 0 {
             host_length += 1;
         }
-        return Ok(Datagram {
-            length: count as usize,
-            port: peer_port as u16,
-            host_length: host_length,
-        });
+        return Ok(
+            Datagram {
+                length: count as usize,
+                port: peer_port as u16,
+                host_length: host_length,
+            },
+        );
     }
 
     pub fn local_port(&self) -> u16 {
