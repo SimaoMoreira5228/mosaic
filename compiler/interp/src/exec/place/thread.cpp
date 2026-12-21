@@ -8,6 +8,22 @@
 
 namespace mosaic::interp {
 
+void Machine::wait_for_detached() {
+    if (runtime_->detached.empty()) {
+        return;
+    }
+    std::unique_lock<std::mutex> lock(runtime_->mutex);
+    runtime_->thread_done.wait(lock, [&] {
+        for (const std::shared_ptr<ThreadSlot>& slot : runtime_->detached) {
+            if (!slot->finished) {
+                return false;
+            }
+        }
+        return true;
+    });
+    runtime_->detached.clear();
+}
+
 void Machine::eval_thread(const mir::Thread& thread, Loc dest) {
     if (thread.op == mir::ThreadOp::Detach) {
         const Loc handle = operand_loc(thread.handle, 1);
@@ -25,6 +41,7 @@ void Machine::eval_thread(const mir::Thread& thread, Loc dest) {
             slot->thread.detach();
         }
         runtime_->threads.erase(found);
+        runtime_->detached.push_back(slot);
         return;
     }
     if (thread.op == mir::ThreadOp::Join) {

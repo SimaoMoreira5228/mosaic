@@ -91,6 +91,7 @@ struct Runtime {
     bool in_trap_handler = false;
     std::uint64_t next_handle = 1;
     std::unordered_map<std::uint64_t, std::shared_ptr<ThreadSlot>> threads;
+    std::vector<std::shared_ptr<ThreadSlot>> detached;
     std::unordered_map<std::uint64_t, std::shared_ptr<ChannelSlot>> channels;
 };
 

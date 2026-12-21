@@ -95,6 +95,8 @@ class Machine {
 
     void run_worker(const ThreadTask& task);
 
+    void wait_for_detached();
+
   private:
     [[nodiscard]] bool running() const {
         return status_ == Status::Running;

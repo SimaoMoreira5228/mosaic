@@ -68,6 +68,7 @@ Outcome Machine::run_entry(std::uint32_t body) {
     while (running()) {
         step();
     }
+    wait_for_detached();
 
     Halt halt = Halt::Exited;
     if (status_ == Status::Trapped) {
