@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "lower/lowerer.hpp"
+#include "types/lower/subst.hpp"
 
 namespace mosaic::mir {
 
@@ -105,6 +106,96 @@ void FunctionLowerer::match_types(
     }
 }
 
+void FunctionLowerer::infer_bounds(const sema::FnSig& sig, const OwnerGenerics& owner) {
+    const auto actual_of = [&](std::uint32_t unit, std::uint32_t index, sema::TypeRef& out) {
+        const sema::TypeRef param = body_.types.param(unit, index);
+        for (const TypeArg& arg : found_) {
+            if (arg.param == param) {
+                out = arg.type;
+                return true;
+            }
+        }
+        return false;
+    };
+
+    bool changed = true;
+    for (std::uint32_t pass = 0; changed && pass < 16; ++pass) {
+        changed = false;
+        const auto process = [&](std::uint32_t unit, std::uint32_t start, std::uint32_t count) {
+            const front::Ast& source = package_.ast(unit);
+            for (std::uint32_t i = 0; i < count; ++i) {
+                sema::TypeRef actual;
+                if (!actual_of(unit, start + i, actual)) {
+                    continue;
+                }
+                const front::List<front::GenericParam> one{.start = start + i, .count = 1};
+                const front::GenericParam& generic = source.generic_params[one][0];
+                for (const front::TypeId bound : source.type_lists[generic.bounds]) {
+                    const front::Type& bound_type = source.types[bound];
+                    const auto* path = std::get_if<front::PathType>(&bound_type.data);
+                    if (path == nullptr) {
+                        continue;
+                    }
+                    const sema::Resolution& resolution = ctx_.resolved.units[unit].of(bound);
+                    if (resolution.kind != sema::ResKind::Item &&
+                        resolution.kind != sema::ResKind::Builtin) {
+                        continue;
+                    }
+                    const sema::DefId interface{resolution.id};
+                    if (interface.value >= package_.defs.size() ||
+                        package_.defs[interface].kind != sema::DefKind::Interface) {
+                        continue;
+                    }
+
+                    sema::TypeRef head = actual;
+                    while (kind(head) == sema::TypeKind::Ref ||
+                           kind(head) == sema::TypeKind::RefMut) {
+                        head = body_.types.inner(head);
+                    }
+                    if (kind(head) != sema::TypeKind::Adt) {
+                        continue;
+                    }
+                    const sema::DefId adt{body_.types.node(head).a};
+                    if (!ctx_.typed.sigs.conforms(adt, interface)) {
+                        continue;
+                    }
+                    const auto conformance = ctx_.typed.sigs.conformance_args(adt, interface);
+                    const auto bound_args = source.type_lists[path->generics];
+                    if (conformance.empty() || bound_args.empty()) {
+                        continue;
+                    }
+
+                    sema::Substitution subst(body_.types);
+                    const sema::AdtInfo* info = ctx_.typed.adts.find(adt);
+                    if (info != nullptr && info->param_count > 0) {
+                        const auto args = body_.types.args(head);
+                        if (args.size() == info->param_count) {
+                            subst.add(info->unit, info->param_base, args);
+                        }
+                    }
+                    const std::size_t count_args = bound_args.size() < conformance.size()
+                        ? bound_args.size()
+                        : conformance.size();
+                    for (std::size_t j = 0; j < count_args; ++j) {
+                        const sema::TypeRef bound_arg =
+                            ctx_.typed.units[unit].ast_types[bound_args[j].value];
+                        const sema::TypeRef concrete = subst.apply(conformance[j]);
+                        const std::size_t before = found_.size();
+                        match_types(sig, owner, bound_arg, concrete);
+                        if (found_.size() != before) {
+                            changed = true;
+                        }
+                    }
+                }
+            }
+        };
+        process(sig.unit, sig.generics.start, sig.generics.count);
+        if (owner.count > 0) {
+            process(owner.unit, owner.start, owner.count);
+        }
+    }
+}
+
 List<TypeArg> FunctionLowerer::infer_type_args(
     const sema::FnSig& sig,
     std::span<const sema::TypeRef> params,
@@ -152,6 +243,7 @@ List<TypeArg> FunctionLowerer::infer_type_args(
         }
     }
 
+    infer_bounds(sig, owner);
     return body_.type_args.add(found_);
 }
 

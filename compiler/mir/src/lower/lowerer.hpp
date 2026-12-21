@@ -594,6 +594,7 @@ class FunctionLowerer {
         sema::TypeRef generic,
         sema::TypeRef actual
     );
+    void infer_bounds(const sema::FnSig& sig, const OwnerGenerics& owner);
     [[nodiscard]] OwnerGenerics owner_generics(const sema::FnSig& sig) const;
 
     void lower_variant_into(

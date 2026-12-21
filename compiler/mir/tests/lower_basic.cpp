@@ -131,6 +131,18 @@ TEST(LowerBasic, GenericCallsCarryTypeArguments) {
     EXPECT_TRUE(Lowered::has(lowered.text("f"), "call id::<T = i32>(const 3_i32)"));
 }
 
+TEST(LowerBasic, GenericCallsInferTypeArgumentsFromBounds) {
+    const Lowered lowered(
+        "interface Source<Item> { fn get(&self) -> Item; }\n"
+        "struct One : Copy, Source<i32> { value: i32; pub fn get(&self) -> i32 { return "
+        "self.value; } }\n"
+        "fn consume<S: Source<T>, T>(source: S) {}\n"
+        "fn f(source: One) { consume(source); }"
+    );
+    expect_valid(lowered);
+    EXPECT_TRUE(Lowered::has(lowered.text("f"), "call consume::<S = One, T = i32>(copy _1)"));
+}
+
 TEST(LowerBasic, VariantConstructorsAreAggregates) {
     const Lowered lowered("fn f(x: i32) -> Option<i32> { return Some(x); }");
     expect_valid(lowered);
