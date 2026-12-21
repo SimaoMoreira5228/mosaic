@@ -229,6 +229,91 @@ fn unix_checks() {
     missing.close();
 }
 
+fn streaming_checks() {
+    var command = process.Command.new("sh").unwrap();
+    testing.expect_ok(command.arg("-c"));
+    testing.expect_ok(command.arg("printf first; sleep 0.3; printf second"));
+    var child = command.spawn().unwrap();
+
+    var chunk = ZERO_128;
+    let first = {
+        let sink = &mut chunk;
+        testing.expect_some(testing.expect_ok(child.read_stdout_timeout(sink[:], 1000)))
+    };
+    testing.expect_eq(first, 5);
+    let first_view = unsafe { byte_view.from_parts(&chunk[0] as raw<u8>, first) };
+    expect_bytes(first_view, "first");
+
+    let early = {
+        let sink = &mut chunk;
+        testing.expect_ok(child.read_stdout_timeout(sink[:], 20))
+    };
+    testing.expect(early.is_none());
+
+    var collected = ZERO_128;
+    var total: usize = 0;
+    var closed = false;
+    while !closed {
+        let pending = {
+            let sink = &mut chunk;
+            testing.expect_ok(child.read_stdout_timeout(sink[:], 1000))
+        };
+        let count = testing.expect_some(pending);
+        if count == 0 {
+            closed = true;
+            continue;
+        }
+        var index: usize = 0;
+        while index < count {
+            collected[total + index] = chunk[index];
+            index += 1;
+        }
+        total += count;
+    }
+    let collected_view = unsafe { byte_view.from_parts(&collected[0] as raw<u8>, total) };
+    expect_bytes(collected_view, "second");
+    testing.expect(testing.expect_ok(child.wait()).success());
+    command.close();
+}
+
+fn timeout_and_signal_checks() {
+    var timed = process.Command.new("sh").unwrap();
+    testing.expect_ok(timed.arg("-c"));
+    testing.expect_ok(timed.arg("sleep 0.2; exit 7"));
+    var timed_child = timed.spawn().unwrap();
+    testing.expect(testing.expect_ok(timed_child.wait_timeout(20)).is_none());
+    let finished = testing.expect_some(testing.expect_ok(timed_child.wait_timeout(2000)));
+    testing.expect_eq(finished.code, 7);
+    let cached = testing.expect_ok(timed_child.wait());
+    testing.expect_eq(cached.code, 7);
+    timed.close();
+
+    var signaled = process.Command.new("sleep").unwrap();
+    testing.expect_ok(signaled.arg("5"));
+    var signaled_child = signaled.spawn().unwrap();
+    testing.expect_ok(signaled_child.signal(15));
+    let signal_status = testing.expect_ok(signaled_child.wait());
+    testing.expect_eq(signal_status.signal, 15);
+    testing.expect_eq(signal_status.code, 143);
+    signaled.close();
+
+    var terminated = process.Command.new("sleep").unwrap();
+    testing.expect_ok(terminated.arg("5"));
+    var terminated_child = terminated.spawn().unwrap();
+    testing.expect_ok(terminated_child.terminate());
+    let terminate_status = testing.expect_ok(terminated_child.wait());
+    testing.expect_eq(terminate_status.signal, 15);
+    terminated.close();
+
+    var killed = process.Command.new("sleep").unwrap();
+    testing.expect_ok(killed.arg("5"));
+    var killed_child = killed.spawn().unwrap();
+    testing.expect_ok(killed_child.kill());
+    let kill_status = testing.expect_ok(killed_child.wait());
+    testing.expect_eq(kill_status.signal, 9);
+    killed.close();
+}
+
 fn windows_checks() {
     var command = process.Command.new("cmd.exe").unwrap();
     testing.expect_ok(command.arg("/C"));
@@ -269,6 +354,8 @@ fn main() {
         windows_checks();
     } else {
         unix_checks();
+        streaming_checks();
+        timeout_and_signal_checks();
     }
     testing.expect_ok(process.run(c"exit 0"));
     testing.expect(process.run(c"exit 1").is_err());

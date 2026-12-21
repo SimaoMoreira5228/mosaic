@@ -14,6 +14,7 @@ pub enum ProcessError : Copy, Eq {
     SpawnFailed,
     WaitFailed,
     IoError,
+    Unsupported,
 }
 
 pub struct ExitStatus : Copy, Eq {
@@ -47,6 +48,16 @@ pub fn run(command: c_string_view) -> Result<void, ProcessError> {
 
 pub fn exit(code: i32) {
     unsafe { c.exit(code as c_int); }
+}
+
+fn read_timeout_result(count: c_longlong) -> Result<Option<usize>, ProcessError> {
+    if count == -2 {
+        return Ok(None);
+    }
+    if count < 0 {
+        return Err(ProcessError.IoError);
+    }
+    return Ok(Some(count as usize));
 }
 
 @linear
@@ -211,6 +222,94 @@ extend Child {
             return Err(ProcessError.IoError);
         }
         return Ok(count as usize);
+    }
+
+    pub fn read_stdout_timeout(
+        &mut self,
+        buffer: slice_mut<u8>,
+        timeout_ms: i32,
+    ) -> Result<Option<usize>, ProcessError> {
+        if buffer.len() == 0 {
+            return Ok(Some(0));
+        }
+        let count = unsafe {
+            native.mosaic_process_read_stdout_timeout(
+                self.handle,
+                &raw mut buffer[0] as raw<u8>,
+                buffer.len() as native.size_t,
+                timeout_ms as c_int,
+            )
+        };
+        return read_timeout_result(count);
+    }
+
+    pub fn read_stderr_timeout(
+        &mut self,
+        buffer: slice_mut<u8>,
+        timeout_ms: i32,
+    ) -> Result<Option<usize>, ProcessError> {
+        if buffer.len() == 0 {
+            return Ok(Some(0));
+        }
+        let count = unsafe {
+            native.mosaic_process_read_stderr_timeout(
+                self.handle,
+                &raw mut buffer[0] as raw<u8>,
+                buffer.len() as native.size_t,
+                timeout_ms as c_int,
+            )
+        };
+        return read_timeout_result(count);
+    }
+
+    pub fn terminate(&mut self) -> Result<void, ProcessError> {
+        if unsafe { native.mosaic_process_terminate(self.handle) } != 0 {
+            return Err(ProcessError.Failed);
+        }
+        return Ok();
+    }
+
+    pub fn signal(&mut self, signal_number: i32) -> Result<void, ProcessError> {
+        let status = unsafe {
+            native.mosaic_process_signal(self.handle, signal_number as c_int)
+        };
+        if status == -2 {
+            return Err(ProcessError.Unsupported);
+        }
+        if status != 0 {
+            return Err(ProcessError.Failed);
+        }
+        return Ok();
+    }
+
+    pub fn wait_timeout(
+        &mut self,
+        timeout_ms: i32,
+    ) -> Result<Option<ExitStatus>, ProcessError> {
+        var code: c_int = 0;
+        var signal_number: c_int = 0;
+        let status = unsafe {
+            native.mosaic_process_wait_timeout(
+                self.handle,
+                timeout_ms as c_int,
+                &raw mut code,
+                &raw mut signal_number,
+            )
+        };
+        if status == 0 {
+            return Ok(None);
+        }
+        if status < 0 {
+            return Err(ProcessError.WaitFailed);
+        }
+        return Ok(
+            Some(
+                ExitStatus {
+                    code: code as i32,
+                    signal: signal_number as i32,
+                },
+            ),
+        );
     }
 
     pub fn kill(&mut self) -> Result<void, ProcessError> {

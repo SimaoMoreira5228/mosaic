@@ -25,7 +25,27 @@ long long
 mosaic_process_read_stdout(mosaic_process_handle child, unsigned char* data, size_t length);
 long long
 mosaic_process_read_stderr(mosaic_process_handle child, unsigned char* data, size_t length);
+long long mosaic_process_read_stdout_timeout(
+    mosaic_process_handle child,
+    unsigned char* data,
+    size_t length,
+    int timeout_ms
+);
+long long mosaic_process_read_stderr_timeout(
+    mosaic_process_handle child,
+    unsigned char* data,
+    size_t length,
+    int timeout_ms
+);
 int mosaic_process_kill(mosaic_process_handle child);
+int mosaic_process_terminate(mosaic_process_handle child);
+int mosaic_process_signal(mosaic_process_handle child, int signal_number);
+int mosaic_process_wait_timeout(
+    mosaic_process_handle child,
+    int timeout_ms,
+    int* code,
+    int* signal
+);
 int mosaic_process_wait(mosaic_process_handle child, int* code, int* signal);
 
 #endif

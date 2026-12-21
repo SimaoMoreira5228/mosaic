@@ -25,6 +25,8 @@ struct Child {
     HANDLE input;
     HANDLE output;
     HANDLE error;
+    int reaped;
+    int exit_code;
 };
 
 struct WideBuffer {
@@ -620,45 +622,4 @@ mosaic_process_read_stderr(mosaic_process_handle handle, unsigned char* data, si
     return child_read(child->error, data, length);
 }
 
-int mosaic_process_kill(mosaic_process_handle handle) {
-    struct Child* child = (struct Child*)pointer_of(handle);
-    if (child == NULL || child->process == NULL) {
-        return -1;
-    }
-    return TerminateProcess(child->process, 1) ? 0 : -1;
-}
-
-int mosaic_process_wait(mosaic_process_handle handle, int* code, int* signal_number) {
-    struct Child* child = (struct Child*)pointer_of(handle);
-    if (child == NULL || child->process == NULL) {
-        return -1;
-    }
-    close_handle(&child->input);
-    DWORD waited = WaitForSingleObject(child->process, INFINITE);
-    if (waited == WAIT_FAILED) {
-        close_handle(&child->output);
-        close_handle(&child->error);
-        close_handle(&child->process);
-        free(child);
-        return -1;
-    }
-    DWORD exit_code = 0;
-    if (!GetExitCodeProcess(child->process, &exit_code)) {
-        close_handle(&child->output);
-        close_handle(&child->error);
-        close_handle(&child->process);
-        free(child);
-        return -1;
-    }
-    if (code != NULL) {
-        *code = (int)exit_code;
-    }
-    if (signal_number != NULL) {
-        *signal_number = 0;
-    }
-    close_handle(&child->output);
-    close_handle(&child->error);
-    close_handle(&child->process);
-    free(child);
-    return 0;
-}
+#include "mosaic_process_windows_child.inc"
