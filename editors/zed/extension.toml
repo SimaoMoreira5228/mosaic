@@ -12,5 +12,5 @@ language = "Mosaic"
 
 [grammars.mosaic]
 repository = "https://github.com/SimaoMoreira5228/mosaic"
-rev = "37f93e9e8a2edb8e72c9b5ebca9334dd38fbee35"
+rev = "1af24c25feda1acf409916b2e0143382e682edef"
 path = "tools/tree-sitter-mosaic"
