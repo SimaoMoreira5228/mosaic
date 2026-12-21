@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(mosaic VERSION 0.1.13 LANGUAGES C CXX)
+project(mosaic VERSION 0.1.14 LANGUAGES C CXX)
 
 option(MOSAIC_WERROR "Treat warnings as errors" OFF)
 option(MOSAIC_LINK_COMPILE_COMMANDS "Link compile_commands.json into the source root" ON)
