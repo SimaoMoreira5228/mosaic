@@ -158,21 +158,23 @@ bool Translation::bitfield_record(const clang::RecordDecl* decl, BitfieldRecord&
 void Translation::emit_bitfields(const RecordEntry& record, const BitfieldRecord& bitfields) {
     for (const BitfieldField& field : bitfields.fields) {
         out_ += std::format(
-            "@bitfield({}, {}, {})\n"
+            "@bitfield({}, {}, {}, \"{}\")\n"
             "fn __mosaic_bf_get_{}(self_: raw<{}>) -> {};\n\n",
             field.offset,
             field.width,
             field.is_signed ? 1 : 0,
+            field.name,
             field.unique,
             record.name,
             field.type
         );
         out_ += std::format(
-            "@bitfield({}, {}, {})\n"
+            "@bitfield({}, {}, {}, \"{}\")\n"
             "fn __mosaic_bf_set_{}(self_: raw<{}>, value: {});\n\n",
             field.offset,
             field.width,
             field.is_signed ? 1 : 0,
+            field.name,
             field.unique,
             record.name,
             field.type

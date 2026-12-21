@@ -287,7 +287,7 @@ if(NOT recover_err MATCHES "summary-corrupt: 1")
     message(FATAL_ERROR "corrupt summary recovery was not reported:\n${recover_err}")
 endif()
 file(STRINGS "${corrupt_summary}" recovered LIMIT_COUNT 1)
-if(NOT recovered STREQUAL "MOSSUM1")
+if(NOT recovered STREQUAL "MOSSUM2")
     message(FATAL_ERROR "the corrupted summary entry was not repaired")
 endif()
 

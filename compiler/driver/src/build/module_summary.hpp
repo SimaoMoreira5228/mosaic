@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -48,6 +49,7 @@ struct ModuleSummary {
     std::string codegen_hash;
     std::string line_hash;
     std::vector<std::string> imports;
+    std::vector<std::string> meta_dependencies;
     std::vector<FunctionSummary> functions;
     std::string ast_bytes;
     bool from_cache = false;
@@ -79,7 +81,8 @@ ModuleSummary summarize_module(
     std::string_view source_path,
     std::string_view source_text,
     const front::Ast& ast,
-    const base::Interner& interner
+    const base::Interner& interner,
+    std::span<const std::string> meta_dependencies = {}
 );
 
 bool refresh_module_summary(
@@ -88,7 +91,8 @@ bool refresh_module_summary(
     std::string_view source_path,
     std::string_view source_text,
     const front::Ast& ast,
-    const base::Interner& interner
+    const base::Interner& interner,
+    std::span<const std::string> meta_dependencies = {}
 );
 
 std::string serialize_module_summary(const ModuleSummary& summary);

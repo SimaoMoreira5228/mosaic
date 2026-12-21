@@ -427,7 +427,8 @@ void fill_module_metadata(
     std::string_view source_path,
     std::string_view source_text,
     const front::Ast& ast,
-    const base::Interner& interner
+    const base::Interner& interner,
+    std::span<const std::string> meta_dependencies
 ) {
     summary.context_hash = context.hash;
     summary.module_path = join_path(ast, interner, ast.module.path);
@@ -441,7 +442,18 @@ void fill_module_metadata(
     summary.line_hash = source_line_hash(source_text, ast);
 
     InterfaceParts parts = interface_parts(ast, interner);
-    const std::string scope = context.hash + "\n";
+    summary.meta_dependencies.assign(meta_dependencies.begin(), meta_dependencies.end());
+    std::ranges::sort(summary.meta_dependencies);
+    summary.meta_dependencies.erase(
+        std::unique(summary.meta_dependencies.begin(), summary.meta_dependencies.end()),
+        summary.meta_dependencies.end()
+    );
+    std::string meta_material;
+    for (const std::string& dependency : summary.meta_dependencies) {
+        meta_material += dependency;
+        meta_material += "\n";
+    }
+    const std::string scope = context.hash + "\n--meta-dependencies--\n" + meta_material;
     summary.interface_hash = hash_text(scope + parts.interface);
     summary.codegen_hash =
         hash_text(scope + parts.interface + "\n--generic--\n" + parts.generic_bodies);
@@ -462,6 +474,8 @@ void fill_module_metadata(
     std::string semantic = front::dump(ast, interner);
     semantic += "\n--modules--\n";
     semantic += summary.module_path;
+    semantic += "\n--meta-dependencies--\n";
+    semantic += meta_material;
     summary.semantic_hash = hash_text(semantic);
 
     summary.imports.clear();

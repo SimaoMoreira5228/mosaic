@@ -16,6 +16,10 @@ pub struct AttributeInfo {}
 
 pub struct FunctionInfo {}
 
+pub struct CTypeInfo {}
+
+pub struct BitfieldInfo {}
+
 pub attribute grant_inspect {}
 
 pub attribute grant_construct {}
@@ -198,6 +202,8 @@ pub fn string_value(value: string_view) -> ExprBuilder;
 pub fn shape_value(name: string_view, field_count: usize, fields: string_view) -> ExprBuilder;
 
 pub fn function(name: string_view) -> FunctionInfo;
+
+pub fn c_info(ty: TypeInfo) -> CTypeInfo;
 
 pub fn require_inspect(ty: TypeInfo);
 

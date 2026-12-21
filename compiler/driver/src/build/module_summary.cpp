@@ -28,7 +28,7 @@ namespace mosaic::driver {
 
 namespace {
 
-constexpr std::string_view summary_magic = "MOSSUM1\n";
+constexpr std::string_view summary_magic = "MOSSUM2\n";
 
 void add_field(std::string& out, std::string_view label, std::string_view value) {
     out += label;
@@ -71,6 +71,10 @@ std::string summary_payload(const ModuleSummary& summary) {
     add_number(out, "imports", summary.imports.size());
     for (const std::string& import : summary.imports) {
         add_field(out, "import", import);
+    }
+    add_number(out, "meta-dependencies", summary.meta_dependencies.size());
+    for (const std::string& dependency : summary.meta_dependencies) {
+        add_field(out, "meta", dependency);
     }
     add_number(out, "functions", summary.functions.size());
     for (const FunctionSummary& fn : summary.functions) {
@@ -249,10 +253,19 @@ ModuleSummary summarize_module(
     std::string_view source_path,
     std::string_view source_text,
     const front::Ast& ast,
-    const base::Interner& interner
+    const base::Interner& interner,
+    std::span<const std::string> meta_dependencies
 ) {
     ModuleSummary summary;
-    fill_module_metadata(context, summary, source_path, source_text, ast, interner);
+    fill_module_metadata(
+        context,
+        summary,
+        source_path,
+        source_text,
+        ast,
+        interner,
+        meta_dependencies
+    );
     summary.ast_bytes = front::encode_ast(ast, interner);
     return summary;
 }
@@ -263,7 +276,8 @@ bool refresh_module_summary(
     std::string_view source_path,
     std::string_view source_text,
     const front::Ast& ast,
-    const base::Interner& interner
+    const base::Interner& interner,
+    std::span<const std::string> meta_dependencies
 ) {
     const std::string previous_path = summary.module_path;
     const std::string previous_hash = summary.source_hash;
@@ -271,10 +285,20 @@ bool refresh_module_summary(
     const std::string previous_interface = summary.interface_hash;
     const std::string previous_codegen = summary.codegen_hash;
     const std::vector<std::string> previous_imports = summary.imports;
-    fill_module_metadata(context, summary, source_path, source_text, ast, interner);
+    const std::vector<std::string> previous_meta = summary.meta_dependencies;
+    fill_module_metadata(
+        context,
+        summary,
+        source_path,
+        source_text,
+        ast,
+        interner,
+        meta_dependencies
+    );
     return previous_path != summary.module_path || previous_hash != summary.source_hash ||
         previous_line != summary.line_hash || previous_interface != summary.interface_hash ||
-        previous_codegen != summary.codegen_hash || previous_imports != summary.imports;
+        previous_codegen != summary.codegen_hash || previous_imports != summary.imports ||
+        previous_meta != summary.meta_dependencies;
 }
 
 std::string serialize_module_summary(const ModuleSummary& summary) {
@@ -358,6 +382,19 @@ std::optional<ModuleSummary> deserialize_module_summary(
             return std::nullopt;
         }
         summary.imports.push_back(std::move(import));
+    }
+
+    if (!read_number(payload, cursor, "meta-dependencies", count)) {
+        corrupt = true;
+        return std::nullopt;
+    }
+    for (std::size_t i = 0; i < count; ++i) {
+        std::string dependency;
+        if (!read_field(payload, cursor, "meta", dependency)) {
+            corrupt = true;
+            return std::nullopt;
+        }
+        summary.meta_dependencies.push_back(std::move(dependency));
     }
 
     if (!read_number(payload, cursor, "functions", count)) {

@@ -53,26 +53,26 @@ Expander::Expander(
     interner_(interner), diagnostics_(diagnostics) {
 }
 
-bool Expander::expand() {
+ExpansionResult Expander::expand() {
     scan_attributes();
     if (diagnostics_.has_errors()) {
-        return false;
+        return {};
     }
 
     for (const GeneratorApplication& application : applications_) {
         if (!execute_generator(application)) {
-            return false;
+            return {};
         }
     }
     if (!emitted_.empty() && !materialize_emitted()) {
-        return false;
+        return {};
     }
     for (const ShapeHookRequest& hook : shape_hooks_) {
         if (!materialize_shape_hook(hook)) {
-            return false;
+            return {};
         }
     }
-    return changed_;
+    return ExpansionResult{.changed = changed_, .dependencies = dependencies_};
 }
 
 bool Expander::resolve_meta_declaration(
@@ -257,6 +257,35 @@ void Expander::scan_attributes() {
             const sema::DefId target_def = package.item_def(unit, item_id);
 
             for (const front::Attr& attr : ast.attrs[item.attrs]) {
+                const std::string joined = join_segments(interner_, ast.symbol_lists[attr.path]);
+                if (joined == "c.layout") {
+                    const auto args = ast.expr_lists[attr.args];
+                    if (args.size() == 2) {
+                        const auto* size_lit =
+                            std::get_if<front::LiteralExpr>(&ast.exprs[args[0]].data);
+                        const auto* align_lit =
+                            std::get_if<front::LiteralExpr>(&ast.exprs[args[1]].data);
+                        if (size_lit != nullptr && align_lit != nullptr &&
+                            size_lit->literal.kind == front::LiteralKind::Integer &&
+                            align_lit->literal.kind == front::LiteralKind::Integer) {
+                            AttributeValue size_value;
+                            size_value.has_integer = true;
+                            size_value.integer =
+                                static_cast<std::int64_t>(size_lit->literal.integer());
+                            AttributeValue align_value;
+                            align_value.has_integer = true;
+                            align_value.integer =
+                                static_cast<std::int64_t>(align_lit->literal.integer());
+                            metadata_[MetadataKey{.def = target_def.value, .field = -1}].push_back(
+                                MetadataEntry{
+                                    .name = "c.layout",
+                                    .values = {size_value, align_value},
+                                }
+                            );
+                        }
+                    }
+                    continue;
+                }
                 sema::DefId declaration;
                 bool generator = false;
                 if (!resolve_meta_declaration(unit, attr, declaration, generator)) {
@@ -316,6 +345,32 @@ void Expander::scan_attributes() {
                 std::uint32_t field_index = 0;
                 for (const front::Field& field : ast.fields[decl->fields]) {
                     for (const front::Attr& attr : ast.attrs[field.attrs]) {
+                        const std::string joined =
+                            join_segments(interner_, ast.symbol_lists[attr.path]);
+                        if (joined == "c.qualifier") {
+                            const auto args = ast.expr_lists[attr.args];
+                            if (args.size() == 1) {
+                                const auto* literal =
+                                    std::get_if<front::LiteralExpr>(&ast.exprs[args[0]].data);
+                                if (literal != nullptr &&
+                                    literal->literal.kind == front::LiteralKind::String) {
+                                    AttributeValue value;
+                                    value.has_text = true;
+                                    value.text = std::string(ast.strings[literal->literal.bytes()]);
+                                    metadata_[MetadataKey{
+                                                  .def = target_def.value,
+                                                  .field = static_cast<std::int32_t>(field_index),
+                                              }]
+                                        .push_back(
+                                            MetadataEntry{
+                                                .name = "c.qualifier",
+                                                .values = {std::move(value)},
+                                            }
+                                        );
+                                }
+                            }
+                            continue;
+                        }
                         sema::DefId declaration;
                         bool generator = false;
                         if (!resolve_meta_declaration(unit, attr, declaration, generator)) {
@@ -396,6 +451,7 @@ bool Expander::execute_generator(const GeneratorApplication& application) {
     if (!target_def.valid()) {
         return false;
     }
+    const sema::Def& target_data = package.defs[target_def];
     const sema::AdtInfo* target_info = typed_.adts.find(target_def);
     if (target_info == nullptr) {
         diagnostics_.error(
@@ -414,6 +470,9 @@ bool Expander::execute_generator(const GeneratorApplication& application) {
 
     const std::size_t emitted_mark = emitted_.size();
     const std::size_t hook_mark = shape_hooks_.size();
+    const std::size_t dependency_mark = dependencies_.size();
+    const std::vector<std::string> previous_log = std::move(reflection_log_);
+    reflection_log_.clear();
     application_span_ = application.span;
     application_unit_ = application.unit;
     current_target_ = target_def;
@@ -425,6 +484,52 @@ bool Expander::execute_generator(const GeneratorApplication& application) {
     current_item_ = generator_def.item;
     failed_ = false;
 
+    std::vector<std::string> base_dependencies;
+    const std::string generator_module =
+        std::string(interner_.resolve(package.modules[generator_def.module].path));
+    const std::string target_module =
+        std::string(interner_.resolve(package.modules[target_data.module].path));
+    base_dependencies.push_back(
+        std::format(
+            "meta-api 1\ngenerator {}.{}\n{}",
+            generator_module,
+            interner_.resolve(generator_def.name),
+            source_slice(generator_def.unit, generator_item.span)
+        )
+    );
+    base_dependencies.push_back(
+        std::format(
+            "target {}.{}\n{}\nmetadata\n{}",
+            target_module,
+            interner_.resolve(target_data.name),
+            source_slice(
+                target_data.unit,
+                package.ast(target_data.unit).items[target_data.item].span
+            ),
+            describe_metadata_entries(target_def.value)
+        )
+    );
+    if (const sema::AdtInfo* seeded_info = typed_.adts.find(target_def)) {
+        if (seeded_info->is_enum) {
+            for (const sema::VariantInfo& variant : typed_.adts.variants_of(*seeded_info)) {
+                for (const sema::Payload& payload : typed_.adts.payload(variant)) {
+                    if (const TypeHandlePtr field_type = type_from_ref(payload.type)) {
+                        base_dependencies.push_back(
+                            "reflected " + describe_type_dependency(field_type, 1)
+                        );
+                    }
+                }
+            }
+        } else {
+            for (const sema::Payload& payload : typed_.adts.fields(*seeded_info)) {
+                if (const TypeHandlePtr field_type = type_from_ref(payload.type)) {
+                    base_dependencies.push_back(
+                        "reflected " + describe_type_dependency(field_type, 1)
+                    );
+                }
+            }
+        }
+    }
     const Flow flow = eval_expr(generator_def.unit, generator_fn->body, 0);
     const bool ok = !failed_ && flow.kind != Flow::Kind::Fail;
 
@@ -435,6 +540,8 @@ bool Expander::execute_generator(const GeneratorApplication& application) {
     if (!ok) {
         emitted_.resize(emitted_mark);
         shape_hooks_.resize(hook_mark);
+        dependencies_.resize(dependency_mark);
+        reflection_log_ = previous_log;
         if (!failed_) {
             diagnostics_.error(
                 meta_generator_error,
@@ -445,6 +552,22 @@ bool Expander::execute_generator(const GeneratorApplication& application) {
         }
         return false;
     }
+    base_dependencies
+        .insert(base_dependencies.end(), reflection_log_.begin(), reflection_log_.end());
+    std::ranges::sort(base_dependencies);
+    base_dependencies.erase(
+        std::unique(base_dependencies.begin(), base_dependencies.end()),
+        base_dependencies.end()
+    );
+    std::string material;
+    for (const std::string& entry : base_dependencies) {
+        material += entry;
+        material += "\n--\n";
+    }
+    dependencies_.push_back(
+        MetaDependency{.unit = target_data.unit, .material = std::move(material)}
+    );
+    reflection_log_ = previous_log;
     return true;
 }
 
@@ -556,7 +679,7 @@ TypeHandlePtr Expander::type_from_ast(std::uint32_t unit, front::TypeId id) {
     return nullptr;
 }
 
-TypeHandlePtr Expander::type_from_ref(sema::TypeRef type) {
+TypeHandlePtr Expander::type_from_ref(sema::TypeRef type) const {
     if (!type.valid()) {
         return nullptr;
     }
@@ -619,6 +742,118 @@ bool Expander::require_interface(const TypeHandlePtr& type, sema::DefId iface, b
     return false;
 }
 
+std::string Expander::source_slice(std::uint32_t unit, base::Span span) const {
+    const sema::Package& package = resolved_.package;
+    if (unit >= package.units.size()) {
+        return {};
+    }
+    return std::string(sources_.file(package.units[unit].file).slice(span));
+}
+
+std::string Expander::describe_metadata_entries(std::uint32_t def) const {
+    std::string out;
+    for (const auto& [key, entries] : metadata_) {
+        if (key.def != def) {
+            continue;
+        }
+        out += "field ";
+        out += std::to_string(key.field);
+        out += "\n";
+        for (const MetadataEntry& entry : entries) {
+            out += entry.name;
+            for (const AttributeValue& value : entry.values) {
+                out += " ";
+                if (value.name.value != 0) {
+                    out += interner_.resolve(value.name);
+                }
+                out += "=";
+                if (value.has_text) {
+                    out += "s:";
+                    out += value.text;
+                } else if (value.has_boolean) {
+                    out += value.boolean ? "b:1" : "b:0";
+                } else if (value.has_integer) {
+                    out += "i:";
+                    out += std::to_string(value.integer);
+                }
+            }
+            out += "\n";
+        }
+    }
+    return out;
+}
+
+std::string Expander::describe_type_dependency(const TypeHandlePtr& type, std::size_t depth) const {
+    if (!type) {
+        return "<unknown>";
+    }
+    if (type->kind == TypeHandle::Kind::Ref) {
+        return "&" + describe_type_dependency(type->inner, depth + 1);
+    }
+    if (type->kind == TypeHandle::Kind::Interface) {
+        if (!type->def.valid() || type->def.value >= resolved_.package.defs.size()) {
+            return "interface <unknown>";
+        }
+        const sema::Def& def = resolved_.package.defs[type->def];
+        const std::string module = def.module.value < resolved_.package.modules.size()
+            ? std::string(interner_.resolve(resolved_.package.modules[def.module].path))
+            : std::string("builtin");
+        std::string out = "interface " + module + "." + std::string(interner_.resolve(def.name));
+        if (depth <= 2 && def.item.valid() && def.unit < resolved_.package.units.size()) {
+            out += "\n";
+            out += source_slice(def.unit, resolved_.package.ast(def.unit).items[def.item].span);
+        }
+        return out;
+    }
+    const std::string label = type_label(type);
+    const sema::TypeNode node = typed_.types.node(type->type);
+    if (node.kind != sema::TypeKind::Adt) {
+        return "type " + label;
+    }
+    const sema::DefId def = typed_.types.adt_def(type->type);
+    if (!def.valid() || def.value >= resolved_.package.defs.size()) {
+        return "type " + label;
+    }
+    const sema::Def& data = resolved_.package.defs[def];
+    const std::string module = data.module.value < resolved_.package.modules.size()
+        ? std::string(interner_.resolve(resolved_.package.modules[data.module].path))
+        : std::string("builtin");
+    std::string out = "type " + module + "." + label;
+    if (depth <= 2) {
+        if (data.item.valid() && data.unit < resolved_.package.units.size()) {
+            out += "\n";
+            out += source_slice(data.unit, resolved_.package.ast(data.unit).items[data.item].span);
+        }
+        out += "\nmetadata\n";
+        out += describe_metadata_entries(def.value);
+    }
+    if (depth < 4) {
+        for (const sema::TypeRef arg : typed_.types.args(type->type)) {
+            if (const TypeHandlePtr inner = type_from_ref(arg)) {
+                out += "\narg ";
+                out += describe_type_dependency(inner, depth + 1);
+            }
+        }
+    }
+    return out;
+}
+
+std::string Expander::describe_function_dependency(sema::DefId def) const {
+    if (!def.valid() || def.value >= resolved_.package.defs.size()) {
+        return "function <unknown>";
+    }
+    const sema::Def& data = resolved_.package.defs[def];
+    const std::string module = data.module.value < resolved_.package.modules.size()
+        ? std::string(interner_.resolve(resolved_.package.modules[data.module].path))
+        : std::string("builtin");
+    std::string out = "function " + module + "." + std::string(interner_.resolve(data.name));
+    if (data.item.valid() && data.unit < resolved_.package.units.size()) {
+        out += "\n";
+        out += source_slice(data.unit, resolved_.package.ast(data.unit).items[data.item].span);
+    }
+    return out;
+}
+
 sema::DefId Expander::meta_interface_def(std::string_view name) const {
     const sema::Package& package = resolved_.package;
     const base::Symbol wanted = interner_.intern(name);
@@ -646,7 +881,7 @@ TypeHandlePtr Expander::meta_interface(std::string_view name) const {
     );
 }
 
-bool expand(
+ExpansionResult expand(
     std::vector<front::Ast>& asts,
     const std::vector<base::FileId>& files,
     const sema::Resolved& resolved,

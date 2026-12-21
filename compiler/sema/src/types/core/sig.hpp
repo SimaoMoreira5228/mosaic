@@ -22,6 +22,7 @@ struct BitfieldAccess {
     std::uint32_t offset = 0;
     std::uint32_t width = 0;
     bool is_signed = false;
+    std::string name;
 };
 
 struct FnSig {

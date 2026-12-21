@@ -1,0 +1,133 @@
+module acceptance_semantic_meta_c;
+
+import c "include/c_reflection.h" as c;
+import std.meta;
+
+pub interface CReport {
+    fn c_report(&self) -> string_view;
+}
+
+pub generator report(target: meta.StructInfo) {
+    let point = meta.c_info(meta.type_of<c.c_point>());
+    let bits = meta.c_info(meta.type_of<c.c_bits>());
+
+    var text = "";
+    if point.is_c_imported {
+        text = text + "imported";
+    } else {
+        text = text + "local";
+    }
+    if point.is_repr_c {
+        text = text + " repr_c";
+    } else {
+        text = text + " plain";
+    }
+    if point.is_union {
+        text = text + " union";
+    } else {
+        text = text + " struct";
+    }
+    if point.is_packed {
+        text = text + " packed";
+    } else {
+        text = text + " unpacked";
+    }
+    if point.layout_known {
+        text = text + " layout";
+    } else {
+        text = text + " no_layout";
+    }
+    if point.size == 8 {
+        text = text + " size=8";
+    } else {
+        text = text + " size=other";
+    }
+    if point.align == 4 {
+        text = text + " align=4";
+    } else {
+        text = text + " align=other";
+    }
+
+    let fields = point.fields;
+    if fields.len == 2 {
+        text = text + " fields=2";
+    } else {
+        text = text + " fields=other";
+    }
+    for field in fields {
+        text = text + " " + field.name + ":" + field.qualifiers + "@";
+        if field.offset == 0 {
+            text = text + "0";
+        } else {
+            text = text + "4";
+        }
+        if field.align == 4 {
+            text = text + "/4";
+        } else {
+            text = text + "/other";
+        }
+    }
+
+    if bits.is_repr_c {
+        text = text + " bits_c";
+    } else {
+        text = text + " bits_plain";
+    }
+    if bits.layout_known {
+        text = text + " bits_layout";
+    } else {
+        text = text + " bits_no_layout";
+    }
+    if bits.size == 4 {
+        text = text + " bits_size=4";
+    } else {
+        text = text + " bits_size=other";
+    }
+    let bitfields = bits.bitfields;
+    if bitfields.len == 2 {
+        text = text + " bitfields=2";
+    } else {
+        text = text + " bitfields=other";
+    }
+    for field in bitfields {
+        text = text + " " + field.name + ":" + field.ty.name + "=";
+        if field.width == 3 {
+            text = text + "3";
+        } else {
+            text = text + "5";
+        }
+        if field.is_signed {
+            text = text + "s";
+        } else {
+            text = text + "u";
+        }
+        if field.offset == 0 {
+            text = text + "@0";
+        } else {
+            text = text + "@3";
+        }
+        if field.ty.is_c_type {
+            text = text + "/c";
+        } else {
+            text = text + "/m";
+        }
+    }
+
+    let method = meta.method("c_report");
+    method.receiver_shared_self();
+    method.returns(meta.type_of<string_view>());
+    let body = meta.block();
+    meta.append(body, meta.return_value(meta.string_value(text)));
+    method.body(body);
+    meta.emit_impl(target.ty, meta.type_of<CReport>(), method);
+}
+
+@report
+struct Marker {
+    value: i32;
+}
+
+fn main() {
+    let marker = Marker { value: 1 };
+    print(marker.c_report());
+}

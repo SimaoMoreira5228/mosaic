@@ -29,7 +29,7 @@ namespace mosaic::driver {
 
 namespace {
 
-constexpr std::uint64_t cache_format_version = 21;
+constexpr std::uint64_t cache_format_version = 22;
 
 constexpr std::string_view compiler_version = MOSAIC_VERSION;
 
@@ -479,6 +479,10 @@ void add_summary_hashes(CacheKey& key, const Compilation& compilation) {
         key.field(summary.line_hash);
         key.field(summary.interface_hash);
         key.field(summary.codegen_hash);
+        key.field(std::to_string(summary.meta_dependencies.size()));
+        for (const std::string& dependency : summary.meta_dependencies) {
+            key.field(dependency);
+        }
     }
 }
 
@@ -547,6 +551,10 @@ std::vector<ModuleCacheKey> module_cache_keys(
         key.field(summary.line_hash);
         key.field(summary.interface_hash);
         key.field(summary.codegen_hash);
+        key.field(std::to_string(summary.meta_dependencies.size()));
+        for (const std::string& dependency : summary.meta_dependencies) {
+            key.field(dependency);
+        }
         std::vector<std::string> dependencies = direct_import_codegen_hashes(compilation, summary);
         key.field(std::to_string(dependencies.size()));
         for (const std::string& dependency : dependencies) {

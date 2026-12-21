@@ -45,11 +45,22 @@ struct FieldHandle {
 struct FunctionHandle {
     sema::DefId def = {};
     base::Symbol name = {};
+    std::string c_symbol;
     bool is_public = false;
     bool is_static = false;
     bool is_const = false;
     bool is_unsafe = false;
+    bool is_variadic = false;
+    bool is_extern_c = false;
     std::uint32_t parameter_count = 0;
+};
+
+struct BitfieldHandle {
+    base::Symbol name = {};
+    std::uint32_t offset = 0;
+    std::uint32_t width = 0;
+    bool is_signed = false;
+    sema::TypeRef type = {};
 };
 
 struct VariantHandle {
@@ -133,6 +144,8 @@ struct Value {
         AttributeInfo,
         VariantInfo,
         FunctionInfo,
+        BitfieldInfo,
+        CTypeInfo,
     };
 
     Kind kind = Kind::None;
@@ -143,6 +156,7 @@ struct Value {
     FieldHandle field;
     VariantHandle variant;
     FunctionHandle function;
+    BitfieldHandle bitfield;
     std::shared_ptr<std::vector<Value>> list;
     MethodSpecPtr method;
     std::shared_ptr<std::vector<ExprSpecPtr>> block;
@@ -183,6 +197,16 @@ struct ShapeHookRequest {
     base::Span span = {};
 };
 
+struct MetaDependency {
+    std::uint32_t unit = 0;
+    std::string material;
+};
+
+struct ExpansionResult {
+    bool changed = false;
+    std::vector<MetaDependency> dependencies;
+};
+
 class Expander {
   public:
     Expander(
@@ -195,7 +219,7 @@ class Expander {
         base::Diagnostics& diagnostics
     );
 
-    bool expand();
+    ExpansionResult expand();
 
   private:
     struct Flow {
@@ -227,6 +251,11 @@ class Expander {
     bool materialize_emitted();
     bool materialize_impl(const EmittedImpl& emitted);
     bool materialize_shape_hook(const ShapeHookRequest& hook);
+    [[nodiscard]] std::string source_slice(std::uint32_t unit, base::Span span) const;
+    [[nodiscard]] std::string describe_metadata_entries(std::uint32_t def) const;
+    [[nodiscard]] std::string
+    describe_type_dependency(const TypeHandlePtr& type, std::size_t depth) const;
+    [[nodiscard]] std::string describe_function_dependency(sema::DefId def) const;
     [[nodiscard]] sema::DefId meta_interface_def(std::string_view name) const;
     [[nodiscard]] TypeHandlePtr meta_interface(std::string_view name) const;
 
@@ -253,7 +282,7 @@ class Expander {
     void bind_pattern(std::uint32_t unit, front::PatternId pattern, const Value& value);
 
     [[nodiscard]] TypeHandlePtr type_from_ast(std::uint32_t unit, front::TypeId id);
-    [[nodiscard]] TypeHandlePtr type_from_ref(sema::TypeRef type);
+    [[nodiscard]] TypeHandlePtr type_from_ref(sema::TypeRef type) const;
     [[nodiscard]] TypeHandlePtr type_from_def(sema::DefId def);
     [[nodiscard]] bool
     require_interface(const TypeHandlePtr& type, sema::DefId iface, base::Span span);
@@ -304,6 +333,8 @@ class Expander {
     std::vector<GeneratorApplication> applications_;
     std::vector<EmittedImpl> emitted_;
     std::vector<ShapeHookRequest> shape_hooks_;
+    std::vector<MetaDependency> dependencies_;
+    std::vector<std::string> reflection_log_;
     std::map<MetadataKey, std::vector<MetadataEntry>> metadata_;
     std::unordered_map<std::uint32_t, std::uint8_t> grants_;
     std::unordered_map<std::uint32_t, Value> locals_;
@@ -316,7 +347,7 @@ class Expander {
     bool changed_ = false;
 };
 
-[[nodiscard]] bool expand(
+[[nodiscard]] ExpansionResult expand(
     std::vector<front::Ast>& asts,
     const std::vector<base::FileId>& files,
     const sema::Resolved& resolved,

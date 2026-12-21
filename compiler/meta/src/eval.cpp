@@ -1,6 +1,9 @@
 #include "expand.hpp"
 
 #include <format>
+
+#include "types/layout.hpp"
+#include "types/store.hpp"
 #include <span>
 #include <variant>
 
@@ -222,7 +225,8 @@ Expander::Flow Expander::eval_expr(std::uint32_t unit, front::ExprId id, std::si
         }
         const std::string_view name = interner_.resolve(field->name);
         const Value& value = base.value;
-        if (value.kind == Value::Kind::TypeInfo && value.type) {
+        if ((value.kind == Value::Kind::TypeInfo || value.kind == Value::Kind::CTypeInfo) &&
+            value.type) {
             if (name == "name") {
                 return Flow{
                     .kind = Flow::Kind::Value,
@@ -258,6 +262,141 @@ Expander::Flow Expander::eval_expr(std::uint32_t unit, front::ExprId id, std::si
                     kind == sema::TypeKind::CULongLong || kind == sema::TypeKind::CFloat ||
                     kind == sema::TypeKind::CDouble || kind == sema::TypeKind::CSize;
                 return Flow{.kind = Flow::Kind::Value, .value = bool_value(c_type)};
+            }
+            if (name == "is_c_scalar" && value.type->kind == TypeHandle::Kind::Sema) {
+                const sema::TypeKind kind = typed_.types.kind(value.type->type);
+                const bool c_type = kind == sema::TypeKind::CChar ||
+                    kind == sema::TypeKind::CShort || kind == sema::TypeKind::CInt ||
+                    kind == sema::TypeKind::CLong || kind == sema::TypeKind::CLongLong ||
+                    kind == sema::TypeKind::CUChar || kind == sema::TypeKind::CUShort ||
+                    kind == sema::TypeKind::CUInt || kind == sema::TypeKind::CULong ||
+                    kind == sema::TypeKind::CULongLong || kind == sema::TypeKind::CFloat ||
+                    kind == sema::TypeKind::CDouble || kind == sema::TypeKind::CSize;
+                return Flow{.kind = Flow::Kind::Value, .value = bool_value(c_type)};
+            }
+            if (value.type->kind == TypeHandle::Kind::Sema &&
+                typed_.types.kind(value.type->type) == sema::TypeKind::Adt) {
+                const sema::DefId def = typed_.types.adt_def(value.type->type);
+                const sema::AdtInfo* info = typed_.adts.find(def);
+                if (info == nullptr) {
+                    return Flow{.kind = Flow::Kind::Value, .value = bool_value(false)};
+                }
+                if (name == "is_repr_c") {
+                    return Flow{.kind = Flow::Kind::Value, .value = bool_value(info->repr_c)};
+                }
+                if (name == "is_union") {
+                    return Flow{.kind = Flow::Kind::Value, .value = bool_value(info->is_union)};
+                }
+                if (name == "is_packed") {
+                    return Flow{.kind = Flow::Kind::Value, .value = bool_value(info->packed)};
+                }
+                if (name == "repr_align") {
+                    return Flow{
+                        .kind = Flow::Kind::Value,
+                        .value = int_value(static_cast<std::int64_t>(info->align)),
+                    };
+                }
+                if (name == "is_c_imported") {
+                    const sema::Def& def_data = resolved_.package.defs[def];
+                    const std::string_view module_path =
+                        def_data.module.value < resolved_.package.modules.size()
+                        ? interner_.resolve(resolved_.package.modules[def_data.module].path)
+                        : std::string_view{};
+                    return Flow{
+                        .kind = Flow::Kind::Value,
+                        .value = bool_value(module_path.starts_with("c.h_")),
+                    };
+                }
+                if (name == "bitfields") {
+                    auto out = std::make_shared<std::vector<Value>>();
+                    for (std::uint32_t index = 0; index < resolved_.package.defs.size(); ++index) {
+                        const sema::DefId fn_def{index};
+                        const sema::FnSig* sig = typed_.sigs.fn(fn_def);
+                        if (sig == nullptr || !sig->bitfield) {
+                            continue;
+                        }
+                        if (!interner_.resolve(resolved_.package.defs[fn_def].name)
+                                 .starts_with("__mosaic_bf_get_")) {
+                            continue;
+                        }
+                        const auto args = typed_.types.args(sig->type);
+                        if (args.empty() || typed_.types.kind(args[0]) != sema::TypeKind::Raw) {
+                            continue;
+                        }
+                        const sema::TypeRef pointee = typed_.types.inner(args[0]);
+                        if (typed_.types.kind(pointee) != sema::TypeKind::Adt ||
+                            typed_.types.adt_def(pointee) != def) {
+                            continue;
+                        }
+                        const sema::BitfieldAccess& access = *sig->bitfield;
+                        const base::Symbol field_name = access.name.empty()
+                            ? resolved_.package.defs[fn_def].name
+                            : interner_.intern(access.name);
+                        out->push_back(
+                            Value{
+                                .kind = Value::Kind::BitfieldInfo,
+                                .bitfield = BitfieldHandle{
+                                    .name = field_name,
+                                    .offset = access.offset,
+                                    .width = access.width,
+                                    .is_signed = access.is_signed,
+                                    .type = typed_.types.ret(sig->type),
+                                },
+                            }
+                        );
+                    }
+                    return Flow{
+                        .kind = Flow::Kind::Value,
+                        .value = Value{.kind = Value::Kind::List, .list = std::move(out)},
+                    };
+                }
+            }
+            if (name == "size" || name == "align" || name == "layout_known") {
+                if (value.type->kind == TypeHandle::Kind::Sema &&
+                    typed_.types.kind(value.type->type) == sema::TypeKind::Adt) {
+                    const sema::DefId adt = typed_.types.adt_def(value.type->type);
+                    const auto recorded =
+                        metadata_.find(MetadataKey{.def = adt.value, .field = -1});
+                    if (recorded != metadata_.end()) {
+                        for (const MetadataEntry& entry : recorded->second) {
+                            if (entry.name == "c.layout" && entry.values.size() == 2 &&
+                                entry.values[0].has_integer && entry.values[1].has_integer) {
+                                if (name == "layout_known") {
+                                    return Flow{
+                                        .kind = Flow::Kind::Value,
+                                        .value = bool_value(true),
+                                    };
+                                }
+                                return Flow{
+                                    .kind = Flow::Kind::Value,
+                                    .value = int_value(
+                                        name == "size" ? entry.values[0].integer
+                                                       : entry.values[1].integer
+                                    ),
+                                };
+                            }
+                        }
+                    }
+                }
+                if (value.type->kind != TypeHandle::Kind::Sema) {
+                    return Flow{.kind = Flow::Kind::Value, .value = int_value(0)};
+                }
+                interp::TypeStore store;
+                interp::Layouts layouts(store, typed_);
+                const interp::RType rtype = store.convert(typed_.types, value.type->type, {});
+                const interp::Layout layout = layouts.of(rtype);
+                if (name == "layout_known") {
+                    return Flow{.kind = Flow::Kind::Value, .value = bool_value(layout.ok())};
+                }
+                if (!layout.ok()) {
+                    return Flow{.kind = Flow::Kind::Value, .value = int_value(0)};
+                }
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = int_value(
+                        static_cast<std::int64_t>(name == "size" ? layout.size : layout.align)
+                    ),
+                };
             }
             if (name == "methods" && value.type->kind == TypeHandle::Kind::Interface &&
                 value.type->def.valid()) {
@@ -440,6 +579,58 @@ Expander::Flow Expander::eval_expr(std::uint32_t unit, front::ExprId id, std::si
             if (name == "is_pub") {
                 return Flow{.kind = Flow::Kind::Value, .value = bool_value(value.field.is_pub)};
             }
+            if (name == "offset" || name == "align") {
+                interp::TypeStore store;
+                interp::Layouts layouts(store, typed_);
+                if (name == "offset") {
+                    const TypeHandlePtr parent = type_from_def(value.field.adt);
+                    if (!parent) {
+                        return Flow{.kind = Flow::Kind::Value, .value = int_value(0)};
+                    }
+                    const interp::RType rtype = store.convert(typed_.types, parent->type, {});
+                    const interp::Layout layout = layouts.of(rtype);
+                    if (!layout.ok() || value.field.field_index >= 64) {
+                        return Flow{.kind = Flow::Kind::Value, .value = int_value(0)};
+                    }
+                    return Flow{
+                        .kind = Flow::Kind::Value,
+                        .value = int_value(
+                            static_cast<std::int64_t>(
+                                layouts.field(layout, 0, value.field.field_index).offset
+                            )
+                        ),
+                    };
+                }
+                const interp::RType rtype = store.convert(typed_.types, value.field.type, {});
+                const interp::Layout layout = layouts.of(rtype);
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = int_value(static_cast<std::int64_t>(layout.ok() ? layout.align : 0)),
+                };
+            }
+            if (name == "qualifiers") {
+                const auto found = metadata_.find(
+                    MetadataKey{
+                        .def = value.field.adt.value,
+                        .field = static_cast<std::int32_t>(value.field.field_index),
+                    }
+                );
+                if (found != metadata_.end()) {
+                    for (const MetadataEntry& entry : found->second) {
+                        if (entry.name == "c.qualifier" && !entry.values.empty() &&
+                            entry.values[0].has_text) {
+                            return Flow{
+                                .kind = Flow::Kind::Value,
+                                .value = string_value(entry.values[0].text),
+                            };
+                        }
+                    }
+                }
+                return Flow{.kind = Flow::Kind::Value, .value = string_value("")};
+            }
+            if (name == "is_pub") {
+                return Flow{.kind = Flow::Kind::Value, .value = bool_value(value.field.is_pub)};
+            }
             if (name == "attributes") {
                 auto out = std::make_shared<std::vector<Value>>();
                 const auto found = metadata_.find(
@@ -499,6 +690,61 @@ Expander::Flow Expander::eval_expr(std::uint32_t unit, front::ExprId id, std::si
                 return Flow{
                     .kind = Flow::Kind::Value,
                     .value = bool_value(value.function.is_unsafe),
+                };
+            }
+            if (name == "c_symbol") {
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = string_value(value.function.c_symbol),
+                };
+            }
+            if (name == "is_variadic") {
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = bool_value(value.function.is_variadic),
+                };
+            }
+            if (name == "is_extern_c") {
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = bool_value(value.function.is_extern_c),
+                };
+            }
+        }
+        if (value.kind == Value::Kind::BitfieldInfo) {
+            if (name == "name") {
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = string_value(std::string(interner_.resolve(value.bitfield.name))),
+                };
+            }
+            if (name == "offset") {
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = int_value(static_cast<std::int64_t>(value.bitfield.offset)),
+                };
+            }
+            if (name == "width") {
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = int_value(static_cast<std::int64_t>(value.bitfield.width)),
+                };
+            }
+            if (name == "is_signed") {
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = bool_value(value.bitfield.is_signed),
+                };
+            }
+            if (name == "ty") {
+                const TypeHandlePtr type = type_from_ref(value.bitfield.type);
+                if (!type) {
+                    failed_ = true;
+                    return Flow{};
+                }
+                return Flow{
+                    .kind = Flow::Kind::Value,
+                    .value = Value{.kind = Value::Kind::TypeInfo, .type = type},
                 };
             }
         }

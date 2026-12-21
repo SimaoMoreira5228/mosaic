@@ -1,0 +1,1 @@
+imported repr_c struct unpacked layout size=8 align=4 fields=2 x:const@0/4 y:volatile@4/4 bits_plain bits_layout bits_size=4 bitfields=2 flags:c_uint=3u@0/c delta:c_int=5s@3/c

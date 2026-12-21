@@ -1,5 +1,6 @@
 #pragma once
 
+#include <span>
 #include <string_view>
 
 #include "ast/ast.hpp"
@@ -18,7 +19,8 @@ void fill_module_metadata(
     std::string_view source_path,
     std::string_view source_text,
     const front::Ast& ast,
-    const base::Interner& interner
+    const base::Interner& interner,
+    std::span<const std::string> meta_dependencies
 );
 
 }

@@ -144,13 +144,20 @@ void establish_summary_context(
         make_module_context(compilation, manifest_hash, contract_fingerprint(contracts_root));
 }
 
-void refresh_and_save_summaries(Compilation& compilation) {
+void refresh_and_save_summaries(
+    Compilation& compilation,
+    std::span<const std::vector<std::string>> meta_dependencies,
+    bool meta_ran
+) {
     const std::size_t count = compilation.initial_summaries.size();
     compilation.module_summaries.clear();
     compilation.module_summaries.reserve(compilation.set.asts.size());
 
     std::optional<ModuleSummaryStore> store = ModuleSummaryStore::open();
     for (std::size_t unit = 0; unit < compilation.set.asts.size(); ++unit) {
+        const std::span<const std::string> unit_meta = unit < meta_dependencies.size()
+            ? std::span<const std::string>(meta_dependencies[unit])
+            : std::span<const std::string>{};
         if (unit >= count) {
             const base::FileId file = compilation.set.files[unit];
             const std::string path(compilation.sources.file(file).path());
@@ -160,7 +167,8 @@ void refresh_and_save_summaries(Compilation& compilation) {
                 path,
                 text,
                 compilation.set.asts[unit],
-                compilation.interner
+                compilation.interner,
+                unit_meta
             ));
             continue;
         }
@@ -168,7 +176,7 @@ void refresh_and_save_summaries(Compilation& compilation) {
         ModuleSummary summary = std::move(compilation.initial_summaries[unit]);
         const base::FileId file = compilation.set.files[unit];
         const std::string path(compilation.sources.file(file).path());
-        const std::string text(compilation.sources.file(file).text());
+        const std::string text = std::string(compilation.sources.file(file).text());
         const front::Ast& ast = compilation.set.asts[unit];
 
         bool has_c_import = false;
@@ -179,17 +187,18 @@ void refresh_and_save_summaries(Compilation& compilation) {
             }
         }
         bool changed = false;
-        if (has_c_import || summary.source_hash != hash_source_text(text)) {
+        if (has_c_import || meta_ran || summary.source_hash != hash_source_text(text)) {
             changed = refresh_module_summary(
                 compilation.summary_context,
                 summary,
                 path,
                 text,
                 ast,
-                compilation.interner
+                compilation.interner,
+                unit_meta
             );
             if (summary.source_hash == hash_source_text(text)) {
-                changed = changed || has_c_import;
+                changed = changed || has_c_import || meta_ran;
             } else {
                 changed = true;
             }
@@ -345,6 +354,8 @@ void finish_analysis(Compilation& compilation) {
         return;
     }
 
+    std::vector<std::vector<std::string>> meta_dependencies;
+    bool meta_ran = false;
     if (needs_meta_expansion(compilation.set)) {
         sema::Typed meta_types;
         base::Diagnostics meta_diagnostics;
@@ -355,7 +366,7 @@ void finish_analysis(Compilation& compilation) {
             meta_types
         );
         if (!meta_diagnostics.has_errors()) {
-            const bool changed = mosaic::meta::expand(
+            const mosaic::meta::ExpansionResult expansion = mosaic::meta::expand(
                 compilation.set.asts,
                 compilation.set.files,
                 compilation.resolved,
@@ -367,7 +378,15 @@ void finish_analysis(Compilation& compilation) {
             if (compilation.diagnostics.has_errors()) {
                 return;
             }
-            if (changed) {
+            meta_ran = expansion.changed || !expansion.dependencies.empty();
+            meta_dependencies.resize(compilation.set.asts.size());
+            for (const mosaic::meta::MetaDependency& dependency : expansion.dependencies) {
+                if (dependency.unit >= meta_dependencies.size()) {
+                    continue;
+                }
+                meta_dependencies[dependency.unit].push_back(hash_source_text(dependency.material));
+            }
+            if (expansion.changed) {
                 units.clear();
                 units.reserve(compilation.set.asts.size());
                 for (std::size_t i = 0; i < compilation.set.asts.size(); ++i) {
@@ -401,7 +420,7 @@ void finish_analysis(Compilation& compilation) {
         aggregate_abi_conformant
     );
 
-    refresh_and_save_summaries(compilation);
+    refresh_and_save_summaries(compilation, meta_dependencies, meta_ran);
 }
 
 }

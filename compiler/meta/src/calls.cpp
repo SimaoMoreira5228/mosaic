@@ -210,6 +210,15 @@ Expander::Flow Expander::eval_meta_call(
         return Flow{};
     };
 
+    if (name == "c_info") {
+        if (args.size() != 1 || args[0].kind != Value::Kind::TypeInfo || !args[0].type) {
+            return error("meta.c_info expects a type");
+        }
+        return Flow{
+            .kind = Flow::Kind::Value,
+            .value = Value{.kind = Value::Kind::CTypeInfo, .type = args[0].type},
+        };
+    }
     if (name == "type_of") {
         const auto generics = ast.type_lists[call.generics];
         if (generics.size() != 1) {
@@ -219,6 +228,7 @@ Expander::Flow Expander::eval_meta_call(
         if (!type) {
             return error("cannot resolve reflection type");
         }
+        reflection_log_.push_back("reflected " + describe_type_dependency(type, 0));
         return Flow{
             .kind = Flow::Kind::Value,
             .value = Value{.kind = Value::Kind::TypeInfo, .type = std::move(type)},
@@ -445,6 +455,7 @@ Expander::Flow Expander::eval_meta_call(
             if (sig == nullptr) {
                 continue;
             }
+            reflection_log_.push_back(describe_function_dependency(def));
             return Flow{
                 .kind = Flow::Kind::Value,
                 .value = Value{
@@ -452,10 +463,13 @@ Expander::Flow Expander::eval_meta_call(
                     .function = FunctionHandle{
                         .def = def,
                         .name = data.name,
+                        .c_symbol = sig->c_symbol,
                         .is_public = data.is_pub,
                         .is_static = sig->is_static,
                         .is_const = fn->is_const,
                         .is_unsafe = sig->is_unsafe,
+                        .is_variadic = sig->is_c_variadic,
+                        .is_extern_c = sig->is_extern_c,
                         .parameter_count =
                             static_cast<std::uint32_t>(typed_.types.args(sig->type).size()),
                     },

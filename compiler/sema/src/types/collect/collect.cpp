@@ -231,6 +231,16 @@ class Collector {
 
         const auto library_attribute = [&](const front::Ast& ast, const front::Attr& attr) {
             const auto segments = ast.symbol_lists[attr.path];
+            std::string full_path;
+            for (const base::Symbol segment : segments) {
+                if (!full_path.empty()) {
+                    full_path += '.';
+                }
+                full_path += interner_.resolve(segment);
+            }
+            if (full_path == "c.layout" || full_path == "c.qualifier") {
+                return true;
+            }
             const std::string prefix = segments.size() > 1 ? [&] {
                 std::string joined;
                 for (std::size_t i = 0; i + 1 < segments.size(); ++i) {

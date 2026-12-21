@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "translation.hpp"
+#include "clang/AST/RecordLayout.h"
 
 namespace mosaic::c_import {
 
@@ -90,8 +91,18 @@ void Translation::emit_records() {
             }
         }
 
+        if (record.decl->isCompleteDefinition()) {
+            const clang::ASTRecordLayout& layout = context_.getASTRecordLayout(record.decl);
+            out_ += std::format(
+                "@c.layout({}, {})\n",
+                layout.getSize().getQuantity(),
+                layout.getAlignment().getQuantity()
+            );
+        }
         if (!fields.empty() && record.decl->isUnion()) {
             out_ += "@repr(union)\n";
+        } else if (!fields.empty()) {
+            out_ += "@repr(C)\n";
         }
         out_ += "pub struct ";
         out_ += record.name;
@@ -107,12 +118,39 @@ void Translation::emit_records() {
         }
 
         out_ += '\n';
-        for (const auto& [name, type] : fields) {
+        std::size_t field_index = 0;
+        for (const clang::FieldDecl* field : record.decl->fields()) {
+            if (field_index >= fields.size()) {
+                break;
+            }
+            const clang::QualType field_type = field->getType();
+            std::string qualifiers;
+            if (field_type.isConstQualified()) {
+                qualifiers += "const";
+            }
+            if (field_type.isVolatileQualified()) {
+                if (!qualifiers.empty()) {
+                    qualifiers += " ";
+                }
+                qualifiers += "volatile";
+            }
+            if (field_type.isRestrictQualified()) {
+                if (!qualifiers.empty()) {
+                    qualifiers += " ";
+                }
+                qualifiers += "restrict";
+            }
+            if (!qualifiers.empty()) {
+                out_ += "    @c.qualifier(\"";
+                out_ += qualifiers;
+                out_ += "\")\n";
+            }
             out_ += "    pub ";
-            out_ += name;
+            out_ += fields[field_index].first;
             out_ += ": ";
-            out_ += type;
+            out_ += fields[field_index].second;
             out_ += ";\n";
+            ++field_index;
         }
         out_ += "}\n\n";
     }

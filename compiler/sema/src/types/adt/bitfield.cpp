@@ -40,12 +40,12 @@ std::optional<BitfieldAccess> decode_bitfield(
     }
 
     const std::span<const front::ExprId> args = ast.expr_lists[attr.args];
-    if (args.size() != 3) {
+    if (args.size() != 3 && args.size() != 4) {
         diagnostics.error(
             type_error::bitfield,
             file,
             attr.span,
-            "`@bitfield` needs three arguments: offset, width and signed"
+            "`@bitfield` needs offset, width, signed and an optional field name"
         );
         return std::nullopt;
     }
@@ -110,10 +110,26 @@ std::optional<BitfieldAccess> decode_bitfield(
         return std::nullopt;
     }
 
+    std::string field_name;
+    if (args.size() == 4) {
+        const auto* literal = std::get_if<front::LiteralExpr>(&ast.exprs[args[3]].data);
+        if (literal == nullptr || literal->literal.kind != front::LiteralKind::String) {
+            diagnostics.error(
+                type_error::bitfield,
+                file,
+                ast.exprs[args[3]].span,
+                "the bitfield field name must be a string literal"
+            );
+            return std::nullopt;
+        }
+        field_name = std::string(ast.strings[literal->literal.bytes()]);
+    }
+
     return BitfieldAccess{
         .offset = static_cast<std::uint32_t>(*offset),
         .width = static_cast<std::uint32_t>(*width),
         .is_signed = *is_signed != 0,
+        .name = std::move(field_name),
     };
 }
 
