@@ -33,14 +33,16 @@ int check_command(
     MirMode mode,
     DiagnosticFormat format,
     std::string_view target,
-    std::string_view sysroot
+    std::string_view sysroot,
+    int jobs = 0
 );
 
 [[nodiscard]] CheckReport check_report(
     const std::vector<std::string>& paths,
     MirMode mode,
     std::string_view target,
-    std::string_view sysroot
+    std::string_view sysroot,
+    int jobs = 0
 );
 
 int check_watch_command(
@@ -49,7 +51,8 @@ int check_watch_command(
     DiagnosticFormat format,
     std::string_view target,
     std::string_view sysroot,
-    int interval_ms
+    int interval_ms,
+    int jobs = 0
 );
 
 int run_command(
@@ -57,7 +60,8 @@ int run_command(
     bool trace,
     bool paranoid,
     std::string_view target,
-    std::string_view sysroot
+    std::string_view sysroot,
+    int jobs = 0
 );
 
 int fmt_command(const std::vector<std::string>& arguments);

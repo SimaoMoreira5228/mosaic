@@ -712,14 +712,24 @@ void Generator::assemble_split(SplitC& out) {
         const std::string path = module_path(range.unit);
         const auto [entry, inserted] = indexes.try_emplace(path, out.modules.size());
         if (inserted) {
-            out.modules.push_back(ModuleC{.path = path, .text = "#include \"shared.h\"\n\n"});
+            out.modules.push_back(
+                ModuleC{
+                    .path = path,
+                    .module = path,
+                    .text = "#include \"shared.h\"\n\n",
+                }
+            );
         }
 
         const std::string_view text = all.substr(range.start, range.end - range.start);
         out.modules[entry->second].text.append(text);
 
         out.functions.push_back(
-            ModuleC{.path = range.name, .text = "#include \"shared.h\"\n\n" + std::string(text)}
+            ModuleC{
+                .path = range.name,
+                .module = path,
+                .text = "#include \"shared.h\"\n\n" + std::string(text),
+            }
         );
     }
 }

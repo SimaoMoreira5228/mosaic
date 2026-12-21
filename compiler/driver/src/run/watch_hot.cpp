@@ -118,6 +118,7 @@ bool build_shared_library(
     arguments.shared = true;
     arguments.target = options.target;
     arguments.sysroot = options.sysroot;
+    arguments.jobs = options.jobs;
     return build_command(arguments) == exit_ok;
 }
 
@@ -237,6 +238,7 @@ int watch_hot(
         Compilation next_compilation;
         next_compilation.target = options.target;
         next_compilation.sysroot = options.sysroot;
+        next_compilation.jobs = options.jobs;
         if (!analyze(next_compilation, paths)) {
             std::cerr << "error: cannot read the watched sources\n";
             continue;

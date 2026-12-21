@@ -13,12 +13,12 @@ constexpr std::size_t max_copy_depth = 16;
 
 }
 
-bool BodyChecker::is_arena_type(TypeRef type) const {
-    if (ctx_.typed.types.kind(type) != TypeKind::Adt) {
+bool BodyChecker::is_arena_type(TypeRef type) {
+    if (report_table().kind(type) != TypeKind::Adt) {
         return false;
     }
 
-    const AdtInfo* info = ctx_.typed.adts.find(ctx_.typed.types.adt_def(type));
+    const AdtInfo* info = ctx_.typed.adts.find(report_table().adt_def(type));
     return info != nullptr && info->is_arena;
 }
 
@@ -41,7 +41,7 @@ bool BodyChecker::is_copy_type(TypeRef type, std::size_t depth) {
         return false;
     }
 
-    TypeTable& table = ctx_.typed.types;
+    TypeTable& table = report_table();
     const TypeNode node = table.node(type);
 
     switch (node.kind) {
@@ -178,8 +178,8 @@ void BodyChecker::report_arena(const BoundCheck& bound, Finalizer& finalizer) {
         std::format(
             "values placed in the arena `{}` must be `Copy`, but `{}` is not, because an arena "
             "reset does not run drop glue",
-            type_name(ctx_.typed, package_, ctx_.interner, allocator),
-            type_name(ctx_.typed, package_, ctx_.interner, stored)
+            show_report(allocator),
+            show_report(stored)
         )
     );
 }

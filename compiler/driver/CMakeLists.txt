@@ -17,6 +17,9 @@ add_executable(mosaic
     src/c/analyze/c_analyze_sarif.cpp
     src/build/build_identity.cpp
     src/build/cache.cpp
+    src/build/module_store.cpp
+    src/build/module_interface.cpp
+    src/build/module_summary.cpp
     src/diagnostics/checkfree.cpp
     src/diagnostics/diagnostics_json.cpp
     src/diagnostics/diagnostics_sarif.cpp
@@ -292,6 +295,13 @@ if(MOSAIC_BUILD_TESTS)
             -DMOSAIC=$<TARGET_FILE:mosaic>
             -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_cache
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cache.cmake
+    )
+
+    add_test(NAME driver.incremental_gates
+        COMMAND ${CMAKE_COMMAND}
+            -DMOSAIC=$<TARGET_FILE:mosaic>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/driver_incremental_gates
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/incremental_gates.cmake
     )
 
     add_test(NAME driver.profile

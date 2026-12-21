@@ -138,11 +138,12 @@ struct MethodHit {
 
 class BodyChecker {
   public:
-    BodyChecker(CheckContext& context, std::uint32_t unit);
+    BodyChecker(CheckContext& context, std::uint32_t unit, bool isolated = false);
 
     void check_fn(front::ItemId item, const FnSig& sig);
     void check_const(front::ItemId item, DefId def);
     void check_test(front::ItemId item);
+    void merge_isolated_types(TypeTable& global);
 
   private:
     struct ExprVisitor;
@@ -377,9 +378,13 @@ class BodyChecker {
     [[nodiscard]] bool param_has_bound(const TypeNode& param, DefId interface, std::size_t depth);
     [[nodiscard]] bool has_class(TypeRef type, InterfaceClass wanted);
     [[nodiscard]] bool adt_has_class(DefId adt, InterfaceClass wanted) const;
-    [[nodiscard]] bool is_arena_type(TypeRef type) const;
+    [[nodiscard]] bool is_arena_type(TypeRef type);
     [[nodiscard]] bool param_is_copy(const TypeNode& param);
     [[nodiscard]] bool is_copy_type(TypeRef type, std::size_t depth);
+    [[nodiscard]] TypeTable& report_table() {
+        return isolated_ ? types_ : ctx_.typed.types;
+    }
+    [[nodiscard]] std::string show_report(TypeRef type);
     [[nodiscard]] bool is_allocator_param(const front::GenericParam& param, std::uint32_t unit);
     void add_arena_pairs(
         std::uint32_t unit,
@@ -421,6 +426,7 @@ class BodyChecker {
     std::size_t depth_ = 0;
     std::size_t errors_before_ = 0;
     bool depth_reported_ = false;
+    bool isolated_ = false;
 };
 
 class BodyChecker::DepthGuard {

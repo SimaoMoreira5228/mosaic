@@ -33,4 +33,10 @@ class TypePrinter {
     Inference* inference_;
 };
 
+[[nodiscard]] std::string type_name(
+    const TypeTable& types,
+    const Package& package,
+    const base::Interner& interner,
+    TypeRef type
+);
 }

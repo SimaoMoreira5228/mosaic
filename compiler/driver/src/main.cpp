@@ -81,6 +81,7 @@ int main(int argc, char** argv) {
         mosaic::driver::DiagnosticFormat format = mosaic::driver::DiagnosticFormat::Human;
         bool watch = false;
         int watch_interval_ms = 200;
+        int jobs = 0;
         std::string target;
         std::string sysroot;
         std::vector<std::string> paths;
@@ -98,6 +99,24 @@ int main(int argc, char** argv) {
                 mode.contracts.emplace_back(argument.substr(11));
             } else if (argument == "--watch") {
                 watch = true;
+            } else if (argument == "--jobs" || argument.starts_with("--jobs=")) {
+                std::string_view value;
+                if (argument == "--jobs") {
+                    if (i + 1 >= argc) {
+                        std::cerr << "error: --jobs expects a positive integer\n";
+                        return exit_usage;
+                    }
+                    value = argv[++i];
+                } else {
+                    value = argument.substr(7);
+                }
+                const auto parsed_jobs =
+                    std::from_chars(value.data(), value.data() + value.size(), jobs);
+                if (parsed_jobs.ec != std::errc{} ||
+                    parsed_jobs.ptr != value.data() + value.size() || jobs < 1) {
+                    std::cerr << "error: --jobs expects a positive integer\n";
+                    return exit_usage;
+                }
             } else if (argument == "--watch-interval-ms" && i + 1 < argc) {
                 try {
                     watch_interval_ms = std::stoi(argv[++i]);
@@ -150,9 +169,17 @@ int main(int argc, char** argv) {
             }
         }
         if (watch) {
-            return check_watch_command(paths, mode, format, target, sysroot, watch_interval_ms);
+            return check_watch_command(
+                paths,
+                mode,
+                format,
+                target,
+                sysroot,
+                watch_interval_ms,
+                jobs
+            );
         }
-        return check_command(paths, mode, format, target, sysroot);
+        return check_command(paths, mode, format, target, sysroot, jobs);
     }
     if (command == "emit-mir") {
         bool verify_flag = false;
@@ -426,6 +453,7 @@ int main(int argc, char** argv) {
         bool debug = false;
         bool paranoid = false;
         int watch_interval_ms = 200;
+        int jobs = 0;
         std::string target;
         std::string sysroot;
         std::vector<std::string> paths;
@@ -433,6 +461,24 @@ int main(int argc, char** argv) {
             const std::string_view argument = argv[i];
             if (argument == "--trace") {
                 trace = true;
+            } else if (argument == "--jobs" || argument.starts_with("--jobs=")) {
+                std::string_view value;
+                if (argument == "--jobs") {
+                    if (i + 1 >= argc) {
+                        std::cerr << "error: --jobs expects a positive integer\n";
+                        return exit_usage;
+                    }
+                    value = argv[++i];
+                } else {
+                    value = argument.substr(7);
+                }
+                const auto parsed_jobs =
+                    std::from_chars(value.data(), value.data() + value.size(), jobs);
+                if (parsed_jobs.ec != std::errc{} ||
+                    parsed_jobs.ptr != value.data() + value.size() || jobs < 1) {
+                    std::cerr << "error: --jobs expects a positive integer\n";
+                    return exit_usage;
+                }
             } else if (argument == "--paranoid") {
                 paranoid = true;
             } else if (argument == "--debug") {
@@ -500,6 +546,7 @@ int main(int argc, char** argv) {
                     .trace = trace,
                     .target = target,
                     .sysroot = sysroot,
+                    .jobs = jobs,
                 }
             );
         }
@@ -510,9 +557,10 @@ int main(int argc, char** argv) {
             arguments.debug = true;
             arguments.target = target;
             arguments.sysroot = sysroot;
+            arguments.jobs = jobs;
             return mosaic::driver::build_command(arguments);
         }
-        return run_command(paths, trace, paranoid, target, sysroot);
+        return run_command(paths, trace, paranoid, target, sysroot, jobs);
     }
     if (command == "fmt") {
         return fmt_command(std::vector<std::string>(argv + 2, argv + argc));

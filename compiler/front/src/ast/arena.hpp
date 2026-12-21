@@ -36,6 +36,10 @@ template <typename Tag, typename T> class Arena {
         return items_.size();
     }
 
+    [[nodiscard]] const std::vector<T>& storage() const {
+        return items_;
+    }
+
   private:
     std::vector<T> items_;
 };
@@ -67,6 +71,10 @@ template <typename T> class ListPool {
         return items_.size();
     }
 
+    [[nodiscard]] const std::vector<T>& storage() const {
+        return items_;
+    }
+
   private:
     std::vector<T> items_;
 };
@@ -94,6 +102,10 @@ class BytePool {
 
     [[nodiscard]] std::size_t size() const {
         return bytes_.size();
+    }
+
+    [[nodiscard]] std::string_view data() const {
+        return bytes_;
     }
 
   private:

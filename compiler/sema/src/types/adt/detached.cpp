@@ -52,7 +52,7 @@ class DetachedClassifier {
     };
 
     [[nodiscard]] std::string name(TypeRef type) const {
-        return type_name(typed_, package_, interner_, type);
+        return TypePrinter(types_, package_, interner_, nullptr).show(type);
     }
 
     [[nodiscard]] std::optional<DetachedIssue>

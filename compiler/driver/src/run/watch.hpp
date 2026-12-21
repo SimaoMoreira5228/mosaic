@@ -14,6 +14,7 @@ struct WatchOptions {
     bool trace = false;
     std::string target;
     std::string sysroot;
+    int jobs = 0;
 };
 
 struct FileStamp {

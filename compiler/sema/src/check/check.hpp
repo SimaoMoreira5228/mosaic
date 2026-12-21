@@ -10,7 +10,8 @@ namespace mosaic::sema {
 [[nodiscard]] Typed check_package(
     const Resolved& resolved,
     const base::Interner& interner,
-    base::Diagnostics& diagnostics
+    base::Diagnostics& diagnostics,
+    int jobs = 1
 );
 
 }

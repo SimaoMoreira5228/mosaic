@@ -132,4 +132,7 @@ class TypeTable {
     std::size_t occupied_ = 0;
 };
 
+[[nodiscard]] TypeRef
+import_type(TypeTable& global, const TypeTable& local, TypeRef type, std::vector<TypeRef>& memo);
+
 }

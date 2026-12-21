@@ -108,13 +108,13 @@ TypeRef BodyChecker::check_intrinsic(
                 ctx_.interner,
                 ctx_.lowerer,
                 ctx_.typed,
-                ctx_.typed.types,
+                types_,
                 type
             );
             if (!issue) {
                 return true;
             }
-            const std::string shown = type_name(ctx_.typed, package_, ctx_.interner, type);
+            const std::string shown = printer_.show(type);
             if (issue->path.empty()) {
                 error(
                     type_error::not_detached,

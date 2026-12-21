@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "build/module_summary.hpp"
 #include "c/import/std_imports.hpp"
 #include "check/check.hpp"
 #include "contract.hpp"
@@ -38,6 +39,12 @@ struct Compilation {
     std::vector<std::string> contract_paths;
     std::vector<std::string> input_paths;
     c_contract::ContractSet contracts;
+    int jobs = 0;
+    ModuleContext summary_context;
+    std::vector<ModuleSummary> module_summaries;
+    std::vector<ModuleSummary> initial_summaries;
+    std::vector<bool> initial_parse_clean;
+    ModuleSummaryStats summary_stats;
 };
 
 std::vector<std::string> expand_paths(const std::vector<std::string>& paths);
@@ -47,6 +54,8 @@ std::optional<Project> current_project_or_report();
 bool analyze(Compilation& compilation, const std::vector<std::string>& paths);
 
 bool analyze_text(Compilation& compilation, std::string path, std::string text);
+
+std::string analysis_summary_text(const Compilation& compilation);
 
 int run_program(Compilation& compilation, bool trace, bool paranoid = false);
 

@@ -1,6 +1,7 @@
 #include "types/core/table.hpp"
 
 #include <algorithm>
+#include <vector>
 
 namespace mosaic::sema {
 
@@ -218,6 +219,86 @@ void TypeTable::grow() {
         slots_[i] = base_size_ + static_cast<std::uint32_t>(index) + 1;
         ++occupied_;
     }
+}
+
+TypeRef
+import_type(TypeTable& global, const TypeTable& local, TypeRef type, std::vector<TypeRef>& memo) {
+    if (!type.valid() || !local.is_local(type)) {
+        return type;
+    }
+
+    const std::size_t base = local.base_size();
+    const std::size_t index = type.value - base;
+    if (memo.size() <= index) {
+        memo.resize(local.size() - base, TypeRef{});
+    }
+    if (memo[index].valid()) {
+        return memo[index];
+    }
+
+    const TypeNode node = local.node(type);
+    TypeRef result;
+    switch (node.kind) {
+    case TypeKind::Ref:
+        result = global.ref(import_type(global, local, TypeRef{node.a}, memo), false);
+        break;
+    case TypeKind::RefMut:
+        result = global.ref(import_type(global, local, TypeRef{node.a}, memo), true);
+        break;
+    case TypeKind::Raw:
+        result = global.raw(import_type(global, local, TypeRef{node.a}, memo));
+        break;
+    case TypeKind::Slice:
+        result = global.slice(import_type(global, local, TypeRef{node.a}, memo), false);
+        break;
+    case TypeKind::SliceMut:
+        result = global.slice(import_type(global, local, TypeRef{node.a}, memo), true);
+        break;
+    case TypeKind::Array:
+        result = global.array(
+            import_type(global, local, TypeRef{node.a}, memo),
+            local.array_length(type)
+        );
+        break;
+    case TypeKind::Adt: {
+        std::vector<TypeRef> args;
+        for (const TypeRef arg : local.args_of(node)) {
+            args.push_back(import_type(global, local, arg, memo));
+        }
+        result = global.adt(DefId{node.a}, args);
+        break;
+    }
+    case TypeKind::Fn:
+    case TypeKind::FnOnce: {
+        std::vector<TypeRef> args;
+        for (const TypeRef arg : local.args_of(node)) {
+            args.push_back(import_type(global, local, arg, memo));
+        }
+        const TypeRef ret = import_type(global, local, TypeRef{node.a}, memo);
+        result = node.kind == TypeKind::Fn ? global.fn(args, ret) : global.fn_once(args, ret);
+        break;
+    }
+    case TypeKind::Closure:
+        result = global.closure(node.a);
+        break;
+    case TypeKind::Distinct:
+        result = global.distinct(DefId{node.a}, import_type(global, local, TypeRef{node.b}, memo));
+        break;
+    case TypeKind::Param:
+        result = global.param(node.b, node.a);
+        break;
+    case TypeKind::SelfParam:
+        result = global.self_param(DefId{node.a});
+        break;
+    case TypeKind::Infer:
+        result = global.infer(node.a);
+        break;
+    default:
+        result = TypeTable::primitive(node.kind);
+        break;
+    }
+    memo[index] = result;
+    return result;
 }
 
 }

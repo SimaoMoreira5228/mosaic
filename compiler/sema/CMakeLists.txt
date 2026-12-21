@@ -96,6 +96,7 @@ if(MOSAIC_BUILD_TESTS)
         tests/patterns.cpp
         tests/programs.cpp
         tests/type_table.cpp
+        tests/parallel.cpp
     )
     target_link_libraries(mosaic_sema_tests PRIVATE mosaic::sema)
 

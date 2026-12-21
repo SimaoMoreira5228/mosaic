@@ -1,4 +1,6 @@
 add_library(mosaic_front
+    src/ast/codec/decode.cpp
+    src/ast/codec/encode.cpp
     src/ast/dump/dump.cpp
     src/ast/dump/dump_expr.cpp
     src/ast/dump/dump_item.cpp
@@ -26,6 +28,7 @@ mosaic_target_warnings(mosaic_front)
 if(MOSAIC_BUILD_TESTS)
     mosaic_add_unit_tests(mosaic_front_tests
         tests/ast.cpp
+        tests/ast_codec.cpp
         tests/dump_depth.cpp
         tests/lexer.cpp
         tests/literal.cpp

@@ -55,6 +55,8 @@ class Diagnostics {
         return items_;
     }
 
+    void append(const Diagnostic& diagnostic);
+
     [[nodiscard]] bool has_errors() const {
         return error_count_ > 0;
     }

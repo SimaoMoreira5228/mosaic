@@ -12,6 +12,8 @@
 #include <unordered_set>
 #include <utility>
 
+#include "ast/codec.hpp"
+#include "build/module_store.hpp"
 #include "c/contract/c_contracts.hpp"
 #include "c/import/c_imports.hpp"
 #include "check.hpp"
@@ -22,6 +24,7 @@
 #include "package/resolve.hpp"
 #include "parser/parser.hpp"
 #include "project/deps/resolve.hpp"
+#include "project/package/digest.hpp"
 #include "project/package/manifest.hpp"
 #include "run.hpp"
 #include "run/foreign.hpp"
@@ -72,17 +75,134 @@ std::string canonical_path(std::string_view path) {
     return error ? std::string(path) : canonical.string();
 }
 
-void add_parsed(Compilation& compilation, base::FileId file) {
+void add_parsed(Compilation& compilation, base::FileId file, const std::string& source_text) {
     compilation.input_paths.push_back(std::string(compilation.sources.file(file).path()));
     compilation.set.files.push_back(file);
-    compilation.set.asts.push_back(
-        mosaic::front::parse(
-            file,
-            compilation.sources.file(file).text(),
-            compilation.interner,
-            compilation.diagnostics
-        )
+    const std::string& path = std::string(compilation.sources.file(file).path());
+
+    std::optional<ModuleSummary> loaded;
+    if (std::optional<ModuleSummaryStore> store = ModuleSummaryStore::open()) {
+        bool corrupt = false;
+        loaded = store->load(compilation.summary_context, path, source_text, corrupt);
+        if (corrupt) {
+            ++compilation.summary_stats.corrupt;
+        }
+        if (loaded) {
+            front::Ast ast;
+            if (front::decode_ast(loaded->ast_bytes, compilation.interner, ast)) {
+                compilation.set.asts.push_back(std::move(ast));
+                compilation.initial_summaries.push_back(std::move(*loaded));
+                compilation.initial_parse_clean.push_back(true);
+                ++compilation.summary_stats.loaded;
+                return;
+            }
+            ++compilation.summary_stats.corrupt;
+            store->remove(compilation.summary_context, path, source_text);
+        }
+    }
+
+    const std::size_t errors_before = compilation.diagnostics.error_count();
+    front::Ast parsed =
+        front::parse(file, source_text, compilation.interner, compilation.diagnostics);
+    compilation.initial_parse_clean.push_back(
+        compilation.diagnostics.error_count() == errors_before
     );
+    compilation.initial_summaries.push_back(summarize_module(
+        compilation.summary_context,
+        path,
+        source_text,
+        parsed,
+        compilation.interner
+    ));
+    compilation.set.asts.push_back(std::move(parsed));
+    ++compilation.summary_stats.parsed;
+}
+
+std::string manifest_text_hash(const std::filesystem::path& path) {
+    std::string contents;
+    if (!read_file(path.string(), contents)) {
+        return "unavailable";
+    }
+    return hash_source_text(contents);
+}
+
+void establish_summary_context(
+    Compilation& compilation,
+    const std::filesystem::path& manifest_path,
+    const std::string& fallback_root
+) {
+    std::string manifest_hash = "none";
+    std::string contracts_root = fallback_root;
+    if (!manifest_path.empty()) {
+        manifest_hash = manifest_text_hash(manifest_path);
+        contracts_root = manifest_path.parent_path().string();
+    }
+    compilation.summary_context =
+        make_module_context(compilation, manifest_hash, contract_fingerprint(contracts_root));
+}
+
+void refresh_and_save_summaries(Compilation& compilation) {
+    const std::size_t count = compilation.initial_summaries.size();
+    compilation.module_summaries.clear();
+    compilation.module_summaries.reserve(compilation.set.asts.size());
+
+    std::optional<ModuleSummaryStore> store = ModuleSummaryStore::open();
+    for (std::size_t unit = 0; unit < compilation.set.asts.size(); ++unit) {
+        if (unit >= count) {
+            const base::FileId file = compilation.set.files[unit];
+            const std::string path(compilation.sources.file(file).path());
+            const std::string& text = std::string(compilation.sources.file(file).text());
+            compilation.module_summaries.push_back(summarize_module(
+                compilation.summary_context,
+                path,
+                text,
+                compilation.set.asts[unit],
+                compilation.interner
+            ));
+            continue;
+        }
+
+        ModuleSummary summary = std::move(compilation.initial_summaries[unit]);
+        const base::FileId file = compilation.set.files[unit];
+        const std::string path(compilation.sources.file(file).path());
+        const std::string text(compilation.sources.file(file).text());
+        const front::Ast& ast = compilation.set.asts[unit];
+
+        bool has_c_import = false;
+        for (const front::Import& import : ast.imports[ast.module.imports]) {
+            if (import.is_c) {
+                has_c_import = true;
+                break;
+            }
+        }
+        bool changed = false;
+        if (has_c_import || summary.source_hash != hash_source_text(text)) {
+            changed = refresh_module_summary(
+                compilation.summary_context,
+                summary,
+                path,
+                text,
+                ast,
+                compilation.interner
+            );
+            if (summary.source_hash == hash_source_text(text)) {
+                changed = changed || has_c_import;
+            } else {
+                changed = true;
+            }
+        }
+        if (summary.ast_bytes.empty()) {
+            summary.ast_bytes = front::encode_ast(ast, compilation.interner);
+            changed = true;
+        }
+        const bool was_cached = summary.from_cache;
+        if (store && compilation.initial_parse_clean[unit] && (!was_cached || changed)) {
+            if (store->save(compilation.summary_context, summary, path, text)) {
+                ++compilation.summary_stats.saved;
+            }
+        }
+        compilation.module_summaries.push_back(std::move(summary));
+    }
 }
 
 void check_profile(Compilation& compilation) {
@@ -197,17 +317,25 @@ void finish_analysis(Compilation& compilation) {
         return;
     }
 
-    compilation.typed =
-        sema::check_package(compilation.resolved, compilation.interner, compilation.diagnostics);
+    compilation.typed = sema::check_package(
+        compilation.resolved,
+        compilation.interner,
+        compilation.diagnostics,
+        compilation.jobs
+    );
+
+    refresh_and_save_summaries(compilation);
 }
 
 }
 
 bool analyze(Compilation& compilation, const std::vector<std::string>& paths) {
+    std::filesystem::path manifest_path;
     if (!paths.empty()) {
         std::string error;
         const std::optional<std::filesystem::path> manifest = find_project_manifest(paths.front());
         if (manifest) {
+            manifest_path = *manifest;
             const std::optional<Manifest> loaded = load_manifest(*manifest, error);
             if (loaded) {
                 compilation.set.profile = loaded->profile;
@@ -216,13 +344,23 @@ bool analyze(Compilation& compilation, const std::vector<std::string>& paths) {
         }
     }
 
+    establish_summary_context(
+        compilation,
+        manifest_path,
+        paths.empty() ? std::string{} : std::filesystem::path(paths.front()).parent_path().string()
+    );
+
     for (const std::string& path : paths) {
-        const auto added = load_source(path, compilation.sources);
+        std::string text;
+        if (!read_file(path, text)) {
+            return false;
+        }
+        const auto added = compilation.sources.add(path, text);
         if (!added) {
             return false;
         }
 
-        add_parsed(compilation, *added);
+        add_parsed(compilation, *added, text);
     }
 
     finish_analysis(compilation);
@@ -230,12 +368,14 @@ bool analyze(Compilation& compilation, const std::vector<std::string>& paths) {
 }
 
 bool analyze_text(Compilation& compilation, std::string path, std::string text) {
+    establish_summary_context(compilation, {}, std::filesystem::path(path).parent_path().string());
+    const std::string source_text = text;
     const auto added = compilation.sources.add(std::move(path), std::move(text));
     if (!added) {
         return false;
     }
 
-    add_parsed(compilation, *added);
+    add_parsed(compilation, *added, source_text);
     finish_analysis(compilation);
     return true;
 }
@@ -252,10 +392,15 @@ ProjectCheck analyze_project(
     }
 
     std::string error;
+    if (const std::optional<Manifest> loaded = load_manifest(*manifest, error)) {
+        compilation.set.profile = loaded->profile;
+        compilation.set.edition = loaded->edition;
+    }
     const std::optional<Project> project = resolve_manifest(*manifest, error);
     if (!project) {
         return ProjectCheck{.status = ProjectStatus::Failed, .error = std::move(error)};
     }
+    establish_summary_context(compilation, *manifest, project->root.string());
 
     std::unordered_map<std::string, const SourceOverride*> by_path;
     by_path.reserve(overrides.size());
@@ -280,6 +425,7 @@ ProjectCheck analyze_project(
             };
         }
 
+        const std::string copy = text;
         const auto added = compilation.sources.add(source, std::move(text));
         if (!added) {
             return ProjectCheck{
@@ -287,7 +433,7 @@ ProjectCheck analyze_project(
                 .error = "cannot load " + source,
             };
         }
-        add_parsed(compilation, *added);
+        add_parsed(compilation, *added, copy);
     }
 
     for (const SourceOverride& override : overrides) {
@@ -302,7 +448,7 @@ ProjectCheck analyze_project(
                 .error = "cannot load " + override.path,
             };
         }
-        add_parsed(compilation, *added);
+        add_parsed(compilation, *added, override.text);
     }
 
     finish_analysis(compilation);
@@ -388,6 +534,26 @@ void check_ownership(Compilation& compilation) {
     static_cast<void>(
         mosaic::own::check(mir, env, compilation.diagnostics, mosaic::own::Options{})
     );
+}
+
+std::string analysis_summary_text(const Compilation& compilation) {
+    std::string out;
+    out += "modules: " + std::to_string(compilation.module_summaries.size()) + " total, " +
+        std::to_string(compilation.summary_stats.loaded) + " cached, " +
+        std::to_string(compilation.summary_stats.parsed) + " parsed, " +
+        std::to_string(compilation.summary_stats.saved) + " saved";
+    if (compilation.summary_stats.corrupt != 0) {
+        out += ", " + std::to_string(compilation.summary_stats.corrupt) + " corrupt";
+    }
+    out += "\n";
+    for (const ModuleSummary& summary : compilation.module_summaries) {
+        out += "  " + summary.module_path + " interface=" + summary.interface_hash;
+        if (summary.from_cache) {
+            out += " cached";
+        }
+        out += "\n";
+    }
+    return out;
 }
 
 void print_diagnostics(const Compilation& compilation, DiagnosticFormat format) {

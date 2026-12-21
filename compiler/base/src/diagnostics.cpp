@@ -38,6 +38,13 @@ void Diagnostics::error(
     ++error_count_;
 }
 
+void Diagnostics::append(const Diagnostic& diagnostic) {
+    items_.push_back(diagnostic);
+    if (diagnostic.severity == Severity::Error) {
+        ++error_count_;
+    }
+}
+
 void Diagnostics::warning(std::string_view code, FileId file, Span span, std::string message) {
     items_.push_back(
         Diagnostic{

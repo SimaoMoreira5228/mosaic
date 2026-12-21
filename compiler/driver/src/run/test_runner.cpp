@@ -507,6 +507,7 @@ int run_native_tests(
     arguments.run_output = false;
     arguments.target = std::string(target);
     arguments.sysroot = std::string(sysroot);
+    arguments.jobs = jobs;
 
     const int built = build_command(arguments);
     if (built != exit_ok) {

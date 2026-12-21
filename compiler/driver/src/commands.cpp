@@ -149,21 +149,22 @@ int usage() {
         << "       mosaic emit-mir [--verify] [--target <triple>] [--sysroot <dir>] "
            "[file.mos...]\n"
         << "       mosaic check [--verify-each] [--bce-report] [--trust-report] [--watch] "
-           "[--watch-interval-ms <n>] [--format=json|sarif] [--target <triple>] "
-           "[--sysroot <dir>] [file.mos...]\n"
+           "[--watch-interval-ms <n>] [--jobs <n>] [--format=json|sarif] "
+           "[--target <triple>] [--sysroot <dir>] [file.mos...]\n"
         << "       mosaic test [--interp] [--trace] [--list] [--jobs <n>] [--filter <text>] "
            "[--target <triple>] [--sysroot <dir>] [file.mos|directory...]\n"
-        << "       mosaic run [--watch] [--watch-interval-ms <n>] [--trace] [--paranoid] [--debug] "
-           "[--via-c] "
+        << "       mosaic run [--watch] [--watch-interval-ms <n>] [--jobs <n>] [--trace] "
+           "[--paranoid] [--debug] [--via-c] "
            "[--cc <compiler>] [--c-profile portable|extensions] [--cflag <flag>] "
            "[--target <triple>] [--sysroot <dir>] [file.mos|directory...]\n"
-        << "       mosaic emit-c [--library] [--target <triple>] [--sysroot <dir>] "
-           "[--c-profile portable|extensions] [--split <dir>] [file.mos|directory...] [-o out.c]\n"
+        << "       mosaic emit-c [--library] [--jobs <n>] [--target <triple>] [--sysroot <dir>] "
+           "[--c-profile portable|extensions] [--split <dir>] [file.mos|directory...] "
+           "[-o out.c]\n"
         << "       mosaic emit-header [--c-profile portable|extensions] [--target <triple>] "
            "[--sysroot <dir>] [file.mos|directory...] [-o out.h]\n"
         << "       mosaic build [file.mos|directory...] [-o <exe>] [--shared] [--cc <compiler>] "
-           "[--cflag <flag>] [--c-profile portable|extensions] [--debug] [--target <triple>] "
-           "[--sysroot <dir>] [--timings]\n"
+           "[--cflag <flag>] [--c-profile portable|extensions] [--debug] [--jobs <n>] "
+           "[--target <triple>] [--sysroot <dir>] [--timings]\n"
         << "       mosaic tree\n"
         << "       mosaic vendor\n"
         << "       mosaic c-import compdb [-o compile_commands.json]\n"
@@ -236,7 +237,8 @@ int check_command(
     MirMode mode,
     mosaic::driver::DiagnosticFormat format,
     std::string_view target,
-    std::string_view sysroot
+    std::string_view sysroot,
+    int jobs
 );
 
 int check_watch_command(
@@ -245,14 +247,15 @@ int check_watch_command(
     mosaic::driver::DiagnosticFormat format,
     std::string_view target,
     std::string_view sysroot,
-    int interval_ms
+    int interval_ms,
+    int jobs
 ) {
     std::vector<std::string> paths = initial_paths;
     std::cerr << "watching " << paths.size() << " file(s)\n";
 
     const std::chrono::milliseconds interval(interval_ms);
     while (true) {
-        const int result = check_command(paths, mode, format, target, sysroot);
+        const int result = check_command(paths, mode, format, target, sysroot, jobs);
         std::cerr << (result == exit_ok ? "check ok\n" : "check failed\n");
         std::cerr.flush();
 
@@ -271,11 +274,13 @@ int check_report_into(
     MirMode mode,
     std::string_view target,
     std::string_view sysroot,
+    int jobs,
     Compilation& compilation
 ) {
     compilation.target = std::string(target);
     compilation.sysroot = std::string(sysroot);
     compilation.contract_paths = mode.contracts;
+    compilation.jobs = jobs;
     if (!mosaic::driver::analyze(compilation, paths)) {
         return exit_failure;
     }
@@ -301,10 +306,11 @@ int check_command(
     MirMode mode,
     mosaic::driver::DiagnosticFormat format,
     std::string_view target,
-    std::string_view sysroot
+    std::string_view sysroot,
+    int jobs
 ) {
     Compilation compilation;
-    const int status = check_report_into(paths, mode, target, sysroot, compilation);
+    const int status = check_report_into(paths, mode, target, sysroot, jobs, compilation);
 
     if (mode.trust_report && !compilation.resolved.package.units.empty()) {
         report_trust(compilation, std::cout);
@@ -318,10 +324,11 @@ CheckReport check_report(
     const std::vector<std::string>& paths,
     MirMode mode,
     std::string_view target,
-    std::string_view sysroot
+    std::string_view sysroot,
+    int jobs
 ) {
     Compilation compilation;
-    const int status = check_report_into(paths, mode, target, sysroot, compilation);
+    const int status = check_report_into(paths, mode, target, sysroot, jobs, compilation);
     return CheckReport{
         .status = status,
         .json = diagnostics_json(compilation.diagnostics, compilation.sources),
@@ -333,11 +340,13 @@ int run_command(
     bool trace,
     bool paranoid,
     std::string_view target,
-    std::string_view sysroot
+    std::string_view sysroot,
+    int jobs
 ) {
     Compilation compilation;
     compilation.target = std::string(target);
     compilation.sysroot = std::string(sysroot);
+    compilation.jobs = jobs;
     if (!mosaic::driver::analyze(compilation, paths)) {
         return exit_failure;
     }
@@ -433,6 +442,26 @@ mosaic::driver::CArguments parse_c_arguments(int argc, char** argv) {
             parsed.sysroot = argv[++i];
         } else if (argument.starts_with("--sysroot=")) {
             parsed.sysroot = std::string(argument.substr(10));
+        } else if (argument == "--jobs" || argument.starts_with("--jobs=")) {
+            std::string_view value;
+            if (argument == "--jobs") {
+                if (!has_value) {
+                    parsed.valid = false;
+                    continue;
+                }
+                value = argv[++i];
+            } else {
+                value = argument.substr(7);
+            }
+            int jobs = 0;
+            const auto parsed_value =
+                std::from_chars(value.data(), value.data() + value.size(), jobs);
+            if (parsed_value.ec != std::errc{} || parsed_value.ptr != value.data() + value.size() ||
+                jobs < 1) {
+                parsed.valid = false;
+            } else {
+                parsed.jobs = jobs;
+            }
         } else if (argument == "--split" && has_value) {
             parsed.split = argv[++i];
         } else if (argument.starts_with("--split=")) {

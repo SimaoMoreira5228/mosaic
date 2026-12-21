@@ -14,6 +14,7 @@
 namespace mosaic::driver {
 
 struct Compilation;
+struct ModuleSummary;
 
 class CacheKey {
   public:
@@ -43,9 +44,21 @@ class DriverCache {
 
     bool store_pch(std::string_view key, std::string_view bytes) const;
 
+    [[nodiscard]] std::optional<std::string> load_summary(std::string_view key) const;
+
+    bool store_summary(std::string_view key, std::string_view bytes) const;
+
+    bool remove_summary(std::string_view key) const;
+
+    [[nodiscard]] std::optional<std::string> load_split_unit(std::string_view key) const;
+
+    bool store_split_unit(std::string_view key, std::string_view text) const;
+
     [[nodiscard]] const std::filesystem::path& root() const {
         return root_;
     }
+
+    void trim() const;
 
   private:
     explicit DriverCache(std::filesystem::path root, std::uint64_t max_bytes) :
@@ -60,9 +73,32 @@ class DriverCache {
 
     [[nodiscard]] std::filesystem::path pch_path(std::string_view key) const;
 
+    [[nodiscard]] std::filesystem::path summary_path(std::string_view key) const;
+
+    [[nodiscard]] std::filesystem::path split_unit_path(std::string_view key) const;
+
     std::filesystem::path root_;
     std::uint64_t max_bytes_ = 0;
 };
+
+struct ModuleCacheKey {
+    std::string module_path;
+    std::string interface_hash;
+    std::string codegen_hash;
+    std::vector<std::string> dependency_interfaces;
+    std::string action_key;
+};
+
+std::vector<ModuleCacheKey> module_cache_keys(
+    const Compilation& compilation,
+    bool library,
+    bool split,
+    bool tests,
+    bool debug,
+    cgen::CProfile profile
+);
+
+std::string split_unit_key(const ModuleCacheKey& module, std::string_view unit_path);
 
 std::string generated_c_key(
     const Compilation& compilation,
@@ -99,6 +135,9 @@ struct ObjectKey {
     std::vector<HeaderFile> headers;
     std::vector<std::string> contracts;
     bool debug = false;
+    std::string module_path;
+    std::string module_interface_hash;
+    std::vector<std::string> dependency_interfaces;
 };
 
 std::string object_key(const ObjectKey& inputs);

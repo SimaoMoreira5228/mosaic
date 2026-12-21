@@ -67,6 +67,7 @@ AnalysisPass analyze_pass(const std::vector<std::string>& paths, const WatchOpti
     AnalysisPass pass;
     pass.compilation.target = options.target;
     pass.compilation.sysroot = options.sysroot;
+    pass.compilation.jobs = options.jobs;
     pass.analyzed = analyze(pass.compilation, paths);
     pass.clean = pass.analyzed && !pass.compilation.diagnostics.has_errors();
     if (pass.clean) {

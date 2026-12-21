@@ -285,7 +285,7 @@ void load_c_imports(
             identity += 'H';
             identity += header_identity(resolved);
             const std::string hash = config_hash(identity);
-            const std::string module = std::format("c.h{}_{}", import.header->value, hash);
+            const std::string module = std::format("c.h_{}", hash);
             request.module = module;
             import.module = interner.intern(module);
 

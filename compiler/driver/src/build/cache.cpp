@@ -15,6 +15,7 @@
 
 #include "build/build_identity.hpp"
 #include "build/compiler.hpp"
+#include "build/module_summary.hpp"
 #include "build/type_hash.hpp"
 #include "c/import/c_imports.hpp"
 #include "run/pipeline.hpp"
@@ -28,7 +29,7 @@ namespace mosaic::driver {
 
 namespace {
 
-constexpr std::uint64_t cache_format_version = 20;
+constexpr std::uint64_t cache_format_version = 21;
 
 constexpr std::string_view compiler_version = MOSAIC_VERSION;
 
@@ -142,6 +143,14 @@ std::filesystem::path DriverCache::pch_path(std::string_view key) const {
     return root_ / "pch" / std::string(key.substr(0, 2)) / (std::string(key) + ".pch");
 }
 
+std::filesystem::path DriverCache::summary_path(std::string_view key) const {
+    return root_ / "summaries" / std::string(key.substr(0, 2)) / (std::string(key) + ".sum");
+}
+
+std::filesystem::path DriverCache::split_unit_path(std::string_view key) const {
+    return root_ / "split" / std::string(key.substr(0, 2)) / (std::string(key) + ".c");
+}
+
 namespace {
 
 std::optional<std::string> read_entry(const std::filesystem::path& path) {
@@ -195,11 +204,28 @@ bool write_entry(const std::filesystem::path& path, std::string_view key, std::s
 
 }
 
+namespace {
+
+std::optional<std::string> read_cached(const std::filesystem::path& path) {
+    std::optional<std::string> text = read_entry(path);
+    if (text) {
+        std::error_code error;
+        std::filesystem::last_write_time(
+            path,
+            std::filesystem::file_time_type::clock::now(),
+            error
+        );
+    }
+    return text;
+}
+
+}
+
 std::optional<std::string> DriverCache::load(std::string_view key) const {
     if (key.size() < 2) {
         return std::nullopt;
     }
-    return read_entry(entry_path(key));
+    return read_cached(entry_path(key));
 }
 
 bool DriverCache::store(std::string_view key, std::string_view text) const {
@@ -213,7 +239,7 @@ std::optional<std::string> DriverCache::load_object(std::string_view key) const 
     if (key.size() < 2) {
         return std::nullopt;
     }
-    return read_entry(object_path(key));
+    return read_cached(object_path(key));
 }
 
 bool DriverCache::store_object(std::string_view key, std::string_view bytes) const {
@@ -227,7 +253,7 @@ std::optional<std::string> DriverCache::load_pch(std::string_view key) const {
     if (key.size() < 2) {
         return std::nullopt;
     }
-    return read_entry(pch_path(key));
+    return read_cached(pch_path(key));
 }
 
 bool DriverCache::store_pch(std::string_view key, std::string_view bytes) const {
@@ -237,6 +263,46 @@ bool DriverCache::store_pch(std::string_view key, std::string_view bytes) const 
     return write_entry(pch_path(key), key, bytes);
 }
 
+std::optional<std::string> DriverCache::load_summary(std::string_view key) const {
+    if (key.size() < 2) {
+        return std::nullopt;
+    }
+    return read_cached(summary_path(key));
+}
+
+bool DriverCache::store_summary(std::string_view key, std::string_view bytes) const {
+    if (key.size() < 2) {
+        return false;
+    }
+    return write_entry(summary_path(key), key, bytes);
+}
+
+bool DriverCache::remove_summary(std::string_view key) const {
+    if (key.size() < 2) {
+        return false;
+    }
+    std::error_code error;
+    return std::filesystem::remove(summary_path(key), error);
+}
+
+std::optional<std::string> DriverCache::load_split_unit(std::string_view key) const {
+    if (key.size() < 2) {
+        return std::nullopt;
+    }
+    return read_cached(split_unit_path(key));
+}
+
+bool DriverCache::store_split_unit(std::string_view key, std::string_view text) const {
+    if (key.size() < 2) {
+        return false;
+    }
+    return write_entry(split_unit_path(key), key, text);
+}
+
+void DriverCache::trim() const {
+    collect();
+}
+
 void DriverCache::collect() const {
     if (max_bytes_ == 0) {
         return;
@@ -244,13 +310,25 @@ void DriverCache::collect() const {
 
     std::error_code error;
     const std::filesystem::path marker = root_ / ".last-collect";
-    const auto last = std::filesystem::last_write_time(marker, error);
-    if (!error) {
-        const auto age = std::filesystem::file_time_type::clock::now() - last;
-        if (age < std::chrono::minutes(1)) {
-            return;
+    const bool explicit_max = !env_value("MOSAIC_CACHE_MAX").empty();
+    if (!explicit_max) {
+        const auto last = std::filesystem::last_write_time(marker, error);
+        if (!error) {
+            const auto age = std::filesystem::file_time_type::clock::now() - last;
+            if (age < std::chrono::minutes(1)) {
+                return;
+            }
         }
     }
+
+    const auto touch_marker = [&](std::filesystem::file_time_type now) {
+        std::filesystem::create_directories(root_, error);
+        std::ofstream stream(marker, std::ios::binary | std::ios::trunc);
+        if (stream) {
+            stream << "collect\n";
+        }
+        std::filesystem::last_write_time(marker, now, error);
+    };
 
     struct Entry {
         std::filesystem::path path;
@@ -261,7 +339,8 @@ void DriverCache::collect() const {
     std::vector<Entry> entries;
     std::uint64_t total = 0;
 
-    for (const std::filesystem::path& root : {root_ / "gen-c", root_ / "obj"}) {
+    for (const std::filesystem::path& root :
+         {root_ / "gen-c", root_ / "obj", root_ / "pch", root_ / "summaries", root_ / "split"}) {
         for (auto iterator = std::filesystem::recursive_directory_iterator(
                  root,
                  std::filesystem::directory_options::skip_permission_denied,
@@ -291,8 +370,7 @@ void DriverCache::collect() const {
 
     const auto now = std::filesystem::file_time_type::clock::now();
     if (total <= max_bytes_) {
-        std::filesystem::create_directories(root_, error);
-        std::filesystem::last_write_time(marker, now, error);
+        touch_marker(now);
         return;
     }
 
@@ -311,11 +389,11 @@ void DriverCache::collect() const {
         }
     }
 
-    std::filesystem::create_directories(root_, error);
-    std::filesystem::last_write_time(marker, now, error);
+    touch_marker(now);
 }
 
-std::string generated_c_key(
+void add_compilation_context(
+    CacheKey& key,
     const Compilation& compilation,
     bool library,
     bool split,
@@ -324,11 +402,11 @@ std::string generated_c_key(
     cgen::CProfile profile
 ) {
     const SourceSet& set = compilation.set;
-    CacheKey key;
     key.field(std::to_string(cache_format_version));
     key.field(compiler_version);
     key.field(compiler_build_identity());
     key.field(embedded_toolchain_identity());
+    key.field(compilation.summary_context.hash);
     key.field(library ? "library" : "executable");
     key.field(split ? "split" : "whole");
     key.field(tests ? "tests" : "program");
@@ -380,13 +458,119 @@ std::string generated_c_key(
         key.field(layout.hash);
         key.field(layout.reloadable ? "reloadable" : "fixed");
     }
+}
 
-    key.field(std::to_string(set.files.size()));
-    for (const base::FileId id : set.files) {
-        const base::SourceFile& source = compilation.sources.file(id);
-        key.file(source.path(), source.text());
+void add_summary_hashes(CacheKey& key, const Compilation& compilation) {
+    if (compilation.module_summaries.empty()) {
+        key.field("sources-raw");
+        key.field(std::to_string(compilation.set.files.size()));
+        for (const base::FileId id : compilation.set.files) {
+            const base::SourceFile& source = compilation.sources.file(id);
+            key.file(source.path(), source.text());
+        }
+        return;
     }
 
+    key.field(std::to_string(compilation.module_summaries.size()));
+    for (const ModuleSummary& summary : compilation.module_summaries) {
+        key.field(summary.module_path);
+        key.field(summary.source_path);
+        key.field(summary.semantic_hash);
+        key.field(summary.line_hash);
+        key.field(summary.interface_hash);
+        key.field(summary.codegen_hash);
+    }
+}
+
+std::string module_scope_material(const Compilation& compilation) {
+    CacheKey key;
+    key.field(std::to_string(cache_format_version));
+    key.field(compiler_version);
+    key.field(compiler_build_identity());
+    key.field(embedded_toolchain_identity());
+    key.field(compilation.summary_context.hash);
+    for (const ModuleSummary& summary : compilation.module_summaries) {
+        key.field(summary.module_path);
+        key.field(summary.interface_hash);
+    }
+    return key.finish();
+}
+
+std::string generated_c_key(
+    const Compilation& compilation,
+    bool library,
+    bool split,
+    bool tests,
+    bool debug,
+    cgen::CProfile profile
+) {
+    CacheKey key;
+    add_compilation_context(key, compilation, library, split, tests, debug, profile);
+    add_summary_hashes(key, compilation);
+    return key.finish();
+}
+
+std::vector<ModuleCacheKey> module_cache_keys(
+    const Compilation& compilation,
+    bool library,
+    bool split,
+    bool tests,
+    bool debug,
+    cgen::CProfile profile
+) {
+    const std::string scope = module_scope_material(compilation);
+
+    std::vector<ModuleCacheKey> keys;
+    keys.reserve(compilation.module_summaries.size());
+    for (const ModuleSummary& summary : compilation.module_summaries) {
+        CacheKey key;
+        key.field("module-c");
+        key.field(std::to_string(cache_format_version));
+        key.field(compiler_version);
+        key.field(compiler_build_identity());
+        key.field(embedded_toolchain_identity());
+        key.field(compilation.summary_context.hash);
+        key.field(library ? "library" : "executable");
+        key.field(split ? "split" : "whole");
+        key.field(tests ? "tests" : "program");
+        key.field(debug ? "debug" : "optimized");
+        key.field(profile == cgen::CProfile::Extensions ? "extensions" : "portable");
+        key.field(compilation.set.standard);
+        key.field(compilation.set.profile);
+        key.field(compilation.set.edition);
+        key.field(compilation.set.target);
+        key.field(compilation.set.sysroot);
+        key.field(scope);
+        key.field(summary.module_path);
+        key.field(summary.source_path);
+        key.field(summary.semantic_hash);
+        key.field(summary.line_hash);
+        key.field(summary.interface_hash);
+        key.field(summary.codegen_hash);
+        std::vector<std::string> dependencies = direct_import_codegen_hashes(compilation, summary);
+        key.field(std::to_string(dependencies.size()));
+        for (const std::string& dependency : dependencies) {
+            key.field(dependency);
+        }
+
+        keys.push_back(
+            ModuleCacheKey{
+                .module_path = summary.module_path,
+                .interface_hash = summary.interface_hash,
+                .codegen_hash = summary.codegen_hash,
+                .dependency_interfaces = direct_import_interface_hashes(compilation, summary),
+                .action_key = key.finish(),
+            }
+        );
+    }
+    return keys;
+}
+
+std::string split_unit_key(const ModuleCacheKey& module, std::string_view unit_path) {
+    CacheKey key;
+    key.field("split-unit");
+    key.field(module.action_key);
+    key.field(unit_path);
     return key.finish();
 }
 
@@ -514,6 +698,12 @@ std::string object_key(const ObjectKey& inputs) {
     key.field(inputs.target);
     key.field(inputs.sysroot);
     key.field(inputs.debug ? "debug" : "optimized");
+    key.field(inputs.module_path);
+    key.field(inputs.module_interface_hash);
+    key.field(std::to_string(inputs.dependency_interfaces.size()));
+    for (const std::string& dependency : inputs.dependency_interfaces) {
+        key.field(dependency);
+    }
     add_strings(key, inputs.compiler);
     add_strings(key, inputs.flags);
     add_strings(key, inputs.defines);

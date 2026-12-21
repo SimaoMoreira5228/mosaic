@@ -10,12 +10,12 @@
 
 namespace mosaic::sema {
 
-BodyChecker::BodyChecker(CheckContext& context, std::uint32_t unit) :
+BodyChecker::BodyChecker(CheckContext& context, std::uint32_t unit, bool isolated) :
     ctx_(context), package_(context.resolved.package), unit_(unit),
     res_(context.resolved.units[unit]), out_(context.typed.units[unit]),
     types_(TypeTable::overlay(context.typed.types)), infer_(types_),
     printer_(types_, package_, context.interner, &infer_),
-    permissive_(package_.modules[package_.unit_modules[unit]].permissive) {
+    permissive_(package_.modules[package_.unit_modules[unit]].permissive), isolated_(isolated) {
 }
 
 void BodyChecker::error(std::string_view code, base::Span span, std::string message) {
@@ -113,7 +113,7 @@ void BodyChecker::check_body_type(front::ExprId body, TypeRef expected) {
 }
 
 void BodyChecker::finish_body() {
-    Finalizer finalizer(ctx_.typed.types, types_, infer_);
+    Finalizer finalizer(isolated_ ? types_ : ctx_.typed.types, types_, infer_);
 
     report_uninferred();
     report_literals(finalizer);
@@ -128,6 +128,39 @@ void BodyChecker::finish_body() {
     }
     for (std::size_t i = 0; i < locals_.size(); ++i) {
         out_.locals[range_.start + i] = finalizer.finalize(locals_[i]);
+    }
+}
+
+std::string BodyChecker::show_report(TypeRef type) {
+    if (isolated_) {
+        return printer_.show(type);
+    }
+    return type_name(ctx_.typed.types, package_, ctx_.interner, type);
+}
+
+void BodyChecker::merge_isolated_types(TypeTable& global) {
+    if (!isolated_) {
+        return;
+    }
+
+    std::vector<TypeRef> memo;
+    const auto remap = [&](TypeRef type) {
+        return import_type(global, types_, type, memo);
+    };
+    std::vector<front::ExprId> exprs = touched_exprs_;
+    std::ranges::sort(exprs);
+    exprs.erase(std::unique(exprs.begin(), exprs.end()), exprs.end());
+    for (const front::ExprId id : exprs) {
+        out_.exprs[id.value] = remap(out_.exprs[id.value]);
+    }
+    std::vector<front::PatternId> patterns = touched_patterns_;
+    std::ranges::sort(patterns);
+    patterns.erase(std::unique(patterns.begin(), patterns.end()), patterns.end());
+    for (const front::PatternId id : patterns) {
+        out_.patterns[id.value] = remap(out_.patterns[id.value]);
+    }
+    for (std::size_t i = 0; i < locals_.size(); ++i) {
+        out_.locals[range_.start + i] = remap(out_.locals[range_.start + i]);
     }
 }
 
@@ -188,12 +221,12 @@ bool BodyChecker::has_unresolved(TypeRef type, std::size_t depth) {
 void BodyChecker::report_literals(Finalizer& finalizer) {
     for (const LiteralCheck& literal : literals_) {
         const TypeRef type = finalizer.finalize(literal.type);
-        const TypeKind kind = ctx_.typed.types.kind(type);
+        const TypeKind kind = report_table().kind(type);
         if (!is_integer(kind)) {
             continue;
         }
 
-        const std::string name = type_name(ctx_.typed, package_, ctx_.interner, type);
+        const std::string name = show_report(type);
         const unsigned bits = integer_bits(kind);
 
         if (!is_signed(kind) && literal.negated) {
@@ -239,14 +272,14 @@ void BodyChecker::report_bounds(Finalizer& finalizer) {
 
         const TypeRef type = finalizer.finalize(bound.type);
         if (bound.affine) {
-            if (is_linear_type(ctx_.typed, ctx_.typed.types, type)) {
+            if (is_linear_type(ctx_.typed, report_table(), type)) {
                 error(
                     type_error::linear,
                     bound.span,
                     std::format(
                         "type parameters are affine, so they cannot be instantiated with the "
                         "linear type `{}`",
-                        type_name(ctx_.typed, package_, ctx_.interner, type)
+                        show_report(type)
                     )
                 );
             }
@@ -259,13 +292,13 @@ void BodyChecker::report_bounds(Finalizer& finalizer) {
                 ctx_.interner,
                 ctx_.lowerer,
                 ctx_.typed,
-                ctx_.typed.types,
+                report_table(),
                 type
             );
             if (!issue) {
                 continue;
             }
-            const std::string shown = type_name(ctx_.typed, package_, ctx_.interner, type);
+            const std::string shown = show_report(type);
             if (issue->path.empty()) {
                 error(
                     type_error::not_detached,
@@ -287,7 +320,7 @@ void BodyChecker::report_bounds(Finalizer& finalizer) {
             continue;
         }
 
-        if (satisfies(ctx_.typed.types, type, bound.interface, 0)) {
+        if (satisfies(report_table(), type, bound.interface, 0)) {
             continue;
         }
 
@@ -296,7 +329,7 @@ void BodyChecker::report_bounds(Finalizer& finalizer) {
             bound.span,
             std::format(
                 "type `{}` does not implement `{}`",
-                type_name(ctx_.typed, package_, ctx_.interner, type),
+                show_report(type),
                 text(package_.defs[bound.interface].name)
             )
         );

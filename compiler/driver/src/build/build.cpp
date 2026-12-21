@@ -169,6 +169,7 @@ void append_headers(std::vector<HeaderFile>& headers, std::vector<HeaderFile> ex
 
 struct TranslationUnit {
     std::string name;
+    std::string module;
     std::string_view text;
     bool function = false;
 };
@@ -194,12 +195,15 @@ std::string function_file_name(std::string_view path) {
 
 std::vector<TranslationUnit> split_translation_units(const GeneratedSplit& generated) {
     std::vector<TranslationUnit> units;
-    units.push_back(TranslationUnit{.name = "shared.c", .text = generated.split.shared});
+    units.push_back(
+        TranslationUnit{.name = "shared.c", .module = {}, .text = generated.split.shared}
+    );
 
     for (const cgen::ModuleC& function : generated.split.functions) {
         units.push_back(
             TranslationUnit{
                 .name = function_file_name(function.path) + ".c",
+                .module = function.module,
                 .text = function.text,
                 .function = true,
             }
@@ -207,7 +211,9 @@ std::vector<TranslationUnit> split_translation_units(const GeneratedSplit& gener
     }
 
     if (!generated.split.exports.empty()) {
-        units.push_back(TranslationUnit{.name = "exports.c", .text = generated.split.exports});
+        units.push_back(
+            TranslationUnit{.name = "exports.c", .module = {}, .text = generated.split.exports}
+        );
     }
     return units;
 }
@@ -262,7 +268,8 @@ int build_command(const CArguments& arguments) {
         arguments.sysroot,
         arguments.tests,
         arguments.debug,
-        arguments.profile
+        arguments.profile,
+        arguments.jobs
     );
     const auto generated_at = std::chrono::steady_clock::now();
     if (!generated) {
@@ -429,6 +436,15 @@ int build_command(const CArguments& arguments) {
     std::size_t function_rebuilt = 0;
     std::size_t function_reused = 0;
 
+    const auto module_key_for = [&](std::string_view module) -> const ModuleCacheKey* {
+        for (const ModuleCacheKey& key : generated->module_keys) {
+            if (key.module_path == module) {
+                return &key;
+            }
+        }
+        return nullptr;
+    };
+
     const auto compile_unit = [&](const std::string& input,
                                   const std::vector<std::string>& unit_flags,
                                   const std::string& unit_standard,
@@ -488,6 +504,16 @@ int build_command(const CArguments& arguments) {
             continue;
         }
 
+        const ModuleCacheKey* module_key = module_key_for(unit.module);
+        std::string module_path;
+        std::string module_interface;
+        std::vector<std::string> dependency_interfaces;
+        if (module_key != nullptr) {
+            module_path = module_key->module_path;
+            module_interface = module_key->interface_hash;
+            dependency_interfaces = module_key->dependency_interfaces;
+        }
+
         const std::string key = object_key(
             ObjectKey{
                 .compiler = embedded_compiler ? embedded_identity : *compiler,
@@ -502,6 +528,9 @@ int build_command(const CArguments& arguments) {
                 .headers = headers,
                 .contracts = generated->contracts,
                 .debug = arguments.debug,
+                .module_path = std::move(module_path),
+                .module_interface_hash = std::move(module_interface),
+                .dependency_interfaces = std::move(dependency_interfaces),
             }
         );
 
@@ -619,6 +648,9 @@ int build_command(const CArguments& arguments) {
                     .headers = std::move(unit_headers),
                     .contracts = generated->contracts,
                     .debug = arguments.debug,
+                    .module_path = {},
+                    .module_interface_hash = {},
+                    .dependency_interfaces = {},
                 }
             );
 
@@ -684,8 +716,20 @@ int build_command(const CArguments& arguments) {
                   << "  compile: " << elapsed_ms(pch_finished, compiled_at) << " ms\n"
                   << "  link: " << elapsed_ms(compiled_at, linked_at) << " ms\n"
                   << "  total: " << elapsed_ms(started, linked_at) << " ms\n"
+                  << "  modules: " << generated->split.modules.size() << " total, "
+                  << generated->summary_cached << " cached, " << generated->summary_parsed
+                  << " parsed, " << generated->module_keys.size() << " keys\n"
+                  << "  generated-modules: " << generated->split.modules.size() << " total, "
+                  << generated->modules_reused << " reused, " << generated->modules_rebuilt
+                  << " rebuilt\n"
+                  << "  generated-functions: " << generated->split.functions.size() << " total, "
+                  << generated->functions_reused << " reused, " << generated->functions_rebuilt
+                  << " rebuilt\n"
                   << "  functions: " << function_total << " total, " << function_reused
                   << " reused, " << function_rebuilt << " rebuilt\n";
+        if (generated->summary_corrupt != 0) {
+            std::cerr << "  summary-corrupt: " << generated->summary_corrupt << "\n";
+        }
     }
 
     if (result != 0) {
@@ -696,6 +740,9 @@ int build_command(const CArguments& arguments) {
     }
 
     std::filesystem::remove_all(scratch, error);
+    if (cache) {
+        cache->trim();
+    }
     return result;
 }
 

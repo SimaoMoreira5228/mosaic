@@ -126,7 +126,7 @@ bool take_field(std::string_view text, std::size_t& cursor, std::string& out) {
 }
 
 std::string serialize_split(const cgen::SplitC& split) {
-    std::string out = "MSC2\n";
+    std::string out = "MSC3\n";
     append_field(out, split.header);
     append_field(out, split.shared);
     append_field(out, split.exports);
@@ -134,19 +134,21 @@ std::string serialize_split(const cgen::SplitC& split) {
 
     for (const cgen::ModuleC& module : split.modules) {
         append_field(out, module.path);
+        append_field(out, module.module);
         append_field(out, module.text);
     }
 
     append_number(out, split.functions.size());
     for (const cgen::ModuleC& function : split.functions) {
         append_field(out, function.path);
+        append_field(out, function.module);
         append_field(out, function.text);
     }
     return out;
 }
 
 bool deserialize_split(std::string_view text, cgen::SplitC& split) {
-    if (!text.starts_with("MSC2\n")) {
+    if (!text.starts_with("MSC3\n")) {
         return false;
     }
 
@@ -165,7 +167,8 @@ bool deserialize_split(std::string_view text, cgen::SplitC& split) {
     split.modules.reserve(count);
     for (std::size_t index = 0; index < count; ++index) {
         cgen::ModuleC module;
-        if (!take_field(text, cursor, module.path) || !take_field(text, cursor, module.text)) {
+        if (!take_field(text, cursor, module.path) || !take_field(text, cursor, module.module) ||
+            !take_field(text, cursor, module.text)) {
             return false;
         }
         split.modules.push_back(std::move(module));
@@ -180,7 +183,9 @@ bool deserialize_split(std::string_view text, cgen::SplitC& split) {
     split.functions.reserve(functions);
     for (std::size_t index = 0; index < functions; ++index) {
         cgen::ModuleC function;
-        if (!take_field(text, cursor, function.path) || !take_field(text, cursor, function.text)) {
+        if (!take_field(text, cursor, function.path) ||
+            !take_field(text, cursor, function.module) ||
+            !take_field(text, cursor, function.text)) {
             return false;
         }
         split.functions.push_back(std::move(function));
@@ -196,11 +201,13 @@ std::optional<GeneratedC> generate_c(
     std::string_view target,
     std::string_view sysroot,
     bool debug,
-    cgen::CProfile profile
+    cgen::CProfile profile,
+    int jobs
 ) {
     Compilation compilation;
     compilation.target = std::string(target);
     compilation.sysroot = std::string(sysroot);
+    compilation.jobs = jobs;
 
     if (!analyze(compilation, paths)) {
         return std::nullopt;
@@ -288,23 +295,34 @@ std::optional<GeneratedSplit> generate_c_modules(
     std::string_view sysroot,
     bool tests,
     bool debug,
-    cgen::CProfile profile
+    cgen::CProfile profile,
+    int jobs
 ) {
     Compilation compilation;
     compilation.target = std::string(target);
     compilation.sysroot = std::string(sysroot);
+    compilation.jobs = jobs;
 
     if (!analyze(compilation, paths)) {
         return std::nullopt;
     }
 
+    const auto fill_stats = [&](GeneratedSplit& result) {
+        result.summary_cached = compilation.summary_stats.loaded;
+        result.summary_parsed = compilation.summary_stats.parsed;
+        result.summary_saved = compilation.summary_stats.saved;
+        result.summary_corrupt = compilation.summary_stats.corrupt;
+    };
+
     std::optional<DriverCache> cache;
     std::string key;
     cgen::SplitC split;
     const std::vector<TypeLayoutHash> layouts = layout_hashes(compilation);
+    std::vector<ModuleCacheKey> module_keys;
 
     if (!compilation.diagnostics.has_errors()) {
         cache = DriverCache::open();
+        module_keys = module_cache_keys(compilation, library, true, tests, debug, profile);
         if (cache) {
             key = generated_c_key(compilation, library, true, tests, debug, profile);
             if (std::optional<std::string> cached = cache->load(key)) {
@@ -315,7 +333,8 @@ std::optional<GeneratedSplit> generate_c_modules(
         }
     }
 
-    if (split.header.empty() && split.shared.empty()) {
+    const bool full_hit = !split.header.empty() || !split.shared.empty();
+    if (!full_hit) {
         mir::Mir mir;
         if (!lower_and_check(compilation, mir)) {
             return std::nullopt;
@@ -364,7 +383,57 @@ std::optional<GeneratedSplit> generate_c_modules(
         }
     }
 
-    return GeneratedSplit{
+    std::size_t modules_reused = 0;
+    std::size_t modules_rebuilt = 0;
+    std::size_t functions_reused = 0;
+    std::size_t functions_rebuilt = 0;
+
+    if (!full_hit && cache) {
+        const auto key_for = [&](const std::string& module) -> const ModuleCacheKey* {
+            for (const ModuleCacheKey& entry : module_keys) {
+                if (entry.module_path == module) {
+                    return &entry;
+                }
+            }
+            return nullptr;
+        };
+
+        const auto sync_unit = [&](cgen::ModuleC& unit,
+                                   std::string_view kind,
+                                   std::size_t& reused,
+                                   std::size_t& rebuilt) {
+            const ModuleCacheKey* module_key = key_for(unit.module);
+            if (module_key == nullptr) {
+                ++rebuilt;
+                return;
+            }
+            const std::string unit_key =
+                split_unit_key(*module_key, std::string(kind) + ":" + unit.path);
+            if (std::optional<std::string> cached = cache->load_split_unit(unit_key)) {
+                if (*cached == unit.text) {
+                    ++reused;
+                    return;
+                }
+                ++rebuilt;
+                static_cast<void>(cache->store_split_unit(unit_key, unit.text));
+                return;
+            }
+            ++rebuilt;
+            static_cast<void>(cache->store_split_unit(unit_key, unit.text));
+        };
+
+        for (cgen::ModuleC& module : split.modules) {
+            sync_unit(module, "module", modules_reused, modules_rebuilt);
+        }
+        for (cgen::ModuleC& function : split.functions) {
+            sync_unit(function, "function", functions_reused, functions_rebuilt);
+        }
+    } else if (full_hit) {
+        modules_reused = split.modules.size();
+        functions_reused = split.functions.size();
+    }
+
+    GeneratedSplit result{
         .split = std::move(split),
         .include_dirs = compilation.set.include_dirs,
         .defines = compilation.set.defines,
@@ -373,9 +442,16 @@ std::optional<GeneratedSplit> generate_c_modules(
         .units = compilation.set.c_units,
         .layouts = layouts,
         .contracts = contract_identity(compilation),
+        .module_keys = std::move(module_keys),
+        .modules_reused = modules_reused,
+        .modules_rebuilt = modules_rebuilt,
+        .functions_reused = functions_reused,
+        .functions_rebuilt = functions_rebuilt,
+        .generated_cache_hit = full_hit,
     };
+    fill_stats(result);
+    return result;
 }
-
 std::string module_file_name(std::string_view path) {
     std::string name = "module_";
     for (const char character : path) {
@@ -460,7 +536,8 @@ int emit_c_command(const CArguments& arguments) {
             arguments.sysroot,
             false,
             arguments.debug,
-            arguments.profile
+            arguments.profile,
+            arguments.jobs
         );
         if (!split) {
             return exit_failure;
@@ -474,7 +551,8 @@ int emit_c_command(const CArguments& arguments) {
         arguments.target,
         arguments.sysroot,
         arguments.debug,
-        arguments.profile
+        arguments.profile,
+        arguments.jobs
     );
     if (!generated) {
         return exit_failure;
@@ -498,6 +576,7 @@ int emit_header_command(const CArguments& arguments) {
     }
 
     Compilation compilation;
+    compilation.jobs = arguments.jobs;
     mir::Mir mir;
     if (!prepare_mir(compilation, arguments.paths, mir, arguments.target, arguments.sysroot)) {
         return exit_failure;

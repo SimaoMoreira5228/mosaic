@@ -34,6 +34,7 @@ struct Options {
 
 struct ModuleC {
     std::string path;
+    std::string module;
     std::string text;
 };
 
