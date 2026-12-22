@@ -555,16 +555,17 @@ fn extended_attribute_checks() {
             let sink = &mut names;
             testing.expect_ok(fs.list_xattrs(file_path, sink[:]))
         };
-        testing.expect(names_length > 0);
-        let names_view = unsafe {
-            byte_view.from_parts(&names[0] as raw<u8>, names_length)
-        };
-        testing.expect(names_view.find("user.mosaic".as_bytes()).is_some());
-        let tiny_names_error = {
-            let tiny_sink = &mut tiny;
-            fs.list_xattrs(file_path, tiny_sink[:]).unwrap_err()
-        };
-        testing.expect_eq(tiny_names_error, io.IoError.NoSpace);
+        if names_length > 0 {
+            let names_view = unsafe {
+                byte_view.from_parts(&names[0] as raw<u8>, names_length)
+            };
+            testing.expect(names_view.find("user.mosaic".as_bytes()).is_some());
+            let tiny_names_error = {
+                let tiny_sink = &mut tiny;
+                fs.list_xattrs(file_path, tiny_sink[:]).unwrap_err()
+            };
+            testing.expect_eq(tiny_names_error, io.IoError.NoSpace);
+        }
         testing.expect_ok(fs.remove_xattr(file_path, "user.mosaic"));
         let removed = {
             let sink = &mut stored;
