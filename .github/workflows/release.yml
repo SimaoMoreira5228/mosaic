@@ -113,7 +113,7 @@ jobs:
             throw "sysroots SHA-256 mismatch: $hash"
           }
           python -m pip install --quiet zstandard
-          python -c 'import sys, tarfile, zstandard; src, dst = sys.argv[1], sys.argv[2]; f = open(src, "rb"); r = zstandard.ZstdDecompressor().stream_reader(f); t = tarfile.open(fileobj=r, mode="r|"); t.extractall(dst); t.close(); f.close()' "build-assets\$env:SYSROOTS_ASSET" "staging/share/mosaic"
+          python tools/toolchain/extract_sysroots.py "build-assets\$env:SYSROOTS_ASSET" "staging/share/mosaic"
           Rename-Item "staging/share/mosaic/mosaic-sysroots" "sysroots"
           New-Item -ItemType Directory -Force dist | Out-Null
           $asset = "mosaic-$env:GITHUB_REF_NAME-x86_64-windows-msvc.zip"
