@@ -431,18 +431,14 @@ int run_interp_tests(
         std::ostringstream errors;
         const interp::Streams streams{.out = output, .err = errors};
 
-        const interp::Outcome outcome = interp::run_body(
-            mir,
-            env,
-            compilation.sources,
-            test.body,
-            interp::Options{
-                .trace = trace,
-                .foreign_calls = foreign ? foreign->calls().data() : nullptr,
-                .foreign_call_count = foreign ? foreign->calls().size() : 0,
-            },
-            streams
-        );
+        interp::Options options{
+            .trace = trace,
+            .foreign_calls = foreign ? foreign->calls().data() : nullptr,
+            .foreign_call_count = foreign ? foreign->calls().size() : 0,
+        };
+        configure_foreign_options(foreign.get(), options);
+        const interp::Outcome outcome =
+            interp::run_body(mir, env, compilation.sources, test.body, options, streams);
 
         const bool ok = outcome.halt == interp::Halt::Exited && outcome.exit_code == 0;
         if (format == TestFormat::Json) {

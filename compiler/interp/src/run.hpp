@@ -21,6 +21,9 @@ struct ForeignCall {
     void (*invoke)(std::uint8_t* out, const std::uint8_t* in) = nullptr;
 };
 
+using ForeignDispatch =
+    void (*)(void* host, std::uint64_t callback, std::uint8_t* out, const std::uint8_t* in);
+
 struct Options {
     bool trace = false;
     bool paranoid = false;
@@ -28,6 +31,8 @@ struct Options {
     std::uint64_t stack_limit = default_stack_limit;
     const ForeignCall* foreign_calls = nullptr;
     std::size_t foreign_call_count = 0;
+    void* foreign_context = nullptr;
+    void (*bind_foreign)(void* context, void* host, ForeignDispatch dispatch) = nullptr;
 };
 
 struct Streams {

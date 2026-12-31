@@ -19,7 +19,11 @@ FnRef Machine::resolve_fn_value(const Loc& value) {
     return fn_refs_[id - 1];
 }
 
-void Machine::call_fn_ref(const FnRef& function, std::span<const std::uint64_t> args) {
+void Machine::call_fn_ref(
+    const FnRef& function,
+    std::span<const std::uint64_t> args,
+    std::uint64_t dest
+) {
     if (!running() || !function.def.valid()) {
         return;
     }
@@ -36,7 +40,7 @@ void Machine::call_fn_ref(const FnRef& function, std::span<const std::uint64_t> 
     );
     const Context saved = context();
     const std::size_t depth = frames_.size();
-    if (!push_frame(body, subst, 0, mir::BlockId::none)) {
+    if (!push_frame(body, subst, dest, mir::BlockId::none)) {
         return;
     }
 

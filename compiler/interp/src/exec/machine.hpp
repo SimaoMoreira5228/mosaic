@@ -93,6 +93,9 @@ class Machine {
 
     [[nodiscard]] Outcome run_entry(std::uint32_t body);
 
+    void
+    dispatch_foreign_callback(std::uint64_t callback, std::uint8_t* out, const std::uint8_t* in);
+
     void run_worker(const ThreadTask& task);
 
     void wait_for_detached();
@@ -176,7 +179,8 @@ class Machine {
     void eval_thread(const mir::Thread& thread, Loc dest);
     void eval_channel(const mir::Channel& channel, Loc dest);
     void run_drop_value(RType type, std::uint64_t address);
-    void call_fn_ref(const FnRef& function, std::span<const std::uint64_t> args);
+    void
+    call_fn_ref(const FnRef& function, std::span<const std::uint64_t> args, std::uint64_t dest = 0);
     [[nodiscard]] FnRef resolve_fn_value(const Loc& value);
     void finish_thread_result(const std::shared_ptr<ThreadSlot>& slot);
 
@@ -262,7 +266,6 @@ class Machine {
     std::vector<Frame> frames_;
     std::vector<LocalState> states_;
     std::vector<PendingDrop> pending_drops_;
-    std::vector<std::uint8_t> foreign_input_;
     std::vector<SubstEntry> call_subst_;
 
     const mir::Body* body_ = nullptr;

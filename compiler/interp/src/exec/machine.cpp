@@ -26,6 +26,15 @@ Machine::Machine(std::shared_ptr<Runtime> runtime) :
     trap_handler_def_(runtime_->trap_handler_def),
     trap_handler_subst_(runtime_->trap_handler_subst), in_trap_handler_(runtime_->in_trap_handler),
     step_lock_(runtime_->mutex, std::defer_lock) {
+    if (options_.bind_foreign != nullptr) {
+        options_.bind_foreign(
+            options_.foreign_context,
+            this,
+            [](void* host, std::uint64_t callback, std::uint8_t* out, const std::uint8_t* in) {
+                static_cast<Machine*>(host)->dispatch_foreign_callback(callback, out, in);
+            }
+        );
+    }
 }
 
 Outcome Machine::run() {

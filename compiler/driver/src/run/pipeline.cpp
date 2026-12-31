@@ -621,12 +621,13 @@ int run_program(Compilation& compilation, bool trace, bool paranoid) {
         return exit_failure;
     }
 
-    const mosaic::interp::Options options{
+    mosaic::interp::Options options{
         .trace = trace,
         .paranoid = paranoid,
         .foreign_calls = foreign ? foreign->calls().data() : nullptr,
         .foreign_call_count = foreign ? foreign->calls().size() : 0,
     };
+    configure_foreign_options(foreign.get(), options);
     const mosaic::interp::Streams streams{.out = std::cout, .err = std::cerr};
     const mosaic::interp::Outcome outcome =
         mosaic::interp::run_main(mir, env, compilation.sources, options, streams);

@@ -193,6 +193,14 @@ if(MOSAIC_BUILD_TESTS)
             -DEXPECTED=${import_tests}/bitfields_interp.expected
             -P ${CMAKE_CURRENT_SOURCE_DIR}/../interp/tests/run_golden.cmake
     )
+    add_test(NAME import_c.callbacks_interp
+        COMMAND ${CMAKE_COMMAND}
+            -DRUNNER=$<TARGET_FILE:mosaic>
+            -DRUNNER_ARGS=run
+            -DPROGRAM=${import_tests}/callbacks.mos
+            -DEXPECTED=${import_tests}/callbacks.expected
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/../interp/tests/run_golden.cmake
+    )
 
     find_program(driver_c_compiler NAMES clang gcc)
     if(driver_c_compiler)

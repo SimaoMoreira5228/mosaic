@@ -162,7 +162,15 @@ prepare_foreign_calls(Compilation& compilation, const mir::Mir& mir, std::string
         source += header;
         source += "\"\n";
     }
-    source += "\n";
+    source +=
+        "typedef void (*mo_callback_dispatch_fn)(void*, uint64_t, uint8_t*, const uint8_t*);\n";
+    source += "static mo_callback_dispatch_fn mo_callback_dispatch = 0;\n";
+    source += "static void* mo_callback_host = 0;\n";
+    source +=
+        "MO_FOREIGN_EXPORT void mo_callback_bind(void* host, mo_callback_dispatch_fn dispatch) {\n";
+    source += "    mo_callback_host = host;\n";
+    source += "    mo_callback_dispatch = dispatch;\n";
+    source += "}\n\n";
 
     for (const auto& entry : needed) {
         source += entry.second->code;
@@ -289,6 +297,24 @@ prepare_foreign_calls(Compilation& compilation, const mir::Mir& mir, std::string
     }
 #endif
 
+    void (*bind)(void*, interp::ForeignDispatch) = nullptr;
+#ifdef _WIN32
+    FARPROC bind_raw = GetProcAddress(static_cast<HMODULE>(runtime->handle), "mo_callback_bind");
+    if (bind_raw == nullptr) {
+        error = "the C call shim is missing `mo_callback_bind`";
+        return nullptr;
+    }
+    std::memcpy(&bind, &bind_raw, sizeof bind);
+#else
+    void* bind_raw = dlsym(runtime->handle, "mo_callback_bind");
+    if (bind_raw == nullptr) {
+        error = "the C call shim is missing `mo_callback_bind`";
+        return nullptr;
+    }
+    std::memcpy(&bind, &bind_raw, sizeof bind);
+#endif
+    runtime->bind_callback = bind;
+
     for (const auto& [def, wrapper] : needed) {
         void (*invoke)(std::uint8_t*, const std::uint8_t*) = nullptr;
 #ifdef _WIN32
@@ -310,6 +336,17 @@ prepare_foreign_calls(Compilation& compilation, const mir::Mir& mir, std::string
         runtime->calls_.push_back(interp::ForeignCall{.def = def, .invoke = invoke});
     }
     return runtime;
+}
+
+void configure_foreign_options(ForeignRuntime* runtime, interp::Options& options) {
+    if (runtime == nullptr || runtime->bind_callback == nullptr) {
+        return;
+    }
+
+    options.foreign_context = runtime;
+    options.bind_foreign = [](void* context, void* host, interp::ForeignDispatch dispatch) {
+        static_cast<ForeignRuntime*>(context)->bind_callback(host, dispatch);
+    };
 }
 
 }

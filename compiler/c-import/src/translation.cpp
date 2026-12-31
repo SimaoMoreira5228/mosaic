@@ -39,6 +39,23 @@ ConstantType enum_type(const llvm::APSInt& value) {
     return value.isIntN(32) ? ConstantType::UInt : ConstantType::ULongLong;
 }
 
+const clang::FunctionProtoType* direct_callback_type(clang::QualType type) {
+    const clang::QualType canonical = type.getCanonicalType();
+    const clang::Type* raw = canonical.getTypePtr();
+    if (raw == nullptr) {
+        return nullptr;
+    }
+    const auto* pointer = raw->getAs<clang::PointerType>();
+    if (pointer == nullptr) {
+        return nullptr;
+    }
+    const clang::QualType pointee = pointer->getPointeeType();
+    if (pointee.isNull()) {
+        return nullptr;
+    }
+    return pointee.getTypePtr()->getAs<clang::FunctionProtoType>();
+}
+
 }
 
 Translation::Translation(
@@ -406,6 +423,17 @@ bool Translation::interp_wrapper_supported(const clang::FunctionDecl* decl) cons
         return false;
     }
     for (const clang::ParmVarDecl* param : decl->parameters()) {
+        if (const clang::FunctionProtoType* callback = direct_callback_type(param->getType())) {
+            if (callback->isVariadic() || has_function_type(callback->getReturnType(), 0)) {
+                return false;
+            }
+            for (const clang::QualType nested : callback->getParamTypes()) {
+                if (has_function_type(nested, 0)) {
+                    return false;
+                }
+            }
+            continue;
+        }
         if (has_function_type(param->getType(), 0)) {
             return false;
         }
@@ -426,7 +454,96 @@ void Translation::emit_interp_function(
     const std::string wrapper = wrapper_symbol(function->getNameAsString());
     const std::string exported = wrapper + "__invoke";
     const std::size_t param_count = function->getNumParams();
-    std::string code =
+    constexpr std::size_t trampoline_slots = 64;
+    std::vector<std::string> param_types(param_count);
+    std::vector<std::string> callback_getters(param_count);
+    std::string code;
+
+    for (std::size_t i = 0; i < param_count; ++i) {
+        const clang::QualType param = function->getParamDecl(static_cast<unsigned>(i))->getType();
+        const clang::FunctionProtoType* callback = direct_callback_type(param);
+        if (callback == nullptr) {
+            continue;
+        }
+
+        const std::string base = wrapper + "_cb_" + std::to_string(i);
+        const std::string cb_type = base + "_type";
+        const std::string result =
+            callback->getReturnType()->isVoidType() ? "void" : c_type(callback->getReturnType());
+        std::vector<std::string> param_list;
+        for (const clang::QualType nested : callback->getParamTypes()) {
+            param_list.push_back(c_type(nested));
+        }
+
+        code += "typedef " + result + " (*" + cb_type + ")(";
+        if (param_list.empty()) {
+            code += "void";
+        } else {
+            for (std::size_t j = 0; j < param_list.size(); ++j) {
+                if (j > 0) {
+                    code += ", ";
+                }
+                code += param_list[j];
+            }
+        }
+        code += ");\n";
+        code += "static uint64_t " + base + "_keys[" + std::to_string(trampoline_slots) + "];\n";
+
+        for (std::size_t slot = 0; slot < trampoline_slots; ++slot) {
+            code += "static " + result + " " + base + "_slot_" + std::to_string(slot) + "(";
+            if (param_list.empty()) {
+                code += "void";
+            } else {
+                for (std::size_t j = 0; j < param_list.size(); ++j) {
+                    if (j > 0) {
+                        code += ", ";
+                    }
+                    code += param_list[j] + " p" + std::to_string(j);
+                }
+            }
+            code += ") {\n";
+            code += "    uint64_t slots[" +
+                std::to_string(std::max<std::size_t>(param_list.size(), 1)) + "] = {0};\n";
+            for (std::size_t j = 0; j < param_list.size(); ++j) {
+                code += "    memcpy(&slots[" + std::to_string(j) + "], &p" + std::to_string(j) +
+                    ", sizeof p" + std::to_string(j) + ");\n";
+            }
+            code += "    uint8_t out[8] = {0};\n";
+            code += "    (void)out;\n";
+            code += "    mo_callback_dispatch(mo_callback_host, " + base + "_keys[" +
+                std::to_string(slot) + "], out, (const uint8_t*)slots);\n";
+            if (result != "void") {
+                code += "    " + result + " value;\n";
+                code += "    memcpy(&value, out, sizeof value);\n";
+                code += "    return value;\n";
+            }
+            code += "}\n";
+        }
+
+        code += "static const " + cb_type + " " + base + "_table[" +
+            std::to_string(trampoline_slots) + "] = {";
+        for (std::size_t slot = 0; slot < trampoline_slots; ++slot) {
+            if (slot > 0) {
+                code += ", ";
+            }
+            code += base + "_slot_" + std::to_string(slot);
+        }
+        code += "};\n";
+        code += "static " + cb_type + " " + base + "_get(uint64_t callback) {\n";
+        code += "    if (callback == 0) {\n        return 0;\n    }\n";
+        code += "    for (uint32_t i = 0; i < " + std::to_string(trampoline_slots) + "; ++i) {\n";
+        code += "        if (" + base + "_keys[i] == callback) {\n            return " + base +
+            "_table[i];\n        }\n    }\n";
+        code += "    for (uint32_t i = 0; i < " + std::to_string(trampoline_slots) + "; ++i) {\n";
+        code += "        if (" + base + "_keys[i] == 0) {\n            " + base +
+            "_keys[i] = callback;\n            return " + base + "_table[i];\n        }\n    }\n";
+        code += "    return 0;\n}\n";
+
+        param_types[i] = cb_type;
+        callback_getters[i] = base + "_get";
+    }
+
+    code +=
         std::format("MO_FOREIGN_EXPORT void {}(uint8_t* out, const uint8_t* in) {{\n", exported);
     if (param_count == 0) {
         code += "    (void)in;\n";
@@ -434,6 +551,13 @@ void Translation::emit_interp_function(
 
     for (std::size_t i = 0; i < param_count; ++i) {
         const clang::QualType param = function->getParamDecl(static_cast<unsigned>(i))->getType();
+        if (!callback_getters[i].empty()) {
+            code += std::format("    {} a{};\n", param_types[i], i);
+            code += std::format("    uint64_t cb{};\n", i);
+            code += std::format("    memcpy(&cb{}, in + {}, sizeof cb{});\n", i, i * 8, i);
+            code += std::format("    a{} = {}(cb{});\n", i, callback_getters[i], i);
+            continue;
+        }
         const std::string type = c_type(param);
         code += std::format("    {} a{};\n", type, i);
         code += std::format("    memcpy(&a{}, in + {}, sizeof a{});\n", i, i * 8, i);
