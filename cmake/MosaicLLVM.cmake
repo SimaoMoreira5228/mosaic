@@ -47,6 +47,15 @@ if(WIN32 AND TARGET LLVMDebugInfoPDB)
 endif()
 find_package(Clang CONFIG REQUIRED PATHS "${MOSAIC_LLVM_PREFIX}/lib/cmake/clang" NO_DEFAULT_PATH)
 find_package(LLD CONFIG REQUIRED PATHS "${MOSAIC_LLVM_PREFIX}/lib/cmake/lld" NO_DEFAULT_PATH)
+if(WIN32 AND TARGET lldCOFF)
+    get_target_property(_mosaic_lld_coff_libs lldCOFF INTERFACE_LINK_LIBRARIES)
+    if(_mosaic_lld_coff_libs)
+        list(FILTER _mosaic_lld_coff_libs EXCLUDE REGEX "^LLVMWindowsManifest$")
+        set_target_properties(lldCOFF PROPERTIES
+            INTERFACE_LINK_LIBRARIES "${_mosaic_lld_coff_libs}"
+        )
+    endif()
+endif()
 
 if(NOT LLVM_PACKAGE_VERSION STREQUAL MOSAIC_LLVM_VERSION)
     message(FATAL_ERROR

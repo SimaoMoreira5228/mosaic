@@ -260,7 +260,7 @@ int watch_hot(
 
 #else
 
-int watch_hot(const std::vector<std::string>&, const WatchOptions&, Compilation) {
+int watch_hot(const std::vector<std::string>&, const WatchOptions&, const Compilation&) {
     std::cerr << "error: hot reload needs dlopen, which this platform does not provide\n";
     return exit_failure;
 }

@@ -20,6 +20,9 @@ target_link_libraries(mosaic_toolchain PRIVATE
     ${MOSAIC_LLD_LIBRARIES}
     ${MOSAIC_LLVM_LIBRARIES}
 )
+if(WIN32)
+    target_sources(mosaic_toolchain PRIVATE src/windows_manifest_stub.cpp)
+endif()
 if(NOT MSVC)
     target_compile_options(mosaic_toolchain PRIVATE
         -fvisibility=hidden
