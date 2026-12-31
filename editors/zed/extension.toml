@@ -1,7 +1,7 @@
 id = "mosaic"
 name = "Mosaic"
 description = "Mosaic language support."
-version = "0.1.0"
+version = "0.1.1"
 schema_version = 1
 authors = ["Simão Moreira <105013133+SimaoMoreira5228@users.noreply.github.com>"]
 repository = "https://github.com/SimaoMoreira5228/mosaic"

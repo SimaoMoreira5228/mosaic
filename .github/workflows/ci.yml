@@ -79,3 +79,9 @@ jobs:
       - name: Smoke test
         run: |
           .\build\compiler\driver\mosaic.exe --version
+          $smoke = Join-Path $env:RUNNER_TEMP "mosaic-smoke.mos"
+          [IO.File]::WriteAllText($smoke, "module smoke;`nfn main() { print(42); }`n")
+          $out = & .\build\compiler\driver\mosaic.exe run $smoke
+          if ($LASTEXITCODE -ne 0 -or $out -ne "42") {
+            throw "unexpected mosaic output '$out' (exit $LASTEXITCODE)"
+          }
