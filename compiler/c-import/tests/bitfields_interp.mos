@@ -29,7 +29,7 @@ fn main() {
         (*tagged).set_code(17);
         print((*tagged).get_code());
 
-        var wide_storage: u64[2] = [0, 0];
+        var wide_storage: u64[2] = [0u64; 2];
         let wide = &raw mut wide_storage as raw<demo.wide_bits>;
         (*wide).set_full(9223372036854775809);
         print((*wide).get_full());

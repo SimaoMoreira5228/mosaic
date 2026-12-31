@@ -46,7 +46,7 @@ fn main() {
     let identity = unsafe { cb.callback_apply_identity(point_identity, &raw mut point) };
     print(unsafe { (*identity).y });
 
-    var bytes: u8[2] = [0, 0];
+    var bytes: u8[2] = [0u8; 2];
     unsafe { cb.callback_apply_bytes(fill, &raw mut bytes[0] as raw<void>, 2) };
     print(bytes[0]);
     print(bytes[1]);

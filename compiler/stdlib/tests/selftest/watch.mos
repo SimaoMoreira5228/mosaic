@@ -7,137 +7,6 @@ import std.fs;
 import std.fs.watch;
 import std.testing;
 
-const ZERO_128: u8[128] = [
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-];
-
 fn name_is(buffer: slice_mut<u8>, length: usize, expected: string_view) -> bool {
     let other = expected.as_bytes();
     if length != other.len() {
@@ -176,7 +45,7 @@ fn join_path(base: slice<u8>, name: string_view, out: slice_mut<u8>) -> usize {
 }
 
 fn watch_roundtrip() {
-    var directory = ZERO_128;
+    var directory: u8[128] = [0u8; 128];
     var dir_length: usize = 0;
     {
         let sink = &mut directory;
@@ -186,7 +55,7 @@ fn watch_roundtrip() {
     let dir_path = unsafe {
         c_string_view.from_raw(&mut directory[0] as raw<u8> as raw<c_char>)
     };
-    var file_buffer = ZERO_128;
+    var file_buffer: u8[128] = [0u8; 128];
     let file_sink = &mut file_buffer;
     join_path(directory[:dir_length], "event.txt", file_sink[:]);
     let file_path = unsafe {
@@ -199,7 +68,7 @@ fn watch_roundtrip() {
     testing.expect_eq(testing.expect_ok(file.write(payload[:])), 4);
     testing.expect_ok(file.close());
 
-    var names = ZERO_128;
+    var names: u8[128] = [0u8; 128];
     let names_sink = &mut names;
     var created = false;
     var attempts: usize = 0;
@@ -275,7 +144,7 @@ fn wait_event(
 }
 
 fn recursive_and_file_roundtrip() {
-    var directory = ZERO_128;
+    var directory: u8[128] = [0u8; 128];
     var dir_length: usize = 0;
     {
         let sink = &mut directory;
@@ -284,7 +153,7 @@ fn recursive_and_file_roundtrip() {
     let dir_path = unsafe {
         c_string_view.from_raw(&mut directory[0] as raw<u8> as raw<c_char>)
     };
-    var nested_buffer = ZERO_128;
+    var nested_buffer: u8[128] = [0u8; 128];
     {
         let sink = &mut nested_buffer;
         join_path(directory[:dir_length], "nested", sink[:]);
@@ -292,7 +161,7 @@ fn recursive_and_file_roundtrip() {
     let nested_path = unsafe {
         c_string_view.from_raw(&mut nested_buffer[0] as raw<u8> as raw<c_char>)
     };
-    var nested_file_buffer = ZERO_128;
+    var nested_file_buffer: u8[128] = [0u8; 128];
     {
         let sink = &mut nested_file_buffer;
         join_path(directory[:dir_length], "nested/file.txt", sink[:]);
@@ -302,7 +171,7 @@ fn recursive_and_file_roundtrip() {
     };
     testing.expect_ok(fs.create_directory(nested_path));
     var recursive = watch.Watcher.open_recursive(dir_path).unwrap();
-    var names = ZERO_128;
+    var names: u8[128] = [0u8; 128];
     let names_sink = &mut names;
     var nested_file = fs.File.create(nested_file_path).unwrap();
     let payload = [112u8, 105, 110, 103];
@@ -317,7 +186,7 @@ fn recursive_and_file_roundtrip() {
         ),
     );
 
-    var fresh_buffer = ZERO_128;
+    var fresh_buffer: u8[128] = [0u8; 128];
     {
         let sink = &mut fresh_buffer;
         join_path(directory[:dir_length], "fresh", sink[:]);
@@ -325,7 +194,7 @@ fn recursive_and_file_roundtrip() {
     let fresh_path = unsafe {
         c_string_view.from_raw(&mut fresh_buffer[0] as raw<u8> as raw<c_char>)
     };
-    var fresh_file_buffer = ZERO_128;
+    var fresh_file_buffer: u8[128] = [0u8; 128];
     {
         let sink = &mut fresh_file_buffer;
         join_path(directory[:dir_length], "fresh/inside.txt", sink[:]);
@@ -350,7 +219,7 @@ fn recursive_and_file_roundtrip() {
     );
     testing.expect_ok(recursive.close());
 
-    var single_buffer = ZERO_128;
+    var single_buffer: u8[128] = [0u8; 128];
     {
         let sink = &mut single_buffer;
         join_path(directory[:dir_length], "single.txt", sink[:]);

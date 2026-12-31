@@ -141,7 +141,7 @@ fn same_bytes(written: slice<u8>, expected: string_view) -> bool {
 
 fn successful_copy() {
     var station = Station { locked: false, opened: 0, closed: 0 };
-    var scratch: u8[8] = [0, 0, 0, 0, 0, 0, 0, 0];
+    var scratch: u8[8] = [0u8; 8];
     var output = testing.ZERO_BYTES;
     let sink = &mut output;
 
@@ -159,7 +159,7 @@ fn successful_copy() {
 
 fn failures_clean_up() {
     var station = Station { locked: false, opened: 0, closed: 0 };
-    var scratch: u8[8] = [0, 0, 0, 0, 0, 0, 0, 0];
+    var scratch: u8[8] = [0u8; 8];
     var output = testing.ZERO_BYTES;
     let sink = &mut output;
     var writer = StingyWriter { inner: io.BufferWriter.new(sink[:]), writes_left: 100 };
@@ -182,8 +182,8 @@ fn failures_clean_up() {
 
 fn full_output_buffer() {
     var station = Station { locked: false, opened: 0, closed: 0 };
-    var scratch: u8[8] = [0, 0, 0, 0, 0, 0, 0, 0];
-    var small: u8[10] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    var scratch: u8[8] = [0u8; 8];
+    var small: u8[10] = [0u8; 10];
     let sink = &mut small;
     var reader = FlakyReader { inner: io.BufferReader.new(TEXT.as_bytes()), reads_left: 100 };
     var writer = StingyWriter { inner: io.BufferWriter.new(sink[:]), writes_left: 100 };
@@ -196,7 +196,7 @@ fn full_output_buffer() {
 
 fn locked_station() {
     var station = Station { locked: true, opened: 0, closed: 0 };
-    var scratch: u8[8] = [0, 0, 0, 0, 0, 0, 0, 0];
+    var scratch: u8[8] = [0u8; 8];
     var output = testing.ZERO_BYTES;
     let sink = &mut output;
     var reader = FlakyReader { inner: io.BufferReader.new(TEXT.as_bytes()), reads_left: 100 };

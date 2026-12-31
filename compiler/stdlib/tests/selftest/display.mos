@@ -18,40 +18,7 @@ fn expect_text(bytes: slice<u8>, expected: string_view) {
 }
 
 fn expect_i32(value: i32, expected: string_view) {
-    var buffer: u8[32] = [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-    ];
+    var buffer: u8[32] = [0u8; 32];
     let sink = &mut buffer;
     var writer = io.BufferWriter.new(sink[:]);
     let count = testing.expect_ok(fmt.write_display(&value, &mut writer));
@@ -61,40 +28,7 @@ fn expect_i32(value: i32, expected: string_view) {
 }
 
 fn expect_i64(value: i64, expected: string_view) {
-    var buffer: u8[32] = [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-    ];
+    var buffer: u8[32] = [0u8; 32];
     let sink = &mut buffer;
     var writer = io.BufferWriter.new(sink[:]);
     let count = testing.expect_ok(fmt.write_display(&value, &mut writer));
@@ -104,40 +38,7 @@ fn expect_i64(value: i64, expected: string_view) {
 }
 
 fn expect_u64(value: u64, expected: string_view) {
-    var buffer: u8[32] = [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-    ];
+    var buffer: u8[32] = [0u8; 32];
     let sink = &mut buffer;
     var writer = io.BufferWriter.new(sink[:]);
     let count = testing.expect_ok(fmt.write_display(&value, &mut writer));
@@ -147,7 +48,7 @@ fn expect_u64(value: u64, expected: string_view) {
 }
 
 fn expect_bool(value: bool, expected: string_view) {
-    var buffer: u8[8] = [0, 0, 0, 0, 0, 0, 0, 0];
+    var buffer: u8[8] = [0u8; 8];
     let sink = &mut buffer;
     var writer = io.BufferWriter.new(sink[:]);
     let count = testing.expect_ok(fmt.write_display(&value, &mut writer));
@@ -157,72 +58,7 @@ fn expect_bool(value: bool, expected: string_view) {
 }
 
 fn expect_text_value(value: string_view, expected: string_view) {
-    var buffer: u8[64] = [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-    ];
+    var buffer: u8[64] = [0u8; 64];
     let sink = &mut buffer;
     var writer = io.BufferWriter.new(sink[:]);
     let count = testing.expect_ok(fmt.write_display(&value, &mut writer));
@@ -266,40 +102,7 @@ fn emit<D: fmt.Display>(value: &D, writer: &mut io.BufferWriter) -> usize {
 }
 
 fn interface_dispatch() {
-    var buffer: u8[32] = [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-    ];
+    var buffer: u8[32] = [0u8; 32];
     let sink = &mut buffer;
     var writer = io.BufferWriter.new(sink[:]);
 

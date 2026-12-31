@@ -356,10 +356,7 @@ type Document = Json<tracking.Shared>;
 const SAMPLE: string_view = "{\"name\": \"mosaic\", \"version\": 12, \"tags\": [\"a\", \"b\", \"c\"], \"nested\": {\"ok\": true, \"none\": null, \"neg\": -42}}";
 
 fn borrowed_values() {
-    var storage = [
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-    ];
+    var storage = [testing.ZERO_KILOBYTE; 2];
     var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 2048));
     {
         let document = parse(SAMPLE, tracking.share(&tracker)).unwrap();
@@ -384,10 +381,7 @@ fn borrowed_values() {
 }
 
 fn failures_free_everything() {
-    var storage = [
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-    ];
+    var storage = [testing.ZERO_KILOBYTE; 2];
     var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 2048));
     {
         let allocator = tracking.share(&tracker);
@@ -413,10 +407,7 @@ fn failures_free_everything() {
 }
 
 fn allocation_failure_while_parsing() {
-    var storage = [
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-    ];
+    var storage = [testing.ZERO_KILOBYTE; 2];
     var tracker = tracking.Tracking.failing_after(
         bump.new(&raw mut storage[0][0] as raw<u8>, 2048),
         2,

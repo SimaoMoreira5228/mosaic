@@ -17,40 +17,7 @@ fn expect_text(bytes: slice<u8>, expected: string_view) {
 }
 
 fn expect_u64(value: u64, expected: string_view) {
-    var buffer: u8[32] = [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-    ];
+    var buffer: u8[32] = [0u8; 32];
     let sink = &mut buffer;
     var writer = io.BufferWriter.new(sink[:]);
     let count = testing.expect_ok(io.write_u64(&mut writer, value));
@@ -60,40 +27,7 @@ fn expect_u64(value: u64, expected: string_view) {
 }
 
 fn expect_i64(value: i64, expected: string_view) {
-    var buffer: u8[32] = [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-    ];
+    var buffer: u8[32] = [0u8; 32];
     let sink = &mut buffer;
     var writer = io.BufferWriter.new(sink[:]);
     let count = testing.expect_ok(io.write_i64(&mut writer, value));
@@ -103,7 +37,7 @@ fn expect_i64(value: i64, expected: string_view) {
 }
 
 fn reader_copies() {
-    var first = [0u8, 0, 0];
+    var first = [0u8; 3];
     var reader = io.BufferReader.new("hello".as_bytes());
 
     testing.expect(!reader.is_empty());
@@ -118,7 +52,7 @@ fn reader_copies() {
     testing.expect_eq(reader.position(), 3);
     testing.expect_eq(reader.remaining(), 2);
 
-    var second = [0u8, 0, 0];
+    var second = [0u8; 3];
     let second_sink = &mut second;
     testing.expect_eq(testing.expect_ok(reader.read(second_sink[:])), 2);
     testing.expect_eq(second[0], 108);
@@ -127,7 +61,7 @@ fn reader_copies() {
     testing.expect_eq(reader.position(), 5);
     testing.expect_eq(reader.remaining(), 0);
 
-    var tail = [0u8, 0];
+    var tail = [0u8; 2];
     let tail_sink = &mut tail;
     testing.expect_eq(testing.expect_ok(reader.read(tail_sink[:])), 0);
 
@@ -137,13 +71,13 @@ fn reader_copies() {
 
     var nothing = io.BufferReader.new("".as_bytes());
     testing.expect(nothing.is_empty());
-    var unused = [0u8, 0];
+    var unused = [0u8; 2];
     let unused_sink = &mut unused;
     testing.expect_eq(testing.expect_ok(nothing.read(unused_sink[:])), 0);
 }
 
 fn writer_partial() {
-    var buffer = [0u8, 0, 0, 0];
+    var buffer = [0u8; 4];
     let sink = &mut buffer;
     var writer = io.BufferWriter.new(sink[:]);
     let source = [10u8, 20, 30, 40, 50, 60];
@@ -171,7 +105,7 @@ fn writer_partial() {
 }
 
 fn writer_view() {
-    var buffer = [0u8, 0, 0, 0];
+    var buffer = [0u8; 4];
     let sink = &mut buffer;
     var writer = io.BufferWriter.new(sink[:]);
     let source = [65u8, 66];
@@ -187,40 +121,7 @@ fn writer_view() {
 }
 
 fn text_writes() {
-    var buffer: u8[32] = [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-    ];
+    var buffer: u8[32] = [0u8; 32];
     let sink = &mut buffer;
     var writer = io.BufferWriter.new(sink[:]);
 
@@ -297,7 +198,7 @@ extend CappedWriter {
 }
 
 fn write_all_partials() {
-    var buffer: u8[8] = [0, 0, 0, 0, 0, 0, 0, 0];
+    var buffer: u8[8] = [0u8; 8];
     let sink = &mut buffer;
     var writer = CappedWriter { buffer: sink[:], written: 0, limit: 2 };
     let source = [1u8, 2, 3, 4, 5, 6, 7, 8];
@@ -314,7 +215,7 @@ fn write_all_partials() {
 }
 
 fn write_all_full() {
-    var buffer: u8[3] = [0, 0, 0];
+    var buffer: u8[3] = [0u8; 3];
     let sink = &mut buffer;
     var writer = io.BufferWriter.new(sink[:]);
     let source = [1u8, 2, 3, 4, 5];
@@ -333,14 +234,14 @@ fn emit<W: io.Writer>(writer: &mut W, source: slice<u8>) -> usize {
 }
 
 fn interface_dispatch() {
-    var text = [0u8, 0, 0, 0, 0, 0, 0, 0];
+    var text = [0u8; 8];
     let text_sink = &mut text;
     var writer = io.BufferWriter.new(text_sink[:]);
     let source = [109u8, 111, 115, 97, 105, 99];
     testing.expect_eq(emit(&mut writer, source[:]), 6);
     expect_text(writer.view(), "mosaic");
 
-    var capped: u8[8] = [0, 0, 0, 0, 0, 0, 0, 0];
+    var capped: u8[8] = [0u8; 8];
     let capped_sink = &mut capped;
     var limited = CappedWriter { buffer: capped_sink[:], written: 0, limit: 1 };
     testing.expect_eq(emit(&mut limited, source[:]), 6);

@@ -6,137 +6,6 @@ import std.core.str;
 import std.process;
 import std.testing;
 
-const ZERO_128: u8[128] = [
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-];
-
 fn expect_bytes(actual: byte_view, expected: string_view) {
     let other = expected.as_bytes();
     testing.expect_eq(actual.len(), other.len());
@@ -153,14 +22,14 @@ fn unix_checks() {
     testing.expect_ok(command.arg("printf 'hello'; printf 'err' >&2; exit 7"));
     var child = command.spawn().unwrap();
 
-    var output = ZERO_128;
+    var output: u8[128] = [0u8; 128];
     let output_sink = &mut output;
     let output_count = testing.expect_ok(child.read_stdout(output_sink[:]));
     testing.expect_eq(output_count, 5);
     let output_view = unsafe { byte_view.from_parts(&output[0] as raw<u8>, output_count) };
     expect_bytes(output_view, "hello");
 
-    var errors = ZERO_128;
+    var errors: u8[128] = [0u8; 128];
     let error_sink = &mut errors;
     let error_count = testing.expect_ok(child.read_stderr(error_sink[:]));
     testing.expect_eq(error_count, 3);
@@ -179,7 +48,7 @@ fn unix_checks() {
     var echo_child = echo.spawn().unwrap();
     testing.expect_ok(echo_child.write_stdin_all("ping".as_bytes()));
     testing.expect_ok(echo_child.close_stdin());
-    var echoed = ZERO_128;
+    var echoed: u8[128] = [0u8; 128];
     let echoed_sink = &mut echoed;
     let echoed_count = testing.expect_ok(echo_child.read_stdout(echoed_sink[:]));
     testing.expect_eq(echoed_count, 4);
@@ -194,7 +63,7 @@ fn unix_checks() {
     testing.expect_ok(environment.arg("printf '%s' $MOSAIC_TEST_ENV"));
     testing.expect_ok(environment.env("MOSAIC_TEST_ENV", "works"));
     var env_child = environment.spawn().unwrap();
-    var env_output = ZERO_128;
+    var env_output: u8[128] = [0u8; 128];
     let env_sink = &mut env_output;
     let env_count = testing.expect_ok(env_child.read_stdout(env_sink[:]));
     let env_view = unsafe { byte_view.from_parts(&env_output[0] as raw<u8>, env_count) };
@@ -207,7 +76,7 @@ fn unix_checks() {
     testing.expect_ok(working.arg("pwd"));
     testing.expect_ok(working.current_dir("/"));
     var working_child = working.spawn().unwrap();
-    var working_output = ZERO_128;
+    var working_output: u8[128] = [0u8; 128];
     let working_sink = &mut working_output;
     let working_count = testing.expect_ok(working_child.read_stdout(working_sink[:]));
     testing.expect(working_count >= 2);
@@ -235,7 +104,7 @@ fn streaming_checks() {
     testing.expect_ok(command.arg("printf first; sleep 0.3; printf second"));
     var child = command.spawn().unwrap();
 
-    var chunk = ZERO_128;
+    var chunk: u8[128] = [0u8; 128];
     let first = {
         let sink = &mut chunk;
         testing.expect_some(testing.expect_ok(child.read_stdout_timeout(sink[:], 1000)))
@@ -250,7 +119,7 @@ fn streaming_checks() {
     };
     testing.expect(early.is_none());
 
-    var collected = ZERO_128;
+    var collected: u8[128] = [0u8; 128];
     var total: usize = 0;
     var closed = false;
     while !closed {
@@ -325,7 +194,7 @@ fn start_grouped_sleeper() -> process.Child {
 }
 
 fn expect_group_ready(child: &mut process.Child) {
-    var buffer = ZERO_128;
+    var buffer: u8[128] = [0u8; 128];
     let sink = &mut buffer;
     let count = testing.expect_ok(child.read_stdout(sink[:]));
     testing.expect_eq(count, 5);
@@ -334,7 +203,7 @@ fn expect_group_ready(child: &mut process.Child) {
 
 fn expect_group_stopped(child: process.Child, expected_signal: i32) {
     var owned = child;
-    var buffer = ZERO_128;
+    var buffer: u8[128] = [0u8; 128];
     let sink = &mut buffer;
     let closed = testing.expect_some(
         testing.expect_ok(
@@ -378,7 +247,7 @@ fn stdin_timeout_checks() {
     var command = process.Command.new("sleep").unwrap();
     testing.expect_ok(command.arg("5"));
     var child = command.spawn().unwrap();
-    var chunk = ZERO_128;
+    var chunk: u8[128] = [0u8; 128];
     var full = false;
     var total: usize = 0;
     while total < 4 * 1024 * 1024 {
@@ -420,7 +289,7 @@ fn stdin_timeout_checks() {
     );
     testing.expect_eq(sent, 4);
     testing.expect_ok(echo_child.close_stdin());
-    var echoed = ZERO_128;
+    var echoed: u8[128] = [0u8; 128];
     let echo_sink = &mut echoed;
     let echoed_count = testing.expect_ok(echo_child.read_stdout(echo_sink[:]));
     testing.expect_eq(echoed_count, 4);
@@ -435,7 +304,7 @@ fn windows_checks() {
     testing.expect_ok(command.arg("/C"));
     testing.expect_ok(command.arg("echo hello"));
     var child = command.spawn().unwrap();
-    var output = ZERO_128;
+    var output: u8[128] = [0u8; 128];
     let output_sink = &mut output;
     let count = testing.expect_ok(child.read_stdout(output_sink[:]));
     testing.expect(count >= 5);

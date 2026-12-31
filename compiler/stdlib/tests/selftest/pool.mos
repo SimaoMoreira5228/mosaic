@@ -11,7 +11,7 @@ struct Pair : Copy, Eq {
 
 fn insert_and_remove() {
     var slots: Option<i32>[4] = [None, None, None, None];
-    var generations = [0u32, 0u32, 0u32, 0u32];
+    var generations = [0u32; 4];
     let slot_storage = &mut slots;
     let generation_storage = &mut generations;
     var slots_pool = pool.new(slot_storage[:], generation_storage[:]);
@@ -37,7 +37,7 @@ fn insert_and_remove() {
 
 fn stale_handles() {
     var slots: Option<i32>[2] = [None, None];
-    var generations = [0u32, 0u32];
+    var generations = [0u32; 2];
     let slot_storage = &mut slots;
     let generation_storage = &mut generations;
     var slots_pool = pool.new(slot_storage[:], generation_storage[:]);
@@ -57,7 +57,7 @@ fn stale_handles() {
 
 fn out_of_bounds() {
     var wide_slots: Option<i32>[2] = [None, None];
-    var wide_generations = [0u32, 0u32];
+    var wide_generations = [0u32; 2];
     let wide_storage = &mut wide_slots;
     let wide_generation_storage = &mut wide_generations;
     var wide = pool.new(wide_storage[:], wide_generation_storage[:]);
@@ -78,7 +78,7 @@ fn out_of_bounds() {
 
 fn full_pool() {
     var slots: Option<i32>[2] = [None, None];
-    var generations = [0u32, 0u32];
+    var generations = [0u32; 2];
     let slot_storage = &mut slots;
     let generation_storage = &mut generations;
     var slots_pool = pool.new(slot_storage[:], generation_storage[:]);
@@ -133,13 +133,13 @@ fn round_trip<T: Copy>(
 
 fn generic_values() {
     var int_slots: Option<i32>[2] = [None, None];
-    var int_generations = [0u32, 0u32];
+    var int_generations = [0u32; 2];
     let int_storage = &mut int_slots;
     let int_generation_storage = &mut int_generations;
     testing.expect_eq(round_trip(int_storage[:], int_generation_storage[:], 7).unwrap(), 7);
 
     var pair_slots: Option<Pair>[2] = [None, None];
-    var pair_generations = [0u32, 0u32];
+    var pair_generations = [0u32; 2];
     let pair_storage = &mut pair_slots;
     let pair_generation_storage = &mut pair_generations;
     let value = round_trip(
@@ -153,7 +153,7 @@ fn generic_values() {
 
 fn struct_values() {
     var slots: Option<Pair>[3] = [None, None, None];
-    var generations = [0u32, 0u32, 0u32];
+    var generations = [0u32; 3];
     let slot_storage = &mut slots;
     let generation_storage = &mut generations;
     var slots_pool = pool.new(slot_storage[:], generation_storage[:]);

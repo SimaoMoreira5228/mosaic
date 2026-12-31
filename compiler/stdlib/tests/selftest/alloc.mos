@@ -32,24 +32,7 @@ fn layouts() {
 }
 
 fn aligned_allocations() {
-    var storage = [
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-    ];
+    var storage = [0u64; 16];
     let base = &raw mut storage[0] as raw<u8>;
     var arena = bump.new(base, 128);
 
@@ -65,7 +48,7 @@ fn aligned_allocations() {
 }
 
 fn unaligned_base_is_respected() {
-    var storage = [0u64, 0u64, 0u64, 0u64];
+    var storage = [0u64; 4];
     let aligned = &raw mut storage[0] as raw<u8>;
     let base = unsafe { ((aligned as usize) + 1) as raw<u8> };
     var arena = bump.new(base, 31);
@@ -76,7 +59,7 @@ fn unaligned_base_is_respected() {
 }
 
 fn out_of_space() {
-    var storage = [0u64, 0u64];
+    var storage = [0u64; 2];
     let base = &raw mut storage[0] as raw<u8>;
     var arena = bump.new(base, 16);
 
@@ -87,24 +70,7 @@ fn out_of_space() {
 }
 
 fn reset_restores_capacity() {
-    var storage = [
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-    ];
+    var storage = [0u64; 16];
     let base = &raw mut storage[0] as raw<u8>;
     var arena = bump.new(base, 128);
 
@@ -119,7 +85,7 @@ fn reset_restores_capacity() {
 }
 
 fn realloc_grows_in_place() {
-    var storage = [0u64, 0u64, 0u64, 0u64];
+    var storage = [0u64; 4];
     let base = &raw mut storage[0] as raw<u8>;
     var arena = bump.new(base, 32);
 
@@ -143,7 +109,7 @@ fn realloc_grows_in_place() {
 }
 
 fn realloc_moves_when_not_last() {
-    var storage = [0u64, 0u64, 0u64, 0u64];
+    var storage = [0u64; 4];
     let base = &raw mut storage[0] as raw<u8>;
     var arena = bump.new(base, 32);
 
@@ -165,7 +131,7 @@ fn realloc_moves_when_not_last() {
 }
 
 fn generic_allocator() {
-    var storage = [0u64, 0u64, 0u64, 0u64];
+    var storage = [0u64; 4];
     let base = &raw mut storage[0] as raw<u8>;
     var arena = bump.new(base, 32);
 

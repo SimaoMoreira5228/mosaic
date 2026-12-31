@@ -158,15 +158,10 @@ fn text(allocator: tracking.Shared, value: string_view) -> Text {
 }
 
 fn eviction_order() {
-    var storage = [
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-    ];
+    var storage = [testing.ZERO_KILOBYTE; 4];
     var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 4096));
     var slots: Option<Entry>[3] = [None, None, None];
-    var generations: u32[3] = [0, 0, 0];
+    var generations: u32[3] = [0u32; 3];
     {
         let allocator = tracking.share(&tracker);
         let slot_storage = &mut slots;
@@ -198,19 +193,10 @@ fn eviction_order() {
 }
 
 fn heavy_churn() {
-    var storage = [
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-    ];
+    var storage = [testing.ZERO_KILOBYTE; 8];
     var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 8192));
     var slots: Option<Entry>[4] = [None, None, None, None];
-    var generations: u32[4] = [0, 0, 0, 0];
+    var generations: u32[4] = [0u32; 4];
     {
         let allocator = tracking.share(&tracker);
         let slot_storage = &mut slots;

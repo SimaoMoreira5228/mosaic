@@ -94,7 +94,7 @@ extend<A: alloc.Allocator> String<A> {
     }
 
     pub fn try_push_byte(&mut self, byte: u8) -> Result<void, Utf8Error> {
-        var window: u8[4] = [0, 0, 0, 0];
+        var window: u8[4] = [0u8; 4];
         window[0] = byte;
         var count: usize = 1;
 

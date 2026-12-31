@@ -24,7 +24,7 @@ extend Parser {
 }
 
 fn main() {
-    var parser = Parser { source: "x", position: 0, scratch: [0, 0, 0, 0] };
+    var parser = Parser { source: "x", position: 0, scratch: [0; 4] };
     let first = parser.next();
     let second = parser.next();
     match first {

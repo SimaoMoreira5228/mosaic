@@ -8,24 +8,7 @@ import std.core.result;
 import std.testing;
 
 fn from_str_round_trip() {
-    var storage = [
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-    ];
+    var storage = [0u64; 16];
     let base = &raw mut storage[0] as raw<u8>;
     var arena = bump.new(base, 128);
     var value = testing.expect_ok(string.String.from_str_in("héllo wörld", arena));
@@ -44,24 +27,7 @@ fn from_str_round_trip() {
 }
 
 fn push_str_grows() {
-    var storage = [
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-    ];
+    var storage = [0u64; 16];
     let base = &raw mut storage[0] as raw<u8>;
     var arena = bump.new(base, 128);
     var value = testing.expect_ok(string.String.from_str_in("ab", arena));
@@ -84,24 +50,7 @@ fn push_str_grows() {
 }
 
 fn reserve_grows() {
-    var storage = [
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-    ];
+    var storage = [0u64; 16];
     let base = &raw mut storage[0] as raw<u8>;
     var arena = bump.new(base, 128);
     var empty: string.String<bump.Bump> = string.String.new_in(arena);
@@ -117,36 +66,9 @@ fn reserve_grows() {
 }
 
 fn from_utf8_validates() {
-    var valid_storage = [
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-    ];
-    var broken_storage = [
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-    ];
-    var truncated_storage = [
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-    ];
+    var valid_storage = [0u64; 8];
+    var broken_storage = [0u64; 8];
+    var truncated_storage = [0u64; 8];
     let valid_base = &raw mut valid_storage[0] as raw<u8>;
     let broken_base = &raw mut broken_storage[0] as raw<u8>;
     let truncated_base = &raw mut truncated_storage[0] as raw<u8>;
@@ -174,24 +96,7 @@ fn from_utf8_validates() {
 }
 
 fn push_byte_rejects_broken_utf8() {
-    var storage = [
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-    ];
+    var storage = [0u64; 16];
     let base = &raw mut storage[0] as raw<u8>;
     var arena = bump.new(base, 128);
     var value = testing.expect_ok(string.String.from_str_in("abc", arena));
@@ -207,24 +112,7 @@ fn push_byte_rejects_broken_utf8() {
 }
 
 fn clear_keeps_capacity_and_reuses() {
-    var storage = [
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-    ];
+    var storage = [0u64; 16];
     let base = &raw mut storage[0] as raw<u8>;
     var arena = bump.new(base, 128);
     var value = testing.expect_ok(string.String.from_str_in("hello", arena));
@@ -242,42 +130,8 @@ fn clear_keeps_capacity_and_reuses() {
 }
 
 fn separate_allocators() {
-    var first_storage = [
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-    ];
-    var second_storage = [
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-    ];
+    var first_storage = [0u64; 16];
+    var second_storage = [0u64; 16];
     let first_base = &raw mut first_storage[0] as raw<u8>;
     let second_base = &raw mut second_storage[0] as raw<u8>;
     var first_arena = bump.new(first_base, 128);

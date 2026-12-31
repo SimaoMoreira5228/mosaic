@@ -7,137 +7,6 @@ import std.fs;
 import std.io;
 import std.testing;
 
-const ZERO_128: u8[128] = [
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-];
-
 fn expect_bytes(actual: byte_view, expected: string_view) {
     let other = expected.as_bytes();
     testing.expect_eq(actual.len(), other.len());
@@ -186,7 +55,7 @@ fn join_path(base: slice<u8>, name: string_view, out: slice_mut<u8>) -> usize {
 }
 
 fn filesystem_roundtrip() {
-    var directory = ZERO_128;
+    var directory: u8[128] = [0u8; 128];
     var dir_length: usize = 0;
     {
         let dir_sink = &mut directory;
@@ -198,13 +67,13 @@ fn filesystem_roundtrip() {
     };
     let dir_view = &directory;
 
-    var file_buffer = ZERO_128;
+    var file_buffer: u8[128] = [0u8; 128];
     let file_sink = &mut file_buffer;
     let file_length = join_path(dir_view[:dir_length], "file.txt", file_sink[:]);
     let file_path = unsafe {
         c_string_view.from_raw(&mut file_buffer[0] as raw<u8> as raw<c_char>)
     };
-    var subdir_buffer = ZERO_128;
+    var subdir_buffer: u8[128] = [0u8; 128];
     let subdir_sink = &mut subdir_buffer;
     let subdir_length = join_path(dir_view[:dir_length], "subdir", subdir_sink[:]);
     let subdir_path = unsafe {
@@ -245,7 +114,7 @@ fn filesystem_roundtrip() {
     testing.expect_ok(mapping.flush());
     testing.expect_ok(mapping.close());
 
-    var moved_buffer = ZERO_128;
+    var moved_buffer: u8[128] = [0u8; 128];
     let moved_sink = &mut moved_buffer;
     let moved_length = join_path(dir_view[:dir_length], "moved.txt", moved_sink[:]);
     let moved_path = unsafe {
@@ -262,7 +131,7 @@ fn filesystem_roundtrip() {
             unreachable();
         }
     };
-    var contents = ZERO_128;
+    var contents: u8[128] = [0u8; 128];
     let content_sink = &mut contents;
     let count = testing.expect_ok(opened.read(content_sink[:]));
     testing.expect_eq(count, 5);
@@ -277,7 +146,7 @@ fn filesystem_roundtrip() {
             unreachable();
         }
     };
-    var names = ZERO_128;
+    var names: u8[128] = [0u8; 128];
     let names_sink = &mut names;
     var saw_file = false;
     var saw_directory = false;
@@ -310,7 +179,7 @@ fn filesystem_roundtrip() {
 }
 
 fn links_and_canonical() {
-    var directory = ZERO_128;
+    var directory: u8[128] = [0u8; 128];
     var dir_length: usize = 0;
     {
         let sink = &mut directory;
@@ -319,7 +188,7 @@ fn links_and_canonical() {
     let dir_path = unsafe {
         c_string_view.from_raw(&mut directory[0] as raw<u8> as raw<c_char>)
     };
-    var target_buffer = ZERO_128;
+    var target_buffer: u8[128] = [0u8; 128];
     var target_length: usize = 0;
     {
         let sink = &mut target_buffer;
@@ -328,7 +197,7 @@ fn links_and_canonical() {
     let target_path = unsafe {
         c_string_view.from_raw(&mut target_buffer[0] as raw<u8> as raw<c_char>)
     };
-    var link_buffer = ZERO_128;
+    var link_buffer: u8[128] = [0u8; 128];
     {
         let sink = &mut link_buffer;
         join_path(directory[:dir_length], "link.txt", sink[:]);
@@ -336,7 +205,7 @@ fn links_and_canonical() {
     let link_path = unsafe {
         c_string_view.from_raw(&mut link_buffer[0] as raw<u8> as raw<c_char>)
     };
-    var folder_buffer = ZERO_128;
+    var folder_buffer: u8[128] = [0u8; 128];
     {
         let sink = &mut folder_buffer;
         join_path(directory[:dir_length], "folder", sink[:]);
@@ -344,7 +213,7 @@ fn links_and_canonical() {
     let folder_path = unsafe {
         c_string_view.from_raw(&mut folder_buffer[0] as raw<u8> as raw<c_char>)
     };
-    var dir_link_buffer = ZERO_128;
+    var dir_link_buffer: u8[128] = [0u8; 128];
     {
         let sink = &mut dir_link_buffer;
         join_path(directory[:dir_length], "dirlink", sink[:]);
@@ -366,7 +235,7 @@ fn links_and_canonical() {
     testing.expect(followed.is_file());
     testing.expect_eq(followed.size, 2);
 
-    var link_target = ZERO_128;
+    var link_target: u8[128] = [0u8; 128];
     let link_length = {
         let link_sink = &mut link_target;
         testing.expect_ok(fs.read_link(link_path, link_sink[:]))
@@ -379,7 +248,7 @@ fn links_and_canonical() {
     }
 
     var opened = fs.File.open(link_path).unwrap();
-    var contents = ZERO_128;
+    var contents: u8[128] = [0u8; 128];
     let content_sink = &mut contents;
     let count = testing.expect_ok(opened.read(content_sink[:]));
     testing.expect_eq(count, 2);
@@ -387,8 +256,8 @@ fn links_and_canonical() {
     expect_bytes(content_view, "hi");
     testing.expect_ok(opened.close());
 
-    var canonical_target = ZERO_128;
-    var canonical_link = ZERO_128;
+    var canonical_target: u8[128] = [0u8; 128];
+    var canonical_link: u8[128] = [0u8; 128];
     let canonical_length = {
         let target_sink = &mut canonical_target;
         testing.expect_ok(fs.canonicalize(target_path, target_sink[:]))
@@ -405,7 +274,7 @@ fn links_and_canonical() {
         index += 1;
     }
 
-    var tiny: u8[2] = [0, 0];
+    var tiny: u8[2] = [0u8; 2];
     let tiny_sink = &mut tiny;
     testing.expect(fs.canonicalize(target_path, tiny_sink[:]).is_err());
     testing.expect(fs.read_link(link_path, tiny_sink[:]).is_err());
@@ -424,7 +293,7 @@ fn links_and_canonical() {
 }
 
 fn permissions_and_ownership() {
-    var directory = ZERO_128;
+    var directory: u8[128] = [0u8; 128];
     var dir_length: usize = 0;
     {
         let sink = &mut directory;
@@ -433,7 +302,7 @@ fn permissions_and_ownership() {
     let dir_path = unsafe {
         c_string_view.from_raw(&mut directory[0] as raw<u8> as raw<c_char>)
     };
-    var file_buffer = ZERO_128;
+    var file_buffer: u8[128] = [0u8; 128];
     let file_sink = &mut file_buffer;
     let file_length = join_path(directory[:dir_length], "mode.txt", file_sink[:]);
     let file_path = unsafe {
@@ -479,7 +348,7 @@ fn permissions_and_ownership() {
         testing.expect_ok(fs.set_ownership(file_path, owner));
         testing.expect_ok(fs.set_symlink_ownership(file_path, same_owner));
 
-        var link_buffer = ZERO_128;
+        var link_buffer: u8[128] = [0u8; 128];
         let link_sink = &mut link_buffer;
         let link_length = join_path(directory[:dir_length], "mode-link.txt", link_sink[:]);
         let link_path = unsafe {
@@ -500,7 +369,7 @@ fn permissions_and_ownership() {
 }
 
 fn extended_attribute_checks() {
-    var directory = ZERO_128;
+    var directory: u8[128] = [0u8; 128];
     var dir_length: usize = 0;
     {
         let sink = &mut directory;
@@ -509,7 +378,7 @@ fn extended_attribute_checks() {
     let dir_path = unsafe {
         c_string_view.from_raw(&mut directory[0] as raw<u8> as raw<c_char>)
     };
-    var file_buffer = ZERO_128;
+    var file_buffer: u8[128] = [0u8; 128];
     let file_sink = &mut file_buffer;
     let file_length = join_path(directory[:dir_length], "attrs.txt", file_sink[:]);
     let file_path = unsafe {
@@ -525,7 +394,7 @@ fn extended_attribute_checks() {
         Err(_) => testing.expect(false),
     };
     if supported {
-        var stored = ZERO_128;
+        var stored: u8[128] = [0u8; 128];
         let stored_length = {
             let sink = &mut stored;
             testing.expect_some(
@@ -544,13 +413,13 @@ fn extended_attribute_checks() {
             testing.expect_ok(fs.get_xattr(file_path, "user.missing", sink[:]))
         };
         testing.expect(missing.is_none());
-        var tiny: u8[2] = [0, 0];
+        var tiny: u8[2] = [0u8; 2];
         let tiny_error = {
             let sink = &mut tiny;
             fs.get_xattr(file_path, "user.mosaic", sink[:]).unwrap_err()
         };
         testing.expect_eq(tiny_error, io.IoError.NoSpace);
-        var names = ZERO_128;
+        var names: u8[128] = [0u8; 128];
         let names_length = {
             let sink = &mut names;
             testing.expect_ok(fs.list_xattrs(file_path, sink[:]))
@@ -579,7 +448,7 @@ fn extended_attribute_checks() {
 }
 
 fn symlink_policy_checks() {
-    var directory = ZERO_128;
+    var directory: u8[128] = [0u8; 128];
     var dir_length: usize = 0;
     {
         let sink = &mut directory;
@@ -588,13 +457,13 @@ fn symlink_policy_checks() {
     let dir_path = unsafe {
         c_string_view.from_raw(&mut directory[0] as raw<u8> as raw<c_char>)
     };
-    var target_buffer = ZERO_128;
+    var target_buffer: u8[128] = [0u8; 128];
     let target_sink = &mut target_buffer;
     let target_length = join_path(directory[:dir_length], "target.txt", target_sink[:]);
     let target_path = unsafe {
         c_string_view.from_raw(&mut target_buffer[0] as raw<u8> as raw<c_char>)
     };
-    var link_buffer = ZERO_128;
+    var link_buffer: u8[128] = [0u8; 128];
     let link_sink = &mut link_buffer;
     let link_length = join_path(directory[:dir_length], "link.txt", link_sink[:]);
     let link_path = unsafe {
@@ -604,17 +473,17 @@ fn symlink_policy_checks() {
     testing.expect_ok(file.close());
     testing.expect_ok(fs.symlink_file(target_path, link_path));
 
-    var parent = ZERO_128;
+    var parent: u8[128] = [0u8; 128];
     let parent_length = {
         let sink = &mut parent;
         testing.expect_ok(fs.canonicalize(dir_path, sink[:]))
     };
-    var expected = ZERO_128;
+    var expected: u8[128] = [0u8; 128];
     let expected_length = {
         let sink = &mut expected;
         join_path(parent[:parent_length], "link.txt", sink[:])
     };
-    var nofollow = ZERO_128;
+    var nofollow: u8[128] = [0u8; 128];
     let nofollow_length = {
         let sink = &mut nofollow;
         testing.expect_ok(
@@ -628,13 +497,13 @@ fn symlink_policy_checks() {
         index += 1;
     }
 
-    var loop_a_buffer = ZERO_128;
+    var loop_a_buffer: u8[128] = [0u8; 128];
     let loop_a_sink = &mut loop_a_buffer;
     join_path(directory[:dir_length], "loop_a", loop_a_sink[:]);
     let loop_a_path = unsafe {
         c_string_view.from_raw(&mut loop_a_buffer[0] as raw<u8> as raw<c_char>)
     };
-    var loop_b_buffer = ZERO_128;
+    var loop_b_buffer: u8[128] = [0u8; 128];
     let loop_b_sink = &mut loop_b_buffer;
     join_path(directory[:dir_length], "loop_b", loop_b_sink[:]);
     let loop_b_path = unsafe {

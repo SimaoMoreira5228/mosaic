@@ -35,14 +35,14 @@ fn main() {
     print(xs.any() { *it == 8 });
     print(xs.count_where() { *it < 10 });
 
-    var doubled = [0, 0, 0, 0, 0, 0, 0];
+    var doubled = [0; 7];
     let sink = &mut doubled;
     let written = view.map_into(sink[:]) { *it * 2 };
     print(written);
     print(doubled[5]);
     print(doubled[6]);
 
-    var kept = [0, 0, 0, 0, 0, 0];
+    var kept = [0; 6];
     let kept_sink = &mut kept;
     let count = view.filter_into(kept_sink[:]) { *it > 15 };
     print(count);
@@ -72,7 +72,7 @@ fn main() {
     print(values[0]);
     print(values[4]);
 
-    var copy = [0, 0, 0];
+    var copy = [0; 3];
     let fifth = &mut copy;
     let copied = fifth[:].copy_from(view);
     print(copied);

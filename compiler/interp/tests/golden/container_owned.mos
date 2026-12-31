@@ -78,7 +78,7 @@ fn vector_of_vectors(base: raw<u8>) {
 
 fn pool_of_tokens(base: raw<u8>) {
     var slots: Option<Token>[3] = [None, None, None];
-    var generations = [0u32, 0u32, 0u32];
+    var generations = [0u32; 3];
     let slot_storage = &mut slots;
     let generation_storage = &mut generations;
     var tokens = pool.new(slot_storage[:], generation_storage[:]);
@@ -97,7 +97,7 @@ fn pool_of_tokens(base: raw<u8>) {
 
 fn pool_of_strings(base: raw<u8>) {
     var slots: Option<string.String<Tracing>>[2] = [None, None];
-    var generations = [0u32, 0u32];
+    var generations = [0u32; 2];
     let slot_storage = &mut slots;
     let generation_storage = &mut generations;
     var words = pool.new(slot_storage[:], generation_storage[:]);
@@ -112,7 +112,7 @@ fn pool_of_strings(base: raw<u8>) {
 
 fn pool_cleared(base: raw<u8>) {
     var slots: Option<Token>[2] = [None, None];
-    var generations = [0u32, 0u32];
+    var generations = [0u32; 2];
     let slot_storage = &mut slots;
     let generation_storage = &mut generations;
     var tokens = pool.new(slot_storage[:], generation_storage[:]);
@@ -125,104 +125,7 @@ fn pool_cleared(base: raw<u8>) {
 }
 
 fn main() {
-    var storage = [
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-    ];
+    var storage = [0u64; 96];
     let base = &raw mut storage[0] as raw<u8>;
 
     vector_of_strings(base);

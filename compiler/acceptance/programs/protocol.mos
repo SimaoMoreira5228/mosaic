@@ -301,16 +301,7 @@ fn parse_whole_stream() {
 
 fn every_prefix_is_bounded() {
     var buffer = testing.ZERO_BYTES;
-    var storage = [
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-    ];
+    var storage = [testing.ZERO_KILOBYTE; 8];
     var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 8192));
     let total = build_stream(&mut buffer);
     let readable = &buffer;
@@ -366,7 +357,7 @@ fn rejected_frames() {
 }
 
 fn small_output_buffer() {
-    var tiny: u8[4] = [0, 0, 0, 0];
+    var tiny: u8[4] = [0u8; 4];
     let sink = &mut tiny;
     let result = encode_frame(sink[:], KIND_PING, None, [0, 0, 0, 1][:]);
     testing.expect_eq(result.unwrap_err(), ProtocolError.BufferTooSmall);

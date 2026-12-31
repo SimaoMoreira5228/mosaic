@@ -48,13 +48,13 @@ fn writes() {
     let xs = [4, 8, 15, 16, 23, 42];
     let view = xs[:];
 
-    var doubled = [0, 0, 0, 0, 0, 0, 0];
+    var doubled = [0; 7];
     let sink = &mut doubled;
     testing.expect_eq(view.map_into(sink[:]) { *it * 2 }, 6);
     testing.expect_eq(doubled[5], 84);
     testing.expect_eq(doubled[6], 0);
 
-    var kept = [0, 0, 0, 0, 0, 0];
+    var kept = [0; 6];
     let kept_sink = &mut kept;
     testing.expect_eq(view.filter_into(kept_sink[:]) { *it > 15 }, 3);
     testing.expect_eq(kept[0], 16);
@@ -88,7 +88,7 @@ fn writes() {
     testing.expect_eq(pool[0], 2);
     testing.expect_eq(pool[2], 6);
 
-    var copy = [0, 0, 0];
+    var copy = [0; 3];
     let fifth = &mut copy;
     testing.expect_eq(fifth[:].copy_from(view), 3);
     testing.expect_eq(copy[2], 15);

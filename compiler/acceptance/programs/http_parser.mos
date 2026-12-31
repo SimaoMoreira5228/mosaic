@@ -292,7 +292,7 @@ fn describe_method(method: Method) {
 }
 
 fn parse_simple_get() {
-    var storage = [testing.ZERO_KILOBYTE, testing.ZERO_KILOBYTE];
+    var storage = [testing.ZERO_KILOBYTE; 2];
     var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 2048));
     {
         let text = "GET /index.html?lang=en&page=2 HTTP/1.1\r\nHost: example.org\r\nUser-Agent:  probe/1.0 \r\nConnection: close\r\n\r\n";
@@ -313,7 +313,7 @@ fn parse_simple_get() {
 }
 
 fn parse_post_with_body() {
-    var storage = [testing.ZERO_KILOBYTE, testing.ZERO_KILOBYTE];
+    var storage = [testing.ZERO_KILOBYTE; 2];
     var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 2048));
     {
         let text = "POST /submit HTTP/1.1\r\nContent-Length: 5\r\nHost: a\r\n\r\nhelloGET / HTTP/1.0\r\n\r\n";
@@ -332,7 +332,7 @@ fn parse_post_with_body() {
 }
 
 fn parse_failures() {
-    var storage = [testing.ZERO_KILOBYTE, testing.ZERO_KILOBYTE];
+    var storage = [testing.ZERO_KILOBYTE; 2];
     var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 2048));
     {
         let allocator = tracking.share(&tracker);
@@ -368,7 +368,7 @@ fn parse_failures() {
 }
 
 fn answer_request() {
-    var storage = [testing.ZERO_KILOBYTE, testing.ZERO_KILOBYTE];
+    var storage = [testing.ZERO_KILOBYTE; 2];
     var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 2048));
     var output = testing.ZERO_BYTES;
     {

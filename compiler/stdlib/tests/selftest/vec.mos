@@ -13,40 +13,7 @@ struct Point : Copy, Eq {
 }
 
 fn push_grows() {
-    var storage = [
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-    ];
+    var storage = [0u64; 32];
     let base = &raw mut storage[0] as raw<u8>;
     var arena = bump.new(base, 256);
     var values: vec.Vec<i32, bump.Bump> = vec.Vec.new_in(arena);
@@ -73,40 +40,7 @@ fn push_grows() {
 }
 
 fn reserve_grows_once() {
-    var storage = [
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-    ];
+    var storage = [0u64; 32];
     let base = &raw mut storage[0] as raw<u8>;
     var arena = bump.new(base, 256);
     var values: vec.Vec<i32, bump.Bump> = vec.Vec.new_in(arena);
@@ -130,24 +64,7 @@ fn reserve_grows_once() {
 }
 
 fn get_set_and_bounds() {
-    var storage = [
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-    ];
+    var storage = [0u64; 16];
     let base = &raw mut storage[0] as raw<u8>;
     var arena = bump.new(base, 128);
     var values: vec.Vec<i32, bump.Bump> = vec.Vec.new_in(arena);
@@ -172,24 +89,7 @@ fn get_set_and_bounds() {
 }
 
 fn pop_and_clear_and_reuse() {
-    var storage = [
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-    ];
+    var storage = [0u64; 16];
     let base = &raw mut storage[0] as raw<u8>;
     var arena = bump.new(base, 128);
     var values: vec.Vec<i32, bump.Bump> = vec.Vec.new_in(arena);
@@ -221,7 +121,7 @@ fn pop_and_clear_and_reuse() {
 }
 
 fn out_of_space_keeps_vector() {
-    var storage = [0u64, 0u64];
+    var storage = [0u64; 2];
     let base = &raw mut storage[0] as raw<u8>;
     var arena = bump.new(base, 16);
     var values: vec.Vec<i32, bump.Bump> = vec.Vec.new_in(arena);
@@ -244,16 +144,7 @@ fn out_of_space_keeps_vector() {
 }
 
 fn each_visits_in_order() {
-    var storage = [
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-    ];
+    var storage = [0u64; 8];
     let base = &raw mut storage[0] as raw<u8>;
     var arena = bump.new(base, 64);
     var values: vec.Vec<i32, bump.Bump> = vec.Vec.new_in(arena);
@@ -273,26 +164,8 @@ fn each_visits_in_order() {
 }
 
 fn separate_allocators() {
-    var first_storage = [
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-    ];
-    var second_storage = [
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-    ];
+    var first_storage = [0u64; 8];
+    var second_storage = [0u64; 8];
     let first_base = &raw mut first_storage[0] as raw<u8>;
     let second_base = &raw mut second_storage[0] as raw<u8>;
     var first_arena = bump.new(first_base, 64);
@@ -324,24 +197,7 @@ fn separate_allocators() {
 }
 
 fn point_values() {
-    var storage = [
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-    ];
+    var storage = [0u64; 16];
     let base = &raw mut storage[0] as raw<u8>;
     var arena = bump.new(base, 128);
     var points: vec.Vec<Point, bump.Bump> = vec.Vec.new_in(arena);
@@ -366,24 +222,7 @@ fn point_values() {
 }
 
 fn pointer_and_extend() {
-    var storage = [
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-    ];
+    var storage = [0u64; 16];
     let base = &raw mut storage[0] as raw<u8>;
     var arena = bump.new(base, 128);
     var values: vec.Vec<i32, bump.Bump> = vec.Vec.new_in(arena);
@@ -437,24 +276,7 @@ fn pointer_and_extend() {
 }
 
 fn shift_and_swap() {
-    var storage = [
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-    ];
+    var storage = [0u64; 16];
     let base = &raw mut storage[0] as raw<u8>;
     var arena = bump.new(base, 128);
     var values: vec.Vec<i32, bump.Bump> = vec.Vec.new_in(arena);

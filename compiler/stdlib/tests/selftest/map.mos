@@ -14,12 +14,7 @@ import std.testing;
 type Numbers = map.Map<u32, u32, tracking.Shared>;
 
 fn insert_get_remove() {
-    var storage = [
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-    ];
+    var storage = [testing.ZERO_KILOBYTE; 4];
     var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 4096));
     {
         var numbers: Numbers = map.Map.new_in(tracking.share(&tracker));
@@ -47,12 +42,7 @@ fn insert_get_remove() {
 }
 
 fn tombstones_are_reused() {
-    var storage = [
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-    ];
+    var storage = [testing.ZERO_KILOBYTE; 4];
     var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 4096));
     {
         var numbers: Numbers = map.Map.new_in(tracking.share(&tracker));
@@ -69,10 +59,7 @@ fn tombstones_are_reused() {
 }
 
 fn failed_growth_changes_nothing() {
-    var storage = [
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-    ];
+    var storage = [testing.ZERO_KILOBYTE; 2];
     var tracker = tracking.Tracking.failing_after(
         bump.new(&raw mut storage[0][0] as raw<u8>, 2048),
         1,
@@ -122,18 +109,8 @@ fn iteration_checksum(numbers: &Numbers) -> u64 {
 }
 
 fn iteration_visits_entries_deterministically() {
-    var first_storage = [
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-    ];
-    var second_storage = [
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-    ];
+    var first_storage = [testing.ZERO_KILOBYTE; 4];
+    var second_storage = [testing.ZERO_KILOBYTE; 4];
     var first_tracker = tracking.Tracking.wrap(
         bump.new(&raw mut first_storage[0][0] as raw<u8>, 4096),
     );

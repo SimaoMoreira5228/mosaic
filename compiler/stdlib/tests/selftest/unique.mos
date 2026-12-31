@@ -18,16 +18,7 @@ struct Token {
 }
 
 fn unique_with_bump() {
-    var storage = [
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-        0u64,
-    ];
+    var storage = [0u64; 8];
     let base = &raw mut storage[0] as raw<u8>;
     var arena = bump.new(base, 64);
     var value = testing.expect_ok(unique.Unique.try_new_in(arena, 7_i32));

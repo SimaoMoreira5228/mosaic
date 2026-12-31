@@ -6,137 +6,6 @@ import std.core.str;
 import std.path;
 import std.testing;
 
-const ZERO_128: u8[128] = [
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-];
-
 fn expect_bytes(actual: byte_view, expected: string_view) {
     let other = expected.as_bytes();
     testing.expect_eq(actual.len(), other.len());
@@ -152,7 +21,7 @@ fn expect_view(actual: string_view, expected: string_view) {
 }
 
 fn expect_join(base: string_view, child: string_view, expected: string_view) {
-    var buffer = ZERO_128;
+    var buffer: u8[128] = [0u8; 128];
     let sink = &mut buffer;
     let length = testing.expect_ok(path.join(base, child, sink[:]));
     let result = unsafe { string_view.from_parts(&buffer[0] as raw<u8>, length) };
@@ -160,7 +29,7 @@ fn expect_join(base: string_view, child: string_view, expected: string_view) {
 }
 
 fn expect_normalize(input: string_view, expected: string_view) {
-    var buffer = ZERO_128;
+    var buffer: u8[128] = [0u8; 128];
     let sink = &mut buffer;
     let length = testing.expect_ok(path.normalize(input, sink[:]));
     let result = unsafe { string_view.from_parts(&buffer[0] as raw<u8>, length) };
@@ -207,7 +76,7 @@ fn joining() {
         testing.expect_eq(path.separator(), 47);
         expect_join("a", "/b", "/b");
     }
-    var tiny: u8[2] = [0, 0];
+    var tiny: u8[2] = [0u8; 2];
     let tiny_sink = &mut tiny;
     testing.expect(path.join("abc", "d", tiny_sink[:]).is_err());
 }

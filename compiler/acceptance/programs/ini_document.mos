@@ -235,14 +235,7 @@ fn parse(input: string_view, allocator: tracking.Shared) -> Result<Document, Ini
 const CONFIG: string_view = "; server settings\n[server]\nhost = \"example.org\"\nport = 8080\ndebug = true\n\n[limits]\n  max_clients = 64\n  timeout = -5\n  label = fast path\n";
 
 fn read_config() {
-    var storage = [
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-    ];
+    var storage = [testing.ZERO_KILOBYTE; 6];
     var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 6144));
     {
         let document = parse(CONFIG, tracking.share(&tracker)).unwrap();
@@ -265,11 +258,7 @@ fn read_config() {
 }
 
 fn first_error(input: string_view) -> IniError {
-    var storage = [
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-        testing.ZERO_KILOBYTE,
-    ];
+    var storage = [testing.ZERO_KILOBYTE; 3];
     var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 3072));
     let error = parse(input, tracking.share(&tracker)).unwrap_err();
     testing.expect_eq(tracker.live_blocks(), 0);

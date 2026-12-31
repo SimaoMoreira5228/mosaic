@@ -253,7 +253,7 @@ extend Tree {
 
 fn list_operations() {
     var slots: Option<Node>[6] = [None, None, None, None, None, None];
-    var generations: u32[6] = [0, 0, 0, 0, 0, 0];
+    var generations: u32[6] = [0u32; 6];
     let slot_storage = &mut slots;
     let generation_storage = &mut generations;
     var list = List.over(pool.new(slot_storage[:], generation_storage[:]));
@@ -298,7 +298,7 @@ fn list_operations() {
 
 fn tree_operations() {
     var slots: Option<Branch>[8] = [None, None, None, None, None, None, None, None];
-    var generations: u32[8] = [0, 0, 0, 0, 0, 0, 0, 0];
+    var generations: u32[8] = [0u32; 8];
     let slot_storage = &mut slots;
     let generation_storage = &mut generations;
     var tree = Tree.over(pool.new(slot_storage[:], generation_storage[:]));

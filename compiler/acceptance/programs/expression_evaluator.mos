@@ -501,7 +501,7 @@ fn evaluate_in_arena(source: string_view, env: slice<Binding>, arena: bump.Bump)
 }
 
 fn evaluate_text(source: string_view, env: slice<Binding>) -> Result<i64, CalcError> {
-    var storage = [testing.ZERO_KILOBYTE, testing.ZERO_KILOBYTE];
+    var storage = [testing.ZERO_KILOBYTE; 2];
     var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 2048));
     let result = evaluate_source(source, env, tracking.share(&tracker));
     testing.expect_eq(tracker.live_blocks(), 0);
@@ -528,7 +528,7 @@ fn owned_tree_cases() {
 }
 
 fn tree_depth() {
-    var storage = [testing.ZERO_KILOBYTE, testing.ZERO_KILOBYTE];
+    var storage = [testing.ZERO_KILOBYTE; 2];
     var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 2048));
     {
         let allocator = tracking.share(&tracker);
@@ -555,7 +555,7 @@ fn owned_tree_out_of_memory() {
 }
 
 fn arena_cases() {
-    var memory = [testing.ZERO_KILOBYTE, testing.ZERO_KILOBYTE];
+    var memory = [testing.ZERO_KILOBYTE; 2];
     let env = [Binding { name: "x", value: 6 }, Binding { name: "width", value: 7 }];
     print(
         evaluate_in_arena(

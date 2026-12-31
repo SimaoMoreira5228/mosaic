@@ -165,7 +165,7 @@ pub fn write_all<W: Writer>(writer: &mut W, bytes: slice<u8>) -> Result<usize, I
 }
 
 pub fn write_str<W: Writer>(writer: &mut W, text: string_view) -> Result<usize, IoError> {
-    var chunk: u8[16] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    var chunk: u8[16] = [0u8; 16];
     let bytes = text.as_bytes();
     var total: usize = 0;
     while total < bytes.len() {
@@ -218,28 +218,7 @@ fn format_decimal(value: u64, out: slice_mut<u8>) -> usize {
 }
 
 pub fn write_u64<W: Writer>(writer: &mut W, value: u64) -> Result<usize, IoError> {
-    var digits: u8[20] = [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-    ];
+    var digits: u8[20] = [0u8; 20];
     let out = &mut digits;
     let count = format_decimal(value, out[:]);
     return write_all(writer, digits[:count]);
@@ -250,29 +229,7 @@ pub fn write_i64<W: Writer>(writer: &mut W, value: i64) -> Result<usize, IoError
         return write_u64(writer, value as u64);
     }
 
-    var digits: u8[21] = [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-    ];
+    var digits: u8[21] = [0u8; 21];
     digits[0] = 45;
     let magnitude = ((-(value + 1)) as u64) + 1;
     let out = &mut digits;

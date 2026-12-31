@@ -23,7 +23,7 @@ fn parse_frame(input: slice<u8>) -> Result<Frame, ProtocolError>;
 fn encode_frame(out: slice_mut<u8>, kind: u8, payload: slice<u8>) -> Result<usize, ProtocolError>;
 
 fn misuse() {
-    var packet: u8[8] = [0, 0, 0, 0, 0, 0, 0, 0];
+    var packet: u8[8] = [0u8; 8];
     let readable = &packet;
     let sink = &mut packet;
     encode_frame(sink[0:8], 1, readable[0:4]).unwrap();
