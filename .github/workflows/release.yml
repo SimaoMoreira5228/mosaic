@@ -19,7 +19,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential clang lld ninja-build cmake python3 curl zstd
+          sudo apt-get install -y build-essential clang lld ninja-build cmake python3 curl zip zstd
       - name: Cache pinned LLVM toolchain
         uses: actions/cache@v4
         with:
@@ -58,6 +58,9 @@ jobs:
           mkdir -p dist
           mv "dist-$asset" "dist/$asset"
           (cd dist && sha256sum "$asset" > "$asset.sha256")
+          zip_asset="mosaic-${GITHUB_REF_NAME}-x86_64-linux-gnu.zip"
+          (cd staging && zip -qr "../dist/$zip_asset" .)
+          (cd dist && sha256sum "$zip_asset" > "$zip_asset.sha256")
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -66,3 +69,62 @@ jobs:
             gh release create "$GITHUB_REF_NAME" --title "Mosaic $GITHUB_REF_NAME" --generate-notes
           fi
           gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+
+  release-windows:
+    needs: release
+    runs-on: windows-latest
+    env:
+      SYSROOTS_RELEASE: sysroots-v2
+      SYSROOTS_ASSET: mosaic-sysroots-v2.tar.zst
+      SYSROOTS_SHA256: e8ea80f1ca777fc4b6e5055873ae539488109ac4024002020f455038640fbdac
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache pinned LLVM toolchain
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/mosaic/toolchains
+          key: llvm-22.1.8-windows-msvc-${{ hashFiles('toolchain/llvm.json') }}
+      - name: Fetch pinned LLVM toolchain
+        run: python tools/toolchain/fetch_llvm.py "$env:USERPROFILE\.cache\mosaic\toolchains\llvm-22.1.8"
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DMOSAIC_WERROR=ON `
+            -DMOSAIC_BUILD_TESTS=OFF `
+            -DMOSAIC_BUILD_BENCH=OFF `
+            -DMOSAIC_BUILD_FUZZ=OFF `
+            -DMOSAIC_LINK_COMPILE_COMMANDS=OFF `
+            -DMOSAIC_LLVM_PREFIX="$env:USERPROFILE\.cache\mosaic\toolchains\llvm-22.1.8"
+      - name: Build
+        run: cmake --build build --parallel 4
+      - name: Package
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cmake --install build --prefix staging
+          Copy-Item LICENSE, README.md staging
+          New-Item -ItemType Directory -Force build-assets | Out-Null
+          gh release download "$env:SYSROOTS_RELEASE" --pattern "$env:SYSROOTS_ASSET" --dir build-assets
+          $hash = (Get-FileHash "build-assets\$env:SYSROOTS_ASSET" -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne "$env:SYSROOTS_SHA256") {
+            throw "sysroots SHA-256 mismatch: $hash"
+          }
+          python -m pip install --quiet zstandard
+          python -c 'import sys, tarfile, zstandard; src, dst = sys.argv[1], sys.argv[2]; f = open(src, "rb"); r = zstandard.ZstdDecompressor().stream_reader(f); t = tarfile.open(fileobj=r, mode="r|"); t.extractall(dst); t.close(); f.close()' "build-assets\$env:SYSROOTS_ASSET" "staging/share/mosaic"
+          Rename-Item "staging/share/mosaic/mosaic-sysroots" "sysroots"
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $asset = "mosaic-$env:GITHUB_REF_NAME-x86_64-windows-msvc.zip"
+          Push-Location staging
+          & "C:\Program Files\7-Zip\7z.exe" a -tzip "..\dist\$asset" * | Out-Null
+          Pop-Location
+          $digest = (Get-FileHash "dist\$asset" -Algorithm SHA256).Hash.ToLower()
+          "$digest  $asset" | Set-Content -Encoding ascii "dist\$asset.sha256"
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$env:GITHUB_REF_NAME" (Get-ChildItem dist -File | ForEach-Object FullName) --clobber
