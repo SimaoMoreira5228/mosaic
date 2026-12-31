@@ -85,8 +85,8 @@ class Collector {
             collect_enum(declare(id, item, DefKind::Enum, edecl->name), *edecl);
         } else if (const auto* idecl = std::get_if<front::InterfaceItem>(&item.data)) {
             collect_interface(declare(id, item, DefKind::Interface, idecl->name), *idecl);
-        } else if (const auto* cdecl = std::get_if<front::ConstItem>(&item.data)) {
-            declare(id, item, DefKind::Const, cdecl->name);
+        } else if (const auto* const_decl = std::get_if<front::ConstItem>(&item.data)) {
+            declare(id, item, DefKind::Const, const_decl->name);
         } else if (const auto* tdecl = std::get_if<front::TypeAliasItem>(&item.data)) {
             declare(id, item, DefKind::TypeAlias, tdecl->name);
         } else if (const auto* xdecl = std::get_if<front::ExtendItem>(&item.data)) {

@@ -204,13 +204,13 @@ void add_item(
         return;
     }
 
-    if (const auto* interface = std::get_if<front::InterfaceItem>(&item.data)) {
+    if (const auto* interface_decl = std::get_if<front::InterfaceItem>(&item.data)) {
         add_symbol(
             out,
             compilation,
             file,
             uri,
-            std::string(compilation.interner.resolve(interface->name)),
+            std::string(compilation.interner.resolve(interface_decl->name)),
             OutlineKind::Interface,
             item.span
         );

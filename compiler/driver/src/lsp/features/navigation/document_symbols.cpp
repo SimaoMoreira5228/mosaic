@@ -263,13 +263,13 @@ Json item_symbol(
         );
     }
 
-    if (const auto* interface = std::get_if<front::InterfaceItem>(&item.data)) {
+    if (const auto* interface_decl = std::get_if<front::InterfaceItem>(&item.data)) {
         return symbol_json(
-            std::string(compilation.interner.resolve(interface->name)),
+            std::string(compilation.interner.resolve(interface_decl->name)),
             OutlineKind::Interface,
             file,
             item.span,
-            interface->name_span,
+            interface_decl->name_span,
             method_symbols(compilation, ast, file, interface->methods)
         );
     }

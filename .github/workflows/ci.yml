@@ -75,7 +75,7 @@ jobs:
             -DMOSAIC_LINK_COMPILE_COMMANDS=OFF `
             -DMOSAIC_LLVM_PREFIX="$env:USERPROFILE\.cache\mosaic\toolchains\llvm-22.1.8"
       - name: Build
-        run: cmake --build build --parallel 4
+        run: cmake --build build --parallel 4 -- -k 0
       - name: Smoke test
         run: |
           .\build\compiler\driver\mosaic.exe --version
