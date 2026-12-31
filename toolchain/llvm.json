@@ -44,6 +44,12 @@
       "sha256": "9098c6b357acf58e1221a38daf9043fb880c84997ccfe3e1c1ea783cb64babf0",
       "size": 116569053,
       "url": "https://github.com/SimaoMoreira5228/mosaic/releases/download/toolchain-llvm-22.1.8/mosaic-llvm-22.1.8-x86_64-linux-gnu.tar.zst"
+    },
+    "x86_64-pc-windows-msvc": {
+      "archive": "clang+llvm-22.1.8-x86_64-pc-windows-msvc.tar.xz",
+      "sha256": "d96c2cc1736f4eb7fa43cb9bbdf56d93551a9ae0a9aadb9c99c3c3b2b712a234",
+      "size": 862053924,
+      "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.8/clang%2Bllvm-22.1.8-x86_64-pc-windows-msvc.tar.xz"
     }
   }
 }

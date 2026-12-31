@@ -6,10 +6,16 @@ if(NOT DEFINED MOSAIC_LLVM_PREFIX OR MOSAIC_LLVM_PREFIX STREQUAL "")
     if(DEFINED ENV{MOSAIC_LLVM_PREFIX} AND NOT "$ENV{MOSAIC_LLVM_PREFIX}" STREQUAL "")
         set(MOSAIC_LLVM_PREFIX "$ENV{MOSAIC_LLVM_PREFIX}")
     else()
-        foreach(candidate IN ITEMS
+        set(_mosaic_llvm_candidates
             "$ENV{XDG_CACHE_HOME}/mosaic/toolchains/llvm-${MOSAIC_LLVM_VERSION}"
             "$ENV{HOME}/.cache/mosaic/toolchains/llvm-${MOSAIC_LLVM_VERSION}"
         )
+        if(DEFINED ENV{USERPROFILE})
+            list(APPEND _mosaic_llvm_candidates
+                "$ENV{USERPROFILE}/.cache/mosaic/toolchains/llvm-${MOSAIC_LLVM_VERSION}"
+            )
+        endif()
+        foreach(candidate IN LISTS _mosaic_llvm_candidates)
             if(NOT candidate STREQUAL "" AND EXISTS "${candidate}/lib/cmake/llvm/LLVMConfig.cmake")
                 set(MOSAIC_LLVM_PREFIX "${candidate}")
                 break()

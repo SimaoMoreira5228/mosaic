@@ -11,6 +11,10 @@
 #include <utility>
 #include <vector>
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 #include "build/compiler.hpp"
 #include "lsp/protocol/json.hpp"
 #include "project/package/digest.hpp"
@@ -381,8 +385,16 @@ int msvc_sdk_command(const std::vector<std::string>& arguments, std::ostream& ou
     }
     if (manifest_path.empty()) {
         std::error_code error;
+#ifdef _WIN32
+        wchar_t module_path[32768];
+        const DWORD module_length = GetModuleFileNameW(nullptr, module_path, 32768);
+        const std::filesystem::path executable = module_length == 0 || module_length >= 32768
+            ? std::filesystem::path{}
+            : std::filesystem::path(module_path, module_path + module_length).parent_path();
+#else
         const std::filesystem::path executable =
             std::filesystem::read_symlink("/proc/self/exe", error).parent_path();
+#endif
         std::vector<std::filesystem::path> candidates;
         const std::string_view configured_dir = MOSAIC_TOOLCHAIN_MANIFEST_DIR;
         if (!configured_dir.empty()) {
@@ -421,6 +433,11 @@ int msvc_sdk_command(const std::vector<std::string>& arguments, std::ostream& ou
     if (cache_root.empty()) {
         const char* xdg = std::getenv("XDG_CACHE_HOME");
         const char* home = std::getenv("HOME");
+#ifdef _WIN32
+        if (home == nullptr || *home == '\0') {
+            home = std::getenv("USERPROFILE");
+        }
+#endif
         if (xdg != nullptr && *xdg != '\0') {
             cache_root = std::filesystem::path(xdg) / "mosaic" / "msvc";
         } else if (home != nullptr && *home != '\0') {

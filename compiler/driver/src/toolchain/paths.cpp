@@ -4,6 +4,10 @@
 #include <filesystem>
 #include <system_error>
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 #ifndef MOSAIC_DEFAULT_SYSROOT_ROOT
 #define MOSAIC_DEFAULT_SYSROOT_ROOT ""
 #endif
@@ -13,10 +17,18 @@ namespace mosaic::driver {
 namespace {
 
 std::filesystem::path executable_directory() {
+#ifdef _WIN32
+    wchar_t buffer[32768];
+    const DWORD length = GetModuleFileNameW(nullptr, buffer, 32768);
+    if (length == 0 || length >= 32768) {
+        return {};
+    }
+    return std::filesystem::path(buffer, buffer + length).parent_path();
+#elif defined(__APPLE__)
     std::error_code error;
-#if defined(_WIN32) || defined(__APPLE__)
     return std::filesystem::current_path(error);
 #else
+    std::error_code error;
     return std::filesystem::read_symlink("/proc/self/exe", error).parent_path();
 #endif
 }

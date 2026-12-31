@@ -9,6 +9,10 @@
 #include <system_error>
 #include <vector>
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 #include "target.hpp"
 #include "clang/Basic/Diagnostic.h"
 #include "clang/Basic/DiagnosticIDs.h"
@@ -241,7 +245,13 @@ std::string resolve_resource_directory(const std::string& configured) {
 
     const std::string_view version = MOSAIC_TOOLCHAIN_VERSION;
     const std::string_view major = version.substr(0, version.find('.'));
-#if defined(_WIN32) || defined(__APPLE__)
+#if defined(_WIN32)
+    wchar_t module_path[32768];
+    const DWORD module_length = GetModuleFileNameW(nullptr, module_path, 32768);
+    const std::filesystem::path executable = module_length == 0 || module_length >= 32768
+        ? std::filesystem::path{}
+        : std::filesystem::path(module_path, module_path + module_length).parent_path();
+#elif defined(__APPLE__)
     const std::filesystem::path executable = std::filesystem::current_path(error);
 #else
     const std::filesystem::path executable =

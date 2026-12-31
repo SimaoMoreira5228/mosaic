@@ -24,6 +24,56 @@ std::int64_t signed_max(unsigned bits) {
                       : (std::int64_t{1} << (bits - 1)) - 1;
 }
 
+bool add_u64(uint64_t a, uint64_t b, uint64_t& out) {
+    out = a + b;
+    return out < a;
+}
+
+bool sub_u64(uint64_t a, uint64_t b, uint64_t& out) {
+    const bool overflow = a < b;
+    out = a - b;
+    return overflow;
+}
+
+bool mul_u64(uint64_t a, uint64_t b, uint64_t& out) {
+    if (a != 0 && b > UINT64_MAX / a) {
+        return true;
+    }
+    out = a * b;
+    return false;
+}
+
+bool add_i64(int64_t a, int64_t b, int64_t& out) {
+    const uint64_t sum = static_cast<uint64_t>(a) + static_cast<uint64_t>(b);
+    out = static_cast<int64_t>(sum);
+    return ((a >= 0) == (b >= 0)) && ((out >= 0) != (a >= 0));
+}
+
+bool sub_i64(int64_t a, int64_t b, int64_t& out) {
+    const uint64_t difference = static_cast<uint64_t>(a) - static_cast<uint64_t>(b);
+    out = static_cast<int64_t>(difference);
+    return ((a >= 0) != (b >= 0)) && ((out >= 0) != (a >= 0));
+}
+
+bool mul_i64(int64_t a, int64_t b, int64_t& out) {
+    if (a == 0 || b == 0) {
+        out = 0;
+        return false;
+    }
+    const bool negative = (a < 0) != (b < 0);
+    const uint64_t ua = a < 0 ? 0 - static_cast<uint64_t>(a) : static_cast<uint64_t>(a);
+    const uint64_t ub = b < 0 ? 0 - static_cast<uint64_t>(b) : static_cast<uint64_t>(b);
+    const uint64_t limit = negative
+        ? static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) + 1
+        : static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
+    if (ua > limit / ub) {
+        return true;
+    }
+    const uint64_t product = ua * ub;
+    out = negative ? static_cast<int64_t>(0 - product) : static_cast<int64_t>(product);
+    return false;
+}
+
 Arith checked_signed(
     mir::BinaryOp op,
     unsigned bits,
@@ -36,13 +86,13 @@ Arith checked_signed(
 
     switch (op) {
     case mir::BinaryOp::Add:
-        overflow = __builtin_add_overflow(lhs, rhs, &result);
+        overflow = add_i64(lhs, rhs, result);
         break;
     case mir::BinaryOp::Sub:
-        overflow = __builtin_sub_overflow(lhs, rhs, &result);
+        overflow = sub_i64(lhs, rhs, result);
         break;
     case mir::BinaryOp::Mul:
-        overflow = __builtin_mul_overflow(lhs, rhs, &result);
+        overflow = mul_i64(lhs, rhs, result);
         break;
     case mir::BinaryOp::Div:
     case mir::BinaryOp::Rem:
@@ -92,13 +142,13 @@ Arith checked_unsigned(
 
     switch (op) {
     case mir::BinaryOp::Add:
-        overflow = __builtin_add_overflow(lhs, rhs, &result);
+        overflow = add_u64(lhs, rhs, result);
         break;
     case mir::BinaryOp::Sub:
-        overflow = __builtin_sub_overflow(lhs, rhs, &result);
+        overflow = sub_u64(lhs, rhs, result);
         break;
     case mir::BinaryOp::Mul:
-        overflow = __builtin_mul_overflow(lhs, rhs, &result);
+        overflow = mul_u64(lhs, rhs, result);
         break;
     case mir::BinaryOp::Div:
     case mir::BinaryOp::Rem:

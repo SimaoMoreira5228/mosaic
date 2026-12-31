@@ -1,9 +1,11 @@
 import hashlib
 import json
 import os
+import platform
 import shutil
 import subprocess
 import sys
+import tarfile
 import urllib.request
 from pathlib import Path
 
@@ -12,6 +14,16 @@ def verify(path: Path, expected: str) -> None:
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     if digest != expected:
         raise SystemExit(f"sha256 mismatch for {path}: {digest} != {expected}")
+
+
+def default_host() -> str:
+    machine = platform.machine().lower()
+    arch = "aarch64" if machine in ("arm64", "aarch64") else "x86_64"
+    if sys.platform.startswith("win"):
+        return f"{arch}-pc-windows-msvc"
+    if sys.platform == "darwin":
+        return f"{arch}-apple-darwin"
+    return f"{arch}-unknown-linux-gnu"
 
 
 def main() -> None:
@@ -24,7 +36,7 @@ def main() -> None:
         else Path(__file__).resolve().parents[2] / "toolchain" / "llvm.json"
     )
     manifest = json.loads(manifest_path.read_text())
-    host = manifest.get("host", "x86_64-unknown-linux-gnu")
+    host = os.environ.get("MOSAIC_LLVM_HOST") or manifest.get("host") or default_host()
     artifact = manifest["host_artifacts"][host]
     archive = Path(sys.argv[2]) if len(sys.argv) > 2 else None
     if archive is None:
@@ -56,9 +68,13 @@ def main() -> None:
     suffix = "".join(archive.suffixes)
     if suffix.endswith(".zst"):
         command = ["tar", "--zstd", "-xf", str(archive), "-C", str(staging)]
+        subprocess.run(command, check=True)
     else:
-        command = ["tar", "-xf", str(archive), "-C", str(staging)]
-    subprocess.run(command, check=True)
+        with tarfile.open(archive, "r:*") as bundle:
+            if sys.version_info >= (3, 12):
+                bundle.extractall(staging, filter="data")
+            else:
+                bundle.extractall(staging)
     entries = [entry for entry in staging.iterdir()]
     root = entries[0] if len(entries) == 1 and entries[0].is_dir() else staging
     if not (root / "lib/cmake/llvm/LLVMConfig.cmake").is_file():
