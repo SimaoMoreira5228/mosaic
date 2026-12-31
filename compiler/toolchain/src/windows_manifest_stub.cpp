@@ -4,23 +4,21 @@
 #include "llvm/WindowsManifest/WindowsManifestMerger.h"
 
 #include <memory>
-#include <string>
 
-namespace llvm {
+using namespace llvm;
+using namespace llvm::windows_manifest;
 
-char windows_manifest::WindowsManifestError::ID = 0;
+char WindowsManifestError::ID = 0;
 
-namespace windows_manifest {
-
-WindowsManifestError::WindowsManifestError(const Twine& message)
-    : Msg(message.str()) {}
+WindowsManifestError::WindowsManifestError(const Twine& message) : Msg(message.str()) {
+}
 
 void WindowsManifestError::log(raw_ostream& output) const {
     output << Msg;
 }
 
 class WindowsManifestMerger::WindowsManifestMergerImpl {
-public:
+  public:
     Error merge(MemoryBufferRef) {
         return make_error<WindowsManifestError>("no libxml2");
     }
@@ -30,14 +28,13 @@ public:
     }
 };
 
-bool isAvailable() {
+bool windows_manifest::isAvailable() {
     return false;
 }
 
-} // namespace windows_manifest
-
-WindowsManifestMerger::WindowsManifestMerger()
-    : Impl(std::make_unique<WindowsManifestMergerImpl>()) {}
+WindowsManifestMerger::WindowsManifestMerger() :
+    Impl(std::make_unique<WindowsManifestMergerImpl>()) {
+}
 
 WindowsManifestMerger::~WindowsManifestMerger() = default;
 
@@ -48,5 +45,3 @@ Error WindowsManifestMerger::merge(MemoryBufferRef manifest) {
 std::unique_ptr<MemoryBuffer> WindowsManifestMerger::getMergedManifest() {
     return Impl->getMergedManifest();
 }
-
-} // namespace llvm

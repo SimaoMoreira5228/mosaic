@@ -72,7 +72,7 @@ TEST(Lexer, SeparatesKeywordsFromIdentifiers) {
     EXPECT_EQ(lexed.kinds(), expected);
 }
 
-TEST(Lexer, LexesDeclarationFromWhitepaper) {
+TEST(Lexer, LexesDeclarationWithReceiver) {
     const auto lexed = lex("pub fn length(&self) -> f32 { return x; }");
 
     const std::vector<K> expected{
