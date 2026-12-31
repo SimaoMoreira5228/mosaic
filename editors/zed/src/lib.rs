@@ -13,6 +13,23 @@ struct MosaicExtension {
     cached_binary_path: Option<String>,
 }
 
+fn binary_matches_release(path: &str, release_version: &str) -> bool {
+    let Ok(output) = zed::process::Command::new(path).arg("--version").output() else {
+        return false;
+    };
+    if output.status != Some(0) {
+        return false;
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let Some(first_line) = stdout.lines().next() else {
+        return false;
+    };
+    let Some(version) = first_line.strip_prefix("mosaic ") else {
+        return false;
+    };
+    version.trim() == release_version.trim_start_matches('v')
+}
+
 impl MosaicExtension {
     fn command(
         &mut self,
@@ -37,28 +54,24 @@ impl MosaicExtension {
             });
         }
 
-        match self.download_compiler(language_server_id) {
+        let system_path = worktree.which(BINARY_NAME);
+        match self.resolve_compiler(language_server_id, system_path.as_deref()) {
             Ok(path) => Ok(zed::Command {
                 command: path,
                 args,
                 env: Default::default(),
             }),
-            Err(error) => {
-                if let Some(path) = worktree.which(BINARY_NAME) {
-                    return Ok(zed::Command {
-                        command: path,
-                        args,
-                        env: Default::default(),
-                    });
-                }
-                Err(format!(
-                    "{error}. Set `lsp.mosaic.binary.path` to an existing Mosaic compiler."
-                ))
-            }
+            Err(error) => Err(format!(
+                "{error}. Set `lsp.mosaic.binary.path` to an existing Mosaic compiler."
+            )),
         }
     }
 
-    fn download_compiler(&mut self, language_server_id: &LanguageServerId) -> Result<String> {
+    fn resolve_compiler(
+        &mut self,
+        language_server_id: &LanguageServerId,
+        system_path: Option<&str>,
+    ) -> Result<String> {
         if let Some(path) = &self.cached_binary_path {
             if fs::metadata(path).is_ok_and(|stat| stat.is_file()) {
                 return Ok(path.clone());
@@ -92,6 +105,9 @@ impl MosaicExtension {
         ) {
             Ok(release) => release,
             Err(error) => {
+                if let Some(path) = system_path {
+                    return Ok(path.to_string());
+                }
                 if let Some(path) = self.find_cached_compiler(is_windows) {
                     self.cached_binary_path = Some(path.clone());
                     return Ok(path);
@@ -102,11 +118,21 @@ impl MosaicExtension {
             }
         };
 
+        if let Some(path) = system_path {
+            if binary_matches_release(path, &release.version) {
+                self.cached_binary_path = Some(path.to_string());
+                return Ok(path.to_string());
+            }
+        }
+
         let Some(asset) = release
             .assets
             .iter()
             .find(|asset| asset.name.ends_with(suffix))
         else {
+            if let Some(path) = system_path {
+                return Ok(path.to_string());
+            }
             if let Some(path) = self.find_cached_compiler(is_windows) {
                 self.cached_binary_path = Some(path.clone());
                 return Ok(path);
