@@ -24,6 +24,9 @@ class TypeTable {
     [[nodiscard]] TypeRef raw(TypeRef inner);
     [[nodiscard]] TypeRef slice(TypeRef inner, bool is_mut);
     [[nodiscard]] TypeRef array(TypeRef element, std::uint64_t length);
+    [[nodiscard]] TypeRef array_with_length(TypeRef element, TypeRef length);
+    [[nodiscard]] TypeRef constant(std::uint64_t bits);
+    [[nodiscard]] TypeRef const_param(std::uint32_t unit, std::uint32_t index);
     [[nodiscard]] TypeRef adt(DefId def, std::span<const TypeRef> args);
     [[nodiscard]] TypeRef fn(std::span<const TypeRef> params, TypeRef ret);
     [[nodiscard]] TypeRef fn_once(std::span<const TypeRef> params, TypeRef ret);
@@ -77,9 +80,22 @@ class TypeTable {
         return DefId{node(type).a};
     }
 
-    [[nodiscard]] std::uint64_t array_length(TypeRef type) const {
+    [[nodiscard]] TypeRef array_length_type(TypeRef type) const {
+        return args_of(node(type))[0];
+    }
+
+    [[nodiscard]] bool array_length_concrete(TypeRef type) const {
+        return kind(array_length_type(type)) == TypeKind::Const;
+    }
+
+    [[nodiscard]] std::uint64_t const_bits(TypeRef type) const {
         const TypeNode& data = node(type);
-        return static_cast<std::uint64_t>(data.b) | (static_cast<std::uint64_t>(data.c) << 32U);
+        return static_cast<std::uint64_t>(data.a) | (static_cast<std::uint64_t>(data.b) << 32U);
+    }
+
+    [[nodiscard]] std::uint64_t array_length(TypeRef type) const {
+        const TypeRef length = array_length_type(type);
+        return kind(length) == TypeKind::Const ? const_bits(length) : 0;
     }
 
     [[nodiscard]] std::span<const TypeRef> args(TypeRef type) const {

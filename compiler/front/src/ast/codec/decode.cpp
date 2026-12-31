@@ -334,7 +334,7 @@ bool read_pattern_data(Reader& in, base::Interner& interner, PatternData& data) 
 
 bool read_type_data(Reader& in, TypeData& data) {
     std::uint8_t tag = 0;
-    if (!in.u8(tag) || tag > 5U) {
+    if (!in.u8(tag) || tag > 6U) {
         return false;
     }
     switch (tag) {
@@ -382,6 +382,14 @@ bool read_type_data(Reader& in, TypeData& data) {
     case 5:
         data = ErrorType{};
         return true;
+    case 6: {
+        ConstType node;
+        if (!read_id(in, node.value)) {
+            return false;
+        }
+        data = node;
+        return true;
+    }
     default:
         return false;
     }
@@ -539,12 +547,13 @@ bool read_attr(Reader& in, base::Interner& interner, Attr& attr) {
 
 bool read_param(Reader& in, base::Interner& interner, Param& param) {
     return read_span(in, param.span) && in.symbol(interner, param.name) &&
-        read_id(in, param.type) && read_span(in, param.name_span);
+        read_id(in, param.type) && read_id(in, param.default_value) &&
+        read_span(in, param.name_span);
 }
 
 bool read_generic(Reader& in, base::Interner& interner, GenericParam& param) {
     return read_span(in, param.span) && in.symbol(interner, param.name) && in.list(param.bounds) &&
-        read_span(in, param.name_span);
+        read_span(in, param.name_span) && in.boolean(param.is_const) && read_id(in, param.type);
 }
 
 bool read_field(Reader& in, base::Interner& interner, Field& field) {
@@ -584,7 +593,7 @@ bool read_match_arm(Reader& in, MatchArm& arm) {
 bool decode_ast(std::string_view bytes, base::Interner& interner, Ast& out) {
     Reader in(bytes);
     std::string magic;
-    if (!in.bytes(magic) || magic != "MOSAST2\n") {
+    if (!in.bytes(magic) || magic != "MOSAST4\n") {
         return false;
     }
 

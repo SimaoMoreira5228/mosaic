@@ -333,6 +333,10 @@ TypeRef BodyChecker::check_intrinsic(
         return primitive(TypeKind::Void);
     }
 
+    if (name == "format" || name == "write_fmt") {
+        return check_format_intrinsic(name, span, args);
+    }
+
     if (name == "print" && !args.empty()) {
         for (const front::ExprId arg : args) {
             const TypeRef type = check_expr(arg);

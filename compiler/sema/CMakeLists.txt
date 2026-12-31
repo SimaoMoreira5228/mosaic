@@ -9,12 +9,14 @@ add_library(mosaic_sema
     src/check/expr/closure.cpp
     src/check/expr/coerce.cpp
     src/check/expr/conform.cpp
+    src/check/expr/default.cpp
     src/check/expr/expr.cpp
     src/check/expr/format.cpp
     src/check/expr/intrinsic.cpp
     src/check/expr/member.cpp
     src/check/expr/name.cpp
     src/check/expr/operator.cpp
+    src/check/expr/std_format.cpp
     src/check/expr/view.cpp
     src/check/pattern/coverage.cpp
     src/check/pattern/exhaustive.cpp

@@ -34,9 +34,14 @@ struct FnPtrType {
     bool is_once = false;
 };
 
+struct ConstType {
+    ExprId value;
+};
+
 struct ErrorType {};
 
-using TypeData = std::variant<PathType, RefType, RawType, ArrayType, FnPtrType, ErrorType>;
+using TypeData =
+    std::variant<PathType, RefType, RawType, ArrayType, FnPtrType, ErrorType, ConstType>;
 
 struct Type {
     base::Span span;

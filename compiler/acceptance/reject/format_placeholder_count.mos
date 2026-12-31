@@ -1,0 +1,8 @@
+module reject_format_placeholder_count;
+
+import std.fmt;
+import std.global;
+
+fn main() {
+    let value = fmt.format(global.Global {}, "{} {}", 1i32);
+}

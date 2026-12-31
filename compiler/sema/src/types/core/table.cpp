@@ -74,14 +74,26 @@ TypeRef TypeTable::slice(TypeRef inner, bool is_mut) {
     return intern(kind, inner.value, 0, 0, {});
 }
 
+TypeRef TypeTable::array_with_length(TypeRef element, TypeRef length) {
+    return intern(TypeKind::Array, element.value, 0, 0, std::span(&length, 1));
+}
+
 TypeRef TypeTable::array(TypeRef element, std::uint64_t length) {
+    return array_with_length(element, constant(length));
+}
+
+TypeRef TypeTable::constant(std::uint64_t bits) {
     return intern(
-        TypeKind::Array,
-        element.value,
-        static_cast<std::uint32_t>(length),
-        static_cast<std::uint32_t>(length >> 32U),
+        TypeKind::Const,
+        static_cast<std::uint32_t>(bits),
+        static_cast<std::uint32_t>(bits >> 32U),
+        0,
         {}
     );
+}
+
+TypeRef TypeTable::const_param(std::uint32_t unit, std::uint32_t index) {
+    return intern(TypeKind::ConstParam, index, unit, 0, {});
 }
 
 TypeRef TypeTable::adt(DefId def, std::span<const TypeRef> args) {
@@ -255,9 +267,9 @@ import_type(TypeTable& global, const TypeTable& local, TypeRef type, std::vector
         result = global.slice(import_type(global, local, TypeRef{node.a}, memo), true);
         break;
     case TypeKind::Array:
-        result = global.array(
+        result = global.array_with_length(
             import_type(global, local, TypeRef{node.a}, memo),
-            local.array_length(type)
+            import_type(global, local, local.array_length_type(type), memo)
         );
         break;
     case TypeKind::Adt: {
@@ -286,6 +298,12 @@ import_type(TypeTable& global, const TypeTable& local, TypeRef type, std::vector
         break;
     case TypeKind::Param:
         result = global.param(node.b, node.a);
+        break;
+    case TypeKind::Const:
+        result = global.constant(local.const_bits(type));
+        break;
+    case TypeKind::ConstParam:
+        result = global.const_param(node.b, node.a);
         break;
     case TypeKind::SelfParam:
         result = global.self_param(DefId{node.a});

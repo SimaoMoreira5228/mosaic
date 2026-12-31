@@ -28,7 +28,7 @@ namespace mosaic::driver {
 
 namespace {
 
-constexpr std::string_view summary_magic = "MOSSUM4\n";
+constexpr std::string_view summary_magic = "MOSSUM6\n";
 
 void add_field(std::string& out, std::string_view label, std::string_view value) {
     out += label;

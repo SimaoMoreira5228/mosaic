@@ -122,6 +122,10 @@ ExprId Parser::parse_expr_with(int min_precedence) {
             continue;
         }
 
+        if (stop_at_greater_ &&
+            (kind == TokenKind::Greater || kind == TokenKind::ShiftRight)) {
+            return lhs;
+        }
         const std::optional<BinaryInfo> info = binary_info(kind);
         if (!info || info->precedence < min_precedence) {
             return lhs;
@@ -499,6 +503,11 @@ bool Parser::at_generic_arguments() const {
         case TokenKind::LeftBracket:
         case TokenKind::RightBracket:
         case TokenKind::Integer:
+        case TokenKind::Plus:
+        case TokenKind::Minus:
+        case TokenKind::Star:
+        case TokenKind::Slash:
+        case TokenKind::Percent:
             break;
         default:
             return false;
@@ -508,7 +517,7 @@ bool Parser::at_generic_arguments() const {
             const TokenKind after = kind_at(i + 1);
             return after == TokenKind::LeftParen || after == TokenKind::Dot ||
                 after == TokenKind::Comma || after == TokenKind::RightParen ||
-                after == TokenKind::RightBracket;
+                after == TokenKind::RightBracket || after == TokenKind::LeftBrace;
         }
     }
 

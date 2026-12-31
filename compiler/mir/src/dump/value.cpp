@@ -273,11 +273,11 @@ void Printer::rvalue(std::string& out, const Rvalue& value) {
             } else if constexpr (std::is_same_v<T, ArrayRepeat>) {
                 out += "array_repeat(";
                 operand(out, data.value);
-                out += ", ";
-                out += std::to_string(data.count);
                 out += ')';
             } else if constexpr (std::is_same_v<T, Zero>) {
                 out += "zero<" + type_text(data.type) + ">";
+            } else if constexpr (std::is_same_v<T, ConstGeneric>) {
+                out += "const_generic<" + type_text(data.type) + ">";
             } else if constexpr (std::is_same_v<T, EarlyPending>) {
                 out += "early_pending";
             } else if constexpr (std::is_same_v<T, EarlySlot>) {

@@ -93,6 +93,16 @@ extend<A: alloc.Allocator> String<A> {
         return self.bytes.try_push_bytes(text.as_bytes());
     }
 
+    pub fn try_push_utf8(&mut self, text: byte_view) -> Result<void, Utf8Error> {
+        if !byte_utils.is_utf8(text) {
+            return Err(Utf8Error.Invalid);
+        }
+        if self.bytes.try_push_bytes(text).is_err() {
+            return Err(Utf8Error.OutOfMemory);
+        }
+        return Ok();
+    }
+
     pub fn try_push_byte(&mut self, byte: u8) -> Result<void, Utf8Error> {
         var window: u8[4] = [0u8; 4];
         window[0] = byte;

@@ -1,5 +1,8 @@
 module std.fmt;
 
+import c "mosaic_fmt.h" with "mosaic_fmt.c" as native;
+import std.alloc.string;
+import std.core.alloc;
 import std.core.result;
 import std.io;
 
@@ -34,7 +37,7 @@ extend i32 : Display {
 
 extend i64 : Display {
     pub fn display<W: io.Writer>(&self, writer: &mut W) -> Result<usize, io.IoError> {
-        return io.write_i64(writer, *self);
+        return io.write_i64(writer, *self as i64);
     }
 }
 
@@ -64,7 +67,7 @@ extend u32 : Display {
 
 extend u64 : Display {
     pub fn display<W: io.Writer>(&self, writer: &mut W) -> Result<usize, io.IoError> {
-        return io.write_u64(writer, *self);
+        return io.write_u64(writer, *self as u64);
     }
 }
 
@@ -87,4 +90,183 @@ extend string_view : Display {
     pub fn display<W: io.Writer>(&self, writer: &mut W) -> Result<usize, io.IoError> {
         return io.write_str(writer, *self);
     }
+}
+
+extend<A: alloc.Allocator> string.String<A> : Display {
+    pub fn display<W: io.Writer>(&self, writer: &mut W) -> Result<usize, io.IoError> {
+        return io.write_str(writer, self.as_str());
+    }
+}
+
+extend char : Display {
+    pub fn display<W: io.Writer>(&self, writer: &mut W) -> Result<usize, io.IoError> {
+        let scalar = *self as u32;
+        var bytes: u8[4] = [0u8; 4];
+        var count: usize = 1;
+        if scalar < 128 {
+            bytes[0] = scalar as u8;
+        } else if scalar < 2048 {
+            bytes[0] = (192 | (scalar >> 6)) as u8;
+            bytes[1] = (128 | (scalar & 63)) as u8;
+            count = 2;
+        } else if scalar < 65536 {
+            bytes[0] = (224 | (scalar >> 12)) as u8;
+            bytes[1] = (128 | ((scalar >> 6) & 63)) as u8;
+            bytes[2] = (128 | (scalar & 63)) as u8;
+            count = 3;
+        } else {
+            bytes[0] = (240 | (scalar >> 18)) as u8;
+            bytes[1] = (128 | ((scalar >> 12) & 63)) as u8;
+            bytes[2] = (128 | ((scalar >> 6) & 63)) as u8;
+            bytes[3] = (128 | (scalar & 63)) as u8;
+            count = 4;
+        }
+        let view = unsafe { string_view.from_parts(&bytes[0] as raw<u8>, count) };
+        return io.write_str(writer, view);
+    }
+}
+
+fn write_float<W: io.Writer>(writer: &mut W, value: f64, single: bool) -> Result<
+    usize,
+    io.IoError,
+> {
+    var buffer: u8[64] = [0u8; 64];
+    let count = unsafe {
+        if single {
+            native.mosaic_fmt_f32(value as c_float, &raw mut buffer[0] as raw<c_char>)
+        } else {
+            native.mosaic_fmt_f64(value as c_double, &raw mut buffer[0] as raw<c_char>)
+        }
+    };
+    let length = count as usize;
+    if length == 0 || length >= 64 {
+        return Err(io.IoError.InvalidInput);
+    }
+    let view = unsafe { string_view.from_parts(&buffer[0] as raw<u8>, length) };
+    return io.write_str(writer, view);
+}
+
+extend f32 : Display {
+    pub fn display<W: io.Writer>(&self, writer: &mut W) -> Result<usize, io.IoError> {
+        return write_float(writer, *self as f64, true);
+    }
+}
+
+extend f64 : Display {
+    pub fn display<W: io.Writer>(&self, writer: &mut W) -> Result<usize, io.IoError> {
+        return write_float(writer, *self as f64, false);
+    }
+}
+
+pub enum FormatError : Copy, Eq {
+    OutOfMemory,
+    Invalid,
+}
+
+struct FormatState<W: io.Writer> {
+    writer: &mut W;
+    total: usize;
+    error: Option<io.IoError>;
+}
+
+fn format_state_new<W: io.Writer>(writer: &mut W) -> FormatState<W> {
+    return FormatState { writer: writer, total: 0, error: None };
+}
+
+fn format_state_text<W: io.Writer>(state: &mut FormatState<W>, text: string_view) {
+    if state.error.is_some() {
+        return;
+    }
+    match io.write_str(state.writer, text) {
+        Ok(count) => { state.total += count; }
+        Err(error) => { state.error = Some(error); }
+    }
+}
+
+fn format_state_value<W: io.Writer, D: Display>(state: &mut FormatState<W>, value: &D) {
+    if state.error.is_some() {
+        return;
+    }
+    match value.display(state.writer) {
+        Ok(count) => { state.total += count; }
+        Err(error) => { state.error = Some(error); }
+    }
+}
+
+fn format_state_finish<W: io.Writer>(state: FormatState<W>) -> Result<usize, io.IoError> {
+    return match state.error {
+        Some(error) => Err(error),
+        None => Ok(state.total),
+    };
+}
+
+struct FormatString<A: alloc.Allocator> {
+    out: string.String<A>;
+    error: Option<FormatError>;
+}
+
+fn format_string_new<A: alloc.Allocator>(allocator: A) -> FormatString<A> {
+    return FormatString { out: string.String.new_in(allocator), error: None };
+}
+
+extend<A: alloc.Allocator> FormatString<A> : io.Writer {
+    pub fn write(&mut self, bytes: slice<u8>) -> Result<usize, io.IoError> {
+        if self.error.is_some() {
+            return Err(io.IoError.Other);
+        }
+        if bytes.len() == 0 {
+            return Ok(0);
+        }
+        let view = unsafe { byte_view.from_parts(&bytes[0] as raw<u8>, bytes.len()) };
+        match self.out.try_push_utf8(view) {
+            Ok(_) => return Ok(bytes.len()),
+            Err(error) => match error {
+                string.Utf8Error.OutOfMemory => {
+                    self.error = Some(FormatError.OutOfMemory);
+                    return Err(io.IoError.Other);
+                }
+                string.Utf8Error.Invalid => {
+                    self.error = Some(FormatError.Invalid);
+                    return Err(io.IoError.InvalidInput);
+                }
+            }
+        }
+    }
+}
+
+fn map_format_error(error: io.IoError) -> FormatError {
+    return match error {
+        io.IoError.InvalidInput => FormatError.Invalid,
+        _ => FormatError.OutOfMemory,
+    };
+}
+
+fn format_string_text<A: alloc.Allocator>(state: &mut FormatString<A>, text: string_view) {
+    if state.error.is_some() {
+        return;
+    }
+    if state.out.try_push_str(text).is_err() {
+        state.error = Some(FormatError.OutOfMemory);
+    }
+}
+
+fn format_string_value<A: alloc.Allocator, D: Display>(state: &mut FormatString<A>, value: &D) {
+    if state.error.is_some() {
+        return;
+    }
+    let result = value.display(state);
+    if result.is_err() && state.error.is_none() {
+        state.error = Some(map_format_error(result.unwrap_err()));
+    }
+}
+
+fn format_string_finish<A: alloc.Allocator>(state: FormatString<A>) -> Result<
+    string.String<A>,
+    FormatError,
+> {
+    let FormatString { out, error } = state;
+    return match error {
+        Some(failure) => Err(failure),
+        None => Ok(out),
+    };
 }

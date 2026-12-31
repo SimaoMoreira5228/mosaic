@@ -160,6 +160,18 @@ class FunctionLowerer {
     [[nodiscard]] Operand lower_operand_as(front::ExprId id, sema::TypeRef target);
     [[nodiscard]] Operand lower_argument(front::ExprId arg);
     [[nodiscard]] Operand lower_argument_as(front::ExprId arg, sema::TypeRef target);
+    [[nodiscard]] Operand lower_default_argument(
+        const sema::FnSig& sig,
+        std::size_t param_index,
+        sema::TypeRef target,
+        base::Span call_span
+    );
+    [[nodiscard]] std::optional<Constant> default_constant(
+        const sema::FnSig& sig,
+        const front::Param& param,
+        sema::TypeRef target,
+        base::Span call_span
+    );
     [[nodiscard]] Operand
     coerce_operand(const Operand& operand, sema::TypeRef from, sema::TypeRef to, base::Span span);
     [[nodiscard]] bool needs_coercion(sema::TypeRef from, sema::TypeRef to) const;
@@ -637,6 +649,25 @@ class FunctionLowerer {
         Leaves leaves = Leaves::Scope
     );
     void emit_release(const Place& place, sema::TypeRef type, base::Span span, base::Span exit);
+    void emit_format_intrinsic(
+        const Place& dest,
+        sema::TypeRef dest_type,
+        front::ExprId id,
+        std::span<const front::ExprId> args,
+        std::string_view name,
+        base::Span span
+    );
+    void emit_synthetic_call(
+        const Place& dest,
+        sema::TypeRef dest_type,
+        sema::DefId def,
+        std::span<const Operand> args,
+        base::Span span
+    );
+    [[nodiscard]] Operand
+    borrow_value(const Place& place, sema::TypeRef value_type, bool is_mut, base::Span span);
+    [[nodiscard]] sema::DefId
+    find_std_helper(std::string_view module_path, std::string_view name) const;
     void emit_forget(const Place& place, sema::TypeRef type, base::Span span);
     void emit_overwrite_release(const Place& place, sema::TypeRef type, base::Span span);
     void emit_deferred(const CleanupEntry& entry);

@@ -28,6 +28,7 @@ struct Param {
     base::Span span;
     base::Symbol name;
     TypeId type;
+    ExprId default_value;
     base::Span name_span{};
 };
 
@@ -36,6 +37,8 @@ struct GenericParam {
     base::Symbol name;
     List<TypeId> bounds;
     base::Span name_span{};
+    bool is_const = false;
+    TypeId type;
 };
 
 struct FnItem {

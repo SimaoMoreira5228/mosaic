@@ -1,0 +1,13 @@
+module reject_default_argument_non_constant;
+
+fn helper() -> i32 {
+    return 1;
+}
+
+fn invalid(value: i32, amount: i32 = helper()) -> i32 {
+    return value + amount;
+}
+
+fn main() {
+    print(invalid(1));
+}

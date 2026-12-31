@@ -52,8 +52,19 @@ void add_function_task(
 ) {
     const DefId def = resolved.package.item_def(unit, item);
     const FnSig* sig = typed.sigs.fn(def);
-    if (sig == nullptr || !sig->has_body) {
+    if (sig == nullptr) {
         return;
+    }
+    if (!sig->has_body) {
+        const front::Ast& ast = resolved.package.ast(unit);
+        const auto& fn = std::get<front::FnItem>(ast.items[item].data);
+        const bool has_defaults =
+            std::ranges::any_of(ast.params[fn.params], [](const front::Param& param) {
+                return param.default_value.valid();
+            });
+        if (!has_defaults) {
+            return;
+        }
     }
     tasks.push_back(
         Task{

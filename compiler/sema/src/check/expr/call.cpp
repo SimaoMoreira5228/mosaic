@@ -148,7 +148,23 @@ TypeRef BodyChecker::apply_fn(
         return ret;
     }
 
-    const bool arity = variadic ? args.size() >= explicit_count : args.size() == explicit_count;
+    std::size_t min_count = explicit_count;
+    if (!variadic && sig != nullptr && sig->item.valid()) {
+        const front::Ast& owner = package_.ast(sig->unit);
+        const auto* fn = std::get_if<front::FnItem>(&owner.items[sig->item].data);
+        if (fn != nullptr) {
+            const auto params = owner.params[fn->params];
+            for (std::size_t i = 0; i < explicit_count && i < params.size(); ++i) {
+                if (params[i].default_value.valid()) {
+                    min_count = i;
+                    break;
+                }
+            }
+        }
+    }
+
+    const bool arity = variadic ? args.size() >= explicit_count
+                                : args.size() >= min_count && args.size() <= explicit_count;
     if (!arity) {
         if (variant_ctor && args.empty() && count == 1) {
             static_cast<void>(infer_.unify(scratch_[mark], primitive(TypeKind::Void)));
@@ -156,23 +172,25 @@ TypeRef BodyChecker::apply_fn(
             return ret;
         }
 
-        error(
-            type_error::arity,
-            span,
-            variadic ? std::format(
-                           "expected at least {} argument(s), found {}",
-                           explicit_count,
-                           args.size()
-                       )
-                     : std::format("expected {} argument(s), found {}", explicit_count, args.size())
-        );
+        const std::string message = variadic
+            ? std::format("expected at least {} argument(s), found {}", explicit_count, args.size())
+            : min_count == explicit_count
+            ? std::format("expected {} argument(s), found {}", explicit_count, args.size())
+            : std::format(
+                  "expected between {} and {} argument(s), found {}",
+                  min_count,
+                  explicit_count,
+                  args.size()
+              );
+        error(type_error::arity, span, message);
         check_args_only(args);
         check_block_unhinted(block);
         scratch_.resize(mark);
         return ret;
     }
 
-    for (std::size_t i = 0; i < explicit_count; ++i) {
+    const std::size_t checked = variadic ? explicit_count : args.size();
+    for (std::size_t i = 0; i < checked; ++i) {
         const TypeRef actual = check_expr(args[i]);
         static_cast<void>(coerce(actual, scratch_[mark + i], span_of(args[i])));
     }
@@ -270,7 +288,7 @@ TypeRef BodyChecker::check_type_param_call(front::ExprId id, const front::Method
 
     out_.methods[id.value] = hit.def;
     const TypeRef fn_type = instantiate(sig, expr.generics, span, param);
-    return apply_fn(fn_type, span, args, expr.block, false, nullptr, {});
+    return apply_fn(fn_type, span, args, expr.block, false, &sig, {});
 }
 
 TypeRef BodyChecker::check_path_call(front::ExprId id, const front::MethodCallExpr& expr) {
@@ -278,6 +296,13 @@ TypeRef BodyChecker::check_path_call(front::ExprId id, const front::MethodCallEx
     const auto args = ast().expr_lists[expr.args];
 
     const bool is_def = resolution.kind == ResKind::Item || resolution.kind == ResKind::Builtin;
+    if (resolution.kind == ResKind::Builtin &&
+        builtin_kind(package_.defs[DefId{resolution.id}]) == BuiltinKind::Function) {
+        const TypeRef result =
+            check_intrinsic(DefId{resolution.id}, span_of(id), args, expr.generics);
+        check_block_unhinted(expr.block);
+        return result;
+    }
     const bool constructor = is_def && variant_of(DefId{resolution.id}).valid();
     const std::string_view name = resolution.kind == ResKind::Item
         ? text(package_.defs[DefId{resolution.id}].name)
@@ -386,7 +411,7 @@ TypeRef BodyChecker::check_instance_call(front::ExprId id, const front::MethodCa
     out_.methods[id.value] = hit.def;
 
     const TypeRef fn_type = instantiate(sig, expr.generics, span, hit.receiver);
-    return apply_fn(fn_type, span, args, expr.block, false, nullptr, {});
+    return apply_fn(fn_type, span, args, expr.block, false, &sig, {});
 }
 
 MethodHit BodyChecker::find_method(TypeRef receiver, base::Symbol name, base::Span span) {

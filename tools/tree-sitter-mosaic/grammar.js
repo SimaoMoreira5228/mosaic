@@ -187,6 +187,7 @@ module.exports = grammar({
       field('name', $.identifier),
       ':',
       field('type', $._type),
+      optional(seq('=', field('default', $._expression))),
     ),
 
     struct_item: $ => seq(
@@ -338,9 +339,9 @@ module.exports = grammar({
       '>',
     ),
 
-    generic_parameter: $ => seq(
-      field('name', $.identifier),
-      optional($.bounds),
+    generic_parameter: $ => choice(
+      seq('const', field('name', $.identifier), ':', field('type', $._type)),
+      seq(field('name', $.identifier), optional($.bounds)),
     ),
 
     bounds: $ => seq(
@@ -353,9 +354,14 @@ module.exports = grammar({
 
     generic_arguments: $ => seq(
       '<',
-      commaSep1($._type),
+      commaSep1(choice($._type, $.const_argument)),
       optional(','),
       '>',
+    ),
+
+    const_argument: $ => choice(
+      $._literal,
+      seq('-', choice($.integer_literal, $.float_literal)),
     ),
 
     // ---------------------------------------------------------------------

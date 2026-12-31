@@ -99,6 +99,13 @@ void Dumper::emit(const FnPtrType& node) {
     close();
 }
 
+void Dumper::emit(const ConstType& node) {
+    open("const");
+    space();
+    child(node.value);
+    close();
+}
+
 void Dumper::emit(const ErrorType&) {
     out_ += "(error)";
 }
@@ -203,7 +210,15 @@ void Dumper::generics(List<GenericParam> list) {
             out_ += ',';
         }
         first = false;
+        if (param.is_const) {
+            out_ += "const ";
+        }
         name(param.name);
+        if (param.is_const) {
+            out_ += ':';
+            type(param.type);
+            continue;
+        }
 
         bool first_bound = true;
         for (const TypeId bound : ast_.type_lists[param.bounds]) {
@@ -323,6 +338,10 @@ void Dumper::emit(const FnItem& node, const Item& owner, int) {
         name(param.name);
         out_ += ':';
         type(param.type);
+        if (param.default_value.valid()) {
+            out_ += '=';
+            child(param.default_value);
+        }
     }
     out_ += ')';
 

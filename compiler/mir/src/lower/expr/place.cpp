@@ -252,7 +252,7 @@ LocalId FunctionLowerer::build_index(front::ExprId id, std::size_t mark) {
     bool checked = true;
     if (array) {
         const std::optional<std::uint64_t> constant = constant_index(index.index);
-        if (constant) {
+        if (constant && body_.types.array_length_concrete(base)) {
             const std::uint64_t length = body_.types.array_length(base);
             checked = false;
             if (*constant >= length) {

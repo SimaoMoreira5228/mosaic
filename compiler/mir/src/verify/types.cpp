@@ -23,6 +23,8 @@ std::optional<sema::TypeRef> Verifier::rvalue_type(const Rvalue& value) const {
                 std::is_same_v<T, Zero>
             ) {
                 return data.type;
+            } else if constexpr (std::is_same_v<T, ConstGeneric>) {
+                return sema::TypeTable::primitive(sema::TypeKind::Usize);
             } else if constexpr (std::is_same_v<T, Discriminant>) {
                 return sema::TypeTable::primitive(sema::TypeKind::Isize);
             } else if constexpr (
@@ -101,8 +103,10 @@ void Verifier::check_assign(const Assign& assign) {
                     fail("array repeat destination is not an array");
                 } else if (!same(operand_type(data.value), body_.types.element(dest))) {
                     fail("array repeat value type differs from the element type");
-                } else if (data.count != body_.types.array_length(dest)) {
-                    fail("array repeat count differs from the array length");
+                }
+            } else if constexpr (std::is_same_v<T, ConstGeneric>) {
+                if (!sema::is_integer(kind(dest))) {
+                    fail("const generic value destination is not an integer");
                 }
             } else if constexpr (std::is_same_v<T, Borrow>) {
                 check_place(data.place);

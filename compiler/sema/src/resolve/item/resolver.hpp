@@ -96,8 +96,9 @@ class Resolver {
         bool is_mut
     );
 
-    void resolve_type(front::TypeId id);
+    void resolve_type(front::TypeId id, bool allow_const = false);
     void resolve_types(front::List<front::TypeId> types);
+    void resolve_type_arguments(front::List<front::TypeId> types);
     void check_type_kind(const Resolution& resolution, base::Span span);
     void check_constructor_kind(const Resolution& resolution, base::Span span);
     void report_wrong_kind(const Resolution& resolution, base::Span span, std::string_view wanted);

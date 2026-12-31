@@ -125,7 +125,13 @@ void Resolver::resolve_types(front::List<front::TypeId> types) {
     }
 }
 
-void Resolver::resolve_type(front::TypeId id) {
+void Resolver::resolve_type_arguments(front::List<front::TypeId> types) {
+    for (const front::TypeId id : ast().type_lists[types]) {
+        resolve_type(id, true);
+    }
+}
+
+void Resolver::resolve_type(front::TypeId id, bool allow_const) {
     if (!id.valid()) {
         return;
     }
@@ -141,8 +147,12 @@ void Resolver::resolve_type(front::TypeId id) {
         const auto segments = ast().symbol_lists[path->segments];
         const Resolution resolution = resolve_segments(type.span, segments, NameMode::Type);
 
-        resolve_types(path->generics);
-        check_type_kind(resolution, type.span);
+        resolve_type_arguments(path->generics);
+        const bool constant = allow_const && resolution.kind == ResKind::Item &&
+            package_.defs[DefId{resolution.id}].kind == DefKind::Const;
+        if (!constant) {
+            check_type_kind(resolution, type.span);
+        }
         out_.types[id.value] = resolution;
     } else if (const auto* ref = std::get_if<front::RefType>(&type.data)) {
         resolve_type(ref->inner);
@@ -161,6 +171,8 @@ void Resolver::resolve_type(front::TypeId id) {
             );
             out_.types[id.value] = Resolution{.kind = ResKind::Builtin, .id = interface.value};
         }
+    } else if (const auto* constant = std::get_if<front::ConstType>(&type.data)) {
+        resolve_expr(constant->value);
     }
 }
 

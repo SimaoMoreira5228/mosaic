@@ -28,6 +28,7 @@ void Machine::eval_rvalue(const mir::Rvalue& value, Loc dest) {
                 }
                 const RType element = types_.inner(dest.type);
                 const std::uint32_t stride = layouts_.size_of(element);
+                const std::uint64_t count = types_.array_length(dest.type);
                 const std::uint64_t mark = stack_mark();
                 const std::uint64_t copied = allocate_stack(stride, frame_align);
                 if (copied == 0 && stride != 0) {
@@ -35,7 +36,7 @@ void Machine::eval_rvalue(const mir::Rvalue& value, Loc dest) {
                     return;
                 }
                 memory_.copy(copied, source.address, stride);
-                for (std::uint64_t i = 0; i < data.count; ++i) {
+                for (std::uint64_t i = 0; i < count; ++i) {
                     memory_.copy(dest.address + i * stride, copied, stride);
                 }
                 release_stack(mark);
@@ -97,6 +98,14 @@ void Machine::eval_rvalue(const mir::Rvalue& value, Loc dest) {
                 memory_.store_sized(dest.address, layouts_.size_of(dest.type), number);
             } else if constexpr (std::is_same_v<T, mir::Zero>) {
                 memory_.zero(dest.address, layouts_.size_of(dest.type));
+            } else if constexpr (std::is_same_v<T, mir::ConstGeneric>) {
+                const RType type =
+                    types_.convert(body_->types, data.type, plans_.subst_of(plan()));
+                if (types_.kind(type) != sema::TypeKind::Const) {
+                    fault("E-INTERP-TYPE", "a const generic argument has no concrete value");
+                    return;
+                }
+                memory_.store_sized(dest.address, layouts_.size_of(dest.type), types_.const_bits(type));
             } else if constexpr (std::is_same_v<T, mir::EarlyPending>) {
                 const bool pending =
                     early_flag_ != 0 && memory_.load<std::uint8_t>(early_flag_) != 0;

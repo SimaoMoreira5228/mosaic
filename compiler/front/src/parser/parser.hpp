@@ -163,6 +163,8 @@ class Parser {
     TypeId parse_tuple_type();
     bool reject_lifetime();
     List<TypeId> parse_generic_args();
+    [[nodiscard]] bool starts_const_arg() const;
+    bool stop_at_greater_ = false;
     List<TypeId> parse_bounds();
 
     PatternId parse_pattern();

@@ -11,6 +11,8 @@ add_library(mosaic_mir
     src/lower/function/closure.cpp
     src/lower/control/cleanup.cpp
     src/lower/expr/construct.cpp
+    src/lower/expr/default.cpp
+    src/lower/expr/format.cpp
     src/lower/control/control.cpp
     src/lower/expr/copy.cpp
     src/lower/expr/expr.cpp

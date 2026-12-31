@@ -85,10 +85,14 @@ void TypePrinter::write(std::string& out, TypeRef type, std::size_t depth) {
         write(out, TypeRef{node.a}, depth + 1);
         out += '>';
         break;
-    case TypeKind::Array:
+    case TypeKind::Array: {
         write(out, TypeRef{node.a}, depth + 1);
-        out += '[' + std::to_string(types_.array_length(type)) + ']';
+        const TypeRef length = types_.array_length_type(type);
+        out += '[';
+        write(out, length, depth + 1);
+        out += ']';
         break;
+    }
     case TypeKind::Adt: {
         const std::string_view name = interner_.resolve(package_.defs[DefId{node.a}].name);
         if (name.starts_with('(')) {
@@ -121,14 +125,21 @@ void TypePrinter::write(std::string& out, TypeRef type, std::size_t depth) {
         out += "closure#" + std::to_string(node.a);
         break;
     case TypeKind::Param:
+    case TypeKind::ConstParam:
         write_param(out, node);
+        break;
+    case TypeKind::Const:
+        out += std::to_string(types_.const_bits(type));
         break;
     case TypeKind::SelfParam:
         out += "Self";
         break;
     case TypeKind::Infer: {
         const VarKind kind = inference_ != nullptr ? inference_->kind_of(node.a) : VarKind::General;
-        out += kind == VarKind::Int ? "{integer}" : kind == VarKind::Float ? "{float}" : "_";
+        out += kind == VarKind::Int ? "{integer}"
+            : kind == VarKind::Float ? "{float}"
+            : kind == VarKind::Const ? "{const}"
+                                    : "_";
         break;
     }
     default:

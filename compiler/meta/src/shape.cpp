@@ -332,6 +332,7 @@ bool Expander::materialize_shape_hook(const ShapeHookRequest& hook) {
             .span = span,
             .name = visitor_param_name,
             .type = visitor_ref,
+            .default_value = {},
             .name_span = span,
         };
         method.params = ast.params.add(std::span(&param, 1));

@@ -338,13 +338,32 @@ void BodyChecker::check_let(const front::LetStmt& let) {
     check_pattern(let.pattern, bound);
 }
 
+std::optional<TypeRef> BodyChecker::const_param_ref(front::ExprId expr) {
+    if (!expr.valid()) {
+        return std::nullopt;
+    }
+    if (!std::holds_alternative<front::NameExpr>(ast().exprs[expr].data)) {
+        return std::nullopt;
+    }
+    const Resolution& resolution = res_.of(expr);
+    if (resolution.kind != ResKind::GenericParam) {
+        return std::nullopt;
+    }
+    const auto& params = ast().generic_params;
+    if (resolution.id >= params.size() || !params.storage()[resolution.id].is_const) {
+        return std::nullopt;
+    }
+    return types_.const_param(unit_, resolution.id);
+}
+
 TypeRef BodyChecker::check_array(const front::ArrayExpr& expr) {
     if (expr.repeat) {
         const TypeRef element = check_expr(expr.value);
         static_cast<void>(check_expr(expr.count));
         const std::optional<std::uint64_t> count =
             ConstEval(ctx_.resolved, ctx_.interner).eval(unit_, expr.count);
-        if (!count) {
+        const std::optional<TypeRef> symbolic = const_param_ref(expr.count);
+        if (!count && !symbolic) {
             error(
                 type_error::array_length,
                 span_of(expr.count),
@@ -353,6 +372,9 @@ TypeRef BodyChecker::check_array(const front::ArrayExpr& expr) {
             return types_.array(element, 0);
         }
         repeats_.push_back(ArrayRepeatCheck{.type = element, .span = span_of(expr.value)});
+        if (symbolic) {
+            return types_.array_with_length(element, *symbolic);
+        }
         return types_.array(element, *count);
     }
 

@@ -1,0 +1,66 @@
+module formatting;
+
+import std.alloc.string;
+import std.fmt;
+import std.global;
+import std.io;
+
+struct Point : Copy {
+    x: i32;
+    y: i32;
+}
+
+extend Point : fmt.Display {
+    pub fn display<W: io.Writer>(&self, writer: &mut W) -> Result<usize, io.IoError> {
+        return fmt.write_fmt(writer, "({},{})", self.x, self.y);
+    }
+}
+
+fn main() {
+    let text = match fmt.format(
+        global.Global {},
+        "{{}} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
+        1i8,
+        2i16,
+        3i32,
+        4i64,
+        5isize,
+        6u8,
+        7u16,
+        8u32,
+        9u64,
+        10usize,
+        true,
+        'é',
+        "view",
+        2.5f32,
+        1.25f64,
+    ) {
+        Ok(value) => value,
+        Err(_) => string.String.new_in(global.Global {}),
+    };
+    print(text.as_str());
+    let point = Point { x: 3, y: -4 };
+    let point_text = match fmt.format(global.Global {}, "point={}", point) {
+        Ok(value) => value,
+        Err(_) => string.String.new_in(global.Global {}),
+    };
+    print(point_text.as_str());
+    let plain = match fmt.format(global.Global {}, "plain") {
+        Ok(value) => value,
+        Err(_) => string.String.new_in(global.Global {}),
+    };
+    print(plain.len());
+
+    var storage: u8[256] = [0u8; 256];
+    var sink = &mut storage;
+    var writer = io.BufferWriter.new(sink[:]);
+    let written = match fmt.write_fmt(&mut writer, "{}:{}", 42u32, point) {
+        Ok(count) => count,
+        Err(_) => 0,
+    };
+    print(written);
+    let view = writer.view();
+    let rendered = unsafe { string_view.from_parts(&view[0] as raw<u8>, view.len()) };
+    print(rendered);
+}

@@ -92,6 +92,9 @@ void check_type_path_bounds(
             }];
 
             for (std::uint32_t i = 0; i < params.size(); ++i) {
+                if (params[i].is_const) {
+                    continue;
+                }
                 const front::TypeId arg_id = args_ast[i];
                 const TypeRef arg = unit_types.ast_types[arg_id.value];
                 const base::Span span = ast.types[arg_id].span;

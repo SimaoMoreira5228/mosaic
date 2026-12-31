@@ -111,6 +111,8 @@ class DetachedClassifier {
         case TypeKind::String:
         case TypeKind::SelfParam:
         case TypeKind::Infer:
+        case TypeKind::Const:
+        case TypeKind::ConstParam:
             return std::nullopt;
         case TypeKind::Ref:
         case TypeKind::RefMut:

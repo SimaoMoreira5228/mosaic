@@ -1,0 +1,67 @@
+module const_generics;
+
+const BUFFER_SIZE: usize = 3;
+
+struct Buffer<const N: usize> {
+    data: u8[N];
+}
+
+extend<const N: usize> Buffer<N> {
+    fn filled(value: u8) -> Buffer<N> {
+        return Buffer<N> { data: [value; N] };
+    }
+
+    fn get(&self, index: usize) -> u8 {
+        return self.data[index];
+    }
+
+    fn len(&self) -> usize {
+        return N;
+    }
+}
+
+fn identity<const N: usize>(value: u8) -> u8[N] {
+    return [value; N];
+}
+
+fn total<const N: usize>(values: &u8[N]) -> u64 {
+    var sum: u64 = 0;
+    var index: usize = 0;
+    while index < N {
+        sum += values[index] as u64;
+        index += 1;
+    }
+    return sum;
+}
+
+fn first<const N: usize>(values: &u8[N]) -> u8 {
+    return values[0];
+}
+
+fn last<const N: usize>(values: &u8[N]) -> u8 {
+    return values[N - 1];
+}
+
+fn main() {
+    let values = identity<3>(5);
+    print(values.len());
+    print(first(&values));
+    print(last(&values));
+    print(total<3>(&values));
+
+    let inferred = [1u8, 2, 3, 4];
+    print(first(&inferred));
+    print(last(&inferred));
+
+    let buffer: Buffer<4> = Buffer.filled(9);
+    print(buffer.len());
+    print(buffer.get(3));
+
+    let direct = Buffer<2> { data: [7u8; 2] };
+    print(direct.get(1));
+
+    let named = Buffer<BUFFER_SIZE> { data: [4u8; 3] };
+    print(named.len());
+    let computed = Buffer<2 + 2> { data: [6u8; 4] };
+    print(computed.get(2));
+}

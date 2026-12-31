@@ -1,0 +1,13 @@
+module reject_format_missing_display;
+
+import std.fmt;
+import std.global;
+
+struct Point {
+    x: i32;
+}
+
+fn main() {
+    let point = Point { x: 1 };
+    let value = fmt.format(global.Global {}, "{}", point);
+}

@@ -56,6 +56,7 @@ void write_param(Writer& out, const base::Interner& interner, const Param& param
     write_span(out, param.span);
     out.symbol(interner, param.name);
     out.id(param.type);
+    out.id(param.default_value);
     write_span(out, param.name_span);
 }
 
@@ -64,6 +65,8 @@ void write_generic(Writer& out, const base::Interner& interner, const GenericPar
     out.symbol(interner, param.name);
     out.list(param.bounds);
     write_span(out, param.name_span);
+    out.boolean(param.is_const);
+    out.id(param.type);
 }
 
 void write_field(Writer& out, const base::Interner& interner, const Field& field) {
@@ -265,6 +268,8 @@ void write_type_data(Writer& out, const TypeData& data) {
                 out.boolean(node.is_once);
             } else if constexpr (std::is_same_v<Node, ErrorType>) {
                 return;
+            } else if constexpr (std::is_same_v<Node, ConstType>) {
+                out.id(node.value);
             }
         },
         data
@@ -370,7 +375,7 @@ void write_item(Writer& out, const base::Interner& interner, const Item& item) {
 
 std::string encode_ast(const Ast& ast, const base::Interner& interner) {
     Writer out;
-    out.bytes("MOSAST2\n");
+    out.bytes("MOSAST4\n");
 
     out.vector(ast.exprs.storage(), [&](const Expr& expr) {
         write_span(out, expr.span);

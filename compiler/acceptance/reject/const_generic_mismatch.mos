@@ -1,0 +1,9 @@
+module reject_const_generic_mismatch;
+
+fn identity<const N: usize>(value: u8) -> u8[N] {
+    return [value; N];
+}
+
+fn main() {
+    let values: u8[4] = identity<3>(1);
+}

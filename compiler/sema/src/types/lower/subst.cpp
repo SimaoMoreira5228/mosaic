@@ -43,7 +43,10 @@ TypeRef Substitution::run(TypeRef type, std::size_t depth) {
     case TypeKind::SliceMut:
         return types_.slice(run(TypeRef{node.a}, depth + 1), node.kind == TypeKind::SliceMut);
     case TypeKind::Array:
-        return types_.array(run(TypeRef{node.a}, depth + 1), types_.array_length(type));
+        return types_.array_with_length(
+            run(TypeRef{node.a}, depth + 1),
+            run(types_.array_length_type(type), depth + 1)
+        );
     case TypeKind::Adt:
     case TypeKind::Fn:
     case TypeKind::FnOnce: {
@@ -70,6 +73,7 @@ TypeRef Substitution::run(TypeRef type, std::size_t depth) {
         return result;
     }
     case TypeKind::Param:
+    case TypeKind::ConstParam:
         for (const Range& range : ranges_) {
             const bool inside =
                 node.b == range.unit && node.a >= range.start && node.a - range.start < range.count;

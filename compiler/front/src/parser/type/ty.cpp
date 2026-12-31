@@ -155,6 +155,24 @@ TypeId Parser::parse_path_type() {
     return add_type(start, PathType{.segments = segments, .generics = generics});
 }
 
+bool Parser::starts_const_arg() const {
+    const TokenKind first = kind_at();
+    switch (first) {
+    case TokenKind::Integer:
+    case TokenKind::Float:
+    case TokenKind::Char:
+    case TokenKind::String:
+    case TokenKind::CString:
+    case TokenKind::True:
+    case TokenKind::False:
+    case TokenKind::Null:
+    case TokenKind::Minus:
+        return true;
+    default:
+        return false;
+    }
+}
+
 List<TypeId> Parser::parse_generic_args() {
     expect(TokenKind::Less);
 
@@ -167,7 +185,16 @@ List<TypeId> Parser::parse_generic_args() {
             continue;
         }
 
-        args.push(parse_type());
+        if (starts_const_arg()) {
+            const std::uint32_t start = start_offset();
+            const bool previous = stop_at_greater_;
+            stop_at_greater_ = true;
+            const ExprId value = parse_expr();
+            stop_at_greater_ = previous;
+            args.push(add_type(start, ConstType{.value = value}));
+        } else {
+            args.push(parse_type());
+        }
 
         if (!eat(TokenKind::Comma)) {
             break;

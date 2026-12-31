@@ -39,7 +39,11 @@ void BodyChecker::begin_body(front::ItemId item) {
 
 void BodyChecker::check_fn(front::ItemId item, const FnSig& sig) {
     const auto& fn = std::get<front::FnItem>(ast().items[item].data);
-    if (!fn.body.valid()) {
+    const auto params = ast().params[fn.params];
+    const bool has_defaults = std::ranges::any_of(params, [](const front::Param& param) {
+        return param.default_value.valid();
+    });
+    if (!fn.body.valid() && !has_defaults) {
         return;
     }
 
@@ -50,7 +54,10 @@ void BodyChecker::check_fn(front::ItemId item, const FnSig& sig) {
     unsafe_depth_ = sig.is_unsafe ? 1 : 0;
 
     bind_params(sig, fn);
-    check_body_type(fn.body, ret_);
+    check_param_defaults(sig, fn);
+    if (fn.body.valid()) {
+        check_body_type(fn.body, ret_);
+    }
     finish_body();
 }
 

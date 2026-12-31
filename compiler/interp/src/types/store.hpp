@@ -61,9 +61,13 @@ class TypeStore {
         return RType{nodes_[type.value].a};
     }
 
-    [[nodiscard]] std::uint64_t array_length(RType type) const {
+    [[nodiscard]] std::uint64_t const_bits(RType type) const {
         const std::span<const std::uint32_t> parts = words(type);
         return static_cast<std::uint64_t>(parts[0]) | (static_cast<std::uint64_t>(parts[1]) << 32U);
+    }
+
+    [[nodiscard]] std::uint64_t array_length(RType type) const {
+        return const_bits(type);
     }
 
     [[nodiscard]] std::vector<SubstEntry> closure_subst(RType type) const;
@@ -73,7 +77,7 @@ class TypeStore {
         sema::TypeRef pattern,
         RType actual,
         std::vector<SubstEntry>& bindings
-    ) const;
+    );
 
     [[nodiscard]] std::size_t size() const {
         return nodes_.size();

@@ -477,6 +477,7 @@ bool Expander::materialize_impl(const EmittedImpl& emitted) {
                 .span = span,
                 .name = param.name,
                 .type = type,
+                .default_value = {},
                 .name_span = span,
             }
         );

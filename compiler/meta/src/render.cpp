@@ -143,8 +143,14 @@ class SourceRenderer {
                 out += ", ";
             }
             first = false;
+            if (param.is_const) {
+                out += "const ";
+            }
             out += name(param.name);
-            if (!ast_.type_lists[param.bounds].empty()) {
+            if (param.is_const) {
+                out += ": ";
+                out += type(param.type);
+            } else if (!ast_.type_lists[param.bounds].empty()) {
                 out += ": ";
                 bool first_bound = true;
                 for (const front::TypeId bound : ast_.type_lists[param.bounds]) {
@@ -202,6 +208,8 @@ class SourceRenderer {
                     return "raw<" + type(node.inner) + ">";
                 } else if constexpr (std::is_same_v<Node, front::ArrayType>) {
                     return type(node.element) + "[" + expr(node.length, 0) + "]";
+                } else if constexpr (std::is_same_v<Node, front::ConstType>) {
+                    return expr(node.value, 0);
                 } else {
                     return "()";
                 }
@@ -321,6 +329,10 @@ class SourceRenderer {
             out += name(param.name);
             out += ": ";
             out += type(param.type);
+            if (param.default_value.valid()) {
+                out += " = ";
+                out += expr(param.default_value, indent);
+            }
         }
         out += ")";
         if (fn.ret.valid()) {

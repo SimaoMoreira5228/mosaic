@@ -1,0 +1,5 @@
+module reject_const_generic_non_integer;
+
+fn invalid<const N: f64>() {}
+
+fn main() {}

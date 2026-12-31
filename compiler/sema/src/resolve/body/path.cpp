@@ -86,6 +86,20 @@ Resolution Resolver::resolve_member(const Resolution& base, base::Symbol name, b
         return Resolution{};
     }
 
+    if (base.kind == ResKind::Module) {
+        const ModuleId module{base.id};
+        if (module.value < package_.modules.size() &&
+            text(package_.modules[module].path) == "std.fmt") {
+            const std::string_view member = text(name);
+            if (member == "format" || member == "write_fmt") {
+                const DefId builtin = package_.builtins.find(name);
+                if (builtin.valid()) {
+                    return Resolution{.kind = ResKind::Builtin, .id = builtin.value};
+                }
+            }
+        }
+    }
+
     const MemberLookup found = package_.find_member(base, name, module_);
 
     switch (found.status) {

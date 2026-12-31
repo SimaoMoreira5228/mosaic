@@ -13,6 +13,7 @@ enum class VarKind : std::uint8_t {
     General,
     Int,
     Float,
+    Const,
 };
 
 inline constexpr std::size_t max_type_depth = 128;

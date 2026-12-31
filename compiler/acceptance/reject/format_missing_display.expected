@@ -1,0 +1,2 @@
+@stderr error[E-TYPE-INTERFACE-MISSING]
+@exit 1

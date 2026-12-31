@@ -1,0 +1,40 @@
+module default_arguments;
+
+const DEFAULT_SCALE: i32 = 4;
+
+fn record_line(line: u32 = src_line()) -> u32 {
+    return line;
+}
+
+fn have_file(file: string_view = src_file()) -> bool {
+    return file.len() > 0;
+}
+
+fn scaled(value: i32, scale: i32 = DEFAULT_SCALE) -> i32 {
+    return value * scale;
+}
+
+fn offset(value: i32, amount: i32 = -3) -> i32 {
+    return value + amount;
+}
+
+struct Counter {
+    base: i32;
+}
+
+extend Counter {
+    fn add(&self, value: i32, extra: i32 = 2) -> i32 {
+        return self.base + value + extra;
+    }
+}
+
+fn main() {
+    print(scaled(5));
+    print(scaled(5, 2));
+    print(offset(10));
+    print(have_file());
+    print(record_line() == src_line());
+    let counter = Counter { base: 10 };
+    print(counter.add(1));
+    print(counter.add(1, 5));
+}

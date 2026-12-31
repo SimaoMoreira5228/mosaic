@@ -161,7 +161,6 @@ void FunctionLowerer::lower_array_into(
     const sema::TypeRef element = body_.types.element(type);
     if (expr.repeat) {
         const Operand value = lower_operand_as(expr.value, element);
-        const std::uint64_t count = body_.types.array_length(type);
         bool zero = false;
         if (value.kind == OperandKind::Constant) {
             const Constant& constant = body_.constant(value.constant);
@@ -174,7 +173,7 @@ void FunctionLowerer::lower_array_into(
             assign(
                 dest,
                 dest_type,
-                ArrayRepeat{.value = value, .type = type, .count = count},
+                ArrayRepeat{.value = value, .type = type},
                 type,
                 span_of(id)
             );

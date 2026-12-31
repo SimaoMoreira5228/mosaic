@@ -51,6 +51,17 @@ TypeRef BodyChecker::value_of(
     case ResKind::Field:
         note_capture(0, false);
         return self_field(resolution, span);
+    case ResKind::GenericParam: {
+        const auto& params = ast().generic_params;
+        if (resolution.id < params.size() && params.storage()[resolution.id].is_const) {
+            const front::GenericParam& param = params.storage()[resolution.id];
+            if (param.type.valid()) {
+                const TypeRef type = ctx_.typed.units[unit_].ast_types[param.type.value];
+                return type.valid() ? type : primitive(TypeKind::Error);
+            }
+        }
+        return primitive(TypeKind::Error);
+    }
     case ResKind::Item:
     case ResKind::Builtin:
         return value_of_def(DefId{resolution.id}, span, generics);
@@ -206,6 +217,9 @@ void BodyChecker::add_bounds(
     const auto params = owner_ast.generic_params[generics];
 
     for (std::size_t i = 0; i < params.size(); ++i) {
+        if (params[i].is_const) {
+            continue;
+        }
         bool skips_affine_check = false;
 
         for (const front::TypeId bound : owner_ast.type_lists[params[i].bounds]) {
@@ -335,7 +349,7 @@ TypeRef BodyChecker::instantiate(
         error(
             type_error::generic_arity,
             span,
-            std::format("expected {} type argument(s), found {}", generics.size(), given.size())
+            std::format("expected {} generic argument(s), found {}", generics.size(), given.size())
         );
     }
 
@@ -343,7 +357,24 @@ TypeRef BodyChecker::instantiate(
     const std::size_t mark = scratch_.size();
 
     for (std::size_t i = 0; i < generics.size(); ++i) {
-        scratch_.push_back(use_given ? out_.ast_types[given[i].value] : fresh());
+        if (use_given) {
+            const TypeRef given_type = out_.ast_types[given[i].value];
+            if (generics[i].is_const && kind(given_type) != TypeKind::Error &&
+                kind(given_type) != TypeKind::Const && kind(given_type) != TypeKind::ConstParam) {
+                error(
+                    type_error::generic_arity,
+                    span,
+                    std::format("const generic argument {} must be a constant integer", i + 1)
+                );
+                scratch_.push_back(primitive(TypeKind::Error));
+            } else {
+                scratch_.push_back(given_type);
+            }
+        } else if (generics[i].is_const) {
+            scratch_.push_back(infer_.fresh(VarKind::Const));
+        } else {
+            scratch_.push_back(fresh());
+        }
     }
     subst.add(sig.unit, sig.generics.start, std::span<const TypeRef>(scratch_).subspan(mark));
 

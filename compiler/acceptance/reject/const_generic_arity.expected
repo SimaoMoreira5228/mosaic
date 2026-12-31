@@ -1,0 +1,2 @@
+@stderr error[E-TYPE-GENERIC-ARITY]
+@exit 1

@@ -55,12 +55,26 @@ List<GenericParam> Parser::parse_generic_params() {
         }
 
         const std::uint32_t start = start_offset();
-        const base::Symbol name = expect_identifier();
-        const base::Span name_span = span_from(start);
-
+        bool is_const = false;
+        TypeId const_type;
+        base::Symbol name;
+        base::Span name_span;
         List<TypeId> bounds;
-        if (eat(TokenKind::Colon)) {
-            bounds = parse_bounds();
+
+        if (eat(TokenKind::Const)) {
+            is_const = true;
+            const std::uint32_t name_start = start_offset();
+            name = expect_identifier();
+            name_span = span_from(name_start);
+            expect(TokenKind::Colon);
+            const_type = parse_type();
+        } else {
+            const std::uint32_t name_start = start_offset();
+            name = expect_identifier();
+            name_span = span_from(name_start);
+            if (eat(TokenKind::Colon)) {
+                bounds = parse_bounds();
+            }
         }
 
         params.push(
@@ -69,6 +83,8 @@ List<GenericParam> Parser::parse_generic_params() {
                 .name = name,
                 .bounds = bounds,
                 .name_span = name_span,
+                .is_const = is_const,
+                .type = const_type,
             }
         );
 
@@ -105,8 +121,18 @@ List<Param> Parser::parse_params(Receiver& receiver) {
             const base::Span name_span = span_from(name_start);
             expect(TokenKind::Colon);
             const TypeId type = parse_type();
+            ExprId default_value;
+            if (eat(TokenKind::Equal)) {
+                default_value = parse_expr();
+            }
             params.push(
-                Param{.span = span_from(start), .name = name, .type = type, .name_span = name_span}
+                Param{
+                    .span = span_from(start),
+                    .name = name,
+                    .type = type,
+                    .default_value = default_value,
+                    .name_span = name_span,
+                }
             );
         }
 

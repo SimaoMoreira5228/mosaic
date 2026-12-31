@@ -122,7 +122,11 @@ void Resolver::declare_generics(front::List<front::GenericParam> generics) {
 
 void Resolver::resolve_bounds(front::List<front::GenericParam> generics) {
     for (const front::GenericParam& param : ast().generic_params[generics]) {
-        resolve_types(param.bounds);
+        if (param.is_const) {
+            resolve_type(param.type);
+        } else {
+            resolve_types(param.bounds);
+        }
     }
 }
 
@@ -145,9 +149,15 @@ std::uint32_t Resolver::bind_local(
 }
 
 void Resolver::bind_params(front::List<front::Param> params) {
-    for (const front::Param& param : ast().params[params]) {
+    const auto list = ast().params[params];
+    for (const front::Param& param : list) {
         resolve_type(param.type);
+        if (param.default_value.valid()) {
+            resolve_expr(param.default_value);
+        }
+    }
 
+    for (const front::Param& param : list) {
         const std::uint32_t first = scope_.lookup_current(param.name);
         if (first != Resolution::none) {
             report_duplicate(

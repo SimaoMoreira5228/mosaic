@@ -100,8 +100,16 @@ bool Inference::unify_at(TypeRef lhs, TypeRef rhs, std::size_t depth) {
     case TypeKind::SliceMut:
         return unify_at(TypeRef{left.a}, TypeRef{right.a}, depth + 1);
     case TypeKind::Array:
-        return left.b == right.b && left.c == right.c &&
-            unify_at(TypeRef{left.a}, TypeRef{right.a}, depth + 1);
+        return unify_at(
+                   TypeRef{left.a},
+                   TypeRef{right.a},
+                   depth + 1
+               ) &&
+            unify_at(
+                types_.args_of(left)[0],
+                types_.args_of(right)[0],
+                depth + 1
+            );
     case TypeKind::Adt:
         return left.a == right.a && unify_all(types_.args_of(left), types_.args_of(right), depth);
     case TypeKind::Fn:
@@ -126,6 +134,9 @@ bool Inference::bind(std::uint32_t var, TypeRef type) {
         return false;
     }
     if (kinds_[root] == VarKind::Float && !is_float(kind)) {
+        return false;
+    }
+    if (kinds_[root] == VarKind::Const && kind != TypeKind::Const) {
         return false;
     }
     if (occurs(root, type, 0)) {

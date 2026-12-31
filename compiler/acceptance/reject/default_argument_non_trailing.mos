@@ -1,0 +1,9 @@
+module reject_default_argument_non_trailing;
+
+fn invalid(first: i32 = 1, second: i32) -> i32 {
+    return first + second;
+}
+
+fn main() {
+    print(invalid(1, 2));
+}

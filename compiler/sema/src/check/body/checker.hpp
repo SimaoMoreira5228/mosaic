@@ -194,6 +194,8 @@ class BodyChecker {
     void report_uninferred();
     [[nodiscard]] bool has_unresolved(TypeRef type, std::size_t depth);
     void bind_params(const FnSig& sig, const front::FnItem& fn);
+    void check_param_defaults(const FnSig& sig, const front::FnItem& fn);
+    [[nodiscard]] bool supported_default_expr(front::ExprId id) const;
     void check_body_type(front::ExprId body, TypeRef expected);
 
     [[nodiscard]] TypeRef check_expr(front::ExprId id);
@@ -207,6 +209,7 @@ class BodyChecker {
     void check_stmt(front::StmtId id, bool& diverges);
     void check_let(const front::LetStmt& let);
     [[nodiscard]] TypeRef check_array(const front::ArrayExpr& expr);
+    [[nodiscard]] std::optional<TypeRef> const_param_ref(front::ExprId expr);
     [[nodiscard]] TypeRef check_closure(front::ExprId id, const front::ClosureExpr& expr);
     void check_block_unhinted(front::ExprId block);
     void check_block_against(front::ExprId block, TypeRef param);
@@ -292,6 +295,12 @@ class BodyChecker {
         std::span<const front::ExprId> args,
         front::List<front::TypeId> generics
     );
+    [[nodiscard]] TypeRef check_format_intrinsic(
+        std::string_view name,
+        base::Span span,
+        std::span<const front::ExprId> args
+    );
+    [[nodiscard]] DefId find_std_def(std::string_view module_path, std::string_view name) const;
     void check_args_only(std::span<const front::ExprId> args);
     void require_unsafe(base::Span span, std::string_view what, bool allow_permissive = true);
     [[nodiscard]] bool in_unsafe() const {

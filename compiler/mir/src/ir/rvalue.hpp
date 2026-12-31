@@ -97,7 +97,6 @@ struct Aggregate {
 struct ArrayRepeat {
     Operand value;
     sema::TypeRef type;
-    std::uint64_t count = 0;
 };
 
 struct Borrow {
@@ -144,6 +143,10 @@ struct AlignOf {
 };
 
 struct Zero {
+    sema::TypeRef type;
+};
+
+struct ConstGeneric {
     sema::TypeRef type;
 };
 
@@ -258,6 +261,7 @@ using Rvalue = std::variant<
     SizeOf,
     AlignOf,
     Zero,
+    ConstGeneric,
     EarlyPending,
     EarlySlot,
     EarlySet,

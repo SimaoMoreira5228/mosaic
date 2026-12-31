@@ -44,6 +44,10 @@ TypeRef Finalizer::run(TypeRef type, std::size_t depth) {
     switch (node.kind) {
     case TypeKind::Infer: {
         const VarKind kind = inference_.kind_of(node.a);
+        if (kind == VarKind::Const) {
+            result = error;
+            break;
+        }
         const TypeKind fallback = kind == VarKind::Int ? TypeKind::I32 : TypeKind::F64;
         result = kind == VarKind::General ? error : TypeTable::primitive(fallback);
         break;
@@ -60,7 +64,10 @@ TypeRef Finalizer::run(TypeRef type, std::size_t depth) {
         result = global_.slice(run(TypeRef{node.a}, depth + 1), node.kind == TypeKind::SliceMut);
         break;
     case TypeKind::Array:
-        result = global_.array(run(TypeRef{node.a}, depth + 1), local_.array_length(type));
+        result = global_.array_with_length(
+            run(TypeRef{node.a}, depth + 1),
+            run(local_.array_length_type(type), depth + 1)
+        );
         break;
     case TypeKind::Adt:
     case TypeKind::Fn:
@@ -93,6 +100,12 @@ TypeRef Finalizer::run(TypeRef type, std::size_t depth) {
         break;
     case TypeKind::Param:
         result = global_.param(node.b, node.a);
+        break;
+    case TypeKind::Const:
+        result = global_.constant(local_.const_bits(type));
+        break;
+    case TypeKind::ConstParam:
+        result = global_.const_param(node.b, node.a);
         break;
     case TypeKind::SelfParam:
         result = global_.self_param(DefId{node.a});

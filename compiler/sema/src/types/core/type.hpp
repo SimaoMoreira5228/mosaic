@@ -60,6 +60,8 @@ enum class TypeKind : std::uint8_t {
     Param,
     SelfParam,
     Infer,
+    Const,
+    ConstParam,
 };
 
 inline constexpr std::uint32_t primitive_count = static_cast<std::uint32_t>(TypeKind::ByteView) + 1;
@@ -140,7 +142,8 @@ struct TypeNode {
 }
 
 [[nodiscard]] constexpr bool has_args(TypeKind kind) {
-    return kind == TypeKind::Adt || kind == TypeKind::Fn || kind == TypeKind::FnOnce;
+    return kind == TypeKind::Adt || kind == TypeKind::Fn || kind == TypeKind::FnOnce ||
+        kind == TypeKind::Array;
 }
 
 [[nodiscard]] constexpr bool is_fn_signature(TypeKind kind) {

@@ -1,0 +1,9 @@
+module reject_format_non_literal;
+
+import std.fmt;
+import std.global;
+
+fn main() {
+    let pattern = "{}";
+    let value = fmt.format(global.Global {}, pattern, 1i32);
+}

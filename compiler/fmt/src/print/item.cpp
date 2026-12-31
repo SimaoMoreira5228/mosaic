@@ -186,12 +186,20 @@ DocId Printer::print_generic_params(front::List<front::GenericParam> params) {
         [&](std::size_t index) {
             const front::GenericParam& param = list[index];
             const std::size_t mark = arena_.mark();
+            if (param.is_const) {
+                arena_.push(cursor_.take(TokenKind::Const));
+                arena_.push(space());
+            }
             arena_.push(cursor_.take(TokenKind::Identifier));
 
             if (cursor_.at(TokenKind::Colon)) {
                 arena_.push(cursor_.take(TokenKind::Colon));
                 arena_.push(space());
-                arena_.push(print_bounds(param.bounds));
+                if (param.is_const) {
+                    arena_.push(print_type(param.type));
+                } else {
+                    arena_.push(print_bounds(param.bounds));
+                }
             }
             return arena_.concat_from(mark);
         }
@@ -266,10 +274,17 @@ DocId Printer::print_params(const front::FnItem& fn) {
             }
 
             const std::size_t mark = arena_.mark();
+            const front::Param& param = params[index - offset];
             arena_.push(cursor_.take(TokenKind::Identifier));
             arena_.push(cursor_.take(TokenKind::Colon));
             arena_.push(space());
-            arena_.push(print_type(params[index - offset].type));
+            arena_.push(print_type(param.type));
+            if (param.default_value.valid()) {
+                arena_.push(space());
+                arena_.push(cursor_.take(TokenKind::Equal));
+                arena_.push(space());
+                arena_.push(print_expr(param.default_value));
+            }
             return arena_.concat_from(mark);
         }
     );

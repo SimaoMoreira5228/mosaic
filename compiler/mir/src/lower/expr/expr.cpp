@@ -179,6 +179,15 @@ void FunctionLowerer::lower_name_into(
         return;
     }
 
+    if (resolution.kind == sema::ResKind::GenericParam) {
+        const auto& params = ast_.generic_params;
+        if (resolution.id < params.size() && params.storage()[resolution.id].is_const) {
+            const sema::TypeRef type = body_.types.const_param(unit_, resolution.id);
+            assign(dest, dest_type, ConstGeneric{.type = type}, type_of(id), span_of(id));
+            return;
+        }
+    }
+
     if (resolution.kind == sema::ResKind::Item || resolution.kind == sema::ResKind::Builtin) {
         front::List<front::TypeId> generics;
         if (const auto* name = std::get_if<front::NameExpr>(&ast_.exprs[id].data)) {

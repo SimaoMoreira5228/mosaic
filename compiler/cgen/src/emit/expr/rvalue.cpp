@@ -92,6 +92,12 @@ void Generator::emit_rvalue(const mir::Rvalue& value, const Val& dest) {
             } else if constexpr (std::is_same_v<T, mir::Zero>) {
                 body_ << "    memset(&" << text(dest) << ", 0, " << layouts_.size_of(dest.type)
                       << ");\n";
+            } else if constexpr (std::is_same_v<T, mir::ConstGeneric>) {
+                const RType type = convert(*frame_.body, data.type, frame_.subst);
+                if (types_.kind(type) == sema::TypeKind::Const) {
+                    body_ << "    " << text(dest) << " = (" << ctypes_.name(dest.type)
+                          << ")UINT64_C(" << types_.const_bits(type) << ");\n";
+                }
             } else if constexpr (std::is_same_v<T, mir::EarlyPending>) {
                 body_ << "    " << text(dest) << " = (" << ctypes_.name(dest.type)
                       << ")(mo_early_pending());\n";
@@ -416,7 +422,8 @@ void Generator::emit_array_repeat(const mir::ArrayRepeat& repeat, const Val& des
     if (!source.ok) {
         return;
     }
-    if (repeat.count == 0) {
+    const std::uint64_t count = types_.array_length(dest.type);
+    if (count == 0) {
         body_ << "    (void)(" << text(dest) << ");\n";
         body_ << "    (void)(" << text(source) << ");\n";
         return;
@@ -428,7 +435,7 @@ void Generator::emit_array_repeat(const mir::ArrayRepeat& repeat, const Val& des
         body_ << "        " << ctypes_.name(element) << " mo_repeat_value;\n";
         body_ << "        memcpy(&mo_repeat_value, &(" << text(source) << "), " << stride << ");\n";
         body_ << "        for (uint64_t mo_repeat_index = 0; mo_repeat_index < UINT64_C("
-              << repeat.count << "); ++mo_repeat_index) {\n";
+              << count << "); ++mo_repeat_index) {\n";
         body_ << "            memcpy(&(" << text(dest) << ").v[mo_repeat_index], &mo_repeat_value, "
               << stride << ");\n";
         body_ << "        }\n";
@@ -436,7 +443,7 @@ void Generator::emit_array_repeat(const mir::ArrayRepeat& repeat, const Val& des
         body_ << "        " << ctypes_.name(element) << " mo_repeat_value = " << text(source)
               << ";\n";
         body_ << "        for (uint64_t mo_repeat_index = 0; mo_repeat_index < UINT64_C("
-              << repeat.count << "); ++mo_repeat_index) {\n";
+              << count << "); ++mo_repeat_index) {\n";
         body_ << "            (" << text(dest) << ").v[mo_repeat_index] = mo_repeat_value;\n";
         body_ << "        }\n";
     }

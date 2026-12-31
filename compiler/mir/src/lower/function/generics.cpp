@@ -66,7 +66,7 @@ void FunctionLowerer::match_types(
         const sema::TypeNode g = body_.types.node(left);
         const sema::TypeNode a = body_.types.node(right);
 
-        if (g.kind == sema::TypeKind::Param) {
+        if (g.kind == sema::TypeKind::Param || g.kind == sema::TypeKind::ConstParam) {
             const bool mine = in_range(g, sig.unit, sig.generics.start, sig.generics.count) ||
                 in_range(g, owner.unit, owner.start, owner.count);
             bool seen = false;
@@ -89,6 +89,12 @@ void FunctionLowerer::match_types(
 
         if (pointer && pointer_like) {
             work.emplace_back(sema::TypeRef{g.a}, sema::TypeRef{a.a});
+            if (g.kind == sema::TypeKind::Array && a.kind == sema::TypeKind::Array) {
+                work.emplace_back(
+                    body_.types.array_length_type(left),
+                    body_.types.array_length_type(right)
+                );
+            }
         } else if (g.kind == sema::TypeKind::Adt && a.kind == sema::TypeKind::Adt && g.a == a.a) {
             const auto left_args = body_.types.args_of(g);
             const auto right_args = body_.types.args_of(a);
@@ -231,7 +237,15 @@ List<TypeArg> FunctionLowerer::infer_type_args(
 
         if (kind(adt) == sema::TypeKind::Adt && body_.types.args(adt).size() == owner.count) {
             for (std::uint32_t i = 0; i < owner.count; ++i) {
-                const sema::TypeRef param = body_.types.param(owner.unit, owner.start + i);
+                const front::GenericParam& generic =
+                    package_.ast(owner.unit)
+                        .generic_params[front::List<front::GenericParam>{
+                            .start = owner.start + i,
+                            .count = 1,
+                        }][0];
+                const sema::TypeRef param = generic.is_const
+                    ? body_.types.const_param(owner.unit, owner.start + i)
+                    : body_.types.param(owner.unit, owner.start + i);
                 bool seen = false;
                 for (const TypeArg& arg : found_) {
                     seen = seen || arg.param == param;

@@ -93,6 +93,7 @@ class Dumper {
     void emit(const RawType& node);
     void emit(const ArrayType& node);
     void emit(const FnPtrType& node);
+    void emit(const ConstType& node);
     void emit(const ErrorType&);
     void emit(const WildcardPattern&);
     void emit(const BindingPattern& node);

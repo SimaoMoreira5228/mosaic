@@ -114,22 +114,20 @@ TEST(Verify, RejectsNonBoolBranch) {
     EXPECT_TRUE(hand.reports("not bool"));
 }
 
-TEST(Verify, RejectsArrayRepeatCountMismatch) {
+TEST(Verify, RejectsArrayRepeatNonArrayDestination) {
     Hand hand;
-    const sema::TypeRef array = hand.body.types.array(i32_type, 4);
-    const LocalId values = hand.local(array);
+    const LocalId number = hand.local(i32_type);
     hand.block(
         {hand.assign(
-            values,
+            number,
             ArrayRepeat{
                 .value = hand.constant(ConstKind::Int, i32_type, 1),
-                .type = array,
-                .count = 3,
+                .type = i32_type,
             }
         )},
         Return{}
     );
-    EXPECT_TRUE(hand.reports("array repeat count"));
+    EXPECT_TRUE(hand.reports("array repeat destination"));
 }
 
 TEST(Verify, AcceptsArrayRepeatWithMatchingShape) {
@@ -142,7 +140,6 @@ TEST(Verify, AcceptsArrayRepeatWithMatchingShape) {
             ArrayRepeat{
                 .value = hand.constant(ConstKind::Int, i32_type, 1),
                 .type = array,
-                .count = 4,
             }
         )},
         Return{}

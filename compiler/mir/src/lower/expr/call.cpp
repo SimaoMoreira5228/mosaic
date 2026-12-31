@@ -220,13 +220,19 @@ FunctionLowerer::explicit_type_args(const sema::FnSig& sig, front::List<front::T
     args.reserve(ids.size());
 
     for (std::size_t i = 0; i < ids.size(); ++i) {
-        args.push_back(
-            TypeArg{
-                .param =
-                    body_.types.param(sig.unit, sig.generics.start + static_cast<std::uint32_t>(i)),
-                .type = facts_.ast_types[ids[i].value],
-            }
-        );
+        const std::uint32_t index = sig.generics.start + static_cast<std::uint32_t>(i);
+        const front::GenericParam& param =
+            package_.ast(sig.unit).generic_params[front::List<front::GenericParam>{
+                .start = index,
+                .count = 1,
+            }][0];
+        const sema::TypeRef lowered = facts_.ast_types[ids[i].value];
+        const sema::TypeRef param_type =
+            param.is_const || kind(lowered) == sema::TypeKind::Const ||
+                kind(lowered) == sema::TypeKind::ConstParam
+            ? body_.types.const_param(sig.unit, index)
+            : body_.types.param(sig.unit, index);
+        args.push_back(TypeArg{.param = param_type, .type = lowered});
     }
 
     return body_.type_args.add(args);
@@ -266,7 +272,6 @@ bool FunctionLowerer::build_direct_call(
 
     if (block.valid()) {
         actual.push_back(type_of(block));
-        operands_.push_back(lower_block_operand(block));
     }
 
     const std::span<const sema::TypeRef> given =
@@ -307,6 +312,14 @@ bool FunctionLowerer::build_direct_call(
             const sema::TypeRef pointer = body_.types.raw(primitive(sema::TypeKind::CChar));
             operand = coerce_operand(operand, given[i], pointer, span);
         }
+    }
+
+    const std::size_t explicit_params = block.valid() ? params.size() - 1 : params.size();
+    for (std::size_t i = args.size(); i < explicit_params; ++i) {
+        operands_.push_back(lower_default_argument(sig, i, params[i], span));
+    }
+    if (block.valid()) {
+        operands_.push_back(lower_block_operand(block));
     }
 
     if (static_self.valid() && sig.owner.valid() &&
@@ -529,11 +542,18 @@ void FunctionLowerer::lower_method_call_into(
     }
 
     if (res_.of(id).resolved()) {
+        const sema::Resolution& resolution = res_.of(id);
+        const sema::DefId def{resolution.id};
+        if (resolution.kind == sema::ResKind::Builtin &&
+            sema::builtin_kind(package_.defs[def]) == sema::BuiltinKind::Function) {
+            lower_intrinsic(dest, dest_type, id, def, ast_.expr_lists[expr.args], expr.generics);
+            return;
+        }
         lower_path_call(
             dest,
             dest_type,
             id,
-            res_.of(id),
+            resolution,
             ast_.expr_lists[expr.args],
             expr.block,
             expr.generics
@@ -665,6 +685,11 @@ void FunctionLowerer::lower_intrinsic(
 ) {
     const std::string_view name = text(package_.defs[def].name);
     const base::Span span = span_of(id);
+
+    if (name == "format" || name == "write_fmt") {
+        emit_format_intrinsic(dest, dest_type, id, args, name, span);
+        return;
+    }
 
     if (name == "size_of" || name == "align_of") {
         const auto types = ast_.type_lists[generics];

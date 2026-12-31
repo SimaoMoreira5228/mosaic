@@ -126,13 +126,13 @@ void TypeStore::bind_params(
     sema::TypeRef pattern,
     RType actual,
     std::vector<SubstEntry>& bindings
-) const {
+) {
     if (!pattern.valid() || !actual.valid()) {
         return;
     }
 
     const sema::TypeNode node = table.node(pattern);
-    if (node.kind == sema::TypeKind::Param) {
+    if (node.kind == sema::TypeKind::Param || node.kind == sema::TypeKind::ConstParam) {
         bindings.push_back(SubstEntry{.unit = node.b, .index = node.a, .type = actual});
         return;
     }
@@ -148,9 +148,14 @@ void TypeStore::bind_params(
     case sema::TypeKind::Raw:
     case sema::TypeKind::Slice:
     case sema::TypeKind::SliceMut:
-    case sema::TypeKind::Array:
         bind_params(table, sema::TypeRef{node.a}, RType{concrete.a}, bindings);
         return;
+    case sema::TypeKind::Array: {
+        bind_params(table, sema::TypeRef{node.a}, RType{concrete.a}, bindings);
+        const RType length = make(sema::TypeKind::Const, 0, words(actual));
+        bind_params(table, table.array_length_type(pattern), length, bindings);
+        return;
+    }
     case sema::TypeKind::Adt: {
         if (node.a != concrete.a) {
             return;
@@ -205,9 +210,11 @@ RType TypeStore::run(
         if (!element.valid()) {
             return RType{};
         }
-
-        const std::array<std::uint32_t, 2> length{node.b, node.c};
-        return make(node.kind, element.value, length);
+        const RType length = run(table, table.array_length_type(type), subst, depth + 1);
+        if (!length.valid() || kind(length) != sema::TypeKind::Const) {
+            return RType{};
+        }
+        return make(node.kind, element.value, words(length));
     }
     case sema::TypeKind::Adt:
     case sema::TypeKind::Fn:
@@ -244,13 +251,18 @@ RType TypeStore::run(
     }
     case sema::TypeKind::Distinct:
         return run(table, sema::TypeRef{node.b}, subst, depth + 1);
-    case sema::TypeKind::Param: {
+    case sema::TypeKind::Param:
+    case sema::TypeKind::ConstParam: {
         for (const SubstEntry& entry : subst) {
             if (entry.unit == node.b && entry.index == node.a) {
                 return entry.type;
             }
         }
         return RType{};
+    }
+    case sema::TypeKind::Const: {
+        const std::array<std::uint32_t, 2> bits{node.a, node.b};
+        return make(sema::TypeKind::Const, 0, bits);
     }
     case sema::TypeKind::Error:
     case sema::TypeKind::SelfParam:

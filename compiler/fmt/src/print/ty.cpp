@@ -44,6 +44,8 @@ DocId Printer::print_type(front::TypeId id) {
                 return arena_.concat_from(mark);
             } else if constexpr (std::is_same_v<Node, front::FnPtrType>) {
                 return print_fn_pointer(node);
+            } else if constexpr (std::is_same_v<Node, front::ConstType>) {
+                return print_expr(node.value);
             } else {
                 return arena_.nil();
             }

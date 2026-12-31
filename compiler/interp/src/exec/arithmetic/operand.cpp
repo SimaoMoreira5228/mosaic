@@ -115,7 +115,7 @@ bool Machine::build_subst(mir::List<mir::TypeArg> args) {
 
     for (const mir::TypeArg& arg : body_->type_args[args]) {
         const sema::TypeNode node = body_->types.node(arg.param);
-        if (node.kind != sema::TypeKind::Param) {
+        if (node.kind != sema::TypeKind::Param && node.kind != sema::TypeKind::ConstParam) {
             continue;
         }
 

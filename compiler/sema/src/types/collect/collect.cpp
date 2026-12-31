@@ -665,6 +665,29 @@ class Collector {
 
         const bool has_body = fn->body.valid();
         const bool c_variadic = is_c_variadic && !has_body;
+
+        bool seen_default = false;
+        for (const front::Param& param : ast.params[fn->params]) {
+            if (param.default_value.valid()) {
+                seen_default = true;
+            } else if (seen_default) {
+                diagnostics_.error(
+                    type_error::default_arg,
+                    file,
+                    param.span,
+                    "a parameter without a default cannot follow one with a default"
+                );
+            }
+        }
+        if (c_variadic && seen_default) {
+            diagnostics_.error(
+                type_error::default_arg,
+                file,
+                item_of(def).span,
+                "a C variadic function cannot declare default arguments"
+            );
+        }
+
         const ModuleId owner_module = resolved_.package.unit_modules[def.unit];
         const bool imported_from_c =
             interner_.resolve(resolved_.package.modules[owner_module].path).starts_with("c.h");

@@ -14,7 +14,7 @@ struct Resolver::ExprVisitor {
     }
 
     void operator()(const front::NameExpr& expr) const {
-        resolver.resolve_types(expr.generics);
+        resolver.resolve_type_arguments(expr.generics);
         resolver.out_.exprs[id.value] = resolver.resolve_name(expr.name, span, NameMode::Value);
     }
 
@@ -44,7 +44,7 @@ struct Resolver::ExprVisitor {
 
     void operator()(const front::MethodCallExpr& expr) const {
         resolver.resolve_expr(expr.receiver);
-        resolver.resolve_types(expr.generics);
+        resolver.resolve_type_arguments(expr.generics);
         resolver.resolve_exprs(expr.args);
         resolver.resolve_expr(expr.block);
         resolver.resolve_member_access(id, expr.receiver, expr.name);
