@@ -36,6 +36,15 @@ if(WIN32 AND NOT TARGET LibXml2::LibXml2)
     add_library(LibXml2::LibXml2 INTERFACE IMPORTED)
 endif()
 find_package(LLVM CONFIG REQUIRED PATHS "${MOSAIC_LLVM_PREFIX}/lib/cmake/llvm" NO_DEFAULT_PATH)
+if(WIN32 AND TARGET LLVMDebugInfoPDB)
+    get_target_property(_mosaic_pdb_libs LLVMDebugInfoPDB INTERFACE_LINK_LIBRARIES)
+    if(_mosaic_pdb_libs)
+        list(FILTER _mosaic_pdb_libs EXCLUDE REGEX "diaguids\\.lib$")
+        set_target_properties(LLVMDebugInfoPDB PROPERTIES
+            INTERFACE_LINK_LIBRARIES "${_mosaic_pdb_libs}"
+        )
+    endif()
+endif()
 find_package(Clang CONFIG REQUIRED PATHS "${MOSAIC_LLVM_PREFIX}/lib/cmake/clang" NO_DEFAULT_PATH)
 find_package(LLD CONFIG REQUIRED PATHS "${MOSAIC_LLVM_PREFIX}/lib/cmake/lld" NO_DEFAULT_PATH)
 
