@@ -136,10 +136,10 @@ void TypePrinter::write(std::string& out, TypeRef type, std::size_t depth) {
         break;
     case TypeKind::Infer: {
         const VarKind kind = inference_ != nullptr ? inference_->kind_of(node.a) : VarKind::General;
-        out += kind == VarKind::Int ? "{integer}"
+        out += kind == VarKind::Int  ? "{integer}"
             : kind == VarKind::Float ? "{float}"
             : kind == VarKind::Const ? "{const}"
-                                    : "_";
+                                     : "_";
         break;
     }
     default:

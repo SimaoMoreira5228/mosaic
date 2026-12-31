@@ -27,6 +27,18 @@ if(NOT emit_code EQUAL 0)
     message(FATAL_ERROR "emit-c failed for ${PROGRAM} (${emit_code})\n${emit_error}")
 endif()
 
+if(DEFINED STD_SUPPORT_DIR)
+    file(READ ${WORK_DIR}/program.c emitted_program)
+    file(GLOB support_sources "${STD_SUPPORT_DIR}/*.c")
+    foreach(support_source IN LISTS support_sources)
+        get_filename_component(support_name ${support_source} NAME_WE)
+        if(emitted_program MATCHES "#include \"${support_name}\\.h\"")
+            list(APPEND include_flags -I${STD_SUPPORT_DIR})
+            list(APPEND extra_sources ${support_source})
+        endif()
+    endforeach()
+endif()
+
 execute_process(
     COMMAND ${CC} -g -fsanitize=address,undefined -fno-sanitize-recover=undefined
         ${include_flags} ${WORK_DIR}/program.c ${extra_sources} -o ${WORK_DIR}/program -lm

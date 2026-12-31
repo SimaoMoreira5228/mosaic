@@ -99,7 +99,11 @@ FunctionLowerer::EarlyScope FunctionLowerer::enter_early_scope(base::Span span) 
     };
 }
 
-void FunctionLowerer::emit_early_check(const EarlyScope& scope, base::Span span) {
+void FunctionLowerer::emit_early_check(
+    const EarlyScope& scope,
+    const Place& result,
+    base::Span span
+) {
     const sema::TypeRef boolean = primitive(sema::TypeKind::Bool);
     const LocalId pending = new_temp(boolean);
     builder_.emit(span, Assign{.dest = builder_.place(pending), .value = EarlyPending{}});
@@ -116,6 +120,7 @@ void FunctionLowerer::emit_early_check(const EarlyScope& scope, base::Span span)
     );
 
     if (builder_.enter(early)) {
+        builder_.emit(span, MarkConsumed{.place = result});
         if (scope.active) {
             builder_.emit(
                 span,

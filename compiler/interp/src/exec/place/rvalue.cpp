@@ -99,13 +99,16 @@ void Machine::eval_rvalue(const mir::Rvalue& value, Loc dest) {
             } else if constexpr (std::is_same_v<T, mir::Zero>) {
                 memory_.zero(dest.address, layouts_.size_of(dest.type));
             } else if constexpr (std::is_same_v<T, mir::ConstGeneric>) {
-                const RType type =
-                    types_.convert(body_->types, data.type, plans_.subst_of(plan()));
+                const RType type = types_.convert(body_->types, data.type, plans_.subst_of(plan()));
                 if (types_.kind(type) != sema::TypeKind::Const) {
                     fault("E-INTERP-TYPE", "a const generic argument has no concrete value");
                     return;
                 }
-                memory_.store_sized(dest.address, layouts_.size_of(dest.type), types_.const_bits(type));
+                memory_.store_sized(
+                    dest.address,
+                    layouts_.size_of(dest.type),
+                    types_.const_bits(type)
+                );
             } else if constexpr (std::is_same_v<T, mir::EarlyPending>) {
                 const bool pending =
                     early_flag_ != 0 && memory_.load<std::uint8_t>(early_flag_) != 0;

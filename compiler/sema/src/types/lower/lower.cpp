@@ -1,5 +1,5 @@
-#include <cstdio>
 #include "types/lower/lower.hpp"
+#include <cstdio>
 
 #include <format>
 #include <span>
@@ -137,9 +137,9 @@ TypeRef TypeLowerer::lower_array(std::uint32_t unit, const front::ArrayType& arr
     const front::Ast& owner = resolved_.package.ast(unit);
     if (const auto* name = std::get_if<front::NameExpr>(&owner.exprs[array.length].data)) {
         const Resolution& resolution = resolved_.units[unit].of(array.length);
-                if (resolution.kind == ResKind::GenericParam) {
+        if (resolution.kind == ResKind::GenericParam) {
             const auto& params = owner.generic_params;
-                        if (resolution.id < params.size() && params.storage()[resolution.id].is_const) {
+            if (resolution.id < params.size() && params.storage()[resolution.id].is_const) {
                 return typed_.types.array_with_length(
                     element,
                     typed_.types.const_param(unit, resolution.id)
@@ -149,9 +149,8 @@ TypeRef TypeLowerer::lower_array(std::uint32_t unit, const front::ArrayType& arr
         static_cast<void>(name);
     }
 
-    const base::Span span = array.length.valid()
-        ? owner.exprs[array.length].span
-        : owner.types[array.element].span;
+    const base::Span span =
+        array.length.valid() ? owner.exprs[array.length].span : owner.types[array.element].span;
     error(unit, span, type_error::array_length, "array length must be a constant integer");
     return error_type;
 }

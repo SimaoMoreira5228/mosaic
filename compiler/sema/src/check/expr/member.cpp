@@ -65,13 +65,16 @@ TypeRef BodyChecker::check_struct_literal(front::ExprId id, const front::StructL
 
     const std::size_t mark = scratch_.size();
     for (std::uint32_t i = 0; i < info->param_count; ++i) {
-        const front::GenericParam& generic =
-            package_.ast(info->unit)
-                .generic_params[front::List<front::GenericParam>{
-                    .start = info->param_base + i,
-                    .count = 1,
-                }][0];
-        TypeRef arg = generic.is_const ? infer_.fresh(VarKind::Const) : fresh();
+        bool is_const = false;
+        if (info->unit != builtin_unit) {
+            is_const = package_.ast(info->unit)
+                           .generic_params[front::List<front::GenericParam>{
+                               .start = info->param_base + i,
+                               .count = 1,
+                           }][0]
+                           .is_const;
+        }
+        TypeRef arg = is_const ? infer_.fresh(VarKind::Const) : fresh();
         if (use_given && !given.empty()) {
             arg = out_.ast_types[given[i].value];
         } else if (use_self) {

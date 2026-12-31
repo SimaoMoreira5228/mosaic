@@ -1,4 +1,4 @@
-if(MOSAIC_BUILD_TESTS)
+if (MOSAIC_BUILD_TESTS)
     set(acceptance_dir ${CMAKE_CURRENT_SOURCE_DIR})
     set(run_golden ${CMAKE_CURRENT_SOURCE_DIR}/../interp/tests/run_golden.cmake)
     set(sanitized_script ${CMAKE_CURRENT_SOURCE_DIR}/../cgen/tests/sanitized.cmake)
@@ -61,6 +61,7 @@ if(MOSAIC_BUILD_TESTS)
                     -DEXPECTED=${expected}
                     -DINCLUDE_DIR=${program_dir}
                     "-DC_SOURCES=${program_c_sources}"
+                    -DSTD_SUPPORT_DIR=${CMAKE_SOURCE_DIR}/std/support
                     -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/sanitized/${program_name}
                     -P ${sanitized_script}
             )

@@ -227,8 +227,7 @@ FunctionLowerer::explicit_type_args(const sema::FnSig& sig, front::List<front::T
                 .count = 1,
             }][0];
         const sema::TypeRef lowered = facts_.ast_types[ids[i].value];
-        const sema::TypeRef param_type =
-            param.is_const || kind(lowered) == sema::TypeKind::Const ||
+        const sema::TypeRef param_type = param.is_const || kind(lowered) == sema::TypeKind::Const ||
                 kind(lowered) == sema::TypeKind::ConstParam
             ? body_.types.const_param(sig.unit, index)
             : body_.types.param(sig.unit, index);
@@ -361,6 +360,7 @@ void FunctionLowerer::emit_call(
     const BlockId next = diverges ? BlockId{} : builder_.new_block();
     const bool coerce = !diverges && needs_coercion(call.ret, dest_type);
     const LocalId temp = coerce ? new_temp(call.ret) : LocalId{};
+    const Place result = coerce ? builder_.place(temp) : dest;
 
     const bool builtin = call.callee.kind == CalleeKind::Direct &&
         package_.defs[call.callee.def].kind == sema::DefKind::Builtin;
@@ -377,7 +377,7 @@ void FunctionLowerer::emit_call(
         Call{
             .callee = call.callee,
             .args = call.args,
-            .dest = coerce ? builder_.place(temp) : dest,
+            .dest = result,
             .target = next,
         }
     );
@@ -388,7 +388,7 @@ void FunctionLowerer::emit_call(
 
     static_cast<void>(builder_.enter(next));
     if (guarded) {
-        emit_early_check(scope, span);
+        emit_early_check(scope, result, span);
     }
     if (coerce) {
         assign(dest, dest_type, Use{.operand = move_of(builder_.place(temp))}, call.ret, span);

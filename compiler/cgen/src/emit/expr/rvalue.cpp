@@ -434,16 +434,16 @@ void Generator::emit_array_repeat(const mir::ArrayRepeat& repeat, const Val& des
     if (types_.kind(element) == sema::TypeKind::Array) {
         body_ << "        " << ctypes_.name(element) << " mo_repeat_value;\n";
         body_ << "        memcpy(&mo_repeat_value, &(" << text(source) << "), " << stride << ");\n";
-        body_ << "        for (uint64_t mo_repeat_index = 0; mo_repeat_index < UINT64_C("
-              << count << "); ++mo_repeat_index) {\n";
+        body_ << "        for (uint64_t mo_repeat_index = 0; mo_repeat_index < UINT64_C(" << count
+              << "); ++mo_repeat_index) {\n";
         body_ << "            memcpy(&(" << text(dest) << ").v[mo_repeat_index], &mo_repeat_value, "
               << stride << ");\n";
         body_ << "        }\n";
     } else {
         body_ << "        " << ctypes_.name(element) << " mo_repeat_value = " << text(source)
               << ";\n";
-        body_ << "        for (uint64_t mo_repeat_index = 0; mo_repeat_index < UINT64_C("
-              << count << "); ++mo_repeat_index) {\n";
+        body_ << "        for (uint64_t mo_repeat_index = 0; mo_repeat_index < UINT64_C(" << count
+              << "); ++mo_repeat_index) {\n";
         body_ << "            (" << text(dest) << ").v[mo_repeat_index] = mo_repeat_value;\n";
         body_ << "        }\n";
     }

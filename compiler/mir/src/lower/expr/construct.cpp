@@ -170,13 +170,7 @@ void FunctionLowerer::lower_array_into(
         if (zero) {
             assign(dest, dest_type, Zero{.type = type}, type, span_of(id));
         } else {
-            assign(
-                dest,
-                dest_type,
-                ArrayRepeat{.value = value, .type = type},
-                type,
-                span_of(id)
-            );
+            assign(dest, dest_type, ArrayRepeat{.value = value, .type = type}, type, span_of(id));
         }
         return;
     }

@@ -100,16 +100,8 @@ bool Inference::unify_at(TypeRef lhs, TypeRef rhs, std::size_t depth) {
     case TypeKind::SliceMut:
         return unify_at(TypeRef{left.a}, TypeRef{right.a}, depth + 1);
     case TypeKind::Array:
-        return unify_at(
-                   TypeRef{left.a},
-                   TypeRef{right.a},
-                   depth + 1
-               ) &&
-            unify_at(
-                types_.args_of(left)[0],
-                types_.args_of(right)[0],
-                depth + 1
-            );
+        return unify_at(TypeRef{left.a}, TypeRef{right.a}, depth + 1) &&
+            unify_at(types_.args_of(left)[0], types_.args_of(right)[0], depth + 1);
     case TypeKind::Adt:
         return left.a == right.a && unify_all(types_.args_of(left), types_.args_of(right), depth);
     case TypeKind::Fn:

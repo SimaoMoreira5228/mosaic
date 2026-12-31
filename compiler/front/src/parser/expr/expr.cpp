@@ -122,8 +122,7 @@ ExprId Parser::parse_expr_with(int min_precedence) {
             continue;
         }
 
-        if (stop_at_greater_ &&
-            (kind == TokenKind::Greater || kind == TokenKind::ShiftRight)) {
+        if (stop_at_greater_ && (kind == TokenKind::Greater || kind == TokenKind::ShiftRight)) {
             return lhs;
         }
         const std::optional<BinaryInfo> info = binary_info(kind);
