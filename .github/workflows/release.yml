@@ -11,9 +11,9 @@ jobs:
   release:
     runs-on: ubuntu-24.04
     env:
-      SYSROOTS_RELEASE: sysroots-v1
-      SYSROOTS_ASSET: mosaic-sysroots-v1.tar.zst
-      SYSROOTS_SHA256: 7de4e9ed33c8c0078783c12db1787a437d76cf840f6b5a002c4e14af586f0421
+      SYSROOTS_RELEASE: sysroots-v2
+      SYSROOTS_ASSET: mosaic-sysroots-v2.tar.zst
+      SYSROOTS_SHA256: e8ea80f1ca777fc4b6e5055873ae539488109ac4024002020f455038640fbdac
     steps:
       - uses: actions/checkout@v4
       - name: Install build dependencies
