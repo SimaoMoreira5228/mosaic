@@ -195,6 +195,11 @@ void write_expr_data(Writer& out, const base::Interner& interner, const ExprData
                 out.id(node.lower);
                 out.id(node.upper);
             } else if constexpr (std::is_same_v<Node, ArrayExpr>) {
+                out.boolean(node.repeat);
+                if (node.repeat) {
+                    out.id(node.value);
+                    out.id(node.count);
+                }
                 out.list(node.elements);
             } else if constexpr (std::is_same_v<Node, BlockExpr>) {
                 out.list(node.statements);
@@ -365,7 +370,7 @@ void write_item(Writer& out, const base::Interner& interner, const Item& item) {
 
 std::string encode_ast(const Ast& ast, const base::Interner& interner) {
     Writer out;
-    out.bytes("MOSAST1\n");
+    out.bytes("MOSAST2\n");
 
     out.vector(ast.exprs.storage(), [&](const Expr& expr) {
         write_span(out, expr.span);

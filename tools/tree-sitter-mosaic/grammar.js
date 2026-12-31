@@ -720,8 +720,10 @@ module.exports = grammar({
 
     array_expression: $ => seq(
       '[',
-      commaSep($._expression),
-      optional(','),
+      choice(
+        seq($._expression, ';', $._expression),
+        seq(commaSep($._expression), optional(',')),
+      ),
       ']',
     ),
 

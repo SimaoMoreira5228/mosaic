@@ -339,6 +339,23 @@ void BodyChecker::check_let(const front::LetStmt& let) {
 }
 
 TypeRef BodyChecker::check_array(const front::ArrayExpr& expr) {
+    if (expr.repeat) {
+        const TypeRef element = check_expr(expr.value);
+        static_cast<void>(check_expr(expr.count));
+        const std::optional<std::uint64_t> count =
+            ConstEval(ctx_.resolved, ctx_.interner).eval(unit_, expr.count);
+        if (!count) {
+            error(
+                type_error::array_length,
+                span_of(expr.count),
+                "array repeat count must be a constant integer"
+            );
+            return types_.array(element, 0);
+        }
+        repeats_.push_back(ArrayRepeatCheck{.type = element, .span = span_of(expr.value)});
+        return types_.array(element, *count);
+    }
+
     const auto elements = ast().expr_lists[expr.elements];
     if (elements.empty()) {
         return types_.array(fresh(), 0);

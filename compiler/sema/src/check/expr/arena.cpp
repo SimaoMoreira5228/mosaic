@@ -161,6 +161,21 @@ void BodyChecker::add_arena_pairs(
     }
 }
 
+void BodyChecker::report_repeats(Finalizer& finalizer) {
+    for (const ArrayRepeatCheck& repeat : repeats_) {
+        const TypeRef type = finalizer.finalize(repeat.type);
+        if (is_copy_type(type, 0)) {
+            continue;
+        }
+
+        error(
+            type_error::copy,
+            repeat.span,
+            std::format("array repeat values must be `Copy`, but `{}` is not", show_report(type))
+        );
+    }
+}
+
 void BodyChecker::report_arena(const BoundCheck& bound, Finalizer& finalizer) {
     const TypeRef allocator = finalizer.finalize(bound.arena_allocator);
     if (!is_arena_type(allocator)) {

@@ -107,6 +107,8 @@ TEST(ParserExprs, ArrayLiterals) {
     EXPECT_EQ(expr_dump("[1, 2, 3]"), "(array 1 2 3)");
     EXPECT_EQ(expr_dump("[]"), "(array)");
     EXPECT_EQ(expr_dump("[a, b,]"), "(array a b)");
+    EXPECT_EQ(expr_dump("[0u8; 128]"), "(array-repeat 0u8 128)");
+    EXPECT_EQ(expr_dump("[x; N + 1]"), "(array-repeat x (+ N 1))");
 }
 
 TEST(ParserExprs, StructLiterals) {

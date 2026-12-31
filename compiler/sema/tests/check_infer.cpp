@@ -40,6 +40,32 @@ TEST(Infer, AnnotationDrivesLiteralType) {
     EXPECT_EQ(checked.binding_type("c"), "i16");
 }
 
+TEST(Infer, ArrayRepeatResolvesElementType) {
+    const Checked checked(
+        "fn main() { let a = [None; 2]; let b: Option<i32>[2] = a; let c: u8[3] = [1; 3]; }"
+    );
+
+    expect_ok(checked);
+    EXPECT_EQ(checked.binding_type("a"), "Option<i32>[2]");
+    EXPECT_EQ(checked.binding_type("c"), "u8[3]");
+}
+
+TEST(Infer, ArrayRepeatRejectsNonCopyElementAfterInference) {
+    expect_errors(
+        "struct Owned { x: i32; }\nfn main() { let a = [None; 2]; let b: Option<Owned>[2] = a; }",
+        {"E-TYPE-COPY"}
+    );
+    expect_errors(
+        "struct Owned { x: i32; }\nfn main() { let a = [Owned { x: 1 }; 2]; }",
+        {"E-TYPE-COPY"}
+    );
+}
+
+TEST(Infer, ArrayRepeatChecksLengthAndElementType) {
+    expect_errors("fn main() { let a: u8[3] = [1u8; 4]; }", {"E-TYPE-MISMATCH"});
+    expect_errors("fn main() { let a: u8[3] = [1u16; 3]; }", {"E-TYPE-MISMATCH"});
+}
+
 TEST(Infer, LaterUseRefinesLiteralType) {
     const Checked checked("fn take(x: u16) {}\nfn main() { let a = 5; take(a); }");
 

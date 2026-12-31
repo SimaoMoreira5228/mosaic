@@ -143,6 +143,7 @@ class Generator {
     void emit_rvalue(const mir::Rvalue& value, const Val& dest);
     void emit_use(const mir::Use& use, const Val& dest);
     void emit_aggregate(const mir::Aggregate& aggregate, const Val& dest);
+    void emit_array_repeat(const mir::ArrayRepeat& repeat, const Val& dest);
     void emit_borrow(const mir::Borrow& borrow, const Val& dest);
     void emit_discriminant(const mir::Discriminant& discriminant, const Val& dest);
     void emit_len(const mir::Len& len, const Val& dest);

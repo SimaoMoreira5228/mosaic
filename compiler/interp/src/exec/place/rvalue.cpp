@@ -21,6 +21,24 @@ void Machine::eval_rvalue(const mir::Rvalue& value, Loc dest) {
                 eval_cast(data, dest);
             } else if constexpr (std::is_same_v<T, mir::Aggregate>) {
                 eval_aggregate(data, dest);
+            } else if constexpr (std::is_same_v<T, mir::ArrayRepeat>) {
+                const Loc source = operand_loc(data.value, 0);
+                if (!source.ok) {
+                    return;
+                }
+                const RType element = types_.inner(dest.type);
+                const std::uint32_t stride = layouts_.size_of(element);
+                const std::uint64_t mark = stack_mark();
+                const std::uint64_t copied = allocate_stack(stride, frame_align);
+                if (copied == 0 && stride != 0) {
+                    raise_named("stack_overflow", "the interpreter stack is exhausted");
+                    return;
+                }
+                memory_.copy(copied, source.address, stride);
+                for (std::uint64_t i = 0; i < data.count; ++i) {
+                    memory_.copy(dest.address + i * stride, copied, stride);
+                }
+                release_stack(mark);
             } else if constexpr (std::is_same_v<T, mir::Borrow>) {
                 eval_borrow(data, dest);
             } else if constexpr (std::is_same_v<T, mir::Discriminant>) {

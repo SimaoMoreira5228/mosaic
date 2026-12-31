@@ -437,17 +437,28 @@ ExprId Parser::parse_array() {
     const StructLiteralScope scope(*this, true);
 
     Scratch<ExprId> elements(buffers_.exprs);
-    while (!at(TokenKind::RightBracket) && !at(TokenKind::EndOfFile)) {
-        elements.push(parse_expr());
-
-        if (!eat(TokenKind::Comma)) {
-            break;
+    if (!at(TokenKind::RightBracket) && !at(TokenKind::EndOfFile)) {
+        const ExprId first = parse_expr();
+        if (eat(TokenKind::Semicolon)) {
+            const ExprId count = parse_expr();
+            expect(TokenKind::RightBracket);
+            return add_expr(
+                start,
+                ArrayExpr{.elements = {}, .value = first, .count = count, .repeat = true}
+            );
+        }
+        elements.push(first);
+        while (eat(TokenKind::Comma)) {
+            if (at(TokenKind::RightBracket)) {
+                break;
+            }
+            elements.push(parse_expr());
         }
     }
 
     expect(TokenKind::RightBracket);
     const List<ExprId> list = elements.finish(ast_.expr_lists);
-    return add_expr(start, ArrayExpr{.elements = list});
+    return add_expr(start, ArrayExpr{.elements = list, .value = {}, .count = {}, .repeat = false});
 }
 
 ExprId Parser::parse_name() {

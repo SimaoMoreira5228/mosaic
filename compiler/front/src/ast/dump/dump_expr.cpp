@@ -247,6 +247,13 @@ void Dumper::emit(const RangeExpr& node) {
 }
 
 void Dumper::emit(const ArrayExpr& node) {
+    if (node.repeat) {
+        open("array-repeat");
+        child(node.value);
+        child(node.count);
+        close();
+        return;
+    }
     open("array");
     expr_list(node.elements);
     close();

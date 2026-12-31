@@ -142,6 +142,23 @@ TEST(Execute, LoopControlFlow) {
     );
 }
 
+TEST(Execute, ArrayRepeatBuildsArraysAndEvaluatesValueOnce) {
+    expect_prints(
+        "const N: usize = 4;\n"
+        "const fn twice(x: usize) -> usize { return x * 2; }\n"
+        "fn next(counter: &mut i32) -> i32 { *counter += 1; return *counter; }\n",
+        "let zeros: u8[8] = [0u8; 8]; var sum = 0;"
+        " for i in 0..8 { sum += zeros[i] as i32; } print(sum);"
+        " let filled: u32[N] = [3u32; N]; print(filled[0]); print(filled[3]);"
+        " let scaled = [9u8; twice(2)]; print(scaled[3]);"
+        " let nested: u16[2][3] = [[1u16, 2u16]; 3]; print(nested[2][1]);"
+        " var calls = 0; let counted: i32[3] = [next(&mut calls); 3];"
+        " print(calls); print(counted[0] + counted[2]);"
+        " let empty: u8[0] = [7u8; 0]; print(empty.length);",
+        "0\n3\n3\n9\n2\n1\n2\n0\n"
+    );
+}
+
 TEST(Execute, StringsCompareAndSlice) {
     expect_prints(
         "",

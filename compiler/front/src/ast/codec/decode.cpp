@@ -164,7 +164,9 @@ bool read_expr_data(Reader& in, base::Interner& interner, ExprData& data) {
     }
     case 14: {
         ArrayExpr node;
-        if (!in.list(node.elements)) {
+        if (!in.boolean(node.repeat) ||
+            (node.repeat && (!read_id(in, node.value) || !read_id(in, node.count))) ||
+            !in.list(node.elements)) {
             return false;
         }
         data = node;
@@ -582,7 +584,7 @@ bool read_match_arm(Reader& in, MatchArm& arm) {
 bool decode_ast(std::string_view bytes, base::Interner& interner, Ast& out) {
     Reader in(bytes);
     std::string magic;
-    if (!in.bytes(magic) || magic != "MOSAST1\n") {
+    if (!in.bytes(magic) || magic != "MOSAST2\n") {
         return false;
     }
 

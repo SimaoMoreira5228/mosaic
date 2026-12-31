@@ -50,6 +50,7 @@ pub fn work(values: slice<i32>, flag: bool) -> i32 {
         };
     }
     let f = each(1) { x => x + 1 };
+    let zeros = [0u8; 16];
     let p = Point { x: 1, y: 2 };
     if flag { return f + p.get(); }
     return total + LIMIT;

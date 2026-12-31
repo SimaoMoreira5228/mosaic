@@ -54,6 +54,8 @@ void Generator::emit_rvalue(const mir::Rvalue& value, const Val& dest) {
                 emit_cast(data, dest);
             } else if constexpr (std::is_same_v<T, mir::Aggregate>) {
                 emit_aggregate(data, dest);
+            } else if constexpr (std::is_same_v<T, mir::ArrayRepeat>) {
+                emit_array_repeat(data, dest);
             } else if constexpr (std::is_same_v<T, mir::Borrow>) {
                 emit_borrow(data, dest);
             } else if constexpr (std::is_same_v<T, mir::Discriminant>) {
@@ -369,6 +371,7 @@ void Generator::emit_aggregate(const mir::Aggregate& aggregate, const Val& dest)
     }
 
     if (array && operands.empty()) {
+        body_ << "    (void)(" << text(dest) << ");\n";
         return;
     }
 
@@ -403,6 +406,41 @@ void Generator::emit_aggregate(const mir::Aggregate& aggregate, const Val& dest)
         body_ << " }";
     }
     body_ << " };\n";
+}
+
+void Generator::emit_array_repeat(const mir::ArrayRepeat& repeat, const Val& dest) {
+    if (!dest.ok) {
+        return;
+    }
+    const Val source = operand_val(repeat.value, 1);
+    if (!source.ok) {
+        return;
+    }
+    if (repeat.count == 0) {
+        body_ << "    (void)(" << text(dest) << ");\n";
+        body_ << "    (void)(" << text(source) << ");\n";
+        return;
+    }
+    const RType element = types_.inner(dest.type);
+    const std::uint32_t stride = layouts_.size_of(element);
+    body_ << "    {\n";
+    if (types_.kind(element) == sema::TypeKind::Array) {
+        body_ << "        " << ctypes_.name(element) << " mo_repeat_value;\n";
+        body_ << "        memcpy(&mo_repeat_value, &(" << text(source) << "), " << stride << ");\n";
+        body_ << "        for (uint64_t mo_repeat_index = 0; mo_repeat_index < UINT64_C("
+              << repeat.count << "); ++mo_repeat_index) {\n";
+        body_ << "            memcpy(&(" << text(dest) << ").v[mo_repeat_index], &mo_repeat_value, "
+              << stride << ");\n";
+        body_ << "        }\n";
+    } else {
+        body_ << "        " << ctypes_.name(element) << " mo_repeat_value = " << text(source)
+              << ";\n";
+        body_ << "        for (uint64_t mo_repeat_index = 0; mo_repeat_index < UINT64_C("
+              << repeat.count << "); ++mo_repeat_index) {\n";
+        body_ << "            (" << text(dest) << ").v[mo_repeat_index] = mo_repeat_value;\n";
+        body_ << "        }\n";
+    }
+    body_ << "    }\n";
 }
 
 void Generator::emit_borrow(const mir::Borrow& borrow, const Val& dest) {

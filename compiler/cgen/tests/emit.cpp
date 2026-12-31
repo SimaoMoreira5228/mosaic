@@ -463,6 +463,33 @@ TEST(Emit, DemangleAcceptsNamesWithDigitsAndUnderscores) {
     EXPECT_EQ(demangled->name, "helper_2x");
 }
 
+TEST(Emit, ZeroArrayRepeatLowersToMemset) {
+    const Emitted emitted(
+        "fn main() {\n"
+        "    let zeros: u8[128] = [0u8; 128];\n"
+        "    print(zeros[0]);\n"
+        "}\n"
+    );
+
+    ASSERT_TRUE(emitted.result.has_value());
+    EXPECT_NE(emitted.out.find("memset(&l1, 0, 128);"), std::string::npos);
+    EXPECT_EQ(emitted.out.find("mo_repeat_index"), std::string::npos);
+}
+
+TEST(Emit, NonZeroArrayRepeatFillsWithASnapshot) {
+    const Emitted emitted(
+        "fn main() {\n"
+        "    let values: u32[4] = [7u32; 4];\n"
+        "    print(values[1]);\n"
+        "}\n"
+    );
+
+    ASSERT_TRUE(emitted.result.has_value());
+    EXPECT_NE(emitted.out.find("uint32_t mo_repeat_value = UINT32_C(7);"), std::string::npos);
+    EXPECT_NE(emitted.out.find("UINT64_C(4)"), std::string::npos);
+    EXPECT_NE(emitted.out.find(".v[mo_repeat_index] = mo_repeat_value;"), std::string::npos);
+}
+
 TEST(Emit, CStringViewFromRawScansWithStrlen) {
     const Emitted emitted(
         "fn main() {\n"

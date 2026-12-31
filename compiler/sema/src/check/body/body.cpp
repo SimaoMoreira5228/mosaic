@@ -119,6 +119,7 @@ void BodyChecker::finish_body() {
     report_literals(finalizer);
     finish_closures(finalizer);
     report_bounds(finalizer);
+    report_repeats(finalizer);
 
     for (const front::ExprId id : touched_exprs_) {
         out_.exprs[id.value] = finalizer.finalize(out_.exprs[id.value]);

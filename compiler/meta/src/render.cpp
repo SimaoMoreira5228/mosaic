@@ -555,6 +555,10 @@ class SourceRenderer {
                     out += "}";
                     return out;
                 } else if constexpr (std::is_same_v<Node, front::ArrayExpr>) {
+                    if (node.repeat) {
+                        return "[" + expr(node.value, indent) + "; " + expr(node.count, indent) +
+                            "]";
+                    }
                     std::string out = "[";
                     bool first = true;
                     for (const front::ExprId element : ast_.expr_lists[node.elements]) {

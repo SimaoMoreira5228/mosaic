@@ -1,0 +1,51 @@
+module main;
+
+const N: usize = 4;
+
+const fn twice(x: usize) -> usize {
+    return x * 2;
+}
+
+struct Point : Copy {
+    x: i32;
+    y: i32;
+}
+
+fn next(counter: &mut i32) -> i32 {
+    *counter += 1;
+    return *counter;
+}
+
+fn main() {
+    let zeros: u8[128] = [0u8; 128];
+    var sum = 0;
+    for i in 0..128 {
+        sum += zeros[i] as i32;
+    }
+    print(sum);
+
+    let filled: u32[N] = [3u32; N];
+    print(filled[0]);
+    print(filled[3]);
+
+    let scaled = [9u8; twice(2)];
+    print(scaled[3]);
+
+    let nested: u16[2][3] = [[1u16, 2u16]; 3];
+    print(nested[2][1]);
+
+    let points: Point[3] = [Point { x: 4, y: 5 }; 3];
+    print(points[2].x + points[2].y);
+
+    var calls = 0;
+    let counted: i32[3] = [next(&mut calls); 3];
+    print(calls);
+    print(counted[0] + counted[2]);
+
+    var source: i32[4] = [5, 6, 7, 8];
+    source = [source[1]; 4];
+    print(source[0] + source[3]);
+
+    let empty: u8[0] = [7u8; 0];
+    print(empty.length);
+}

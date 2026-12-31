@@ -80,6 +80,11 @@ struct Resolver::ExprVisitor {
     }
 
     void operator()(const front::ArrayExpr& expr) const {
+        if (expr.repeat) {
+            resolver.resolve_expr(expr.value);
+            resolver.resolve_expr(expr.count);
+            return;
+        }
         resolver.resolve_exprs(expr.elements);
     }
 

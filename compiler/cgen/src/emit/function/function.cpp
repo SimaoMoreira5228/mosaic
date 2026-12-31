@@ -271,6 +271,8 @@ void Generator::touch_statement(const mir::Statement& statement) {
                 for (const mir::Operand& operand : frame_.body->operands_of(data.operands)) {
                     touch_operand(operand);
                 }
+            } else if constexpr (std::is_same_v<T, mir::ArrayRepeat>) {
+                touch_operand(data.value);
             } else if constexpr (
                 std::is_same_v<T, mir::Borrow> || std::is_same_v<T, mir::Discriminant> ||
                 std::is_same_v<T, mir::Len>

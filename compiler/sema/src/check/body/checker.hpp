@@ -73,6 +73,11 @@ struct BoundCheck {
     TypeRef arena_allocator;
 };
 
+struct ArrayRepeatCheck {
+    TypeRef type;
+    base::Span span;
+};
+
 struct ClosureFrame {
     std::uint32_t id = 0;
     std::uint32_t first = 0;
@@ -185,6 +190,7 @@ class BodyChecker {
     void finish_body();
     void report_literals(Finalizer& finalizer);
     void report_bounds(Finalizer& finalizer);
+    void report_repeats(Finalizer& finalizer);
     void report_uninferred();
     [[nodiscard]] bool has_unresolved(TypeRef type, std::size_t depth);
     void bind_params(const FnSig& sig, const front::FnItem& fn);
@@ -411,6 +417,7 @@ class BodyChecker {
     std::vector<LoopFrame> loops_;
     std::vector<LiteralCheck> literals_;
     std::vector<BoundCheck> bounds_;
+    std::vector<ArrayRepeatCheck> repeats_;
     std::vector<ClosureFrame> closure_frames_;
     std::vector<PendingCapture> pending_captures_;
     std::vector<Capture> capture_scratch_;

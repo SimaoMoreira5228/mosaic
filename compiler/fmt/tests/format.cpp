@@ -285,6 +285,13 @@ TEST(Format, StructLiteralsAndArrays) {
     );
 }
 
+TEST(Format, ArrayRepeatLiterals) {
+    EXPECT_EQ(
+        format_text("fn f(){let a=[0u8;128];let b=[x;N+1];}"),
+        "fn f() {\n    let a = [0u8; 128];\n    let b = [x; N + 1];\n}\n"
+    );
+}
+
 TEST(Format, SlicesAndIndexing) {
     EXPECT_EQ(
         format_text("fn f(){let a=xs[1:2];let b=xs[:2];let c=xs[1:];let d=xs[i];}"),

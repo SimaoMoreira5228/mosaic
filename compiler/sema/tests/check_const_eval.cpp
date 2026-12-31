@@ -79,6 +79,21 @@ TEST(ConstEval, QualifiedFreeFunctionCallsAcrossUnits) {
     EXPECT_EQ(checked.binding_type("a", 0, 1), "u8[4]");
 }
 
+TEST(ConstEval, ArrayRepeatCountUsesConstEvaluator) {
+    const Checked checked(
+        "const fn twice(x: usize) -> usize { return x * 2; }\n"
+        "fn f() { let a = [7u8; twice(2)]; let b = [1u8; 3 + 2]; }"
+    );
+
+    expect_ok(checked);
+    EXPECT_EQ(checked.binding_type("a"), "u8[4]");
+    EXPECT_EQ(checked.binding_type("b"), "u8[5]");
+}
+
+TEST(ConstEval, ArrayRepeatCountMustBeConstant) {
+    expect_errors("fn f() { var n: usize = 2; let a = [1u8; n]; }", {"E-TYPE-ARRAY-LENGTH"});
+}
+
 TEST(ConstEval, NonConstFunctionIsNotEvaluated) {
     expect_errors(
         "fn twice(x: usize) -> usize { return x * 2; }\n"

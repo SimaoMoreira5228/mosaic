@@ -37,6 +37,8 @@ void Validator::touches(const mir::Rvalue& value, std::vector<Touch>& out) const
         for (const mir::Operand& item : body_.operands_of(aggregate->operands)) {
             operand(item);
         }
+    } else if (const auto* repeat = std::get_if<mir::ArrayRepeat>(&value)) {
+        operand(repeat->value);
     } else if (const auto* borrow = std::get_if<mir::Borrow>(&value)) {
         const bool raw = borrow->kind == mir::BorrowKind::Raw;
         const Use kind = borrow->kind == mir::BorrowKind::Mut ? Use::MutBorrow : Use::SharedBorrow;

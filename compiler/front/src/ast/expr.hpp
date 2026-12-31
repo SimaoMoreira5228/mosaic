@@ -135,6 +135,9 @@ struct RangeExpr {
 
 struct ArrayExpr {
     List<ExprId> elements;
+    ExprId value;
+    ExprId count;
+    bool repeat = false;
 };
 
 struct BlockExpr {

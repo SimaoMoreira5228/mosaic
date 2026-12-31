@@ -156,6 +156,16 @@ DocId Printer::print_unary(const front::UnaryExpr& node) {
 }
 
 DocId Printer::print_array(const front::ArrayExpr& node) {
+    if (node.repeat) {
+        const std::size_t mark = arena_.mark();
+        arena_.push(cursor_.take(TokenKind::LeftBracket));
+        arena_.push(print_expr(node.value));
+        arena_.push(cursor_.take(TokenKind::Semicolon));
+        arena_.push(space());
+        arena_.push(print_expr(node.count));
+        arena_.push(cursor_.take(TokenKind::RightBracket));
+        return arena_.concat_from(mark);
+    }
     const auto elements = ast_.expr_lists[node.elements];
 
     return print_list(

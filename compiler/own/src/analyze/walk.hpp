@@ -31,6 +31,8 @@ void each_rvalue_operand(const mir::Body& body, const mir::Rvalue& value, Visit&
                 for (const mir::Operand& operand : body.operands_of(data.operands)) {
                     visit(operand);
                 }
+            } else if constexpr (std::is_same_v<T, mir::ArrayRepeat>) {
+                visit(data.value);
             } else if constexpr (std::is_same_v<T, mir::Subslice>) {
                 visit(data.lower);
                 visit(data.upper);

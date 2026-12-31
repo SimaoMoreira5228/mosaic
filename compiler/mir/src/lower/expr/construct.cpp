@@ -159,6 +159,29 @@ void FunctionLowerer::lower_array_into(
     }
 
     const sema::TypeRef element = body_.types.element(type);
+    if (expr.repeat) {
+        const Operand value = lower_operand_as(expr.value, element);
+        const std::uint64_t count = body_.types.array_length(type);
+        bool zero = false;
+        if (value.kind == OperandKind::Constant) {
+            const Constant& constant = body_.constant(value.constant);
+            zero = constant.bits == 0 && constant.kind != ConstKind::Str &&
+                constant.kind != ConstKind::Item;
+        }
+        if (zero) {
+            assign(dest, dest_type, Zero{.type = type}, type, span_of(id));
+        } else {
+            assign(
+                dest,
+                dest_type,
+                ArrayRepeat{.value = value, .type = type, .count = count},
+                type,
+                span_of(id)
+            );
+        }
+        return;
+    }
+
     const std::size_t mark = operands_.size();
     for (const front::ExprId item : ast_.expr_lists[expr.elements]) {
         const Operand operand = lower_operand_as(item, element);

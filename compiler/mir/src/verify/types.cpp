@@ -18,7 +18,10 @@ std::optional<sema::TypeRef> Verifier::rvalue_type(const Rvalue& value) const {
                 return is_comparison(data.op) ? boolean : operand_type(data.lhs);
             } else if constexpr (std::is_same_v<T, Cast>) {
                 return data.target;
-            } else if constexpr (std::is_same_v<T, Aggregate> || std::is_same_v<T, Zero>) {
+            } else if constexpr (
+                std::is_same_v<T, Aggregate> || std::is_same_v<T, ArrayRepeat> ||
+                std::is_same_v<T, Zero>
+            ) {
                 return data.type;
             } else if constexpr (std::is_same_v<T, Discriminant>) {
                 return sema::TypeTable::primitive(sema::TypeKind::Isize);
@@ -91,6 +94,15 @@ void Verifier::check_assign(const Assign& assign) {
             } else if constexpr (std::is_same_v<T, Aggregate>) {
                 for (const Operand& item : body_.operands_of(data.operands)) {
                     check_operand(item);
+                }
+            } else if constexpr (std::is_same_v<T, ArrayRepeat>) {
+                check_operand(data.value);
+                if (kind(dest) != sema::TypeKind::Array) {
+                    fail("array repeat destination is not an array");
+                } else if (!same(operand_type(data.value), body_.types.element(dest))) {
+                    fail("array repeat value type differs from the element type");
+                } else if (data.count != body_.types.array_length(dest)) {
+                    fail("array repeat count differs from the array length");
                 }
             } else if constexpr (std::is_same_v<T, Borrow>) {
                 check_place(data.place);

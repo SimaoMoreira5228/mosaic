@@ -270,6 +270,12 @@ void Printer::rvalue(std::string& out, const Rvalue& value) {
                 out += "size_of<" + type_text(data.type) + ">";
             } else if constexpr (std::is_same_v<T, AlignOf>) {
                 out += "align_of<" + type_text(data.type) + ">";
+            } else if constexpr (std::is_same_v<T, ArrayRepeat>) {
+                out += "array_repeat(";
+                operand(out, data.value);
+                out += ", ";
+                out += std::to_string(data.count);
+                out += ')';
             } else if constexpr (std::is_same_v<T, Zero>) {
                 out += "zero<" + type_text(data.type) + ">";
             } else if constexpr (std::is_same_v<T, EarlyPending>) {

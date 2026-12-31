@@ -94,6 +94,12 @@ struct Aggregate {
     List<Operand> operands;
 };
 
+struct ArrayRepeat {
+    Operand value;
+    sema::TypeRef type;
+    std::uint64_t count = 0;
+};
+
 struct Borrow {
     BorrowKind kind = BorrowKind::Shared;
     Place place;
@@ -242,6 +248,7 @@ using Rvalue = std::variant<
     Unary,
     Cast,
     Aggregate,
+    ArrayRepeat,
     Borrow,
     Discriminant,
     Len,
