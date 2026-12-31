@@ -16,6 +16,24 @@ def verify(path: Path, expected: str) -> None:
         raise SystemExit(f"sha256 mismatch for {path}: {digest} != {expected}")
 
 
+def patch_windows_headers(destination: Path) -> None:
+    diagnostic = destination / "include" / "clang" / "Basic" / "Diagnostic.h"
+    text = diagnostic.read_text()
+    inline = "std::unique_ptr<DiagnosticConsumer> takeClient() { return std::move(Owner); }"
+    if inline in text:
+        text = text.replace(inline, "std::unique_ptr<DiagnosticConsumer> takeClient();")
+        marker = "} // namespace clang"
+        before, separator, after = text.rpartition(marker)
+        if not separator:
+            raise SystemExit("cannot patch Diagnostic.h: namespace marker missing")
+        definition = (
+            "inline std::unique_ptr<DiagnosticConsumer> DiagnosticsEngine::takeClient() {\n"
+            "  return std::move(Owner);\n"
+            "}\n\n"
+        )
+        diagnostic.write_text(before + definition + separator + after)
+
+
 def default_host() -> str:
     machine = platform.machine().lower()
     arch = "aarch64" if machine in ("arm64", "aarch64") else "x86_64"
@@ -87,6 +105,8 @@ def main() -> None:
         shutil.rmtree(staging, ignore_errors=True)
     else:
         shutil.move(str(staging), str(destination))
+    if host == "x86_64-pc-windows-msvc":
+        patch_windows_headers(destination)
     print(destination)
 
 
