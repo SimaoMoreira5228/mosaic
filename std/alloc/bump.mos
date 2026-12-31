@@ -44,7 +44,23 @@ fn store_byte(pointer: raw<u8>, offset: usize, value: u8) {
     unsafe { *((pointer as usize + offset) as raw<u8>) = value; }
 }
 
+pub fn from_words(words: slice_mut<u64>) -> Bump {
+    return Bump.from_words(words);
+}
+
 extend Bump : alloc.Allocator {
+    pub static fn from_words(words: slice_mut<u64>) -> Bump {
+        if words.len() == 0 {
+            return Bump { base: null, size: 0, cursor: 0 };
+        }
+        var capacity: usize = 0;
+        if words.len() <= usize.max_value() / 8 {
+            capacity = words.len() * 8;
+        }
+        let base = &raw mut words[0] as raw<u64> as raw<u8>;
+        return Bump { base: base, size: capacity, cursor: 0 };
+    }
+
     pub fn alloc(&mut self, layout: alloc.Layout) -> Result<raw<u8>, alloc.AllocError> {
         let size = layout.size();
         let align = layout.align();

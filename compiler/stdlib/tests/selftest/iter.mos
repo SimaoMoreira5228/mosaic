@@ -58,5 +58,68 @@ fn main() {
     var empty: i32 = 0;
     iter.each(Range { current: 0, end: 0 }) { empty += it; };
     testing.expect_eq(empty, 0);
+
+    let taken: iter.Take<Range, i32> = iter.take(Range { current: 1, end: 6 }, 3);
+    testing.expect_eq(iter.fold(taken, 0) { acc, value => acc * 10 + value }, 123);
+
+    let skipped: iter.Skip<Range, i32> = iter.skip(Range { current: 1, end: 6 }, 4);
+    testing.expect_eq(iter.fold(skipped, 0) { acc, value => acc + value }, 5);
+
+    let chain_source: iter.Take<Range, i32> = iter.take(Range { current: 0, end: 10 }, 6);
+    let chained = chain_source.map() { it * 2 }.skip(2).take(2);
+    testing.expect_eq(chained.fold(0) { acc, value => acc + value }, 10);
+
+    let indexed_source: iter.Take<Range, i32> = iter.take(Range { current: 1, end: 10 }, 3);
+    let indexed: iter.Enumerate<iter.Take<Range, i32>, i32> = iter.enumerate(indexed_source);
+    var indexed_sum: i32 = 0;
+    indexed.each() { pair =>
+        let (index, value) = pair;
+        indexed_sum += index as i32 * 100 + value;
+    };
+    testing.expect_eq(indexed_sum, 306);
+
+    let zipped: iter.Zip<Range, Range, i32, i32> = iter.zip(
+        Range { current: 0, end: 4 },
+        Range { current: 10, end: 15 },
+    );
+    var zip_sum: i32 = 0;
+    zipped.each() { pair =>
+        let (left, right) = pair;
+        zip_sum += left * 100 + right;
+    };
+    testing.expect_eq(zip_sum, 646);
+
+    let enum_chain: iter.Enumerate<Range, i32> = iter.enumerate(
+        Range { current: 7, end: 9 },
+    );
+    let zipped_chain: iter.Zip<
+        iter.Enumerate<Range, i32>,
+        Range,
+        (usize, i32),
+        i32,
+    > = enum_chain.zip(Range { current: 100, end: 102 });
+    let zipped_fold = zipped_chain.fold(0) { acc, pair =>
+        let (indexed_value, other) = pair;
+        let (index, value) = indexed_value;
+        acc + (index as i32) * 10000 + value * 100 + other
+    };
+    testing.expect_eq(zipped_fold, 11701);
+
+    var empty_take: i32 = 0;
+    iter.take(Range { current: 1, end: 5 }, 0).each() { empty_take += it; };
+    testing.expect_eq(empty_take, 0);
+
+    var past_end: i32 = 0;
+    iter.skip(Range { current: 1, end: 4 }, 10).each() { past_end += it; };
+    testing.expect_eq(past_end, 0);
+
+    var length_mismatch: i32 = 0;
+    iter
+        .zip(Range { current: 1, end: 3 }, Range { current: 5, end: 5 })
+        .each() { pair =>
+            let (left, right) = pair;
+            length_mismatch += left + right;
+        };
+    testing.expect_eq(length_mismatch, 0);
     print("ok");
 }

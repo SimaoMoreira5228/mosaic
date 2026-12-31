@@ -40,6 +40,34 @@ pub struct Map<I: Iterator<T>, T, U, F: Fn(T) -> U> : Iterator<U> {
         return Filter { source: self, keep: keep };
     }
 
+    pub fn take(self, count: usize) -> Take<Map<I, T, U, F>, U> {
+        return Take { source: self, remaining: count };
+    }
+
+    pub fn skip(self, count: usize) -> Skip<Map<I, T, U, F>, U> {
+        return Skip { source: self, remaining: count };
+    }
+
+    pub fn enumerate(self) -> Enumerate<Map<I, T, U, F>, U> {
+        return Enumerate { source: self, index: 0 };
+    }
+
+    pub fn zip<J: Iterator<V>, V>(self, other: J) -> Zip<Map<I, T, U, F>, J, U, V> {
+        return Zip { first: self, second: other };
+    }
+
+    pub fn fold<A, G: Fn(A, U) -> A>(self, initial: A, f: G) -> A {
+        var source = self;
+        var accumulated = initial;
+        while true {
+            match source.next() {
+                Some(value) => accumulated = f(accumulated, value),
+                None => return accumulated,
+            }
+        }
+        return accumulated;
+    }
+
     pub fn each<G: Fn(U)>(self, f: G) {
         var source = self;
         while true {
@@ -77,7 +105,290 @@ pub struct Filter<I: Iterator<T>, T, F: Fn(&T) -> bool> : Iterator<T> {
         return Filter { source: self, keep: keep };
     }
 
+    pub fn take(self, count: usize) -> Take<Filter<I, T, F>, T> {
+        return Take { source: self, remaining: count };
+    }
+
+    pub fn skip(self, count: usize) -> Skip<Filter<I, T, F>, T> {
+        return Skip { source: self, remaining: count };
+    }
+
+    pub fn enumerate(self) -> Enumerate<Filter<I, T, F>, T> {
+        return Enumerate { source: self, index: 0 };
+    }
+
+    pub fn zip<J: Iterator<U>, U>(self, other: J) -> Zip<Filter<I, T, F>, J, T, U> {
+        return Zip { first: self, second: other };
+    }
+
+    pub fn fold<A, G: Fn(A, T) -> A>(self, initial: A, f: G) -> A {
+        var source = self;
+        var accumulated = initial;
+        while true {
+            match source.next() {
+                Some(value) => accumulated = f(accumulated, value),
+                None => return accumulated,
+            }
+        }
+        return accumulated;
+    }
+
     pub fn each<G: Fn(T)>(self, f: G) {
+        var source = self;
+        while true {
+            match source.next() {
+                Some(value) => f(value),
+                None => return,
+            }
+        }
+    }
+}
+
+pub struct Take<I: Iterator<T>, T> : Iterator<T> {
+    source: I;
+    remaining: usize;
+
+    pub fn next(&mut self) -> Option<T> {
+        if self.remaining == 0 {
+            return None;
+        }
+        self.remaining -= 1;
+        return self.source.next();
+    }
+
+    pub fn map<U, G: Fn(T) -> U>(self, f: G) -> Map<Take<I, T>, T, U, G> {
+        return Map { source: self, f: f };
+    }
+
+    pub fn filter<G: Fn(&T) -> bool>(self, keep: G) -> Filter<Take<I, T>, T, G> {
+        return Filter { source: self, keep: keep };
+    }
+
+    pub fn take(self, count: usize) -> Take<Take<I, T>, T> {
+        return Take { source: self, remaining: count };
+    }
+
+    pub fn skip(self, count: usize) -> Skip<Take<I, T>, T> {
+        return Skip { source: self, remaining: count };
+    }
+
+    pub fn enumerate(self) -> Enumerate<Take<I, T>, T> {
+        return Enumerate { source: self, index: 0 };
+    }
+
+    pub fn zip<J: Iterator<U>, U>(self, other: J) -> Zip<Take<I, T>, J, T, U> {
+        return Zip { first: self, second: other };
+    }
+
+    pub fn fold<A, G: Fn(A, T) -> A>(self, initial: A, f: G) -> A {
+        var source = self;
+        var accumulated = initial;
+        while true {
+            match source.next() {
+                Some(value) => accumulated = f(accumulated, value),
+                None => return accumulated,
+            }
+        }
+        return accumulated;
+    }
+
+    pub fn each<G: Fn(T)>(self, f: G) {
+        var source = self;
+        while true {
+            match source.next() {
+                Some(value) => f(value),
+                None => return,
+            }
+        }
+    }
+}
+
+pub struct Skip<I: Iterator<T>, T> : Iterator<T> {
+    source: I;
+    remaining: usize;
+
+    pub fn next(&mut self) -> Option<T> {
+        while self.remaining > 0 {
+            self.remaining -= 1;
+            match self.source.next() {
+                Some(_) => {}
+                None => return None,
+            }
+        }
+        return self.source.next();
+    }
+
+    pub fn map<U, G: Fn(T) -> U>(self, f: G) -> Map<Skip<I, T>, T, U, G> {
+        return Map { source: self, f: f };
+    }
+
+    pub fn filter<G: Fn(&T) -> bool>(self, keep: G) -> Filter<Skip<I, T>, T, G> {
+        return Filter { source: self, keep: keep };
+    }
+
+    pub fn take(self, count: usize) -> Take<Skip<I, T>, T> {
+        return Take { source: self, remaining: count };
+    }
+
+    pub fn skip(self, count: usize) -> Skip<Skip<I, T>, T> {
+        return Skip { source: self, remaining: count };
+    }
+
+    pub fn enumerate(self) -> Enumerate<Skip<I, T>, T> {
+        return Enumerate { source: self, index: 0 };
+    }
+
+    pub fn zip<J: Iterator<U>, U>(self, other: J) -> Zip<Skip<I, T>, J, T, U> {
+        return Zip { first: self, second: other };
+    }
+
+    pub fn fold<A, G: Fn(A, T) -> A>(self, initial: A, f: G) -> A {
+        var source = self;
+        var accumulated = initial;
+        while true {
+            match source.next() {
+                Some(value) => accumulated = f(accumulated, value),
+                None => return accumulated,
+            }
+        }
+        return accumulated;
+    }
+
+    pub fn each<G: Fn(T)>(self, f: G) {
+        var source = self;
+        while true {
+            match source.next() {
+                Some(value) => f(value),
+                None => return,
+            }
+        }
+    }
+}
+
+pub struct Enumerate<I: Iterator<T>, T> : Iterator<(usize, T)> {
+    source: I;
+    index: usize;
+
+    pub fn next(&mut self) -> Option<(usize, T)> {
+        return match self.source.next() {
+            Some(value) => {
+                let current = self.index;
+                self.index += 1;
+                Some((current, value))
+            }
+            None => None,
+        };
+    }
+
+    pub fn map<U, G: Fn((usize, T)) -> U>(self, f: G) -> Map<Enumerate<I, T>, (usize, T), U, G> {
+        return Map { source: self, f: f };
+    }
+
+    pub fn filter<G: Fn(&(usize, T)) -> bool>(
+        self,
+        keep: G,
+    ) -> Filter<Enumerate<I, T>, (usize, T), G> {
+        return Filter { source: self, keep: keep };
+    }
+
+    pub fn take(self, count: usize) -> Take<Enumerate<I, T>, (usize, T)> {
+        return Take { source: self, remaining: count };
+    }
+
+    pub fn skip(self, count: usize) -> Skip<Enumerate<I, T>, (usize, T)> {
+        return Skip { source: self, remaining: count };
+    }
+
+    pub fn enumerate(self) -> Enumerate<Enumerate<I, T>, (usize, T)> {
+        return Enumerate { source: self, index: 0 };
+    }
+
+    pub fn zip<J: Iterator<U>, U>(self, other: J) -> Zip<Enumerate<I, T>, J, (usize, T), U> {
+        return Zip { first: self, second: other };
+    }
+
+    pub fn fold<A, G: Fn(A, (usize, T)) -> A>(self, initial: A, f: G) -> A {
+        var source = self;
+        var accumulated = initial;
+        while true {
+            match source.next() {
+                Some(value) => accumulated = f(accumulated, value),
+                None => return accumulated,
+            }
+        }
+        return accumulated;
+    }
+
+    pub fn each<G: Fn((usize, T))>(self, f: G) {
+        var source = self;
+        while true {
+            match source.next() {
+                Some(value) => f(value),
+                None => return,
+            }
+        }
+    }
+}
+
+pub struct Zip<A: Iterator<T>, B: Iterator<U>, T, U> : Iterator<(T, U)> {
+    first: A;
+    second: B;
+
+    pub fn next(&mut self) -> Option<(T, U)> {
+        let left = match self.first.next() {
+            Some(value) => value,
+            None => return None,
+        };
+        let right = match self.second.next() {
+            Some(value) => value,
+            None => return None,
+        };
+        return Some((left, right));
+    }
+
+    pub fn map<V, G: Fn((T, U)) -> V>(
+        self,
+        f: G,
+    ) -> Map<Zip<A, B, T, U>, (T, U), V, G> {
+        return Map { source: self, f: f };
+    }
+
+    pub fn filter<G: Fn(&(T, U)) -> bool>(
+        self,
+        keep: G,
+    ) -> Filter<Zip<A, B, T, U>, (T, U), G> {
+        return Filter { source: self, keep: keep };
+    }
+
+    pub fn take(self, count: usize) -> Take<Zip<A, B, T, U>, (T, U)> {
+        return Take { source: self, remaining: count };
+    }
+
+    pub fn skip(self, count: usize) -> Skip<Zip<A, B, T, U>, (T, U)> {
+        return Skip { source: self, remaining: count };
+    }
+
+    pub fn enumerate(self) -> Enumerate<Zip<A, B, T, U>, (T, U)> {
+        return Enumerate { source: self, index: 0 };
+    }
+
+    pub fn zip<C: Iterator<V>, V>(self, other: C) -> Zip<Zip<A, B, T, U>, C, (T, U), V> {
+        return Zip { first: self, second: other };
+    }
+
+    pub fn fold<Acc, G: Fn(Acc, (T, U)) -> Acc>(self, initial: Acc, f: G) -> Acc {
+        var source = self;
+        var accumulated = initial;
+        while true {
+            match source.next() {
+                Some(value) => accumulated = f(accumulated, value),
+                None => return accumulated,
+            }
+        }
+        return accumulated;
+    }
+
+    pub fn each<G: Fn((T, U))>(self, f: G) {
         var source = self;
         while true {
             match source.next() {
@@ -94,6 +405,34 @@ pub fn map<I: Iterator<T>, T, U, F: Fn(T) -> U>(source: I, f: F) -> Map<I, T, U,
 
 pub fn filter<I: Iterator<T>, T, F: Fn(&T) -> bool>(source: I, keep: F) -> Filter<I, T, F> {
     return Filter { source: source, keep: keep };
+}
+
+pub fn take<I: Iterator<T>, T>(source: I, count: usize) -> Take<I, T> {
+    return Take { source: source, remaining: count };
+}
+
+pub fn skip<I: Iterator<T>, T>(source: I, count: usize) -> Skip<I, T> {
+    return Skip { source: source, remaining: count };
+}
+
+pub fn enumerate<I: Iterator<T>, T>(source: I) -> Enumerate<I, T> {
+    return Enumerate { source: source, index: 0 };
+}
+
+pub fn zip<A: Iterator<T>, B: Iterator<U>, T, U>(first: A, second: B) -> Zip<A, B, T, U> {
+    return Zip { first: first, second: second };
+}
+
+pub fn fold<I: Iterator<T>, T, A, F: Fn(A, T) -> A>(source: I, initial: A, f: F) -> A {
+    var iterator = source;
+    var accumulated = initial;
+    while true {
+        match iterator.next() {
+            Some(value) => accumulated = f(accumulated, value),
+            None => return accumulated,
+        }
+    }
+    return accumulated;
 }
 
 pub fn each<I: Iterator<T>, T, F: Fn(T)>(source: I, f: F) {

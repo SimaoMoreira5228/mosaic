@@ -33,8 +33,8 @@ fn layouts() {
 
 fn aligned_allocations() {
     var storage = [0u64; 16];
-    let base = &raw mut storage[0] as raw<u8>;
-    var arena = bump.new(base, 128);
+    let storage_sink = &mut storage;
+    var arena = bump.from_words(storage_sink[:]);
 
     let single = arena.alloc(alloc.Layout.new(1, 1).unwrap()).unwrap();
     let wide = arena.alloc(alloc.Layout.new(16, 8).unwrap()).unwrap();
@@ -140,6 +140,21 @@ fn generic_allocator() {
     testing.expect_eq(arena.used(), 16);
 }
 
+fn words_helper() {
+    var storage = [0u64; 8];
+    let storage_sink = &mut storage;
+    var arena = bump.Bump.from_words(storage_sink[:]);
+    testing.expect_eq(arena.remaining(), 64);
+    testing.expect(arena.alloc(alloc.Layout.new(16, 8).unwrap()).is_ok());
+    testing.expect_eq(arena.remaining(), 48);
+
+    var empty = [0u64; 1];
+    let empty_sink = &mut empty;
+    var zero = bump.Bump.from_words(empty_sink[:0]);
+    testing.expect_eq(zero.remaining(), 0);
+    testing.expect(zero.alloc(alloc.Layout.new(1, 1).unwrap()).is_err());
+}
+
 fn main() {
     layouts();
     aligned_allocations();
@@ -148,5 +163,6 @@ fn main() {
     realloc_grows_in_place();
     realloc_moves_when_not_last();
     generic_allocator();
+    words_helper();
     print("ok");
 }

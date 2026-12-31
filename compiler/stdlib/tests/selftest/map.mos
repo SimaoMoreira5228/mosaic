@@ -2,6 +2,7 @@ module selftest_map;
 
 import std.alloc.bump;
 import std.alloc.map;
+import std.alloc.string;
 import std.alloc.tracking;
 import std.core.alloc;
 import std.core.bytes;
@@ -13,9 +14,12 @@ import std.testing;
 
 type Numbers = map.Map<u32, u32, tracking.Shared>;
 
+type TextMap = map.Map<string.String<tracking.Shared>, u32, tracking.Shared>;
+
 fn insert_get_remove() {
-    var storage = [testing.ZERO_KILOBYTE; 4];
-    var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 4096));
+    var storage = [0u64; 4 * 128];
+    let storage_sink = &mut storage;
+    var tracker = tracking.Tracking.wrap(bump.Bump.from_words(storage_sink[:]));
     {
         var numbers: Numbers = map.Map.new_in(tracking.share(&tracker));
         testing.expect(numbers.is_empty());
@@ -42,8 +46,9 @@ fn insert_get_remove() {
 }
 
 fn tombstones_are_reused() {
-    var storage = [testing.ZERO_KILOBYTE; 4];
-    var tracker = tracking.Tracking.wrap(bump.new(&raw mut storage[0][0] as raw<u8>, 4096));
+    var storage = [0u64; 4 * 128];
+    let storage_sink = &mut storage;
+    var tracker = tracking.Tracking.wrap(bump.Bump.from_words(storage_sink[:]));
     {
         var numbers: Numbers = map.Map.new_in(tracking.share(&tracker));
         var round: u32 = 0;
@@ -59,9 +64,10 @@ fn tombstones_are_reused() {
 }
 
 fn failed_growth_changes_nothing() {
-    var storage = [testing.ZERO_KILOBYTE; 2];
+    var storage = [0u64; 2 * 128];
+    let storage_sink = &mut storage;
     var tracker = tracking.Tracking.failing_after(
-        bump.new(&raw mut storage[0][0] as raw<u8>, 2048),
+        bump.Bump.from_words(storage_sink[:]),
         1,
     );
     {
@@ -109,14 +115,12 @@ fn iteration_checksum(numbers: &Numbers) -> u64 {
 }
 
 fn iteration_visits_entries_deterministically() {
-    var first_storage = [testing.ZERO_KILOBYTE; 4];
-    var second_storage = [testing.ZERO_KILOBYTE; 4];
-    var first_tracker = tracking.Tracking.wrap(
-        bump.new(&raw mut first_storage[0][0] as raw<u8>, 4096),
-    );
-    var second_tracker = tracking.Tracking.wrap(
-        bump.new(&raw mut second_storage[0][0] as raw<u8>, 4096),
-    );
+    var first_storage = [0u64; 4 * 128];
+    var second_storage = [0u64; 4 * 128];
+    let first_sink = &mut first_storage;
+    let second_sink = &mut second_storage;
+    var first_tracker = tracking.Tracking.wrap(bump.Bump.from_words(first_sink[:]));
+    var second_tracker = tracking.Tracking.wrap(bump.Bump.from_words(second_sink[:]));
     {
         var first: Numbers = map.Map.new_in(tracking.share(&first_tracker));
         var second: Numbers = map.Map.new_in(tracking.share(&second_tracker));
@@ -165,6 +169,73 @@ fn iteration_visits_entries_deterministically() {
     testing.expect_eq(second_tracker.live_blocks(), 0);
 }
 
+fn string_lookup_key() {
+    var map_storage = [0u64; 4 * 128];
+    var key_storage = [0u64; 4 * 128];
+    let map_sink = &mut map_storage;
+    let key_sink = &mut key_storage;
+    var map_tracker = tracking.Tracking.wrap(bump.Bump.from_words(map_sink[:]));
+    var key_tracker = tracking.Tracking.wrap(bump.Bump.from_words(key_sink[:]));
+    {
+        var words: TextMap = map.Map.new_in(tracking.share(&map_tracker));
+        let keys = [
+            "alpha",
+            "beta",
+            "gamma",
+            "delta",
+            "epsilon",
+            "zeta",
+            "eta",
+            "theta",
+            "a-longer-key-value",
+        ];
+        var index: usize = 0;
+        while index < keys.len() {
+            let key = testing.expect_ok(
+                string.String.from_str_in(keys[index], tracking.share(&key_tracker)),
+            );
+            testing.expect(words.try_insert(key, index as u32 + 1).unwrap().is_none());
+            index += 1;
+        }
+        testing.expect_eq(words.len(), 9);
+        testing.expect(words.contains_str("alpha"));
+        testing.expect(words.contains_str("theta"));
+        testing.expect(!words.contains_str("missing"));
+        testing.expect_eq(*words.get_str("gamma").unwrap(), 3);
+        testing.expect(words.get_str("missing").is_none());
+
+        let slot = words.get_str_mut("beta").unwrap();
+        *slot = 20;
+        testing.expect_eq(*words.get_str("beta").unwrap(), 20);
+        testing.expect_eq(*words.get_str("a-longer-key-value").unwrap(), 9);
+    }
+    testing.expect_eq(map_tracker.live_blocks(), 0);
+    testing.expect_eq(key_tracker.live_blocks(), 0);
+}
+
+fn iterator_visits_entries() {
+    var storage = [0u64; 2 * 128];
+    let storage_sink = &mut storage;
+    var tracker = tracking.Tracking.wrap(bump.Bump.from_words(storage_sink[:]));
+    {
+        var numbers: Numbers = map.Map.new_in(tracking.share(&tracker));
+        numbers.try_insert(1, 10).unwrap();
+        numbers.try_insert(2, 20).unwrap();
+        numbers.try_insert(3, 30).unwrap();
+        let iterator = numbers.iter();
+        var count: usize = 0;
+        var total: u64 = 0;
+        for pair in iterator {
+            let (key, value) = pair;
+            count += 1;
+            total += *key as u64 * 100 + *value as u64;
+        }
+        testing.expect_eq(count, 3);
+        testing.expect_eq(total, 110 + 220 + 330);
+    }
+    testing.expect_eq(tracker.live_blocks(), 0);
+}
+
 fn main() {
     insert_get_remove();
     tombstones_are_reused();
@@ -172,5 +243,7 @@ fn main() {
     replace_swaps_values();
     hashes_agree_with_equality();
     iteration_visits_entries_deterministically();
+    string_lookup_key();
+    iterator_visits_entries();
     print("ok");
 }

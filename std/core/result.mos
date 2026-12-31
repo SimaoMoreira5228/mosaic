@@ -7,9 +7,32 @@ extend<T: Linear, E> Result<T, E> {
             Err(_) => unreachable(),
         };
     }
+
+    pub fn ok(self) -> Option<T> {
+        return match self {
+            Ok(value) => Some(value),
+            Err(_) => None,
+        };
+    }
 }
 
-extend<T, E> Result<T, E> {
+extend<T, E: Linear> Result<T, E> {
+    pub fn err(self) -> Option<E> {
+        return match self {
+            Ok(_) => None,
+            Err(error) => Some(error),
+        };
+    }
+
+    pub fn unwrap_err(self) -> E {
+        return match self {
+            Ok(_) => unreachable(),
+            Err(error) => error,
+        };
+    }
+}
+
+extend<T: Linear, E: Linear> Result<T, E> {
     pub fn is_ok(&self) -> bool {
         return match self {
             Ok(_) => true,
@@ -31,31 +54,10 @@ extend<T, E> Result<T, E> {
         };
     }
 
-    pub fn ok(self) -> Option<T> {
+    pub fn as_mut(&mut self) -> Result<&mut T, &mut E> {
         return match self {
-            Ok(value) => Some(value),
-            Err(_) => None,
-        };
-    }
-
-    pub fn err(self) -> Option<E> {
-        return match self {
-            Ok(_) => None,
-            Err(error) => Some(error),
-        };
-    }
-
-    pub fn unwrap_err(self) -> E {
-        return match self {
-            Ok(_) => unreachable(),
-            Err(error) => error,
-        };
-    }
-
-    pub fn unwrap_or(self, fallback: T) -> T {
-        return match self {
-            Ok(value) => value,
-            Err(_) => fallback,
+            Ok(&mut value) => Ok(value),
+            Err(&mut error) => Err(error),
         };
     }
 
@@ -66,31 +68,40 @@ extend<T, E> Result<T, E> {
         };
     }
 
-    pub fn map<U, F: Fn(T) -> U>(self, f: F) -> Result<U, E> {
+    pub fn map<U: Linear, F: Fn(T) -> U>(self, f: F) -> Result<U, E> {
         return match self {
             Ok(value) => Ok(f(value)),
             Err(error) => Err(error),
         };
     }
 
-    pub fn map_err<U, F: Fn(E) -> U>(self, f: F) -> Result<T, U> {
+    pub fn map_err<U: Linear, F: Fn(E) -> U>(self, f: F) -> Result<T, U> {
         return match self {
             Ok(value) => Ok(value),
             Err(error) => Err(f(error)),
         };
     }
 
-    pub fn and_then<U, F: Fn(T) -> Result<U, E>>(self, f: F) -> Result<U, E> {
+    pub fn and_then<U: Linear, F: Fn(T) -> Result<U, E>>(self, f: F) -> Result<U, E> {
         return match self {
             Ok(value) => f(value),
             Err(error) => Err(error),
         };
     }
 
-    pub fn or_else<U, F: Fn(E) -> Result<T, U>>(self, f: F) -> Result<T, U> {
+    pub fn or_else<U: Linear, F: Fn(E) -> Result<T, U>>(self, f: F) -> Result<T, U> {
         return match self {
             Ok(value) => Ok(value),
             Err(error) => f(error),
+        };
+    }
+}
+
+extend<T, E> Result<T, E> {
+    pub fn unwrap_or(self, fallback: T) -> T {
+        return match self {
+            Ok(value) => value,
+            Err(_) => fallback,
         };
     }
 }

@@ -2,6 +2,7 @@ module std.path;
 
 import std.core.option;
 import std.core.result;
+import std.core.str;
 
 pub enum PathError : Copy, Eq {
     NoSpace,
@@ -180,6 +181,34 @@ fn copy_range(
         index += 1;
     }
     return Ok(output);
+}
+
+pub fn to_c_string(path: string_view, out: slice_mut<u8>) -> Result<usize, PathError> {
+    if contains_nul(path) {
+        return Err(PathError.Invalid);
+    }
+    if out.len() <= path.len() {
+        return Err(PathError.NoSpace);
+    }
+    var index: usize = 0;
+    while index < path.len() {
+        out[index] = path[index];
+        index += 1;
+    }
+    out[index] = 0;
+    return Ok(index);
+}
+
+pub fn c_string_view_from_buffer(buffer: slice<u8>) -> Result<c_string_view, PathError> {
+    var index: usize = 0;
+    while index < buffer.len() {
+        if buffer[index] == 0 {
+            let pointer = unsafe { &buffer[0] as raw<u8> as raw<c_char> };
+            return Ok(unsafe { c_string_view.from_raw(pointer) });
+        }
+        index += 1;
+    }
+    return Err(PathError.Invalid);
 }
 
 pub fn join(base: string_view, child: string_view, out: slice_mut<u8>) -> Result<usize, PathError> {

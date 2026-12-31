@@ -149,7 +149,216 @@ extend BufferWriter : Writer {
     }
 }
 
-pub fn write_all<W: Writer>(writer: &mut W, bytes: slice<u8>) -> Result<usize, IoError> {
+pub struct BufReader<W: Reader + Linear> {
+    inner: W;
+    buffer: slice_mut<u8>;
+    position: usize;
+    length: usize;
+}
+
+extend<W: Reader + Linear> BufReader<W> : Reader {
+    pub static fn new(inner: W, buffer: slice_mut<u8>) -> BufReader<W> {
+        return BufReader { inner: inner, buffer: buffer, position: 0, length: 0 };
+    }
+
+    pub fn read(&mut self, out: slice_mut<u8>) -> Result<usize, IoError> {
+        if out.len() == 0 {
+            return Ok(0);
+        }
+        if self.buffer.len() == 0 {
+            return self.inner.read(out);
+        }
+        if self.position == self.length {
+            let filled = self.fill();
+            if filled.is_err() {
+                return Err(filled.unwrap_err());
+            }
+            if self.length == 0 {
+                return Ok(0);
+            }
+        }
+
+        let available = self.length - self.position;
+        var limit = out.len();
+        if available < limit {
+            limit = available;
+        }
+        var index: usize = 0;
+        while index < limit {
+            out[index] = self.buffer[self.position + index];
+            index += 1;
+        }
+        self.position += limit;
+        return Ok(limit);
+    }
+
+    pub fn read_exact(&mut self, out: slice_mut<u8>) -> Result<usize, IoError> {
+        return read_exact(self, out);
+    }
+
+    pub fn read_to_end(&mut self, out: slice_mut<u8>) -> Result<usize, IoError> {
+        return read_to_end(self, out);
+    }
+
+    pub fn into_inner(self) -> W {
+        let BufReader { inner, .. } = self;
+        return inner;
+    }
+
+    pub fn buffered(&self) -> usize {
+        return self.length - self.position;
+    }
+
+    pub fn capacity(&self) -> usize {
+        return self.buffer.len();
+    }
+
+    fn fill(&mut self) -> Result<void, IoError> {
+        self.position = 0;
+        self.length = 0;
+        let destination = self.buffer[0:];
+        let count = match self.inner.read(destination) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        self.length = count;
+        return Ok();
+    }
+}
+
+pub struct BufWriter<W: Writer + Linear> {
+    inner: W;
+    buffer: slice_mut<u8>;
+    length: usize;
+}
+
+extend<W: Writer + Linear> BufWriter<W> : Writer {
+    pub static fn new(inner: W, buffer: slice_mut<u8>) -> BufWriter<W> {
+        return BufWriter { inner: inner, buffer: buffer, length: 0 };
+    }
+
+    pub fn write(&mut self, bytes: slice<u8>) -> Result<usize, IoError> {
+        if bytes.len() == 0 {
+            return Ok(0);
+        }
+        if self.buffer.len() == 0 {
+            return self.inner.write(bytes);
+        }
+        if self.length > 0
+            && (self.length == self.buffer.len() || bytes.len() >= self.buffer.len())
+        {
+            let flushed = self.flush_buffer();
+            if flushed.is_err() {
+                return Err(flushed.unwrap_err());
+            }
+        }
+        if bytes.len() >= self.buffer.len() {
+            return self.inner.write(bytes);
+        }
+
+        let room = self.buffer.len() - self.length;
+        var amount = bytes.len();
+        if amount > room {
+            amount = room;
+        }
+        var index: usize = 0;
+        while index < amount {
+            self.buffer[self.length + index] = bytes[index];
+            index += 1;
+        }
+        self.length += amount;
+        return Ok(amount);
+    }
+
+    pub fn flush(&mut self) -> Result<void, IoError> {
+        return self.flush_buffer();
+    }
+
+    pub fn into_inner(self) -> W {
+        let BufWriter { inner, .. } = self;
+        return inner;
+    }
+
+    pub fn buffered(&self) -> usize {
+        return self.length;
+    }
+
+    pub fn capacity(&self) -> usize {
+        return self.buffer.len();
+    }
+
+    fn flush_buffer(&mut self) -> Result<void, IoError> {
+        var written: usize = 0;
+        while written < self.length {
+            let pending = self.buffer[written:self.length];
+            let count = match self.inner.write(pending) {
+                Ok(value) => value,
+                Err(error) => {
+                    self.keep_remaining(written);
+                    return Err(error);
+                }
+            };
+            if count == 0 {
+                self.keep_remaining(written);
+                return Err(IoError.Other);
+            }
+            written += count;
+        }
+        self.length = 0;
+        return Ok();
+    }
+
+    fn keep_remaining(&mut self, written: usize) {
+        if written == 0 {
+            return;
+        }
+        let remaining = self.length - written;
+        var index: usize = 0;
+        while index < remaining {
+            self.buffer[index] = self.buffer[written + index];
+            index += 1;
+        }
+        self.length = remaining;
+    }
+}
+
+pub fn read_exact<R: Reader + Linear>(reader: &mut R, buffer: slice_mut<u8>) -> Result<
+    usize,
+    IoError,
+> {
+    var total: usize = 0;
+    while total < buffer.len() {
+        let count = match reader.read(buffer[total:]) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        if count == 0 {
+            return Err(IoError.InvalidInput);
+        }
+        total += count;
+    }
+    return Ok(total);
+}
+
+pub fn read_to_end<R: Reader + Linear>(reader: &mut R, out: slice_mut<u8>) -> Result<
+    usize,
+    IoError,
+> {
+    var total: usize = 0;
+    while total < out.len() {
+        let count = match reader.read(out[total:]) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        if count == 0 {
+            break;
+        }
+        total += count;
+    }
+    return Ok(total);
+}
+
+pub fn write_all<W: Writer + Linear>(writer: &mut W, bytes: slice<u8>) -> Result<usize, IoError> {
     var total: usize = 0;
     while total < bytes.len() {
         let count = match writer.write(bytes[total:]) {
@@ -164,32 +373,13 @@ pub fn write_all<W: Writer>(writer: &mut W, bytes: slice<u8>) -> Result<usize, I
     return Ok(total);
 }
 
-pub fn write_str<W: Writer>(writer: &mut W, text: string_view) -> Result<usize, IoError> {
-    var chunk: u8[16] = [0u8; 16];
+pub fn write_str<W: Writer + Linear>(writer: &mut W, text: string_view) -> Result<usize, IoError> {
     let bytes = text.as_bytes();
-    var total: usize = 0;
-    while total < bytes.len() {
-        var limit = bytes.len() - total;
-        if limit > chunk.len() {
-            limit = chunk.len();
-        }
-
-        var i: usize = 0;
-        while i < limit {
-            chunk[i] = bytes[total + i];
-            i += 1;
-        }
-
-        let count = match writer.write(chunk[:limit]) {
-            Ok(written) => written,
-            Err(error) => return Err(error),
-        };
-        if count == 0 {
-            return Err(IoError.Other);
-        }
-        total += count;
+    if bytes.len() == 0 {
+        return Ok(0);
     }
-    return Ok(total);
+    let direct = unsafe { slice_from_parts(&bytes[0] as raw<u8>, bytes.len()) };
+    return write_all(writer, direct);
 }
 
 fn format_decimal(value: u64, out: slice_mut<u8>) -> usize {
@@ -217,14 +407,14 @@ fn format_decimal(value: u64, out: slice_mut<u8>) -> usize {
     return count;
 }
 
-pub fn write_u64<W: Writer>(writer: &mut W, value: u64) -> Result<usize, IoError> {
+pub fn write_u64<W: Writer + Linear>(writer: &mut W, value: u64) -> Result<usize, IoError> {
     var digits: u8[20] = [0u8; 20];
     let out = &mut digits;
     let count = format_decimal(value, out[:]);
     return write_all(writer, digits[:count]);
 }
 
-pub fn write_i64<W: Writer>(writer: &mut W, value: i64) -> Result<usize, IoError> {
+pub fn write_i64<W: Writer + Linear>(writer: &mut W, value: i64) -> Result<usize, IoError> {
     if value >= 0 {
         return write_u64(writer, value as u64);
     }

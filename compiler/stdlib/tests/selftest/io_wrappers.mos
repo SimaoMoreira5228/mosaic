@@ -1,0 +1,227 @@
+module selftest_io_wrappers;
+
+import std.core.bytes;
+import std.core.result;
+import std.io;
+import std.testing;
+
+fn expect_text(bytes: slice<u8>, expected: string_view) {
+    let source = expected.as_bytes();
+    testing.expect_eq(bytes.len(), source.len());
+    var index: usize = 0;
+    while index < source.len() {
+        testing.expect_eq(bytes[index], source[index]);
+        index += 1;
+    }
+}
+
+@linear
+struct LinearSink {
+    buffer: slice_mut<u8>;
+    written: usize;
+}
+
+extend LinearSink : io.Writer {
+    pub fn write(&mut self, bytes: slice<u8>) -> Result<usize, io.IoError> {
+        if bytes.len() == 0 {
+            return Ok(0);
+        }
+        if self.written >= self.buffer.len() {
+            return Err(io.IoError.NoSpace);
+        }
+        var room = self.buffer.len() - self.written;
+        var limit = bytes.len();
+        if room < limit {
+            limit = room;
+        }
+        var index: usize = 0;
+        while index < limit {
+            self.buffer[self.written + index] = bytes[index];
+            index += 1;
+        }
+        self.written += limit;
+        return Ok(limit);
+    }
+}
+
+extend LinearSink {
+    pub fn written(&self) -> usize {
+        return self.written;
+    }
+
+    pub fn view(&self) -> slice<u8> {
+        return self.buffer[:self.written];
+    }
+}
+
+@linear
+struct LinearSource {
+    bytes: byte_view;
+    position: usize;
+}
+
+extend LinearSource : io.Reader {
+    pub fn read(&mut self, buffer: slice_mut<u8>) -> Result<usize, io.IoError> {
+        let available = self.bytes.len() - self.position;
+        if available == 0 || buffer.len() == 0 {
+            return Ok(0);
+        }
+        var limit = buffer.len();
+        if available < limit {
+            limit = available;
+        }
+        var index: usize = 0;
+        while index < limit {
+            buffer[index] = self.bytes[self.position + index];
+            index += 1;
+        }
+        self.position += limit;
+        return Ok(limit);
+    }
+}
+
+fn buffered_reads_and_exact() {
+    var window = [0u8; 4];
+    let window_sink = &mut window;
+    var reader = io.BufReader.new(io.BufferReader.new("abcdefghij".as_bytes()), window_sink[:]);
+    testing.expect_eq(reader.capacity(), 4);
+    testing.expect_eq(reader.buffered(), 0);
+
+    var first = [0u8; 2];
+    {
+        let first_sink = &mut first;
+        testing.expect_eq(testing.expect_ok(reader.read(first_sink[:])), 2);
+    }
+    testing.expect_eq(reader.buffered(), 2);
+
+    var rest = [0u8; 8];
+    {
+        let rest_sink = &mut rest;
+        testing.expect_eq(testing.expect_ok(reader.read_to_end(rest_sink[:])), 8);
+    }
+    testing.expect_eq(reader.buffered(), 0);
+    let source = reader.into_inner();
+    testing.expect_eq(source.position(), 10);
+    expect_text(first[:], "ab");
+    expect_text(rest[:], "cdefghij");
+
+    var exact_window = [0u8; 3];
+    let exact_sink = &mut exact_window;
+    var exact_reader = io.BufReader.new(
+        io.BufferReader.new("hello".as_bytes()),
+        exact_sink[:],
+    );
+    var exact_out = [0u8; 5];
+    {
+        let exact_out_sink = &mut exact_out;
+        testing.expect_eq(testing.expect_ok(exact_reader.read_exact(exact_out_sink[:])), 5);
+    }
+    var extra = [0u8; 1];
+    {
+        let extra_sink = &mut extra;
+        testing.expect(io.read_exact(&mut exact_reader, extra_sink[:]).is_err());
+    }
+    let exact_inner = exact_reader.into_inner();
+    testing.expect_eq(exact_inner.position(), 5);
+    expect_text(exact_out[:], "hello");
+
+    var direct = io.BufferReader.new("xyz".as_bytes());
+    var direct_out = [0u8; 8];
+    {
+        let direct_sink = &mut direct_out;
+        testing.expect_eq(
+            testing.expect_ok(io.read_to_end(&mut direct, direct_sink[:])),
+            3,
+        );
+    }
+    var direct_empty = [0u8; 1];
+    {
+        let direct_sink = &mut direct_empty;
+        testing.expect_eq(testing.expect_ok(io.read_exact(&mut direct, direct_sink[:0])), 0);
+    }
+    expect_text(direct_out[:3], "xyz");
+}
+
+fn buffered_writes() {
+    var target = [0u8; 32];
+    let target_sink = &mut target;
+    var window = [0u8; 8];
+    let window_sink = &mut window;
+    var writer = io.BufWriter.new(io.BufferWriter.new(target_sink[:]), window_sink[:]);
+    testing.expect_eq(writer.capacity(), 8);
+
+    testing.expect_eq(testing.expect_ok(io.write_str(&mut writer, "hello")), 5);
+    testing.expect_eq(writer.buffered(), 5);
+    testing.expect_ok(writer.flush());
+    testing.expect_eq(writer.buffered(), 0);
+
+    testing.expect_eq(testing.expect_ok(io.write_u64(&mut writer, 42)), 2);
+    testing.expect_eq(testing.expect_ok(io.write_i64(&mut writer, -7)), 2);
+    testing.expect_eq(writer.buffered(), 4);
+    testing.expect_eq(
+        testing.expect_ok(io.write_str(&mut writer, "abcdefghij")),
+        10,
+    );
+    testing.expect_eq(writer.buffered(), 0);
+    testing.expect_ok(writer.flush());
+
+    let inner = writer.into_inner();
+    testing.expect_eq(inner.written(), 19);
+    expect_text(inner.view(), "hello42-7abcdefghij");
+}
+
+fn flush_failure_keeps_pending_bytes() {
+    var target = [0u8; 4];
+    let target_sink = &mut target;
+    var window = [0u8; 4];
+    let window_sink = &mut window;
+    var writer = io.BufWriter.new(io.BufferWriter.new(target_sink[:]), window_sink[:]);
+    testing.expect_eq(testing.expect_ok(io.write_str(&mut writer, "abcd")), 4);
+    testing.expect_eq(writer.buffered(), 0);
+    testing.expect_eq(testing.expect_ok(io.write_str(&mut writer, "e")), 1);
+    testing.expect_eq(writer.buffered(), 1);
+    testing.expect(writer.flush().is_err());
+    testing.expect_eq(writer.buffered(), 1);
+    let inner = writer.into_inner();
+    testing.expect_eq(inner.written(), 4);
+    expect_text(inner.view(), "abcd");
+}
+
+fn linear_writer_and_reader() {
+    var target = [0u8; 16];
+    let target_sink = &mut target;
+    var inner_sink = LinearSink { buffer: target_sink[:], written: 0 };
+    var window = [0u8; 8];
+    let window_sink = &mut window;
+    var writer = io.BufWriter.new(inner_sink, window_sink[:]);
+    testing.expect_eq(testing.expect_ok(io.write_str(&mut writer, "linear")), 6);
+    testing.expect_eq(testing.expect_ok(io.write_str(&mut writer, "-io")), 3);
+    testing.expect_eq(writer.buffered(), 1);
+    testing.expect_ok(writer.flush());
+    let finished = writer.into_inner();
+    testing.expect_eq(finished.written(), 9);
+    expect_text(finished.view(), "linear-io");
+    let LinearSink { buffer, written } = finished;
+
+    var source_window = [0u8; 3];
+    let source_sink = &mut source_window;
+    var source = LinearSource { bytes: "buffered".as_bytes(), position: 0 };
+    var reader = io.BufReader.new(source, source_sink[:]);
+    var received = [0u8; 8];
+    {
+        let received_sink = &mut received;
+        testing.expect_eq(testing.expect_ok(reader.read_exact(received_sink[:])), 8);
+    }
+    let drained = reader.into_inner();
+    let LinearSource { bytes, position } = drained;
+    testing.expect_eq(position, 8);
+    expect_text(received[:], "buffered");
+}
+
+fn main() {
+    buffered_reads_and_exact();
+    buffered_writes();
+    flush_failure_keeps_pending_bytes();
+    linear_writer_and_reader();
+    print("ok");
+}

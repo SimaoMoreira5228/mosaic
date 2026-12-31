@@ -100,9 +100,64 @@ fn normalizing() {
     }
 }
 
+fn c_strings() {
+    var buffer: u8[16] = [0u8; 16];
+    {
+        let sink = &mut buffer;
+        testing.expect_eq(testing.expect_ok(path.to_c_string("a/b", sink[:])), 3);
+    }
+    testing.expect_eq(buffer[3], 0);
+    {
+        let view = testing.expect_ok(path.c_string_view_from_buffer(buffer[:]));
+        testing.expect_eq(view.len(), 3);
+    }
+
+    var empty: u8[2] = [7, 7];
+    {
+        let sink = &mut empty;
+        testing.expect_eq(testing.expect_ok(path.to_c_string("", sink[:])), 0);
+    }
+    testing.expect_eq(empty[0], 0);
+    {
+        let view = testing.expect_ok(path.c_string_view_from_buffer(empty[:]));
+        testing.expect_eq(view.len(), 0);
+    }
+
+    var tiny: u8[3] = [0u8; 3];
+    {
+        let sink = &mut tiny;
+        testing.expect(
+            match path.to_c_string("abc", sink[:]) {
+                Err(path.PathError.NoSpace) => true,
+                _ => false,
+            },
+        );
+    }
+
+    var room: u8[8] = [0u8; 8];
+    {
+        let sink = &mut room;
+        testing.expect(
+            match path.to_c_string("a\0b", sink[:]) {
+                Err(path.PathError.Invalid) => true,
+                _ => false,
+            },
+        );
+    }
+
+    var unterminated: u8[4] = [65, 66, 67, 68];
+    testing.expect(
+        match path.c_string_view_from_buffer(unterminated[:]) {
+            Err(path.PathError.Invalid) => true,
+            _ => false,
+        },
+    );
+}
+
 fn main() {
     names();
     joining();
     normalizing();
+    c_strings();
     print("ok");
 }

@@ -57,15 +57,6 @@ extend<T: Linear> Option<T> {
     pub fn replace(&mut self, value: T) -> Option<T> {
         return mem.replace(self, Some(value));
     }
-}
-
-extend<T> Option<T> {
-    pub fn unwrap_or(self, fallback: T) -> T {
-        return match self {
-            Some(value) => value,
-            None => fallback,
-        };
-    }
 
     pub fn unwrap_or_else<F: Fn() -> T>(self, make: F) -> T {
         return match self {
@@ -74,7 +65,7 @@ extend<T> Option<T> {
         };
     }
 
-    pub fn map<U, F: Fn(T) -> U>(self, f: F) -> Option<U> {
+    pub fn map<U: Linear, F: Fn(T) -> U>(self, f: F) -> Option<U> {
         return match self {
             Some(value) => Some(f(value)),
             None => None,
@@ -88,17 +79,10 @@ extend<T> Option<T> {
         };
     }
 
-    pub fn and_then<U, F: Fn(T) -> Option<U>>(self, f: F) -> Option<U> {
+    pub fn and_then<U: Linear, F: Fn(T) -> Option<U>>(self, f: F) -> Option<U> {
         return match self {
             Some(value) => f(value),
             None => None,
-        };
-    }
-
-    pub fn or(self, other: Option<T>) -> Option<T> {
-        return match self {
-            Some(value) => Some(value),
-            None => other,
         };
     }
 
@@ -106,6 +90,22 @@ extend<T> Option<T> {
         return match self {
             Some(value) => Some(value),
             None => make(),
+        };
+    }
+}
+
+extend<T> Option<T> {
+    pub fn unwrap_or(self, fallback: T) -> T {
+        return match self {
+            Some(value) => value,
+            None => fallback,
+        };
+    }
+
+    pub fn or(self, other: Option<T>) -> Option<T> {
+        return match self {
+            Some(value) => Some(value),
+            None => other,
         };
     }
 

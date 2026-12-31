@@ -77,9 +77,298 @@ fn results() {
     testing.expect_eq(bad.or_else() { parse(it + 5) }.unwrap(), 6);
 }
 
+@linear
+struct Token {
+    id: i32;
+}
+
+fn token(id: i32) -> Token {
+    return Token { id: id };
+}
+
+fn spend(token: Token) -> i32 {
+    let Token { id } = token;
+    return id;
+}
+
+fn linear_options() {
+    let held = Some(token(7));
+    testing.expect(held.is_some());
+    testing.expect(!held.is_none());
+    testing.expect_eq(held.as_ref().unwrap().id, 7);
+    testing.expect_eq(spend(held.unwrap()), 7);
+
+    var slot: Option<Token> = Some(token(1));
+    let previous = slot.replace(token(2));
+    testing.expect_eq(spend(previous.unwrap()), 1);
+    let taken = slot.take();
+    testing.expect(slot.is_none());
+    testing.expect_eq(spend(taken.unwrap()), 2);
+    match slot {
+        None => {}
+        Some(value) => {
+            spend(value);
+        }
+    }
+
+    let mapped = Some(token(3)).map() { value => token(spend(value) + 1) };
+    testing.expect_eq(spend(mapped.unwrap()), 4);
+    let mapped_affine = Some(token(5)).map() { value => spend(value) * 2 };
+    testing.expect_eq(mapped_affine.unwrap(), 10);
+    let none_mapped: Option<Token> = None;
+    let empty = none_mapped.map() { value => token(spend(value)) };
+    testing.expect(
+        match empty {
+            None => true,
+            Some(value) => {
+                spend(value);
+                false
+            }
+        },
+    );
+    testing.expect_eq(Some(token(6)).map_or(99) { value => spend(value) }, 6);
+    let none_map_or: Option<Token> = None;
+    testing.expect_eq(none_map_or.map_or(99) { value => spend(value) }, 99);
+
+    let chained = Some(token(8)).and_then() { value => Some(token(spend(value) + 1)) };
+    testing.expect_eq(spend(chained.unwrap()), 9);
+    let none_chained: Option<Token> = None;
+    let empty_chain = none_chained.and_then() { value => Some(token(spend(value))) };
+    testing.expect(
+        match empty_chain {
+            None => true,
+            Some(value) => {
+                spend(value);
+                false
+            }
+        },
+    );
+
+    let none_else: Option<Token> = None;
+    testing.expect_eq(spend(none_else.unwrap_or_else() { token(11) }), 11);
+    testing.expect_eq(spend(Some(token(12)).unwrap_or_else() { token(99) }), 12);
+    let none_or_else: Option<Token> = None;
+    testing.expect_eq(spend(none_or_else.or_else() { Some(token(13)) }.unwrap()), 13);
+    testing.expect_eq(spend(Some(token(14)).or_else() { Some(token(99)) }.unwrap()), 14);
+
+    let converted = Some(token(15)).ok_or(0);
+    testing.expect_eq(spend(converted.unwrap()), 15);
+    let none_ok: Option<Token> = None;
+    let rejected = none_ok.ok_or(4);
+    testing.expect(
+        match rejected {
+            Err(code) => code == 4,
+            Ok(value) => {
+                spend(value);
+                false
+            }
+        },
+    );
+}
+
+fn linear_results() {
+    let ok_token: Result<Token, i32> = Ok(token(1));
+    testing.expect(ok_token.is_ok());
+    testing.expect(!ok_token.is_err());
+    testing.expect_eq(ok_token.as_ref().unwrap().id, 1);
+    testing.expect_eq(spend(ok_token.unwrap()), 1);
+
+    let err_value: Result<Token, i32> = Err(7);
+    testing.expect(err_value.is_err());
+    let maybe = err_value.ok();
+    testing.expect(
+        match maybe {
+            None => true,
+            Some(value) => {
+                spend(value);
+                false
+            }
+        },
+    );
+
+    let mapped_ok: Result<Token, i32> = Ok(token(2));
+    let mapped = mapped_ok.map() { value => spend(value) + 10 };
+    testing.expect_eq(mapped.unwrap(), 12);
+
+    let mapped_token: Result<Token, i32> = Ok(token(3));
+    let mapped_linear = mapped_token.map() { value => token(spend(value) + 1) };
+    testing.expect_eq(spend(mapped_linear.unwrap()), 4);
+
+    let mapped_error: Result<Token, i32> = Err(9);
+    let preserved = mapped_error.map() { value => token(spend(value)) };
+    testing.expect(
+        match preserved {
+            Err(code) => code == 9,
+            Ok(value) => {
+                spend(value);
+                false
+            }
+        },
+    );
+
+    let remap_error: Result<Token, i32> = Err(4);
+    let remapped = remap_error.map_err() { code => code + 1 };
+    testing.expect(
+        match remapped {
+            Err(code) => code == 5,
+            Ok(value) => {
+                spend(value);
+                false
+            }
+        },
+    );
+
+    let chained_ok: Result<Token, i32> = Ok(token(5));
+    let chained = chained_ok.and_then() { value => Ok(token(spend(value) + 1)) };
+    testing.expect_eq(spend(chained.unwrap()), 6);
+
+    let chained_err: Result<Token, i32> = Err(6);
+    let skipped = chained_err.and_then() { value => Ok(token(spend(value))) };
+    testing.expect(
+        match skipped {
+            Err(code) => code == 6,
+            Ok(value) => {
+                spend(value);
+                false
+            }
+        },
+    );
+
+    let recovered_err: Result<Token, i32> = Err(6);
+    let recovered: Result<Token, i32> = recovered_err.or_else() { code => Ok(token(code)) };
+    testing.expect_eq(spend(recovered.unwrap()), 6);
+
+    let fallback_err: Result<Token, i32> = Err(3);
+    testing.expect_eq(spend(fallback_err.unwrap_or_else() { code => token(code * 2) }), 6);
+    let fallback_ok: Result<Token, i32> = Ok(token(8));
+    testing.expect_eq(spend(fallback_ok.unwrap_or_else() { code => token(code) }), 8);
+
+    var mutable_slot: Result<Token, i32> = Ok(token(10));
+    let slot_ref = match mutable_slot.as_mut() {
+        Ok(value) => value,
+        Err(_) => unreachable(),
+    };
+    slot_ref.id = 11;
+    testing.expect_eq(spend(mutable_slot.unwrap()), 11);
+
+    let err_token: Result<i32, Token> = Err(token(20));
+    testing.expect_eq(spend(err_token.unwrap_err()), 20);
+
+    let err_option: Result<i32, Token> = Err(token(21));
+    let error_value = match err_option.err() {
+        Some(value) => value,
+        None => unreachable(),
+    };
+    testing.expect_eq(spend(error_value), 21);
+
+    let ok_affine: Result<i32, Token> = Ok(5);
+    let mapped_affine = ok_affine.map() { value => value + 1 };
+    testing.expect(
+        match mapped_affine {
+            Ok(value) => value == 6,
+            Err(error) => {
+                spend(error);
+                false
+            }
+        },
+    );
+
+    let err_to_token: Result<i32, Token> = Err(token(22));
+    let token_error = err_to_token.map_err() { value => token(spend(value) + 1) };
+    testing.expect_eq(spend(token_error.unwrap_err()), 23);
+
+    let err_to_code: Result<i32, Token> = Err(token(24));
+    let coded_error = err_to_code.map_err() { value => spend(value) + 1 };
+    testing.expect_eq(coded_error.unwrap_err(), 25);
+
+    let and_then_err: Result<i32, Token> = Err(token(30));
+    let stayed_err = and_then_err.and_then() { value => Ok(value * 2) };
+    testing.expect(
+        match stayed_err {
+            Err(error) => spend(error) == 30,
+            Ok(_) => false,
+        },
+    );
+
+    let or_else_err: Result<i32, Token> = Err(token(31));
+    let recovered_code: Result<i32, i32> = or_else_err.or_else() { error => Ok(spend(error)) };
+    testing.expect_eq(recovered_code.unwrap(), 31);
+
+    let fallback_error: Result<i32, Token> = Err(token(32));
+    testing.expect_eq(fallback_error.unwrap_or_else() { error => spend(error) }, 32);
+
+    let both_ok: Result<Token, Token> = Ok(token(40));
+    testing.expect(both_ok.is_ok());
+    let mapped_both = both_ok.map() { value => token(spend(value) + 1) };
+    testing.expect(
+        match mapped_both {
+            Ok(value) => spend(value) == 41,
+            Err(error) => {
+                spend(error);
+                false
+            }
+        },
+    );
+
+    let both_err: Result<Token, Token> = Err(token(41));
+    let preserved_both = both_err.map() { value => token(spend(value)) };
+    testing.expect(
+        match preserved_both {
+            Err(error) => spend(error) == 41,
+            Ok(value) => {
+                spend(value);
+                false
+            }
+        },
+    );
+
+    let both_err_map: Result<Token, Token> = Err(token(42));
+    let remapped_both = both_err_map.map_err() { error => token(spend(error) + 1) };
+    testing.expect(
+        match remapped_both {
+            Err(error) => spend(error) == 43,
+            Ok(value) => {
+                spend(value);
+                false
+            }
+        },
+    );
+
+    let both_ok_chain: Result<Token, Token> = Ok(token(43));
+    let chained_both = both_ok_chain.and_then() { value => Ok(token(spend(value) + 1)) };
+    testing.expect(
+        match chained_both {
+            Ok(value) => spend(value) == 44,
+            Err(error) => {
+                spend(error);
+                false
+            }
+        },
+    );
+
+    let both_err_chain: Result<Token, Token> = Err(token(44));
+    let recovered_both: Result<Token, i32> = both_err_chain.or_else() { error =>
+        Ok(token(spend(error) + 1))
+    };
+    testing.expect_eq(spend(recovered_both.unwrap()), 45);
+
+    let both_err_fallback: Result<Token, Token> = Err(token(45));
+    testing.expect_eq(
+        spend(both_err_fallback.unwrap_or_else() { error => token(spend(error) + 1) }),
+        46,
+    );
+    let both_ok_fallback: Result<Token, Token> = Ok(token(47));
+    testing.expect_eq(
+        spend(both_ok_fallback.unwrap_or_else() { error => token(spend(error)) }),
+        47,
+    );
+}
+
 fn main() {
     options();
     take_leaves_none();
     results();
+    linear_options();
+    linear_results();
     print("ok");
 }

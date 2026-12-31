@@ -1,9 +1,12 @@
 module std.alloc.map;
 
+import std.alloc.string;
 import std.alloc.vec;
 import std.core.alloc;
+import std.core.bytes;
 import std.core.hash;
 import std.core.int;
+import std.core.iter;
 import std.core.mem;
 import std.core.option;
 import std.core.result;
@@ -44,6 +47,23 @@ pub struct Map<K: hash.Hash, V, A: alloc.Allocator> {
     slots: vec.Vec<Slot<K, V>, A>;
     length: usize;
     tombstones: usize;
+}
+
+pub struct MapIter<K: hash.Hash, V, A: alloc.Allocator> : iter.Iterator<(&K, &V)> {
+    map: &Map<K, V, A>;
+    index: usize;
+
+    pub fn next(&mut self) -> Option<(&K, &V)> {
+        while self.index < self.map.slots.len() {
+            let index = self.index;
+            self.index += 1;
+            match self.map.slots.get(index).unwrap() {
+                Slot.Full(&entry) => return Some((&entry.key, &entry.value)),
+                _ => {}
+            }
+        }
+        return None;
+    }
 }
 
 fn is_vacant<K, V>(slot: &Slot<K, V>) -> bool {
@@ -170,6 +190,10 @@ extend<K: hash.Hash, V, A: alloc.Allocator> Map<K, V, A> {
             }
             index += 1;
         }
+    }
+
+    pub fn iter(&self) -> MapIter<K, V, A> {
+        return MapIter { map: self, index: 0 };
     }
 
     fn find(&self, key: &K, key_hash: u64) -> Option<usize> {
@@ -317,5 +341,58 @@ extend<K: hash.Hash, V, A: alloc.Allocator> Map<K, V, A> {
             Slot.Full(&mut entry) => entry.settled = true,
             _ => {}
         }
+    }
+}
+
+extend<KeyA: alloc.Allocator, V, MapA: alloc.Allocator> Map<string.String<KeyA>, V, MapA> {
+    pub fn contains_str(&self, key: string_view) -> bool {
+        return self.find_str(key, hash.fnv1a(key.as_bytes())).is_some();
+    }
+
+    pub fn get_str(&self, key: string_view) -> Option<&V> {
+        let index = match self.find_str(key, hash.fnv1a(key.as_bytes())) {
+            Some(value) => value,
+            None => return None,
+        };
+        return match self.slots.get(index).unwrap() {
+            Slot.Full(&entry) => Some(&entry.value),
+            _ => None,
+        };
+    }
+
+    pub fn get_str_mut(&mut self, key: string_view) -> Option<&mut V> {
+        let index = match self.find_str(key, hash.fnv1a(key.as_bytes())) {
+            Some(value) => value,
+            None => return None,
+        };
+        return match self.slots.get_mut(index).unwrap() {
+            Slot.Full(&mut entry) => Some(&mut entry.value),
+            _ => None,
+        };
+    }
+
+    fn find_str(&self, key: string_view, key_hash: u64) -> Option<usize> {
+        let size = self.slots.len();
+        if size == 0 {
+            return None;
+        }
+
+        let mask = size - 1;
+        var index = (key_hash as usize) & mask;
+        var probes: usize = 0;
+        while probes < size {
+            match self.slots.get(index).unwrap() {
+                Slot.Empty => return None,
+                Slot.Deleted => {}
+                Slot.Full(&entry) => {
+                    if entry.hash == key_hash && entry.key.as_str() == key {
+                        return Some(index);
+                    }
+                }
+            }
+            index = (index + 1) & mask;
+            probes += 1;
+        }
+        return None;
     }
 }
