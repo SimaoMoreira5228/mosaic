@@ -115,6 +115,17 @@ jobs:
           python -m pip install --quiet zstandard
           python tools/toolchain/extract_sysroots.py "build-assets\$env:SYSROOTS_ASSET" "staging/share/mosaic"
           Rename-Item "staging/share/mosaic/mosaic-sysroots" "sysroots"
+          $smoke = Join-Path $env:RUNNER_TEMP "mosaic-package-smoke.mos"
+          $built = Join-Path $env:RUNNER_TEMP "mosaic-package-smoke.exe"
+          [IO.File]::WriteAllText($smoke, "module smoke;`nfn main() { print(42); }`n")
+          & "staging\bin\mosaic.exe" build $smoke --target x86_64-windows-gnu -o $built
+          if ($LASTEXITCODE -ne 0) {
+            throw "packaged mosaic failed to build a Windows program"
+          }
+          $out = & $built
+          if ($LASTEXITCODE -ne 0 -or $out -ne "42") {
+            throw "unexpected packaged Windows program output '$out' (exit $LASTEXITCODE)"
+          }
           New-Item -ItemType Directory -Force dist | Out-Null
           $asset = "mosaic-$env:GITHUB_REF_NAME-x86_64-windows.zip"
           Push-Location staging
