@@ -1,5 +1,6 @@
 #include "lsp/protocol/uri.hpp"
 
+#include <cctype>
 #include <cstdio>
 
 namespace mosaic::lsp {
@@ -59,20 +60,39 @@ std::string uri_to_path(std::string_view uri) {
         }
         rest = rest.substr(slash);
     }
-    return percent_decode(rest);
+    std::string path = percent_decode(rest);
+    if (path.size() >= 4 && path[0] == '/' &&
+        std::isalpha(static_cast<unsigned char>(path[1])) != 0 && path[2] == ':' &&
+        (path[3] == '/' || path[3] == '\\')) {
+        path.erase(path.begin());
+    }
+    return path;
 }
 
 std::string path_to_uri(std::string_view path) {
     if (path.starts_with("file://")) {
         return std::string(path);
     }
-    if (path.empty() || path.front() != '/') {
+    std::string normalized(path);
+    for (char& character : normalized) {
+        if (character == '\\') {
+            character = '/';
+        }
+    }
+    const bool drive_path = normalized.size() >= 3 &&
+        std::isalpha(static_cast<unsigned char>(normalized[0])) != 0 && normalized[1] == ':' &&
+        normalized[2] == '/';
+    const bool rooted = !normalized.empty() && normalized.front() == '/';
+    if (!drive_path && !rooted) {
         return std::string(path);
     }
 
     std::string uri = "file://";
-    uri.reserve(path.size() + 7);
-    for (const char c : path) {
+    if (drive_path) {
+        uri.push_back('/');
+    }
+    uri.reserve(uri.size() + normalized.size());
+    for (const char c : normalized) {
         const auto byte = static_cast<unsigned char>(c);
         if (is_unreserved(byte) || c == ':') {
             uri.push_back(c);

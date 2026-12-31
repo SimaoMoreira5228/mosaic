@@ -63,9 +63,11 @@ jobs:
           key: llvm-22.1.8-windows-msvc-${{ hashFiles('toolchain/llvm.json') }}
       - name: Fetch pinned LLVM toolchain
         run: python tools/toolchain/fetch_llvm.py "$env:USERPROFILE\.cache\mosaic\toolchains\llvm-22.1.8"
+      - uses: ilammy/msvc-dev-cmd@v1
       - name: Configure
         run: |
-          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
+          cmake -S . -B build -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
             -DMOSAIC_WERROR=ON `
             -DMOSAIC_BUILD_TESTS=OFF `
             -DMOSAIC_BUILD_BENCH=OFF `
@@ -73,7 +75,7 @@ jobs:
             -DMOSAIC_LINK_COMPILE_COMMANDS=OFF `
             -DMOSAIC_LLVM_PREFIX="$env:USERPROFILE\.cache\mosaic\toolchains\llvm-22.1.8"
       - name: Build
-        run: cmake --build build --config Release --parallel 4
+        run: cmake --build build --parallel 4
       - name: Smoke test
         run: |
-          .\build\compiler\driver\Release\mosaic.exe --version
+          .\build\compiler\driver\mosaic.exe --version

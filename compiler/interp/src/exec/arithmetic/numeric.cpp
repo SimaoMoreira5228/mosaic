@@ -63,9 +63,8 @@ bool mul_i64(int64_t a, int64_t b, int64_t& out) {
     const bool negative = (a < 0) != (b < 0);
     const uint64_t ua = a < 0 ? 0 - static_cast<uint64_t>(a) : static_cast<uint64_t>(a);
     const uint64_t ub = b < 0 ? 0 - static_cast<uint64_t>(b) : static_cast<uint64_t>(b);
-    const uint64_t limit = negative
-        ? static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) + 1
-        : static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
+    const uint64_t limit = negative ? static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) + 1
+                                    : static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
     if (ua > limit / ub) {
         return true;
     }
