@@ -37,6 +37,12 @@ TEST(Target, ParsesWindowsAndDarwinTriples) {
     EXPECT_EQ(mingw->clang_triple(), "x86_64-w64-windows-gnu");
     EXPECT_EQ(mingw->name(), "x86_64-windows-gnu");
 
+    const auto aarch64_mingw = Target::parse("aarch64-pc-windows-gnu");
+    ASSERT_TRUE(aarch64_mingw.has_value());
+    EXPECT_EQ(aarch64_mingw->libc, TargetLibc::Mingw);
+    EXPECT_EQ(aarch64_mingw->clang_triple(), "aarch64-w64-windows-gnu");
+    EXPECT_EQ(aarch64_mingw->name(), "aarch64-windows-gnu");
+
     const auto msvc = Target::parse("x86_64-windows-msvc");
     ASSERT_TRUE(msvc.has_value());
     EXPECT_EQ(msvc->libc, TargetLibc::Msvc);

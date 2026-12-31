@@ -116,7 +116,7 @@ jobs:
           python tools/toolchain/extract_sysroots.py "build-assets\$env:SYSROOTS_ASSET" "staging/share/mosaic"
           Rename-Item "staging/share/mosaic/mosaic-sysroots" "sysroots"
           New-Item -ItemType Directory -Force dist | Out-Null
-          $asset = "mosaic-$env:GITHUB_REF_NAME-x86_64-windows-msvc.zip"
+          $asset = "mosaic-$env:GITHUB_REF_NAME-x86_64-windows.zip"
           Push-Location staging
           & "C:\Program Files\7-Zip\7z.exe" a -tzip "..\dist\$asset" * | Out-Null
           Pop-Location

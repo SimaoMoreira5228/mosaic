@@ -81,7 +81,7 @@ impl MosaicExtension {
         let (os, arch) = zed::current_platform();
         let is_windows = os == Os::Windows;
         let suffix = match (os, arch) {
-            (Os::Windows, Architecture::X8664) => "x86_64-windows-msvc.zip",
+            (Os::Windows, Architecture::X8664) => "x86_64-windows.zip",
             (Os::Linux, Architecture::X8664) => "x86_64-linux-gnu.zip",
             _ => {
                 return Err(format!(

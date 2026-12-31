@@ -327,9 +327,9 @@ std::optional<Target> Target::parse(std::string_view text) {
 Target Target::host() {
 #if defined(_WIN32)
 #if defined(_M_ARM64) || defined(__aarch64__)
-    static const Target target = *parse_target("aarch64-pc-windows-msvc");
+    static const Target target = *parse_target("aarch64-pc-windows-gnu");
 #else
-    static const Target target = *parse_target("x86_64-pc-windows-msvc");
+    static const Target target = *parse_target("x86_64-pc-windows-gnu");
 #endif
 #elif defined(__APPLE__)
 #if defined(__aarch64__) || defined(__arm64__)
