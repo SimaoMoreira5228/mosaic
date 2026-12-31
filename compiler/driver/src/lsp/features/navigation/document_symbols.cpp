@@ -270,7 +270,7 @@ Json item_symbol(
             file,
             item.span,
             interface_decl->name_span,
-            method_symbols(compilation, ast, file, interface->methods)
+            method_symbols(compilation, ast, file, interface_decl->methods)
         );
     }
 

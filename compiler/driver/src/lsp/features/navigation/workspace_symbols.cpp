@@ -214,7 +214,7 @@ void add_item(
             OutlineKind::Interface,
             item.span
         );
-        add_methods(out, compilation, ast, file, uri, interface->methods);
+        add_methods(out, compilation, ast, file, uri, interface_decl->methods);
         return;
     }
 
